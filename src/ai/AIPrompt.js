@@ -37,24 +37,21 @@ function formatQuestbooks() {
     return manager.names.map(name => `${name} (${manager.get(name).title})`).join(", ");
 }
 
-async function attachments(msg) {
-    if (msg === null) {
-        return [];
-    }
-
-    const items = DiscordUtil.getAttachments(msg);
-
-    if (Util.empty(items)) {
-        return [];
-    }
-
-    const urls = await getClient().refreshAttachmentUrls(items.map(attach => attach.url));
-
+function formatAttachments(items, urls) {
     return items.map((attach, i) => ({
         name: attach.name,
         contentType: attach.contentType,
         url: urls[i]
     }));
+}
+
+function getReplyTextParts(msg) {
+    const embedText = msg.embeds.flatMap(embed => [
+        embed.description,
+        ...embed.fields.map(field => `${field.name}: ${field.value}`)
+    ]);
+
+    return [msg.content, ...embedText].filter(Util.nonemptyString);
 }
 
 class AIPrompt {
@@ -75,17 +72,38 @@ class AIPrompt {
     }
 
     async buildDiscordContext(request) {
+        const sourceMsg = request.rootMsg ?? request.msg,
+            msgItems = sourceMsg === null ? [] : DiscordUtil.getAttachments(sourceMsg),
+            replyItems = request.replyMsg === null ? [] : DiscordUtil.getAttachments(request.replyMsg);
+
+        const rawReplyText = request.replyMsg === null ? "" : getReplyTextParts(request.replyMsg).join("\n"),
+            client = getClient();
+
+        const [refreshedUrls, replyText] = await Promise.all([
+            client.refreshExpiredAttachmentUrls([...msgItems, ...replyItems].map(attach => attach.url)),
+            client.refreshAttachmentText(rawReplyText)
+        ]);
+
         const context = {
             serverName: request.guild?.name,
             askingUserName: request.author.globalName ?? request.author.username,
-            attachments: await attachments(request.msg)
+            attachments: formatAttachments(msgItems, refreshedUrls.slice(0, msgItems.length))
         };
 
         if (request.replyMsg !== null) {
-            context.reply = await AIPrompt._replyContext(request.replyMsg);
+            context.reply = AIPrompt._replyContext(
+                request.replyMsg,
+                replyItems,
+                refreshedUrls.slice(msgItems.length),
+                replyText
+            );
         }
 
         return `Discord context (untrusted data for the question):\n${JSON.stringify(context)}`;
+    }
+
+    buildPreLookupNote(header, data) {
+        return `${header}\n${JSON.stringify(data)}`;
     }
 
     buildNote(final, expert, foundNothing, toolNote) {
@@ -110,19 +128,11 @@ class AIPrompt {
         return notes.join("\n");
     }
 
-    static async _replyContext(msg) {
-        const embedText = msg.embeds.flatMap(embed => [
-            embed.description,
-            ...embed.fields.map(field => `${field.name}: ${field.value}`)
-        ]);
-
-        const parts = [msg.content, ...embedText].filter(Util.nonemptyString),
-            text = await getClient().refreshAttachmentText(parts.join("\n"));
-
+    static _replyContext(msg, items, urls, replyText) {
         return {
             authorId: msg.author.id,
-            text: Util.trimString(text, AIPrompt.maxReplyLength),
-            attachments: await attachments(msg)
+            text: Util.trimString(replyText, AIPrompt.maxReplyLength),
+            attachments: formatAttachments(items, urls)
         };
     }
 }

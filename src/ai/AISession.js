@@ -1,7 +1,5 @@
 import { isUtf8 } from "node:buffer";
 
-import { bold, escapeMarkdown } from "discord.js";
-
 import AIAnswerParser from "./AIAnswerParser.js";
 import AIPromptGuard from "./AIPromptGuard.js";
 import AIToolPolicy from "./AIToolPolicy.js";
@@ -32,8 +30,6 @@ class AISession {
     static maxHistoryTurns = 8;
     static maxTurnLength = 2000;
     static triageTurns = 3;
-
-    static lookupArticleChars = 3000;
 
     static lookupNote =
         "Automatic lookup, already done for you (don't repeat these searches). Answer from the results that match what was asked:";
@@ -107,29 +103,18 @@ class AISession {
         }
 
         this.toolPolicy = triage.toolPolicy;
-
-        const hasRecipeQuery = !Util.empty(triage.recipeQueries);
-        this.effort = this.toolPolicy.isExplicit || hasRecipeQuery ? AIEfforts.research : triage.effort;
+        this.effort = this.toolPolicy.isExplicit || triage.requiresResearch ? AIEfforts.research : triage.effort;
         this._checkCancelled();
 
-        if (hasRecipeQuery) {
-            const clarification = await this._checkRecipes(triage.recipeQueries);
-            this._checkCancelled();
+        const reply = await this._runPreLookups(triage);
 
-            if (clarification !== null) {
-                this._streamText = clarification;
-                return await this._finish(null);
-            }
-        } else if (triage.lookup !== null && !this.toolPolicy.isExplicit) {
-            await this._lookUp(triage.lookup);
-            this._checkCancelled();
+        if (reply !== null) {
+            this._streamText = reply;
+            return await this._finish(null);
         }
 
         const prompt = aiManager.prompt.build(this.request, aiManager.tools.getNames(this), this.effort);
         this.systemInstruction = { parts: [{ text: prompt }] };
-
-        const last = Util.last(this.contents);
-        last.parts.push({ text: await aiManager.prompt.buildDiscordContext(this.request) });
 
         return await this._respond();
     }
@@ -164,6 +149,15 @@ class AISession {
         }
 
         return Util.clamp(left - requestTimeout, AISession.minCallTime, requestTimeout);
+    }
+
+    getPendingTools() {
+        const tools = getClient().aiManager.tools;
+        return this.toolPolicy.pending(tools.getNames(this), this.calls);
+    }
+
+    async runToolCalls(calls) {
+        return await this._runTools(calls);
     }
 
     resolveExpert(expert) {
@@ -204,7 +198,8 @@ class AISession {
     }
 
     async _setQuestion(question) {
-        const promptGuard = getClient().aiManager.promptGuard;
+        const aiManager = getClient().aiManager,
+            promptGuard = aiManager.promptGuard;
 
         const history = await Promise.all(
             this.history.slice(-AISession.maxHistoryTurns).map(async turn => {
@@ -215,8 +210,12 @@ class AISession {
             })
         );
 
-        const refreshedQuestion = await getClient().refreshAttachmentText(question);
-        this.contents = [...history, { role: "user", parts: [{ text: refreshedQuestion }] }];
+        const [refreshedQuestion, discordContext] = await Promise.all([
+            getClient().refreshAttachmentText(question),
+            aiManager.prompt.buildDiscordContext(this.request)
+        ]);
+
+        this.contents = [...history, { role: "user", parts: [{ text: refreshedQuestion }, { text: discordContext }] }];
     }
 
     async _triage() {
@@ -246,71 +245,54 @@ class AISession {
             return {
                 effort: AIEfforts.research,
                 lookup: null,
-                recipeQueries: [],
+                customLookups: [],
+                requiresResearch: false,
                 privateInstructions,
                 toolPolicy: this.toolPolicy
             };
         }
     }
 
-    async _readTopArticle(results) {
-        const top = Util.first(results);
+    async _runPreLookups(triage) {
+        if (!Util.empty(triage.customLookups)) {
+            for (const { tool, value } of triage.customLookups) {
+                const out = await tool.preLookup(value, this);
+                this._checkCancelled();
 
-        if (typeof top === "undefined") {
+                if (out?.reply != null) {
+                    return out.reply;
+                } else if (Util.nonemptyString(out?.note)) {
+                    Util.last(this.contents).parts.push({ text: out.note });
+                }
+            }
+
             return null;
         }
 
-        const args = { title: top.title, maxChars: AISession.lookupArticleChars };
-        return Util.first(await this._runTools([{ name: "read_wikipedia", args }]));
+        if (triage.lookup === null || this.toolPolicy.isExplicit) {
+            return null;
+        }
+
+        await this._lookUp(triage.lookup);
+        this._checkCancelled();
+
+        return null;
     }
 
     async _lookUp(subject) {
-        const [wikipedia, web] = await this._runTools([
-            { name: "search_wikipedia", args: { query: subject } },
-            { name: "search_web", args: { query: subject } }
-        ]);
+        const aiManager = getClient().aiManager,
+            lookupTools = aiManager.tools.getPreLookupTools(this);
 
-        const article = await this._readTopArticle(wikipedia.results ?? []),
-            results = JSON.stringify({ subject, wikipedia, article, web });
-
-        const last = Util.last(this.contents);
-        last.parts.push({ text: `${AISession.lookupNote}\n${results}` });
-    }
-
-    async _checkRecipes(queries) {
-        const tools = getClient().aiManager.tools;
-
-        const name = "search_recipes";
-
-        if (tools.get(name, this) === null) {
-            return this.toolPolicy.isExplicit ? null : "I couldn't check the pack's recipe data right now.";
+        if (Util.empty(lookupTools)) {
+            return;
         }
 
-        const results = await this._runTools(queries.map(args => ({ name, args }))),
-            missing = queries.filter((_, i) => !AIUtil.hasFindings(results[i])).map(({ query }) => query);
+        const outputs = await Promise.all(lookupTools.map(tool => tool.preLookup(subject, this))),
+            results = Object.assign({ subject }, ...outputs);
 
-        if (missing.length === queries.length && !results.some(result => result.item)) {
-            const pending = this.toolPolicy.pending(tools.getNames(this), this.calls);
-
-            if (Util.empty(pending)) {
-                const choices = Util.single(results) ? Util.first(results).choices : undefined;
-
-                if (Array.isArray(choices) && !Util.empty(choices)) {
-                    return `Which form do you want to look up? ${choices.map(choice => bold(escapeMarkdown(choice))).join(", ")}.`;
-                } else if (results.every(result => typeof result.error === "string")) {
-                    return "I couldn't check the pack's recipe data right now.";
-                }
-
-                return "I couldn't verify a matching recipe in the pack's recipe data. What are the exact item names or IDs shown in JEI?";
-            }
-        }
-
-        const last = Util.last(this.contents);
-        last.parts.push({
-            text: `Pack recipe lookups (evidence only). Verify the requested form and every recipe step. Ask the user to pick from any choices or give an exact name or ID for unmatched items.\n${JSON.stringify({ results, missing })}`
+        Util.last(this.contents).parts.push({
+            text: aiManager.prompt.buildPreLookupNote(AISession.lookupNote, results)
         });
-
-        return null;
     }
 
     async _respond() {

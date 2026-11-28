@@ -1,23 +1,26 @@
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class AIRequest {
-    static fromCommand(ctx) {
+    static fromCommand(ctx, conversation = null) {
         return new AIRequest({
             author: ctx.author,
             member: ctx.msg.member,
             channel: ctx.channel,
             guild: ctx.guild,
             msg: ctx.msg,
-            replyMsg: ctx.previousContext === null ? ctx.replyMsg : null
+            rootMsg: ctx.msg,
+            replyMsg: ctx.previousContext === null ? ctx.replyMsg : (conversation?.rootRequest.replyMsg ?? null)
         });
     }
 
-    static fromInteraction(interaction) {
+    static fromInteraction(interaction, commandContext = null, conversation = null) {
         return new AIRequest({
             author: interaction.user,
             member: interaction.member,
             channel: interaction.channel,
-            guild: interaction.guild
+            guild: interaction.guild,
+            rootMsg: conversation?.rootRequest.msg ?? commandContext?.msg ?? null,
+            replyMsg: conversation?.rootRequest.replyMsg ?? null
         });
     }
 
@@ -31,6 +34,7 @@ class AIRequest {
         this.guild = data.guild ?? null;
 
         this.msg = data.msg ?? null;
+        this.rootMsg = data.rootMsg ?? this.msg;
         this.replyMsg = data.replyMsg ?? null;
     }
 

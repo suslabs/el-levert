@@ -39,11 +39,7 @@ class AskCommand {
             return `${getEmoji("info")} ${this.getArgsHelp("question")}`;
         }
 
-        await new AIReply(ctx).answer(question, AIReply.getHistory(ctx));
-    }
-
-    async interactionHandler(ctx) {
-        return await AIReply.handleInteraction(ctx);
+        await new AIReply(ctx).answer(question);
     }
 }
 

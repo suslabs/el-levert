@@ -1,3 +1,5 @@
+import { bold, escapeMarkdown } from "discord.js";
+
 import SourceTool from "../SourceTool.js";
 
 import NomiCodexClient from "../../../../sources/NomiCodexClient.js";
@@ -6,6 +8,8 @@ import { OverclockingValues } from "../../../../structures/OverclockingValues.js
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
 import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
+
+import { getClient } from "../../../../LevertClient.js";
 
 import Util from "../../../../util/Util.js";
 import ArrayUtil from "../../../../util/ArrayUtil.js";
@@ -110,8 +114,35 @@ class SearchRecipesTool extends SourceTool {
     static maxCalls = 4;
 
     static maxResults = 15;
+    static maxTriageQueries = 4;
+    static maxTriageQueryLength = 100;
 
+    static preLookupNote =
+        "Pack recipe lookups (evidence only). Verify the requested form and every recipe step. Ask the user to pick from any choices or give an exact name or ID for unmatched items.";
+    static preLookupUnavailable = "I couldn't check the pack's recipe data right now.";
+    static preLookupMissing =
+        "I couldn't verify a matching recipe in the pack's recipe data. What are the exact item names or IDs shown in JEI?";
     static machineMissNote = "No recipes in that machine. Pick one from machines instead of searching again.";
+
+    static triageSpec = Object.freeze({
+        field: "recipeQueries",
+        requiresResearch: true,
+        schema: {
+            type: "array",
+            description:
+                "Literal item names or IDs for pack recipe and production questions. Empty for other requests.",
+            items: ToolParams.object(
+                {
+                    query: ToolParams.string("Exact item text."),
+                    machine: ToolParams.string("Machine name only when specified by the user."),
+                    uses: ToolParams.boolean("Item is an input."),
+                    expert: ToolParams.boolean("True for explicit expert mode, false for explicit normal mode.")
+                },
+                ["query", "uses"]
+            )
+        },
+        normalize: (value, guard) => SearchRecipesTool._normalizeTriageQueries(value, guard)
+    });
 
     static machineAliases = Object.freeze({
         ebf: "blast furnace",
@@ -124,6 +155,41 @@ class SearchRecipesTool extends SourceTool {
 
     getStatus(args) {
         return `Searching recipes for "${this.formatArg(args.query)}"`;
+    }
+
+    async preLookup(queries, session) {
+        if (!session.toolPolicy.allows(this.name) || !this.isAvailable(session)) {
+            return {
+                reply: session.toolPolicy.isExplicit ? null : SearchRecipesTool.preLookupUnavailable
+            };
+        }
+
+        const results = await session.runToolCalls(queries.map(args => ({ name: this.name, args }))),
+            missing = queries.filter((_, i) => !AIUtil.hasFindings(results[i])).map(({ query }) => query);
+
+        if (
+            missing.length === queries.length &&
+            !results.some(result => result.item) &&
+            Util.empty(session.getPendingTools())
+        ) {
+            const choices = Util.single(results) ? Util.first(results).choices : undefined;
+
+            if (Array.isArray(choices) && !Util.empty(choices)) {
+                const formatted = choices.map(choice => bold(escapeMarkdown(choice))).join(", ");
+                return { reply: `Which form do you want to look up? ${formatted}.` };
+            } else if (results.every(result => typeof result.error === "string")) {
+                return { reply: SearchRecipesTool.preLookupUnavailable };
+            }
+
+            return { reply: SearchRecipesTool.preLookupMissing };
+        }
+
+        return {
+            note: getClient().aiManager.prompt.buildPreLookupNote(SearchRecipesTool.preLookupNote, {
+                results,
+                missing
+            })
+        };
     }
 
     async execute(args, session) {
@@ -198,6 +264,35 @@ class SearchRecipesTool extends SourceTool {
 
     static _fluidQualifier = /^(?:fluid|molten)\s+|\s+(?:fluid|\(fluid\))$/gi;
     static _materialForms = new Set(["dust", "ingot", "gem"]);
+
+    static _normalizeTriageQueries(value, guard) {
+        const queries = new Map();
+
+        for (const entry of ArrayUtil.guaranteeArray(value, null, true)) {
+            if (
+                !Util.nonemptyString(entry?.query) ||
+                entry.query.length > SearchRecipesTool.maxTriageQueryLength ||
+                guard.contains(entry.query)
+            ) {
+                continue;
+            }
+
+            const query = entry.query.trim(),
+                machine = Util.nonemptyString(entry.machine) ? entry.machine.trim() : undefined;
+
+            const uses = entry.uses === true,
+                expert = typeof entry.expert === "boolean" ? entry.expert : undefined;
+
+            const key = `${expert}:${uses}:${machine?.toLowerCase()}:${AIUtil.normalizeQuery(query)}`;
+            queries.set(key, { query, uses, expert, ...(machine ? { machine } : {}) });
+
+            if (queries.size >= SearchRecipesTool.maxTriageQueries) {
+                break;
+            }
+        }
+
+        return Array.from(queries.values());
+    }
 
     static _getMaterialForms(query, item, alternatives) {
         query = AIUtil.normalizeQuery(query);

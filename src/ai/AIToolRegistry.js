@@ -33,6 +33,18 @@ class AIToolRegistry {
         return this.getAvailable(session).map(tool => tool.name);
     }
 
+    getTriageTools() {
+        return Array.from(this.tools.values()).filter(
+            tool => tool.enabled && tool.constructor.triageSpec != null && typeof tool.preLookup === "function"
+        );
+    }
+
+    getPreLookupTools(session) {
+        return this.getAvailable(session)
+            .filter(tool => tool.constructor.lookupSpec != null && typeof tool.preLookup === "function")
+            .sort((a, b) => (a.constructor.lookupSpec.order ?? 0) - (b.constructor.lookupSpec.order ?? 0));
+    }
+
     get(name, session) {
         const tool = this.tools.get(name);
         return typeof tool !== "undefined" && isAvailable(tool, session) ? tool : null;

@@ -20,6 +20,7 @@ import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
+import TimedStore from "../../util/misc/TimedStore.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import AIUtil from "../../util/ai/AIUtil.js";
 
@@ -45,6 +46,7 @@ class AIManager extends Manager {
     static promptNames = ["system", "triage", "inspectImage"];
 
     static defaultProvider = "gemini";
+    static conversationSweepInterval = 30 / Util.durationSeconds.milli;
 
     static getKeys(auth) {
         auth = ObjectUtil.guaranteeObject(auth);
@@ -65,40 +67,32 @@ class AIManager extends Manager {
 
         this.sourceDefinitions = sources;
         this.keys = ObjectUtil.guaranteeObject(keys);
-
-        this.promptGuard = null;
-        this.redactLogText = null;
-        this.rateLimiter = null;
-        this.router = null;
-        this.tools = null;
-        this.browser = null;
-        this.pageReader = null;
-        this.webSearcher = null;
-        this.sources = null;
     }
 
     async load() {
-        const config = getConfig().ai;
+        const config = getConfig(),
+            aiConfig = config.ai;
 
-        this.maxSteps = Util.normalizeLimit(config.maxSteps);
-        this.quickMaxSteps = config.quickMaxSteps;
-        this.timeLimit = Util.normalizeLimit(config.timeLimit);
-        this.unlimitedTimeForAdmins = config.unlimitedTimeForAdmins;
+        this.maxSteps = Util.normalizeLimit(aiConfig.maxSteps);
+        this.quickMaxSteps = aiConfig.quickMaxSteps;
+        this.timeLimit = Util.normalizeLimit(aiConfig.timeLimit);
+        this.unlimitedTimeForAdmins = aiConfig.unlimitedTimeForAdmins;
 
-        this.thinkingLevel = config.thinkingLevel;
-        this.toolThinkingLevel = config.toolThinkingLevel ?? config.thinkingLevel;
-        this.requestTimeout = Util.normalizeLimit(config.requestTimeout);
-        this.maxToolOutput = config.maxToolOutput;
+        this.thinkingLevel = aiConfig.thinkingLevel;
+        this.toolThinkingLevel = aiConfig.toolThinkingLevel ?? aiConfig.thinkingLevel;
+        this.requestTimeout = Util.normalizeLimit(aiConfig.requestTimeout);
+        this.maxToolOutput = aiConfig.maxToolOutput;
 
         const http = HTTPUtil.createAxiosClient(
             {
-                allowLocalhostRequests: config.allowLocalhostRequests,
-                maxDownloadSize: config.maxDownloadSize
+                allowLocalhostRequests: aiConfig.allowLocalhostRequests,
+                maxDownloadSize: aiConfig.maxDownloadSize
             },
             AIError
         );
 
-        const providers = this._createProviders(config, http);
+        const parsedModels = AIManager._parseModels(aiConfig.models),
+            providers = this._createProviders(aiConfig, http, parsedModels);
 
         if (Util.empty(providers)) {
             getLogger().error("AI is unavailable because no AI backend could be loaded.");
@@ -106,7 +100,7 @@ class AIManager extends Manager {
             return;
         }
 
-        const usable = this._getUsableModels(config, providers);
+        const usable = AIManager._getUsableModels(parsedModels, providers);
 
         if (Util.empty(usable)) {
             getLogger().error("AI is unavailable because none of the configured AI models have an API key.");
@@ -114,7 +108,7 @@ class AIManager extends Manager {
             return;
         }
 
-        const prompts = await this._loadPrompts(config.promptsPath, config.packName);
+        const prompts = await this._loadPrompts(aiConfig.promptsPath, aiConfig.packName);
 
         if (prompts === null) {
             this.enabled = false;
@@ -123,21 +117,28 @@ class AIManager extends Manager {
 
         this.prompts = prompts;
         this.http = http;
-        this.rateLimiter = new RateLimiter(config.maxRequests, config.rateLimitWindow);
+        this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
+        this.conversations = new TimedStore({
+            ttl: config.interactionTimeout,
+            sweepInterval: AIManager.conversationSweepInterval
+        });
 
         this.promptGuard = new AIPromptGuard(Object.values(this.prompts));
         const secrets = Object.values(this.keys).flat();
         this.redactLogText = text =>
             this.promptGuard.contains(text) ? "[redacted private prompt]" : LoggerUtil.redactText(text, secrets);
 
-        this.router = new ModelRouter(this.http, providers, usable, { ...config, redactLogText: this.redactLogText });
+        this.router = new ModelRouter(this.http, providers, usable, {
+            ...aiConfig,
+            redactLogText: this.redactLogText
+        });
         this.prompt = new AIPrompt(`${AIPromptGuard.instruction}\n\n${this.prompts.system}`);
         this.triage = new AITriage(this.prompts.triage);
-        this.browser = await loadBrowser(config.allowLocalhostRequests);
+        this.browser = await loadBrowser(aiConfig.allowLocalhostRequests);
         this.pageReader = new PageReader(this.http, this.browser);
         this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
 
-        this.sources = new AISourceRegistry(this.http, config.requestTimeout);
+        this.sources = new AISourceRegistry(this.http, aiConfig.requestTimeout);
         await this.sources.load(this.sourceDefinitions);
 
         this.tools = new AIToolRegistry();
@@ -146,9 +147,26 @@ class AIManager extends Manager {
 
     async unload() {
         this.rateLimiter?.destroy();
+        this.conversations?.destroy();
         this.router?.destroy();
         this.webSearcher?.destroy();
         await this.browser?.close();
+    }
+
+    getConversation(msgId) {
+        if (!this.enabled || !Util.nonemptyString(msgId)) {
+            return null;
+        }
+
+        return this.conversations.findItem(msgId);
+    }
+
+    saveConversation(msgId, conversation) {
+        if (!this.enabled || !Util.nonemptyString(msgId) || conversation == null) {
+            return false;
+        }
+
+        return this.conversations.setItem(msgId, conversation);
     }
 
     async ask(question, request, options) {
@@ -157,19 +175,31 @@ class AIManager extends Manager {
     }
 
     formatLog(value) {
-        if (this.promptGuard !== null && this.promptGuard.contains(value)) {
+        if (this.promptGuard.contains(value)) {
             value = "[redacted private prompt]";
         }
 
         return LoggerUtil.formatLog(value, undefined, undefined, this.redactLogText);
     }
 
-    _createProviders(config, http) {
+    static _parseModels(models) {
+        const providerNames = Object.keys(Providers);
+        return models.map(id => ModelRouter.parseModel(id, providerNames, AIManager.defaultProvider));
+    }
+
+    static _getUsableModels(models, providers) {
+        const [usable, skipped] = ArrayUtil.split(models, spec => !providers.has(spec.provider));
+
+        if (!Util.empty(skipped)) {
+            getLogger().warn(`Skipping AI models without an API key: ${skipped.map(spec => spec.id).join(", ")}`);
+        }
+
+        return usable;
+    }
+
+    _createProviders(config, http, parsedModels) {
         const providers = new Map(),
-            providerNames = Object.keys(Providers),
-            configuredProviders = new Set(
-                config.models.map(id => ModelRouter.parseModel(id, providerNames, AIManager.defaultProvider).provider)
-            );
+            configuredProviders = new Set(parsedModels.map(spec => spec.provider));
 
         for (const [name, providerClass] of Object.entries(Providers)) {
             const keys = this.keys[name] ?? [];
@@ -185,19 +215,6 @@ class AIManager extends Manager {
         }
 
         return providers;
-    }
-
-    _getUsableModels(config, providers) {
-        const models = config.models.map(id =>
-                ModelRouter.parseModel(id, Object.keys(Providers), AIManager.defaultProvider)
-            ),
-            [usable, skipped] = ArrayUtil.split(models, spec => !providers.has(spec.provider));
-
-        if (!Util.empty(skipped)) {
-            getLogger().warn(`Skipping AI models without an API key: ${skipped.map(spec => spec.id).join(", ")}`);
-        }
-
-        return usable;
     }
 
     async _loadPrompts(promptsPath, packName) {

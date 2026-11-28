@@ -29,6 +29,8 @@ class SearchWebTool extends AITool {
     static defaultLimit = 5;
     static maxLimit = 8;
 
+    static lookupSpec = Object.freeze({ order: 2 });
+
     load(aiManager) {
         if (!aiManager.webSearcher.available) {
             getLogger().error('Cannot initialize "search_web" tool without any available web search backend.');
@@ -50,6 +52,11 @@ class SearchWebTool extends AITool {
             limit = this.getLimit(args);
 
         return await getClient().aiManager.webSearcher.search(query, limit, session.toolTimeout());
+    }
+
+    async preLookup(subject, session) {
+        const [web] = await session.runToolCalls([{ name: this.name, args: { query: subject } }]);
+        return { web };
     }
 }
 

@@ -19,7 +19,9 @@ class TimedStore {
         options = ObjectUtil.guaranteeObject(options);
 
         this.items = new Map();
+        this._expiries = new Map();
 
+        this.ttl = options.ttl ?? 0;
         this.sweepInterval = options.sweepInterval ?? 0;
         this.enableSweep = shouldEnableSweep(options, this.sweepInterval);
 
@@ -60,11 +62,35 @@ class TimedStore {
             return null;
         }
 
+        if (this._isExpired(id)) {
+            this.items.delete(id);
+            this._expiries.delete(id);
+            return null;
+        }
+
         return this.items.get(id) ?? null;
     }
 
     getItem(key) {
         return this.findItem(key);
+    }
+
+    setItem(key, value, ttl = this.ttl) {
+        const id = this.constructor._getId(key);
+
+        if (id == null) {
+            return false;
+        }
+
+        this.items.set(id, value);
+
+        if (ttl > 0) {
+            this._expiries.set(id, Date.now() + ttl);
+        } else {
+            this._expiries.delete(id);
+        }
+
+        return true;
     }
 
     removeItem(key) {
@@ -76,12 +102,25 @@ class TimedStore {
 
         const id = this.constructor._getId(key);
         this.items.delete(id);
+        this._expiries.delete(id);
 
         return item;
     }
 
+    sweepItems() {
+        const now = Date.now();
+
+        for (const [id, expiresAt] of this._expiries) {
+            if (expiresAt <= now) {
+                this._expiries.delete(id);
+                this.items.delete(id);
+            }
+        }
+    }
+
     clear() {
         this.items.clear();
+        this._expiries.clear();
         return true;
     }
 
@@ -102,6 +141,11 @@ class TimedStore {
         }
 
         return target;
+    }
+
+    _isExpired(id, now = Date.now()) {
+        const expiresAt = this._expiries.get(id);
+        return typeof expiresAt === "number" && expiresAt <= now;
     }
 
     _onSweepError() {}

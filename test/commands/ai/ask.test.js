@@ -625,7 +625,7 @@ describe("a command", () => {
                 call("execute_javascript", { code: "const perSec = 144 * 20; perSec" }),
                 call("fetch_recent_messages", { limit: 10 }),
                 call("search_messages", { query: "ebf" }),
-                call("search_messages", { query: ".*", isRegex: true }),
+                call("search_messages", {}),
                 call("get_asking_user", {})
             ]),
             answer(["2880."]),
@@ -678,7 +678,7 @@ describe("a command", () => {
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("compute it", recorder));
 
-        const [js, recent, search, matchAll, user] = bodies[1].body.contents
+        const [js, recent, search, emptySearch, user] = bodies[1].body.contents
             .at(-1)
             .parts.map(part => part.functionResponse.response);
 
@@ -688,7 +688,7 @@ describe("a command", () => {
         expect(search.count).toBe(1);
         expect(search.messages[0].content).toBe("the ebf is weird");
         expect(search.messages[0].source).toBe("https://discord.com/channels/guild-1/channel-1/3");
-        expect(matchAll.error).toContain("Match-all");
+        expect(emptySearch.error).toContain("Provide a search query or at least one filter");
         expect(user).toMatchObject({ id: askerId, roles: ["Member"] });
 
         expect(fetchCalls[0].options).toEqual({ checkAccess: true, user_id: askerId });
@@ -1317,9 +1317,10 @@ describe("a command", () => {
         const question = Util.first(bodies).body.contents.at(-1);
 
         expect(question.parts[0].text).toBe("who is tung tung tung shaur");
-        expect(question.parts[1].text).toContain("Automatic lookup");
-        expect(question.parts[1].text).toContain("An Italian brainrot meme.");
-        expect(question.parts[1].text).toContain("https://example.test/tung");
+        expect(question.parts[1].text).toContain("Discord context");
+        expect(question.parts[2].text).toContain("Automatic lookup");
+        expect(question.parts[2].text).toContain("An Italian brainrot meme.");
+        expect(question.parts[2].text).toContain("https://example.test/tung");
 
         const repeated = bodies[1].body.contents.at(-1).parts[0].functionResponse.response;
         expect(repeated).toMatchObject({ repeated: true });
@@ -2209,7 +2210,7 @@ describe("a command", () => {
         const [button] = buttonsOf(final),
             session = runtime.client.interactionHandler.getSession(button.custom_id.split(":").at(-1));
 
-        expect(session.spec.history.at(-1)).toMatchObject({ role: "model", expert: true });
+        expect(session.component.conversation.turns.at(-1)).toMatchObject({ role: "model", expert: true });
     });
 
     test("passes recipe roles and merged variants through and shows the recipe card", async () => {

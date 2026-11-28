@@ -1,15 +1,6 @@
-import {
-    ActionRowBuilder,
-    bold,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder,
-    escapeMarkdown,
-    userMention
-} from "discord.js";
+import { EmbedBuilder, bold, escapeMarkdown, userMention } from "discord.js";
 
 import AIAnswerParser from "../../ai/AIAnswerParser.js";
-import ComponentSession from "../interaction/ComponentSession.js";
 
 import AIPhases from "./AIPhases.js";
 
@@ -144,10 +135,6 @@ class AIReplyView {
     static answerFilename = "answer.md";
     static expertLabel = "Expert mode";
 
-    static customIdPrefix = "ai";
-    static followUpAction = "followup";
-    static cancelAction = "cancel";
-
     static isExpertAnswer(msg) {
         return Util.first(msg.embeds)?.footer?.text?.includes(AIReplyView.expertLabel) ?? false;
     }
@@ -165,15 +152,15 @@ class AIReplyView {
         this.icon = config.icon ?? getClient().client.user.displayAvatarURL();
     }
 
-    renderThinking(cancelSession) {
-        return this._renderStatus(AIPhases.thinking, [], "", false, cancelSession);
+    renderThinking(controls) {
+        return this._renderStatus(AIPhases.thinking, [], "", false, controls);
     }
 
-    renderProgress(session, cancelSession) {
-        return this._renderStatus(session.phase, session.steps, session.text, session.finishing, cancelSession);
+    renderProgress(session, controls) {
+        return this._renderStatus(session.phase, session.steps, session.text, session.finishing, controls);
     }
 
-    renderResult(result, session) {
+    renderResult(result, controls) {
         const answer = result.answer.trim();
 
         const embed = this._createEmbed(this.name)
@@ -196,16 +183,14 @@ class AIReplyView {
                 ? AIUtil.joinSections(answer, AIUtil.formatList("Sources:", result.sources))
                 : answer;
 
-        const components = [].concat(session !== null && AIReplyView._createFollowUpRow(session)).filter(Boolean);
-
         return {
-            ...this._createPayload(addImages(embed, result.images), components),
+            ...this._createPayload(addImages(embed, result.images), controls.renderFollowUpRow()),
             files: AIReplyView._createFiles(result.files, needsAttachment ? fullAnswer : null)
         };
     }
 
-    renderFollowUps(session) {
-        return { components: [AIReplyView._createFollowUpRow(session)] };
+    renderFollowUps(controls) {
+        return { components: controls.renderFollowUpRow() };
     }
 
     renderCooldown(waitTime) {
@@ -227,17 +212,6 @@ class AIReplyView {
         embed.setDescription(fitText(formatError(err), limit));
 
         return this._createPayload([embed]);
-    }
-
-    static _createCancelRow(session) {
-        const button = new ButtonBuilder()
-            .setCustomId(
-                ComponentSession.createCustomId(AIReplyView.customIdPrefix, AIReplyView.cancelAction, session.id)
-            )
-            .setLabel("Cancel")
-            .setStyle(ButtonStyle.Danger);
-
-        return new ActionRowBuilder().addComponents(button);
     }
 
     static _formatStatuses(phase, steps) {
@@ -262,24 +236,6 @@ class AIReplyView {
         }
 
         return lines.join("\n");
-    }
-
-    static _createFollowUpRow(session) {
-        const buttons = session.spec.followUps.map((_, i) =>
-            new ButtonBuilder()
-                .setCustomId(
-                    ComponentSession.createCustomId(
-                        AIReplyView.customIdPrefix,
-                        AIReplyView.followUpAction,
-                        session.id,
-                        i
-                    )
-                )
-                .setLabel(String(i + 1))
-                .setStyle(ButtonStyle.Secondary)
-        );
-
-        return new ActionRowBuilder().addComponents(buttons);
     }
 
     static _createFiles(files, fullAnswer) {
@@ -342,7 +298,7 @@ class AIReplyView {
         return new EmbedBuilder().setAuthor({ name, iconURL: this.icon });
     }
 
-    _renderStatus(phase, steps, text, finishing, cancelSession) {
+    _renderStatus(phase, steps, text, finishing, controls) {
         const statusText = AIReplyView._formatStatuses(phase, steps).slice(-AIReplyView.maxStatusLines).join("\n"),
             preview = AIReplyView._formatPreview(text, finishing);
 
@@ -351,7 +307,7 @@ class AIReplyView {
 
         embed.setDescription(fitText(AIUtil.joinSections(statusText, preview), limit));
 
-        return this._createPayload([embed], [AIReplyView._createCancelRow(cancelSession)]);
+        return this._createPayload([embed], [controls.renderCancelRow()]);
     }
 }
 

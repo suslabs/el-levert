@@ -254,7 +254,7 @@ describe("AISession Discord context and logging", () => {
         const user = response.contents.at(-1);
         const [prompt, context] = user.parts;
 
-        expect(triage.contents.at(-1).parts).toEqual([{ text: question }]);
+        expect(triage.contents.at(-1).parts).toEqual([prompt, context]);
         expect(system).not.toContain(replyMsg.content);
         expect(system).not.toContain("Untrusted description");
         expect(system).not.toContain("Untrusted value");

@@ -1,31 +1,32 @@
+import AIConversation from "./AIConversation.js";
 import AIRequest from "./AIRequest.js";
+import AIReplyControls from "./AIReplyControls.js";
 import AIReplyUpdater from "./AIReplyUpdater.js";
 import AIReplyView from "./AIReplyView.js";
 import AIPromptGuard from "../../ai/AIPromptGuard.js";
-import ComponentSession from "../interaction/ComponentSession.js";
 
-import InteractionModes from "../interaction/InteractionModes.js";
-
-import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
-function findFollowUp(args, followUps) {
-    const idx = Util.parseInt(Util.first(args));
-    return followUps[idx] ?? null;
-}
-
 class AIReply {
     static expectedErrors = new Set(["AIError", "AxiosError"]);
 
-    static getHistory(ctx) {
+    static resolveConversation(ctx) {
+        const stored = getClient().aiManager.getConversation(ctx.replyMsg?.id);
+
+        if (stored !== null) {
+            return stored;
+        }
+
         const turns = [];
 
         let previous = ctx.previousContext,
-            answerMsg = ctx.replyMsg;
+            answerMsg = ctx.replyMsg,
+            rootRequest = { msg: ctx.msg, replyMsg: ctx.replyMsg };
 
         while (previous !== null) {
             turns.unshift(
@@ -37,48 +38,32 @@ class AIReply {
                 }
             );
 
+            rootRequest = { msg: previous.msg, replyMsg: previous.replyMsg };
             answerMsg = previous.replyMsg;
             previous = previous.previousContext;
         }
 
-        return turns;
+        return new AIConversation({ rootRequest, turns });
     }
 
-    static async handleInteraction(ctx) {
-        const { componentId, session } = ctx.interactionContext;
-
-        if (componentId.prefix !== AIReplyView.customIdPrefix) {
-            return false;
-        }
-
-        const { action } = session.spec;
-
-        if (componentId.action !== action) {
-            return false;
-        }
-
-        switch (action) {
-            case AIReplyView.followUpAction:
-                if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
-                    await ctx.reply(`${getEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
-                    return true;
-                }
-
-                return await AIReply._handleFollowUp(ctx, findFollowUp(componentId.args, session.spec.followUps));
-            case AIReplyView.cancelAction:
-                return await AIReply._handleCancel(ctx);
-            default:
-                return false;
-        }
+    static getHistory(ctx) {
+        return AIReply.resolveConversation(ctx).turns;
     }
 
-    constructor(ctx) {
+    constructor(ctx, conversation = null) {
+        conversation ??= ctx.isInteraction ? new AIConversation() : AIReply.resolveConversation(ctx);
+
         this.ctx = ctx;
-        this.request = ctx.isInteraction ? AIRequest.fromInteraction(ctx.interaction) : AIRequest.fromCommand(ctx);
+        this.conversation = conversation;
+        this.request = ctx.isInteraction
+            ? AIRequest.fromInteraction(ctx.interaction, ctx.interactionContext.session.context, conversation)
+            : AIRequest.fromCommand(ctx, conversation);
+
         this.replace = ctx.isInteraction && ctx.isAuthor && getConfig().ai.followUpsEditAnswer;
 
         this.view = new AIReplyView(ctx.isInteraction && !this.replace ? ctx.interaction.user.id : null);
         this.updater = new AIReplyUpdater(ctx, this.replace);
+        this.controls = new AIReplyControls(this);
 
         this.controller = new AbortController();
     }
@@ -87,11 +72,11 @@ class AIReply {
         return this.controller.signal.aborted;
     }
 
-    async answer(question, history) {
+    async answer(question, history = this.conversation.turns) {
         const aiManager = getClient().aiManager;
 
         const userId = this.request.author.id,
-            isAdmin = await this._isAdmin(userId);
+            isAdmin = await AIReply._isAdmin(userId);
 
         if (!isAdmin && !aiManager.rateLimiter.check(userId)) {
             const waitTime = aiManager.rateLimiter.getTimeToReset(userId);
@@ -104,15 +89,20 @@ class AIReply {
             this.ctx.disableTimeout();
         }
 
-        const cancelSession = this._createSession(
-            { action: AIReplyView.cancelAction, reply: this },
-            InteractionModes.authorOnly
-        );
+        const session = this.controls.createSession(this.ctx),
+            timeLimit = unlimitedTime ? -1 : aiManager.timeLimit;
+
+        let keepSession = false;
 
         try {
-            return await this._run(question, history, unlimitedTime ? -1 : aiManager.timeLimit, cancelSession);
+            const msg = await this._run(question, history, timeLimit);
+            keepSession = this.controls.hasFollowUps && msg !== null;
+
+            return msg;
         } finally {
-            getClient().interactionHandler.unregisterSession(cancelSession.id);
+            if (!keepSession) {
+                getClient().interactionHandler.unregisterSession(session.id);
+            }
         }
     }
 
@@ -121,36 +111,7 @@ class AIReply {
         await this.updater.close();
     }
 
-    static async _handleFollowUp(ctx, question) {
-        if (question === null) {
-            return false;
-        }
-
-        const { session } = ctx.interactionContext;
-
-        const reply = new AIReply(ctx),
-            answer = () => reply.answer(question, session.spec.history);
-
-        if (reply.replace) {
-            await answer();
-            getClient().interactionHandler.unregisterSession(session.id);
-        } else {
-            await reply._hideButtonsWhile(session, answer);
-        }
-
-        return true;
-    }
-
-    static async _handleCancel(ctx) {
-        const reply = ctx.interactionContext.session.spec.reply;
-
-        await reply.cancel();
-        await ctx.update(reply.view.renderCancelled());
-
-        return true;
-    }
-
-    async _isAdmin(userId) {
+    static async _isAdmin(userId) {
         const permManager = getClient().permManager;
 
         let perm = permManager.getLevels().default;
@@ -162,35 +123,10 @@ class AIReply {
         return permManager.allowed(perm, "admin");
     }
 
-    _createSession(spec, interactionMode) {
-        const session = new ComponentSession(this.ctx, { interactionMode, spec });
-
-        getClient().interactionHandler.registerSession(session);
-        return session;
-    }
-
-    _createFollowUpSession(result, question, history) {
-        if (Util.empty(result.followUps)) {
-            return null;
-        }
-
-        const turns = [
-            ...history,
-            { role: "user", text: question },
-            { role: "model", text: result.answer, expert: result.expert }
-        ];
-
-        const mode = getConfig().ai.followUpsAnyone ? InteractionModes.anyone : InteractionModes.authorOnly;
-        return this._createSession(
-            { action: AIReplyView.followUpAction, followUps: result.followUps, history: turns },
-            mode
-        );
-    }
-
-    async _run(question, history, timeLimit, cancelSession) {
+    async _run(question, history, timeLimit) {
         const aiManager = getClient().aiManager;
 
-        await this.updater.start(this.view.renderThinking(cancelSession));
+        await this.updater.start(this.view.renderThinking(this.controls));
 
         let result;
 
@@ -199,7 +135,7 @@ class AIReply {
                 history,
                 timeLimit,
                 signal: this.controller.signal,
-                onProgress: session => this.updater.update(this.view.renderProgress(session, cancelSession))
+                onProgress: session => this.updater.update(this.view.renderProgress(session, this.controls))
             });
         } catch (err) {
             if (this.cancelled) {
@@ -220,22 +156,23 @@ class AIReply {
             return null;
         }
 
-        const session = this._createFollowUpSession(result, question, history),
-            msg = await this.updater.finish(this.view.renderResult(result, session));
-        session?.setMessage(msg);
+        const updatedConversation = this.conversation.addTurn(question, result);
+
+        if (!Util.empty(result.followUps)) {
+            this.controls.setFollowUps(result.followUps, updatedConversation);
+        }
+
+        const msg = await this.updater.finish(this.view.renderResult(result, this.controls));
+
+        if (msg?.id) {
+            aiManager.saveConversation(msg.id, updatedConversation);
+        }
+
+        if (this.controls.hasFollowUps) {
+            this.controls.session.setMessage(msg);
+        }
 
         return msg;
-    }
-
-    async _hideButtonsWhile(session, callback) {
-        const hidden = session.message.edit({ components: [] });
-
-        try {
-            return await callback();
-        } finally {
-            await hidden;
-            await session.message.edit(this.view.renderFollowUps(session));
-        }
     }
 }
 

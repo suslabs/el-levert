@@ -1,8 +1,12 @@
 import SourceTool from "../SourceTool.js";
+import ReadWikiTool from "./ReadWikiTool.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
 import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
 
+import { getClient } from "../../../../LevertClient.js";
+
+import Util from "../../../../util/Util.js";
 import ToolParams from "../../../../util/ai/ToolParams.js";
 
 class SearchWikiTool extends SourceTool {
@@ -31,6 +35,9 @@ class SearchWikiTool extends SourceTool {
     static defaultLimit = 5;
     static maxLimit = 8;
 
+    static lookupArticleChars = 3000;
+    static lookupSpec = Object.freeze({ order: 1 });
+
     getStatus(args) {
         return `Searching ${this.source.name} for "${this.formatArg(args.query)}"`;
     }
@@ -43,6 +50,24 @@ class SearchWikiTool extends SourceTool {
 
         const results = await this.source.search(query, { language, limit, timeout: session.toolTimeout() });
         return { query, language, results };
+    }
+
+    async preLookup(subject, session) {
+        const [wikipedia] = await session.runToolCalls([{ name: this.name, args: { query: subject } }]),
+            top = Util.first(wikipedia.results ?? []);
+
+        let article = null;
+
+        if (typeof top !== "undefined" && getClient().aiManager.tools.get(ReadWikiTool.info.name, session) !== null) {
+            [article] = await session.runToolCalls([
+                {
+                    name: ReadWikiTool.info.name,
+                    args: { title: top.title, maxChars: SearchWikiTool.lookupArticleChars }
+                }
+            ]);
+        }
+
+        return { wikipedia, article };
     }
 }
 
