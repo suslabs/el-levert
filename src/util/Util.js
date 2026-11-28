@@ -243,35 +243,19 @@ let Util = {
 
     _leadingSpacesRegex: /^\s*/,
     _trailingSpacesRegex: /\s*$/,
-    capitalize: str => {
+    _transformFirstChar: (str, transform) => {
         str = String(str);
 
         const leading = str.match(Util._leadingSpacesRegex)[0],
             trailing = str.match(Util._trailingSpacesRegex)[0];
 
         const content = str.slice(leading.length, str.length - trailing.length);
-
-        if (content === "") {
-            return str;
-        } else {
-            return leading + content[0].toUpperCase() + content.slice(1) + trailing;
-        }
+        return Util.empty(content) ? str : leading + transform(content[0]) + content.slice(1) + trailing;
     },
 
-    uncapitalize: str => {
-        str = String(str);
+    capitalize: str => Util._transformFirstChar(str, char => char.toUpperCase()),
 
-        const leading = str.match(Util._leadingSpacesRegex)[0],
-            trailing = str.match(Util._trailingSpacesRegex)[0];
-
-        const content = str.slice(leading.length, str.length - trailing.length);
-
-        if (content === "") {
-            return str;
-        } else {
-            return leading + content[0].toLowerCase() + content.slice(1) + trailing;
-        }
-    },
+    uncapitalize: str => Util._transformFirstChar(str, char => char.toLowerCase()),
 
     toggleCase: str => {
         str = String(str);

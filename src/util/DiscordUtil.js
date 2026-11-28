@@ -59,6 +59,13 @@ let DiscordUtil = {
         return matches.map(match => match[1]);
     },
 
+    parseChannelId: value => {
+        const text = String(value ?? "");
+        return Util.first(DiscordUtil.findChannelIds(text)) ?? Util.first(DiscordUtil.findUserIds(text)) ?? null;
+    },
+
+    parseUserId: value => Util.first(DiscordUtil.findUserIds(String(value ?? ""))) ?? null,
+
     formatUser: (user, id = null, discord = false, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -233,8 +240,8 @@ let DiscordUtil = {
             ext = groups.ext ?? "",
             search = groups.search ?? "";
 
-        const normalizedSearch = search.replaceAll("&amp;", "&"),
-            params = normalizedSearch.length > 1 ? new URLSearchParams(normalizedSearch.slice(1)) : null;
+        const decodedSearch = search.replaceAll("&amp;", "&"),
+            params = decodedSearch.length > 1 ? new URLSearchParams(decodedSearch.slice(1)) : null;
 
         return {
             prefix: groups.prefix,
@@ -286,17 +293,22 @@ let DiscordUtil = {
         return DiscordUtil.attachUrlRegex.test(str);
     },
 
-    attachRefreshRoute: "/attachments/refresh-urls",
-    attachRefreshLimit: 50,
     attachExpiryBufferMs: (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli,
+    attachSignatureKeys: Object.freeze(["ex", "is", "hm"]),
+
+    _hasAttachSignature: info => {
+        return info != null && DiscordUtil.attachSignatureKeys.every(key => Util.nonemptyString(info[key]));
+    },
 
     normalizeAttachmentUrl: url => {
         if (!Util.nonemptyString(url)) {
             return "";
         }
 
-        const decoded = url.trim().replaceAll("&amp;", "&"),
-            info = DiscordUtil.parseAttachmentUrl(decoded);
+        const trimmed = url.trim(),
+            decoded = trimmed.replaceAll("&amp;", "&");
+
+        const info = DiscordUtil.parseAttachmentUrl(decoded);
 
         if (info === null || Util.nonemptyString(info.protocol)) {
             return decoded;
@@ -313,12 +325,9 @@ let DiscordUtil = {
         }
 
         const base = `https://cdn.discordapp.com/attachments/${info.serverId}/${info.channelId}/${info.file}`;
-
-        if (!Util.nonemptyString(info.ex) || !Util.nonemptyString(info.is) || !Util.nonemptyString(info.hm)) {
-            return base;
-        }
-
-        return `${base}?ex=${info.ex}&is=${info.is}&hm=${info.hm}`;
+        return DiscordUtil._hasAttachSignature(info)
+            ? HTTPUtil.appendQuery(base, { ex: info.ex, is: info.is, hm: info.hm })
+            : base;
     },
 
     isAttachmentExpired: (input, now = Date.now(), bufferMs = DiscordUtil.attachExpiryBufferMs) => {
@@ -326,9 +335,7 @@ let DiscordUtil = {
 
         if (info == null) {
             return false;
-        }
-
-        if (!Util.nonemptyString(info.ex) || !Util.nonemptyString(info.is) || !Util.nonemptyString(info.hm)) {
+        } else if (!DiscordUtil._hasAttachSignature(info)) {
             return true;
         }
 
@@ -336,125 +343,41 @@ let DiscordUtil = {
         return !Number.isFinite(expiresAt) || expiresAt <= now + bufferMs;
     },
 
-    _postAttachmentRefresh: async (rest, urls) => {
-        const refreshed = new Map();
-
-        for (let i = 0; i < urls.length; i += DiscordUtil.attachRefreshLimit) {
-            const batch = urls.slice(i, i + DiscordUtil.attachRefreshLimit);
-
-            const data = await rest.post(DiscordUtil.attachRefreshRoute, {
-                body: { attachment_urls: batch }
-            });
-
-            for (const entry of data?.refreshed_urls ?? []) {
-                refreshed.set(entry.original, entry.refreshed);
-            }
-        }
-
-        return refreshed;
-    },
-
-    refreshAttachmentUrls: async (rest, urls) => {
-        urls = ArrayUtil.guaranteeArray(urls);
-
-        if (Util.empty(urls)) {
-            return [];
-        }
-
-        const normalizedUrls = urls.map(url => DiscordUtil.normalizeAttachmentUrl(url)),
-            requestUrls = normalizedUrls.filter(Util.nonemptyString);
-
-        if (Util.empty(requestUrls)) {
-            return normalizedUrls.map(() => null);
-        }
-
-        const refreshed = await DiscordUtil._postAttachmentRefresh(rest, requestUrls),
-            fallbackTargets = [];
-
-        for (const url of ArrayUtil.unique(requestUrls)) {
-            if (refreshed.get(url) != null) {
-                continue;
-            }
-
-            const canonical = DiscordUtil.canonicalAttachmentUrl(url);
-
-            if (Util.nonemptyString(canonical) && canonical !== url) {
-                fallbackTargets.push({ original: url, canonical });
-            }
-        }
-
-        if (!Util.empty(fallbackTargets)) {
-            const canonicalUrls = ArrayUtil.unique(fallbackTargets.map(target => target.canonical)),
-                fallbackRefreshed = await DiscordUtil._postAttachmentRefresh(rest, canonicalUrls);
-
-            for (const target of fallbackTargets) {
-                const resolved = fallbackRefreshed.get(target.canonical);
-
-                if (resolved != null) {
-                    refreshed.set(target.original, resolved);
-                }
-            }
-        }
-
-        return normalizedUrls.map(url => refreshed.get(url) ?? null);
-    },
-
-    refreshAttachmentUrlsInText: async (rest, text, options) => {
+    collectAttachmentUrls: (input, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (rest == null || !Util.nonemptyString(text)) {
-            return text;
-        }
-
         const onlyExpired = options.onlyExpired ?? true,
-            now = options.now ?? Date.now(),
-            matches = DiscordUtil.findAttachmentUrls(text);
+            now = options.now ?? Date.now();
 
-        if (Util.empty(matches)) {
-            return text;
+        const texts = ArrayUtil.guaranteeArray(input, null, true).filter(Util.nonemptyString);
+
+        return ArrayUtil.unique(
+            texts
+                .flatMap(text => DiscordUtil.findAttachmentUrls(text))
+                .filter(info => !onlyExpired || DiscordUtil.isAttachmentExpired(info, now))
+                .map(info => DiscordUtil.normalizeAttachmentUrl(info.prefix + info.search))
+                .filter(Util.nonemptyString)
+        );
+    },
+
+    replaceAttachmentUrlsInText: (input, replacements) => {
+        if (!(replacements instanceof Map) || Util.empty(replacements)) {
+            return input;
         }
 
-        const targets = [];
-
-        for (const info of matches) {
-            if (onlyExpired && !DiscordUtil.isAttachmentExpired(info, now)) {
-                continue;
+        const replaceOne = text => {
+            if (!Util.nonemptyString(text)) {
+                return text;
             }
 
-            const normalized = DiscordUtil.normalizeAttachmentUrl(info.prefix + info.search);
+            DiscordUtil.attachUrlRegex.lastIndex = 0;
+            return text.replace(
+                DiscordUtil.attachUrlRegex,
+                match => replacements.get(DiscordUtil.normalizeAttachmentUrl(match)) ?? match
+            );
+        };
 
-            if (Util.nonemptyString(normalized)) {
-                targets.push(normalized);
-            }
-        }
-
-        const uniqueTargets = ArrayUtil.unique(targets);
-
-        if (Util.empty(uniqueTargets)) {
-            return text;
-        }
-
-        const refreshedList = await DiscordUtil.refreshAttachmentUrls(rest, uniqueTargets),
-            replacements = new Map();
-
-        for (let i = 0; i < uniqueTargets.length; i++) {
-            const resolved = refreshedList[i];
-
-            if (Util.nonemptyString(resolved)) {
-                replacements.set(uniqueTargets[i], resolved);
-            }
-        }
-
-        if (Util.empty(replacements)) {
-            return text;
-        }
-
-        DiscordUtil.attachUrlRegex.lastIndex = 0;
-
-        return text.replace(DiscordUtil.attachUrlRegex, match => {
-            const normalized = DiscordUtil.normalizeAttachmentUrl(match);
-            return replacements.get(normalized) ?? match;
-        });
+        return Array.isArray(input) ? input.map(replaceOne) : replaceOne(input);
     },
 
     discordEpoch: 1420070400000,
@@ -576,7 +499,9 @@ let DiscordUtil = {
         blocks.push(bodyParts.join("\n"));
 
         if (!Util.empty(embedData.fields)) {
-            embedData.fields.forEach((field, i) => {
+            for (let i = 0; i < embedData.fields.length; i++) {
+                const field = embedData.fields[i];
+
                 ArrayUtil.wipeArray(fieldParts);
 
                 if (!Util.empty(field.name)) {
@@ -593,7 +518,7 @@ let DiscordUtil = {
                 }
 
                 blocks.push(fieldParts.join("\n"));
-            });
+            }
         }
 
         if (!Util.empty(embedData.footer?.text)) {
@@ -617,7 +542,7 @@ let DiscordUtil = {
 
         blocks.push(footerParts.join("\n"));
 
-        blocks = blocks.filter(part => part !== "");
+        blocks = blocks.filter(part => !Util.empty(part));
         return blocks.join("\n\n");
     },
 
@@ -985,7 +910,7 @@ let DiscordUtil = {
                     const part = str.slice(i, i + length);
 
                     if (part === pattern) {
-                        const hasContentAfter = part.trim() !== "";
+                        const hasContentAfter = !Util.empty(part.trim());
 
                         if (hasContentAfter) {
                             stack[stack.length - 1] === pattern ? stack.pop() : stack.push(pattern);
@@ -1076,10 +1001,10 @@ let DiscordUtil = {
     openAttachment: async (msg, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
-        const allowedContentType = options.allowedContentType ?? [],
-            allowedContentTypes = options.allowedContentTypes ?? [];
-
-        const ctypes = [].concat(allowedContentType, allowedContentTypes);
+        const ctypes = ArrayUtil.compact([
+            ...ArrayUtil.guaranteeArray(options.allowedContentType, null, true),
+            ...ArrayUtil.guaranteeArray(options.allowedContentTypes, null, true)
+        ]);
 
         const attach = DiscordUtil.getFirstAttachment(msg),
             url = msg.fileUrl ?? attach?.url;

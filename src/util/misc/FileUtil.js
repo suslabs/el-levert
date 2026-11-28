@@ -4,11 +4,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import Util from "../Util.js";
 
-function getPlatformKey() {
-    return process.platform === "win32" ? "win32" : "unix";
-}
-
 const FileUtil = Object.freeze({
+    _getPlatformKey: () => (process.platform === "win32" ? "win32" : "unix"),
+
     resolve: (...parts) => {
         const projRoot = globalThis.projRoot ?? process.cwd();
 
@@ -59,7 +57,7 @@ const FileUtil = Object.freeze({
     looksLikeAbsolutePath: value => {
         value = FileUtil._normalizePathValue(value);
 
-        const exp = FileUtil._absolutePathRegexes[getPlatformKey()];
+        const exp = FileUtil._absolutePathRegexes[FileUtil._getPlatformKey()];
 
         if (Util.empty(value)) {
             return false;
@@ -88,8 +86,9 @@ const FileUtil = Object.freeze({
     looksLikeRelativePath: value => {
         value = FileUtil._normalizePathValue(value);
 
-        const absoluteExp = FileUtil._absolutePathRegexes[getPlatformKey()],
-            exps = FileUtil._relativePathRegexes[getPlatformKey()];
+        const key = FileUtil._getPlatformKey(),
+            absoluteExp = FileUtil._absolutePathRegexes[key],
+            exps = FileUtil._relativePathRegexes[key];
 
         if (Util.empty(value) || FileUtil._fileUrlRegex.test(value) || absoluteExp.test(value)) {
             return false;

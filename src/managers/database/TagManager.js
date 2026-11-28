@@ -1158,7 +1158,7 @@ class TagManager extends DBManager {
                 return null;
             }
 
-            const urls = await DiscordUtil.refreshAttachmentUrls(getClient().client.rest, value);
+            const urls = await getClient().refreshAttachmentUrls(value);
             fileUrl = Util.first(urls);
 
             if (fileUrl === null) {

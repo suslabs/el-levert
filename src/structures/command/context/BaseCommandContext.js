@@ -44,27 +44,6 @@ class BaseCommandContext extends BaseStructure {
         return false;
     }
 
-    _clone(overrides) {
-        overrides = ObjectUtil.guaranteeObject(overrides);
-
-        const context = new this.constructor({
-            ...this,
-            ...overrides,
-            _parentContext: this
-        });
-
-        context._parentContext = this;
-        context.replied = overrides.replied ?? this.replied;
-        context.timeoutDisabled = overrides.timeoutDisabled ?? this.timeoutDisabled;
-        context._disableTimeoutHook = this._disableTimeoutHook;
-
-        if (typeof this._childClone === "function") {
-            return this._childClone.call(this, context, overrides) ?? context;
-        }
-
-        return context;
-    }
-
     withArgs(argsText, overrides) {
         overrides = ObjectUtil.guaranteeObject(overrides);
 
@@ -95,6 +74,27 @@ class BaseCommandContext extends BaseStructure {
         this._disableTimeoutHook?.();
 
         return this;
+    }
+
+    _clone(overrides) {
+        overrides = ObjectUtil.guaranteeObject(overrides);
+
+        const context = new this.constructor({
+            ...this,
+            ...overrides,
+            _parentContext: this
+        });
+
+        context._parentContext = this;
+        context.replied = overrides.replied ?? this.replied;
+        context.timeoutDisabled = overrides.timeoutDisabled ?? this.timeoutDisabled;
+        context._disableTimeoutHook = this._disableTimeoutHook;
+
+        if (typeof this._childClone === "function") {
+            return this._childClone.call(this, context, overrides) ?? context;
+        }
+
+        return context;
     }
 }
 

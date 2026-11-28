@@ -1,6 +1,8 @@
 import TextCommandContext from "./TextCommandContext.js";
 
+import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import TypeTester from "../../../util/TypeTester.js";
 
 class CommandContext extends TextCommandContext {
     static defaultValues = {
@@ -132,7 +134,22 @@ class CommandContext extends TextCommandContext {
         this.markReplied();
 
         if (this.isInteraction) {
-            return await this.interactionContext.reply(data, options);
+            const reply = await this.interactionContext.reply(data, options);
+
+            if (
+                !options.ephemeral &&
+                TypeTester.isObject(reply) &&
+                Util.nonemptyString(reply.id) &&
+                this.handler !== null &&
+                this.handler.hasReplyTracker &&
+                this.msg !== null &&
+                this.command?.continueOnReply &&
+                this.handler.replyTracker.findTriggerId("reply", reply.id) === null
+            ) {
+                this.handler.replyTracker.addReply(this.msg, reply);
+            }
+
+            return reply;
         } else if (this.handler != null) {
             return await this.handler.contextReply(this, data, options);
         } else if (this.msg != null) {

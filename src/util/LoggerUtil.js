@@ -96,7 +96,7 @@ const LoggerUtil = Object.freeze({
         const summary = Number.isInteger(status) && status >= 100 && status <= 599 ? `${type}, HTTP ${status}` : type,
             message = Util.nonemptyString(err?.message) ? redactText(err.message) : "";
 
-        return message === "" ? summary : `${summary}: ${message}`;
+        return Util.empty(message) ? summary : `${summary}: ${message}`;
     },
 
     formatLog(str, splitLength = 80, maxLength = 1000, redactText = LoggerUtil.redactText) {
@@ -120,7 +120,7 @@ const LoggerUtil = Object.freeze({
                     return ` error: ${redactText(err.message)}`;
                 }
             case "string":
-                if (str === "") {
+                if (Util.empty(str)) {
                     return " none";
                 }
 

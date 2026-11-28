@@ -22,6 +22,8 @@ const ArrayUtil = Object.freeze({
             : new Array(length).fill(obj);
     },
 
+    compact: array => ArrayUtil.guaranteeArray(array, null, true).filter(Boolean),
+
     guaranteeSet: obj => {
         if (obj instanceof Set) {
             return obj;

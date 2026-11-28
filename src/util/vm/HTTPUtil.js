@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import dns from "node:dns";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -8,25 +9,25 @@ import { fileURLToPath } from "node:url";
 import axios from "axios";
 
 import Util from "../Util.js";
+import TypeTester from "../TypeTester.js";
 import ArrayUtil from "../ArrayUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
 
-import { getHttpStatusText, httpStatusCodes } from "../misc/HttpStatusCodes.js";
+import { getHttpStatusText, httpStatusCodes, isSuccessStatus } from "../misc/HttpStatusCodes.js";
 
 import UtilError from "../../errors/UtilError.js";
 
-function createFileResponseError(message, status, req) {
-    return {
-        message,
-        response: {
-            status,
-            statusText: getHttpStatusText(status)
-        },
-        config: req
-    };
-}
-
 const HTTPUtil = Object.freeze({
+    _createFileResponseError: (message, status, req) => {
+        return {
+            message,
+            response: {
+                status,
+                statusText: getHttpStatusText(status)
+            },
+            config: req
+        };
+    },
     protocolRegex: /^[^/:]+:\/*$/,
     leadingSlashRegex: /^[/]+/,
     trailingSlashRegex: /[/]+$/,
@@ -185,7 +186,11 @@ const HTTPUtil = Object.freeze({
             try {
                 filePath = fileURLToPath(req.url);
             } catch {
-                throw createFileResponseError(`Invalid file URL format: ${req.url}`, httpStatusCodes.BAD_REQUEST, req);
+                throw HTTPUtil._createFileResponseError(
+                    `Invalid file URL format: ${req.url}`,
+                    httpStatusCodes.BAD_REQUEST,
+                    req
+                );
             }
 
             try {
@@ -193,13 +198,13 @@ const HTTPUtil = Object.freeze({
                     hasLimit = maxDownloadSize !== -1 && Number.isFinite(maxDownloadSize);
 
                 if (!stat.isFile()) {
-                    throw createFileResponseError(
+                    throw HTTPUtil._createFileResponseError(
                         `Path is not a regular file: ${req.url}`,
                         httpStatusCodes.NOT_FOUND,
                         req
                     );
                 } else if (hasLimit && stat.size > maxDownloadSize) {
-                    throw createFileResponseError(
+                    throw HTTPUtil._createFileResponseError(
                         `File size exceeds maximum download size of ${maxDownloadSize} bytes`,
                         httpStatusCodes.PAYLOAD_TOO_LARGE,
                         req
@@ -237,7 +242,7 @@ const HTTPUtil = Object.freeze({
                     throw err;
                 }
 
-                throw createFileResponseError(
+                throw HTTPUtil._createFileResponseError(
                     `File not found or unreadable at: ${req.url}`,
                     httpStatusCodes.NOT_FOUND,
                     req
@@ -322,6 +327,103 @@ const HTTPUtil = Object.freeze({
     },
 
     getContentType: headers => String(headers?.["content-type"] ?? "").toLowerCase(),
+
+    sniffableContentTypes: new Set(["", "application/octet-stream", "binary/octet-stream"]),
+    headFallbackStatuses: new Set([
+        httpStatusCodes.BAD_REQUEST,
+        httpStatusCodes.FORBIDDEN,
+        httpStatusCodes.METHOD_NOT_ALLOWED,
+        httpStatusCodes.NOT_IMPLEMENTED
+    ]),
+
+    imageSignatures: Object.freeze([
+        { mime: "image/png", offset: 0, bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
+        { mime: "image/jpeg", offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) },
+        { mime: "image/gif", offset: 0, bytes: Buffer.from("GIF8") },
+        {
+            mime: "image/webp",
+            minLength: 12,
+            offset: 0,
+            bytes: Buffer.from("RIFF"),
+            extraOffset: 8,
+            extraBytes: Buffer.from("WEBP")
+        }
+    ]),
+
+    _matchesSignature: (buf, sig) => {
+        if (buf.length < (sig.minLength ?? sig.offset + sig.bytes.length)) {
+            return false;
+        } else if (!buf.subarray(sig.offset, sig.offset + sig.bytes.length).equals(sig.bytes)) {
+            return false;
+        } else if (typeof sig.extraOffset === "number") {
+            return buf.subarray(sig.extraOffset, sig.extraOffset + sig.extraBytes.length).equals(sig.extraBytes);
+        }
+
+        return true;
+    },
+
+    isSniffableContentType: contentType => HTTPUtil.sniffableContentTypes.has(contentType),
+
+    detectImageMimeType: data => {
+        if (data == null) {
+            return null;
+        }
+
+        const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+        return HTTPUtil.imageSignatures.find(sig => HTTPUtil._matchesSignature(buf, sig))?.mime ?? null;
+    },
+
+    getImageMimeType: (headers, data = null) => {
+        const raw = Util.first(HTTPUtil.getContentType(headers).split(";")).trim();
+
+        if (raw.startsWith("image/") || data === null || !HTTPUtil.isSniffableContentType(raw)) {
+            return raw;
+        }
+
+        return HTTPUtil.detectImageMimeType(data) ?? raw;
+    },
+
+    shouldFallbackToGet: res => {
+        if (res === null) {
+            return true;
+        } else if (!isSuccessStatus(res.status)) {
+            return HTTPUtil.headFallbackStatuses.has(res.status);
+        }
+
+        const raw = Util.first(HTTPUtil.getContentType(res.headers).split(";")).trim();
+        return HTTPUtil.isSniffableContentType(raw);
+    },
+
+    buildQuery: params => {
+        const search = new URLSearchParams();
+
+        if (!TypeTester.isObject(params)) {
+            return search;
+        }
+
+        for (const [key, value] of Object.entries(params)) {
+            if (value == null) {
+                continue;
+            }
+
+            if (Array.isArray(value)) {
+                for (const item of value) {
+                    if (item != null) {
+                        search.append(key, String(item));
+                    }
+                }
+            } else {
+                search.append(key, String(value));
+            }
+        }
+
+        return search;
+    },
+
+    appendQuery: (url, params) => {
+        const query = HTTPUtil.buildQuery(params).toString();
+        return Util.empty(query) ? String(url) : `${url}${String(url).includes("?") ? "&" : "?"}${query}`;
+    },
 
     parseRetryAfter: (value, now = Date.now()) => {
         if (value == null) {
