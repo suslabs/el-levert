@@ -1147,12 +1147,14 @@ class TagManager extends DBManager {
 
         const attach = DiscordUtil.getFirstAttachment(msg);
 
-        let fileUrl = msg.fileUrl,
-            attachInfo = msg.attachInfo;
+        let target = msg,
+            openOptions = {
+                allowedContentTypes: fileContentTypes
+            };
 
-        if (attach === null && !Util.nonemptyString(fileUrl)) {
-            const value = t_args?.trim() ?? "";
-            attachInfo = DiscordUtil.parseAttachmentUrl(value);
+        if (attach === null && !Util.nonemptyString(msg.fileUrl)) {
+            const value = t_args?.trim() ?? "",
+                attachInfo = DiscordUtil.parseAttachmentUrl(value);
 
             if (attachInfo === null) {
                 return null;
@@ -1164,21 +1166,16 @@ class TagManager extends DBManager {
                 return null;
             }
 
-            const urls = await getClient().refreshAttachmentUrls(value);
-            fileUrl = Util.first(urls);
-
-            if (fileUrl === null) {
-                throw new TagError("Discord did not refresh attachment URL", value);
-            }
+            target = value;
+            openOptions = {
+                ...openOptions,
+                attachInfo,
+                refresh: true
+            };
         }
 
         try {
-            const res = await DiscordUtil.openAttachment(
-                { file: attach, fileUrl, attachInfo },
-                {
-                    allowedContentTypes: fileContentTypes
-                }
-            );
+            const res = await getClient().openAttachment(target, openOptions);
 
             const contentType = Util.first(res.contentType.split(";")).trim().toLowerCase(),
                 ext = (res.attachInfo?.ext ?? (attach?.name ? path.extname(attach.name) : "")).toLowerCase();

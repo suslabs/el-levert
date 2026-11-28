@@ -1,3 +1,4 @@
+import axios from "axios";
 import discord from "discord.js";
 
 import EventLoader from "../loaders/event/EventLoader.js";
@@ -37,6 +38,10 @@ const {
     Role
 } = discord;
 
+const maxSearchChannels = 500,
+    attachRefreshRoute = "/attachments/refresh-urls",
+    attachRefreshLimit = 50;
+
 const activityTypes = new Map(
     Object.entries(ActivityType)
         .filter(([name, type]) => typeof type === "number" && name !== "Custom")
@@ -44,9 +49,7 @@ const activityTypes = new Map(
 );
 
 function normalizeAttachments(attachments) {
-    attachments = ArrayUtil.guaranteeArray(attachments).filter(item => item != null);
-
-    return attachments.map((attach, i) => {
+    return ArrayUtil.guaranteeArray(attachments, undefined, true).map((attach, i) => {
         if (TypeTester.isObject(attach)) {
             return {
                 id: String(attach.id ?? i),
@@ -55,20 +58,18 @@ function normalizeAttachments(attachments) {
                 proxy_url: attach.proxy_url ?? attach.proxyURL ?? attach.url,
                 ...attach
             };
-        } else {
-            return {
-                id: String(i),
-                filename: `file-${i}`,
-                url: String(attach)
-            };
         }
+
+        return {
+            id: String(i),
+            filename: `file-${i}`,
+            url: String(attach)
+        };
     });
 }
 
 function normalizeEmbeds(embeds) {
-    return ArrayUtil.guaranteeArray(embeds)
-        .filter(item => item != null)
-        .map(embed => DiscordUtil.getBuiltEmbed(embed));
+    return ArrayUtil.guaranteeArray(embeds, undefined, true).map(embed => DiscordUtil.getBuiltEmbed(embed));
 }
 
 class DiscordClient {
@@ -115,14 +116,14 @@ class DiscordClient {
         limit: 50
     };
 
-    static defaultSearchLimit = 25;
-    static maxSearchLimit = 25;
-    static maxSearchChannels = 500;
-    static attachRefreshRoute = "/attachments/refresh-urls";
-    static attachRefreshLimit = 50;
-    static maxSearchIndexWaitMs = (3 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static readMessagePermissions =
-        PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ReadMessageHistory;
+    static defaultSearchOptions = {
+        checkAccess: false,
+        maxIndexWaitMs: (3 * Util.durationSeconds.second) / Util.durationSeconds.milli
+    };
+
+    static defaultSearchFetchOptions = {
+        limit: 25
+    };
 
     static defaultUserOptions = {
         cache: true
@@ -496,7 +497,7 @@ class DiscordClient {
                 }
 
                 break;
-            default:
+            default: {
                 const member = await this.fetchMember(channel.guild, user_id);
 
                 if (member === null) {
@@ -510,9 +511,10 @@ class DiscordClient {
                     });
                 }
 
-                if (!DiscordClient._hasChannelPermissions(channel, member, PermissionsBitField.Flags.ViewChannel)) {
+                if (!DiscordUtil.hasChannelPermissions(channel, member, PermissionsBitField.Flags.ViewChannel)) {
                     return null;
                 }
+            }
         }
 
         return channel;
@@ -561,7 +563,7 @@ class DiscordClient {
                 if (user !== null) {
                     return user;
                 }
-            } catch (err) {}
+            } catch {}
         }
 
         return new User(this.client, {
@@ -584,7 +586,7 @@ class DiscordClient {
                 if (guild !== null) {
                     return guild;
                 }
-            } catch (err) {}
+            } catch {}
         }
 
         const guild = new Guild(this.client, {
@@ -592,27 +594,7 @@ class DiscordClient {
             name: override.name ?? "dummy-guild"
         });
 
-        const everyoneRole = new Role(
-            this.client,
-            {
-                id: sv_id,
-                name: "@everyone",
-                color: 0,
-                hoist: false,
-                position: 0,
-                permissions: 0n,
-                managed: false,
-                mentionable: false,
-                colors: {
-                    primary_color: 0,
-                    secondary_color: null,
-                    tertiary_color: null
-                }
-            },
-            guild
-        );
-
-        guild.roles.cache.set(sv_id, everyoneRole);
+        guild.roles.cache.set(sv_id, this._createEmulatedRole(guild, sv_id, "@everyone"));
 
         return guild;
     }
@@ -628,7 +610,7 @@ class DiscordClient {
                 if (member !== null) {
                     return member;
                 }
-            } catch (err) {}
+            } catch {}
         }
 
         const userOverride = ObjectUtil.guaranteeObject(override.user),
@@ -641,28 +623,7 @@ class DiscordClient {
                 continue;
             }
 
-            guild.roles.cache.set(
-                roleId,
-                new Role(
-                    this.client,
-                    {
-                        id: roleId,
-                        name: roleId,
-                        color: 0,
-                        hoist: false,
-                        position: 0,
-                        permissions: 0n,
-                        managed: false,
-                        mentionable: false,
-                        colors: {
-                            primary_color: 0,
-                            secondary_color: null,
-                            tertiary_color: null
-                        }
-                    },
-                    guild
-                )
-            );
+            guild.roles.cache.set(roleId, this._createEmulatedRole(guild, roleId));
         }
 
         const member = new GuildMember(
@@ -696,7 +657,7 @@ class DiscordClient {
                 if (channel !== null) {
                     return channel;
                 }
-            } catch (err) {}
+            } catch {}
         }
 
         const channel = new TextChannel(
@@ -725,8 +686,9 @@ class DiscordClient {
             guildOverride = ObjectUtil.guaranteeObject(override.guild),
             channelOverride = ObjectUtil.guaranteeObject(override.channel),
             authorOverride = ObjectUtil.guaranteeObject(override.author),
-            memberOverride = ObjectUtil.guaranteeObject(override.member),
-            user_id = authorOverride.id ?? this.owner ?? "0",
+            memberOverride = ObjectUtil.guaranteeObject(override.member);
+
+        const user_id = authorOverride.id ?? this.owner ?? "0",
             sv_id = guildOverride.id ?? "0",
             ch_id = channelOverride.id ?? "0";
 
@@ -741,22 +703,18 @@ class DiscordClient {
 
         const embeds = normalizeEmbeds(messageOverride.embeds),
             attachments = normalizeAttachments(messageOverride.attachments),
-            msg_id = messageOverride.id ?? DiscordUtil.snowflakeFromDate(new Date()),
-            type = messageOverride.type ?? 0,
-            reactions = messageOverride.reactions ?? [],
-            mentionOverrides = ObjectUtil.guaranteeObject(messageOverride.mentions),
+            reactions = messageOverride.reactions ?? [];
+
+        const msg_id = messageOverride.id ?? DiscordUtil.snowflakeFromDate(new Date()),
+            type = messageOverride.type ?? 0;
+
+        const mentionOverrides = ObjectUtil.guaranteeObject(messageOverride.mentions),
             mentionUsers = ArrayUtil.guaranteeArray(mentionOverrides.users, undefined, true),
             mentionRoles = ArrayUtil.guaranteeArray(mentionOverrides.roles, undefined, true),
             mentionChannels = ArrayUtil.guaranteeArray(mentionOverrides.channels, undefined, true),
-            mentionEveryone = mentionOverrides.everyone ?? false,
-            referencedMessage =
-                mentionOverrides.repliedUser == null
-                    ? null
-                    : {
-                          author: mentionOverrides.repliedUser
-                      };
+            mentionEveryone = mentionOverrides.everyone ?? false;
 
-        const message = new Message(this.client, {
+        const messageData = {
             id: msg_id,
             channel_id: channel.id,
             guild_id: guild.id,
@@ -770,13 +728,16 @@ class DiscordClient {
             mentions: mentionUsers,
             mention_roles: mentionRoles,
             mention_everyone: mentionEveryone,
-            mention_channels: mentionChannels,
-            ...(referencedMessage === null
-                ? {}
-                : {
-                      referenced_message: referencedMessage
-                  })
-        });
+            mention_channels: mentionChannels
+        };
+
+        if (mentionOverrides.repliedUser != null) {
+            messageData.referenced_message = {
+                author: mentionOverrides.repliedUser
+            };
+        }
+
+        const message = new Message(this.client, messageData);
 
         message.author = member.user;
         message.reactions = reactions;
@@ -843,8 +804,12 @@ class DiscordClient {
         return messages;
     }
 
-    async searchMessages(sv_id, options) {
+    async searchMessages(sv_id, options, searchOptions) {
         options = ObjectUtil.guaranteeObject(options);
+        ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultSearchOptions);
+
+        searchOptions = ObjectUtil.guaranteeObject(searchOptions);
+        ObjectUtil.setValuesWithDefaults(searchOptions, searchOptions, this.constructor.defaultSearchFetchOptions);
 
         const guild = await this.fetchGuild(sv_id);
 
@@ -852,7 +817,7 @@ class DiscordClient {
             return null;
         }
 
-        const checkAccess = options.checkAccess ?? false,
+        const checkAccess = options.checkAccess,
             member = checkAccess ? await this.fetchMember(guild, options.user_id) : null;
 
         if (checkAccess && member === null) {
@@ -873,16 +838,17 @@ class DiscordClient {
         }
 
         const route = Routes.guildMessagesSearch(guild.id),
-            params = makeURLSearchParams(DiscordClient._buildSearchQuery(options, channelIds));
+            params = makeURLSearchParams({
+                ...searchOptions,
+                channel_id: channelIds
+            });
 
         let data = await this.client.rest.get(route, { query: params });
 
         if (DiscordClient._isSearchIndexPending(data)) {
             const retryAfterMs = (data.retry_after ?? 0) / Util.durationSeconds.milli,
-                maxWait = Math.min(
-                    options.maxIndexWaitMs ?? DiscordClient.maxSearchIndexWaitMs,
-                    DiscordClient.maxSearchIndexWaitMs
-                );
+                defaultMaxWait = this.constructor.defaultSearchOptions.maxIndexWaitMs,
+                maxWait = Math.min(options.maxIndexWaitMs, defaultMaxWait);
 
             if (retryAfterMs > 0 && retryAfterMs <= maxWait) {
                 await Util.delay(retryAfterMs, options.signal);
@@ -981,6 +947,65 @@ class DiscordClient {
         }
     }
 
+    async openAttachment(msg, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const ctypes = ArrayUtil.compact([
+            ...ArrayUtil.guaranteeArray(options.allowedContentType, null, true),
+            ...ArrayUtil.guaranteeArray(options.allowedContentTypes, null, true)
+        ]);
+
+        const isString = typeof msg === "string",
+            attach = isString ? null : DiscordUtil.getFirstAttachment(msg),
+            rawUrl = isString ? msg : (msg.fileUrl ?? attach?.url);
+
+        if (!Util.nonemptyString(rawUrl)) {
+            throw new ClientError("Message doesn't have any attachments");
+        }
+
+        const attachInfo =
+                (isString ? null : msg.attachInfo) ?? options.attachInfo ?? DiscordUtil.parseAttachmentUrl(rawUrl),
+            [ctypePrefs, extensions] = ArrayUtil.split(ctypes, type => type.startsWith("."));
+
+        if (!Util.empty(extensions)) {
+            if (Util.empty(attachInfo?.ext)) {
+                throw new ClientError("Extension can only be validated for attachment URLs");
+            }
+
+            TypeTester.normalizeEnum(attachInfo.ext, extensions, "file extension", ClientError);
+        }
+
+        if (attach !== null) {
+            DiscordClient._checkAttachmentContentType(ctypePrefs, attach.contentType);
+        }
+
+        let url = rawUrl;
+
+        if (options.refresh) {
+            const [refreshed] = await this.refreshAttachmentUrls(url);
+
+            if (refreshed === null) {
+                throw new ClientError("Discord did not refresh attachment URL", url);
+            }
+
+            url = refreshed;
+        }
+
+        const res = await axios.request({ url, responseType: "stream" }),
+            contentType = attach?.contentType ?? res.headers["content-type"];
+
+        if (attach === null) {
+            try {
+                DiscordClient._checkAttachmentContentType(ctypePrefs, contentType);
+            } catch (err) {
+                res.data.destroy();
+                throw err;
+            }
+        }
+
+        return { attach, attachInfo, contentType, stream: res.data };
+    }
+
     async findUserById(user_id, options) {
         options = ObjectUtil.guaranteeObject(options);
         ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultUserOptions);
@@ -989,7 +1014,8 @@ class DiscordClient {
         [user_id, user] = DiscordClient._parseDiscordId(user_id, "user", User);
 
         if (user !== null) {
-            return ((user.user = user), user);
+            user.user = user;
+            return user;
         }
 
         try {
@@ -1004,7 +1030,8 @@ class DiscordClient {
             throw err;
         }
 
-        return ((user.user = user), user);
+        user.user = user;
+        return user;
     }
 
     async formatUser(user, discord = false, options) {
@@ -1021,7 +1048,7 @@ class DiscordClient {
 
         try {
             fetched = await this.findUserById(userId);
-        } catch (err) {}
+        } catch {}
 
         const username = fetched?.username ?? null;
         return DiscordUtil.formatUser(username, userId, discord, options);
@@ -1058,21 +1085,18 @@ class DiscordClient {
             currentGuildId = null;
         }
 
-        const allGuilds = Array.from(this.client.guilds.cache.values());
-
-        const otherGuilds =
-            currentGuildId === null ? allGuilds : allGuilds.filter(guild => guild.id !== currentGuildId);
+        const allGuilds = Array.from(this.client.guilds.cache.values()),
+            otherGuilds = currentGuildId === null ? allGuilds : allGuilds.filter(guild => guild.id !== currentGuildId);
 
         const foundId = Util.first(DiscordUtil.findUserIds(query)),
-            foundMention = Util.first(DiscordUtil.findMentions(query));
-
-        const user_id = foundId ?? foundMention;
+            foundMention = Util.first(DiscordUtil.findMentions(query)),
+            user_id = foundId ?? foundMention;
 
         if (typeof user_id !== "undefined") {
             if (options.searchMembers) {
                 const member = await this._findMember(currentGuild, otherGuilds, user_id, options.window);
 
-                if (member != null) {
+                if (member !== null) {
                     return [member];
                 }
             }
@@ -1083,12 +1107,19 @@ class DiscordClient {
 
             const cachedUser = this.client.users.cache.get(user_id);
 
-            if (cachedUser != null) {
-                return ((cachedUser.user = cachedUser), [cachedUser]);
+            if (typeof cachedUser !== "undefined") {
+                cachedUser.user = cachedUser;
+                return [cachedUser];
             }
 
             const user = await this.findUserById(user_id);
-            return user ? ((user.user = user), [user]) : [];
+
+            if (user === null) {
+                return [];
+            }
+
+            user.user = user;
+            return [user];
         }
 
         if (!options.searchMembers) {
@@ -1096,14 +1127,14 @@ class DiscordClient {
         }
 
         if (currentGuild !== null) {
-            const currentCached = DiscordClient._getCachedGuildMembers(currentGuild),
+            const currentCached = this._getCachedGuildMembers(currentGuild),
                 currentCachedRanked = this._rankMembers(currentCached, query, options.limit);
 
             if (!Util.empty(currentCachedRanked)) {
                 return currentCachedRanked;
             }
 
-            const currentMembers = await DiscordClient._searchGuildMembers(currentGuild, query, fetchOptions.limit),
+            const currentMembers = await this._searchGuildMembers(currentGuild, query, fetchOptions.limit),
                 currentFetchedRanked = this._rankMembers(currentMembers, query, options.limit);
 
             if (!Util.empty(currentFetchedRanked)) {
@@ -1111,7 +1142,7 @@ class DiscordClient {
             }
         }
 
-        const otherCached = otherGuilds.flatMap(guild => DiscordClient._getCachedGuildMembers(guild)),
+        const otherCached = otherGuilds.flatMap(guild => this._getCachedGuildMembers(guild)),
             otherCachedRanked = this._rankMembers(otherCached, query, options.limit);
 
         if (!Util.empty(otherCachedRanked)) {
@@ -1140,18 +1171,17 @@ class DiscordClient {
 
     static _parseDiscordId(id, name, _class, strictExists) {
         if (id instanceof _class) {
-            const obj = id;
-            return [obj.id, id];
+            return [id.id, id];
         } else if (TypeTester.isObject(id)) {
             ({ id } = id);
         }
 
         if (id == null) {
-            return strictExists
-                ? (() => {
-                      throw new ClientError(`No ${name} ID provided`, name);
-                  })()
-                : [null, null];
+            if (strictExists) {
+                throw new ClientError(`No ${name} ID provided`, name);
+            }
+
+            return [null, null];
         } else if (typeof id === "string") {
             if (Util.empty(id)) {
                 throw new ClientError(`No ${name} ID provided (length = 0)`, name);
@@ -1163,60 +1193,44 @@ class DiscordClient {
         }
     }
 
-    static _getCachedGuildMembers(guild) {
-        if (guild.members?.cache == null) {
-            return [];
+    static _checkAttachmentContentType(ctypePrefs, contentType) {
+        if (Util.empty(ctypePrefs)) {
+            return;
         }
 
-        return Array.from(guild.members.cache.values());
-    }
-
-    static async _searchGuildMembers(guild, query, limit) {
-        try {
-            const members = await guild.members.fetch({ query, limit });
-            return Array.isArray(members) ? members : Array.from(members.values());
-        } catch {
-            return [];
+        if (contentType == null) {
+            throw new ClientError("Attachment doesn't have a content type");
+        } else if (!Util.hasPrefix(ctypePrefs, contentType)) {
+            throw new ClientError("Invalid content type: " + contentType, contentType);
         }
-    }
-
-    static _hasChannelPermissions(channel, member, permissions) {
-        if (member === null) {
-            return true;
-        }
-
-        const target = DiscordUtil.isThreadChannel(channel) ? channel.parent : channel,
-            perms = target?.memberPermissions(member, true) ?? null;
-
-        return perms !== null && perms.has(permissions);
-    }
-
-    static _buildSearchQuery(options, channelIds) {
-        return ObjectUtil.removeUndefinedValues({
-            limit: Util.clamp(options.limit ?? DiscordClient.defaultSearchLimit, 1, DiscordClient.maxSearchLimit),
-            channel_id: Util.empty(channelIds) ? undefined : channelIds,
-            offset:
-                typeof options.offset === "number" && options.offset > 0
-                    ? Util.clamp(options.offset, 0, 9975)
-                    : undefined,
-            content: Util.nonemptyString(options.content) ? options.content.slice(0, 1024) : undefined,
-            author_id: Util.empty(options.authorIds) ? undefined : options.authorIds.slice(0, 100),
-            author_type: Util.empty(options.authorTypes) ? undefined : options.authorTypes,
-            min_id: Util.nonemptyString(options.minId) ? options.minId : undefined,
-            max_id: Util.nonemptyString(options.maxId) ? options.maxId : undefined,
-            has: Util.empty(options.has) ? undefined : options.has,
-            pinned: typeof options.pinned === "boolean" ? options.pinned : undefined,
-            mentions: Util.empty(options.mentions) ? undefined : options.mentions.slice(0, 100),
-            sort_by: Util.nonemptyString(options.sortBy) ? options.sortBy : undefined,
-            sort_order: Util.nonemptyString(options.sortOrder) ? options.sortOrder : undefined,
-            include_nsfw: typeof options.includeNsfw === "boolean" ? options.includeNsfw : undefined
-        });
     }
 
     static _isSearchIndexPending(data) {
         return (
             data?.code === RESTJSONErrorCodes.IndexNotYetAvailable ||
             (typeof data?.retry_after === "number" && !Array.isArray(data?.messages))
+        );
+    }
+
+    _createEmulatedRole(guild, id, name = id) {
+        return new Role(
+            this.client,
+            {
+                id,
+                name,
+                color: 0,
+                hoist: false,
+                position: 0,
+                permissions: 0n,
+                managed: false,
+                mentionable: false,
+                colors: {
+                    primary_color: 0,
+                    secondary_color: null,
+                    tertiary_color: null
+                }
+            },
+            guild
         );
     }
 
@@ -1245,10 +1259,10 @@ class DiscordClient {
     }
 
     async _findMember(currentGuild, otherGuilds, user_id, windowSize) {
-        if (currentGuild != null) {
+        if (currentGuild !== null) {
             const cached = currentGuild.members.cache.get(user_id);
 
-            if (cached != null) {
+            if (typeof cached !== "undefined") {
                 return cached;
             }
         }
@@ -1256,15 +1270,15 @@ class DiscordClient {
         for (const guild of otherGuilds) {
             const cached = guild.members.cache.get(user_id);
 
-            if (cached != null) {
+            if (typeof cached !== "undefined") {
                 return cached;
             }
         }
 
-        if (currentGuild != null) {
+        if (currentGuild !== null) {
             const member = await this.fetchMember(currentGuild, user_id);
 
-            if (member != null) {
+            if (member !== null) {
                 return member;
             }
         }
@@ -1275,7 +1289,7 @@ class DiscordClient {
             const members = await Promise.all(batch.map(guild => this.fetchMember(guild, user_id))),
                 member = members.find(Boolean);
 
-            if (member != null) {
+            if (typeof member !== "undefined") {
                 return member;
             }
         }
@@ -1296,12 +1310,29 @@ class DiscordClient {
         }).results;
     }
 
+    _getCachedGuildMembers(guild) {
+        if (guild.members?.cache == null) {
+            return [];
+        }
+
+        return Array.from(guild.members.cache.values());
+    }
+
+    async _searchGuildMembers(guild, query, limit) {
+        try {
+            const members = await guild.members.fetch({ query, limit });
+            return Array.isArray(members) ? members : Array.from(members.values());
+        } catch {
+            return [];
+        }
+    }
+
     async _searchGuildsInWindows(guilds, query, limit, fetchLimit, windowSize) {
         for (let i = 0; i < guilds.length; i += windowSize) {
             const batch = guilds.slice(i, i + windowSize);
 
             const batchMembers = (
-                await Promise.all(batch.map(guild => DiscordClient._searchGuildMembers(guild, query, fetchLimit)))
+                await Promise.all(batch.map(guild => this._searchGuildMembers(guild, query, fetchLimit)))
             ).flat();
 
             const ranked = this._rankMembers(batchMembers, query, limit);
@@ -1316,13 +1347,8 @@ class DiscordClient {
 
     async _resolveSearchChannels(guild, member, options, checkAccess) {
         const me = guild.members?.me ?? null,
+            accessMember = checkAccess ? member : null,
             requested = ArrayUtil.guaranteeArray(options.channelId ?? options.channelIds, null, true);
-
-        const isReadable = channel =>
-            channel.isTextBased() &&
-            (!checkAccess ||
-                DiscordClient._hasChannelPermissions(channel, member, DiscordClient.readMessagePermissions)) &&
-            DiscordClient._hasChannelPermissions(channel, me, DiscordClient.readMessagePermissions);
 
         if (!Util.empty(requested)) {
             const channelIds = [];
@@ -1331,7 +1357,11 @@ class DiscordClient {
                 const channel = await this.fetchChannel(ch_id, { checkAccess, user_id: options.user_id }),
                     channelGuildId = channel?.guildId ?? channel?.guild?.id;
 
-                if (channel === null || channelGuildId !== guild.id || !isReadable(channel)) {
+                if (
+                    channel === null ||
+                    channelGuildId !== guild.id ||
+                    !DiscordUtil.isSearchableChannel(channel, accessMember, me)
+                ) {
                     return null;
                 }
 
@@ -1341,13 +1371,13 @@ class DiscordClient {
             return channelIds;
         }
 
-        if ((guild.channels?.cache?.size ?? 0) === 0) {
+        if (Util.empty(guild.channels?.cache)) {
             return undefined;
         }
 
         return Array.from(guild.channels.cache.values())
-            .filter(isReadable)
-            .slice(0, DiscordClient.maxSearchChannels)
+            .filter(channel => DiscordUtil.isSearchableChannel(channel, accessMember, me))
+            .slice(0, maxSearchChannels)
             .map(channel => channel.id);
     }
 
@@ -1368,10 +1398,10 @@ class DiscordClient {
     async _refreshAttachmentBatch(urls) {
         const refreshed = new Map();
 
-        for (let i = 0; i < urls.length; i += DiscordClient.attachRefreshLimit) {
-            const batch = urls.slice(i, i + DiscordClient.attachRefreshLimit);
+        for (let i = 0; i < urls.length; i += attachRefreshLimit) {
+            const batch = urls.slice(i, i + attachRefreshLimit);
 
-            const data = await this.client.rest.post(DiscordClient.attachRefreshRoute, {
+            const data = await this.client.rest.post(attachRefreshRoute, {
                 body: { attachment_urls: batch }
             });
 
@@ -1388,7 +1418,7 @@ class DiscordClient {
             fallbacks = [];
 
         for (const url of ArrayUtil.unique(urls)) {
-            if (refreshed.get(url) != null) {
+            if (typeof refreshed.get(url) !== "undefined") {
                 continue;
             }
 
@@ -1407,7 +1437,7 @@ class DiscordClient {
             for (const [original, canonical] of fallbacks) {
                 const resolved = canonicalMap.get(canonical);
 
-                if (resolved != null) {
+                if (typeof resolved !== "undefined") {
                     refreshed.set(original, resolved);
                 }
             }

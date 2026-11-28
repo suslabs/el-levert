@@ -1,12 +1,11 @@
 import { Buffer } from "node:buffer";
 import path from "node:path";
 
-import axios from "axios";
-
 import {
     EmbedBuilder,
     ChannelType,
     AttachmentBuilder,
+    PermissionsBitField,
     inlineCode,
     codeBlock,
     bold,
@@ -33,6 +32,8 @@ let DiscordUtil = {
     msgCharLimit: 2000,
     msgFileLimit: 10,
     embedCharLimit: 4096,
+
+    readMessagePermissions: PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ReadMessageHistory,
 
     threadChannelTypes: new Set([ChannelType.PublicThread, ChannelType.PrivateThread]),
 
@@ -409,6 +410,22 @@ let DiscordUtil = {
         const type = TypeTester.isObject(channel) ? channel.type : channel;
         return DiscordUtil.threadChannelTypes.has(type);
     },
+
+    hasChannelPermissions: (channel, member, permissions) => {
+        if (member == null) {
+            return false;
+        }
+
+        const target = DiscordUtil.isThreadChannel(channel) ? channel.parent : channel,
+            perms = target?.memberPermissions(member, true) ?? null;
+
+        return perms !== null && perms.has(permissions);
+    },
+
+    isSearchableChannel: (channel, member, me) =>
+        channel.isTextBased() &&
+        (member == null || DiscordUtil.hasChannelPermissions(channel, member, DiscordUtil.readMessagePermissions)) &&
+        (me == null || DiscordUtil.hasChannelPermissions(channel, me, DiscordUtil.readMessagePermissions)),
 
     formatChannelName: (channel, currentGuild) => {
         if (channel.type === ChannelType.DM) {
@@ -996,64 +1013,6 @@ let DiscordUtil = {
 
     getFirstAttachment: msg => {
         return msg.file ?? Util.first(DiscordUtil.getAttachments(msg)) ?? null;
-    },
-
-    openAttachment: async (msg, options) => {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const ctypes = ArrayUtil.compact([
-            ...ArrayUtil.guaranteeArray(options.allowedContentType, null, true),
-            ...ArrayUtil.guaranteeArray(options.allowedContentTypes, null, true)
-        ]);
-
-        const attach = DiscordUtil.getFirstAttachment(msg),
-            url = msg.fileUrl ?? attach?.url;
-
-        if (!Util.nonemptyString(url)) {
-            throw new UtilError("Message doesn't have any attachments");
-        }
-
-        const attachInfo = msg.attachInfo ?? DiscordUtil.parseAttachmentUrl(url);
-
-        const [ctypePrefs, extensions] = ArrayUtil.split(ctypes, type => type.startsWith("."));
-
-        if (extensions.length > 0) {
-            if (Util.empty(attachInfo?.ext)) {
-                throw new UtilError("Extension can only be validated for attachment URLs");
-            }
-
-            TypeTester.normalizeEnum(attachInfo.ext, extensions, "file extension", UtilError);
-        }
-
-        const checkContentType = contentType => {
-            if (ctypePrefs.length < 1) {
-                return;
-            }
-
-            if (contentType == null) {
-                throw new UtilError("Attachment doesn't have a content type");
-            } else if (!Util.hasPrefix(ctypePrefs, contentType)) {
-                throw new UtilError("Invalid content type: " + contentType, contentType);
-            }
-        };
-
-        if (attach != null) {
-            checkContentType(attach.contentType);
-        }
-
-        const res = await axios.request({ url, responseType: "stream" }),
-            contentType = attach?.contentType ?? res.headers["content-type"];
-
-        if (attach == null) {
-            try {
-                checkContentType(contentType);
-            } catch (err) {
-                res.data.destroy();
-                throw err;
-            }
-        }
-
-        return { attach, attachInfo, contentType, stream: res.data };
     },
 
     rebindMessage: (msg, client) => {

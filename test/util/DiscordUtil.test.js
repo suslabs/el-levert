@@ -1,18 +1,9 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { ChannelType, EmbedBuilder, AttachmentBuilder } from "discord.js";
+import { describe, expect, test } from "vitest";
+import { ChannelType, EmbedBuilder, AttachmentBuilder, PermissionsBitField } from "discord.js";
 
 import DiscordUtil from "../../src/util/DiscordUtil.js";
-import StreamUtil from "../../src/util/misc/StreamUtil.js";
-import createHttpStubServer from "../helpers/httpStubServer.js";
 
 import UtilError from "../../src/errors/UtilError.js";
-
-let server;
-
-afterEach(async () => {
-    await server?.close();
-    server = null;
-});
 
 describe("DiscordUtil", () => {
     test("finds channel IDs only from channel mentions", () => {
@@ -156,6 +147,44 @@ describe("DiscordUtil", () => {
         );
     });
 
+    test("checks channel permissions and searchability across text and thread channels", () => {
+        const makePerms = granted => ({
+            has: perms => granted.has(perms)
+        });
+        const readableChannel = {
+            type: ChannelType.GuildText,
+            isTextBased: () => true,
+            memberPermissions: member =>
+                member.id === "allowed"
+                    ? makePerms(new PermissionsBitField(DiscordUtil.readMessagePermissions))
+                    : makePerms(new PermissionsBitField(PermissionsBitField.Flags.ViewChannel))
+        };
+        const threadChannel = {
+            type: ChannelType.PublicThread,
+            isTextBased: () => true,
+            parent: readableChannel
+        };
+        const voiceChannel = {
+            type: ChannelType.GuildVoice,
+            isTextBased: () => false,
+            memberPermissions: () => makePerms(new PermissionsBitField(DiscordUtil.readMessagePermissions))
+        };
+
+        expect(DiscordUtil.hasChannelPermissions(readableChannel, null, DiscordUtil.readMessagePermissions)).toBe(
+            false
+        );
+        expect(
+            DiscordUtil.hasChannelPermissions(threadChannel, { id: "allowed" }, DiscordUtil.readMessagePermissions)
+        ).toBe(true);
+        expect(
+            DiscordUtil.hasChannelPermissions(readableChannel, { id: "limited" }, DiscordUtil.readMessagePermissions)
+        ).toBe(false);
+        expect(DiscordUtil.isSearchableChannel(readableChannel, { id: "allowed" }, null)).toBe(true);
+        expect(DiscordUtil.isSearchableChannel(readableChannel, null, { id: "allowed" })).toBe(true);
+        expect(DiscordUtil.isSearchableChannel(readableChannel, { id: "limited" }, { id: "allowed" })).toBe(false);
+        expect(DiscordUtil.isSearchableChannel(voiceChannel, null, null)).toBe(false);
+    });
+
     test("markdown trimming closes delimiters opened after the first character", () => {
         expect(DiscordUtil.markdownTrimString("x **abcdef**", 4, 1)).toMatch(/\*\*$/);
     });
@@ -267,40 +296,7 @@ describe("DiscordUtil", () => {
         });
     });
 
-    test("fetches attachments with extension or content-type validation and rebinds messages", async () => {
-        server = await createHttpStubServer({
-            "/file.txt": () => ({
-                headers: {
-                    "content-type": "text/plain"
-                },
-                body: "body"
-            })
-        });
-
-        const message = {
-            fileUrl: `${server.url}/file.txt`,
-            attachInfo: { ext: ".txt" }
-        };
-
-        const { stream } = await DiscordUtil.openAttachment(message, {
-            allowedContentTypes: [],
-            allowedContentType: []
-        });
-        expect((await StreamUtil.read(stream)).toString()).toBe("body");
-
-        const { stream: limitedStream } = await DiscordUtil.openAttachment(message);
-        await expect(StreamUtil.read(limitedStream, 2)).rejects.toThrow("Stream exceeds maximum size");
-
-        await expect(
-            DiscordUtil.openAttachment(
-                {
-                    fileUrl: `${server.url}/file.bin`,
-                    attachInfo: { ext: ".bin" }
-                },
-                { allowedContentTypes: [".txt"] }
-            )
-        ).rejects.toThrow("Invalid file extension");
-
+    test("rebinds message channels from client cache", () => {
         const msg = { channel: { id: "123" } };
         DiscordUtil.rebindMessage(msg, {
             channels: {

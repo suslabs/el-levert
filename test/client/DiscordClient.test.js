@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { ActivityType, ChannelType, DiscordAPIError, RESTJSONErrorCodes, Collection } from "discord.js";
 
 import DiscordClient from "../../src/client/DiscordClient.js";
+import StreamUtil from "../../src/util/misc/StreamUtil.js";
+import createHttpStubServer from "../helpers/httpStubServer.js";
+
+let server;
 
 function createClient() {
     const client = Object.create(DiscordClient.prototype);
@@ -21,6 +25,7 @@ function createClient() {
             makeCache: () => new Collection()
         },
         rest: {
+            get: vi.fn(),
             post: vi.fn()
         },
         destroy: vi.fn(),
@@ -50,8 +55,10 @@ function createClient() {
 }
 
 describe("DiscordClient", () => {
-    afterEach(() => {
+    afterEach(async () => {
         vi.restoreAllMocks();
+        await server?.close();
+        server = null;
     });
 
     test("allows explicitly selected users according to the configured mention policy", () => {
@@ -1093,5 +1100,186 @@ describe("DiscordClient", () => {
         await expect(client.refreshExpiredAttachmentUrls([expiredProxy], now)).resolves.toEqual([expiredProxy]);
         await expect(client.refreshAttachmentText(`see ${expiredProxy}`, { now })).resolves.toBe(`see ${expiredProxy}`);
         expect(client.logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    test("searches guild messages with channel permission checks and index retry handling", async () => {
+        const client = createClient(),
+            allowAll = { has: () => true },
+            denyAll = { has: () => false },
+            member = { id: "user-1" },
+            me = { id: "bot-id" };
+
+        client.fetchGuild = vi.fn().mockResolvedValueOnce(null);
+        await expect(client.searchMessages("guild-missing")).resolves.toBeNull();
+
+        const readableChannel = {
+            id: "ch-1",
+            guildId: "guild-1",
+            isTextBased: () => true,
+            memberPermissions: m => (m === member || m === me ? allowAll : denyAll),
+            messages: {
+                _add: vi.fn(raw => ({ hydrated: true, id: raw.id, channelId: raw.channel_id }))
+            }
+        };
+        const unreadableChannel = {
+            id: "ch-2",
+            guildId: "guild-1",
+            isTextBased: () => true,
+            memberPermissions: () => denyAll
+        };
+
+        const guild = {
+            id: "guild-1",
+            channels: {
+                cache: new Collection([
+                    ["ch-1", readableChannel],
+                    ["ch-2", unreadableChannel]
+                ])
+            },
+            members: { me }
+        };
+
+        client.fetchGuild = vi.fn().mockResolvedValue(guild);
+        client.fetchMember = vi.fn().mockResolvedValueOnce(null);
+        await expect(
+            client.searchMessages("guild-1", {
+                checkAccess: true,
+                user_id: "user-1"
+            })
+        ).resolves.toBeNull();
+
+        client.fetchMember = vi.fn().mockResolvedValue(member);
+        client.client.rest.get
+            .mockResolvedValueOnce({ code: RESTJSONErrorCodes.IndexNotYetAvailable, retry_after: 0.001 })
+            .mockResolvedValueOnce({
+                total_results: 1,
+                documents_indexed: 50,
+                doing_deep_historical_index: false,
+                messages: [[{ id: "msg-1", channel_id: "ch-1", content: "hi" }]]
+            });
+
+        const res = await client.searchMessages(
+            "guild-1",
+            {
+                checkAccess: true,
+                user_id: "user-1"
+            },
+            {
+                content: "hi",
+                pinned: null
+            }
+        );
+
+        expect(res).toEqual({
+            totalResults: 1,
+            documentsIndexed: 50,
+            doingDeepHistoricalIndex: false,
+            messages: [{ hydrated: true, id: "msg-1", channelId: "ch-1" }]
+        });
+        expect(client.client.rest.get).toHaveBeenCalledTimes(2);
+        expect(String(client.client.rest.get.mock.calls[0][1].query)).toContain("channel_id=ch-1");
+        expect(String(client.client.rest.get.mock.calls[0][1].query)).toContain("limit=25");
+        expect(String(client.client.rest.get.mock.calls[0][1].query)).not.toContain("pinned=");
+        expect(String(client.client.rest.get.mock.calls[0][1].query)).not.toContain("ch-2");
+
+        client.client.rest.get.mockResolvedValueOnce({
+            code: RESTJSONErrorCodes.IndexNotYetAvailable,
+            retry_after: 10,
+            documents_indexed: 5
+        });
+        await expect(client.searchMessages("guild-1", undefined, { content: "hi" })).rejects.toThrow(
+            "Server message search index is still warming up"
+        );
+
+        const emptyGuild = {
+            id: "guild-2",
+            channels: {
+                cache: new Collection([["ch-2", unreadableChannel]])
+            },
+            members: { me }
+        };
+        client.fetchGuild = vi.fn().mockResolvedValueOnce(emptyGuild);
+        await expect(client.searchMessages("guild-2", { checkAccess: true, user_id: "user-1" })).resolves.toEqual({
+            totalResults: 0,
+            documentsIndexed: null,
+            doingDeepHistoricalIndex: false,
+            messages: []
+        });
+
+        client.fetchGuild = vi.fn().mockResolvedValueOnce(guild);
+        client.fetchChannel = vi.fn().mockResolvedValueOnce(unreadableChannel);
+        await expect(
+            client.searchMessages("guild-1", {
+                channelId: "ch-2",
+                checkAccess: true,
+                user_id: "user-1"
+            })
+        ).resolves.toBeNull();
+    });
+
+    test("opens and validates attachments with optional URL refresh", async () => {
+        const client = createClient();
+
+        server = await createHttpStubServer({
+            "/file.txt": () => ({
+                headers: {
+                    "content-type": "text/plain"
+                },
+                body: "body"
+            }),
+            "/wrong.txt": () => ({
+                headers: {
+                    "content-type": "image/png"
+                },
+                body: "png"
+            })
+        });
+
+        await expect(client.openAttachment({})).rejects.toThrow("Message doesn't have any attachments");
+
+        const message = {
+            fileUrl: `${server.url}/file.txt`,
+            attachInfo: { ext: ".txt" }
+        };
+
+        const { stream } = await client.openAttachment(message, {
+            allowedContentTypes: [],
+            allowedContentType: []
+        });
+        expect((await StreamUtil.read(stream)).toString()).toBe("body");
+
+        const { stream: limitedStream } = await client.openAttachment(message);
+        await expect(StreamUtil.read(limitedStream, 2)).rejects.toThrow("Stream exceeds maximum size");
+
+        await expect(
+            client.openAttachment(
+                {
+                    fileUrl: `${server.url}/file.bin`,
+                    attachInfo: { ext: ".bin" }
+                },
+                { allowedContentTypes: [".txt"] }
+            )
+        ).rejects.toThrow("Invalid file extension");
+
+        await expect(
+            client.openAttachment(`${server.url}/wrong.txt`, {
+                allowedContentTypes: ["text/"]
+            })
+        ).rejects.toThrow("Invalid content type: image/png");
+
+        const rawUrl = "https://cdn.discordapp.com/attachments/1/2/file.txt";
+        client.client.rest.post.mockResolvedValueOnce({
+            refreshed_urls: [{ original: rawUrl, refreshed: `${server.url}/file.txt` }]
+        });
+        const refreshed = await client.openAttachment(rawUrl, {
+            refresh: true,
+            allowedContentTypes: ["text/"]
+        });
+        expect((await StreamUtil.read(refreshed.stream)).toString()).toBe("body");
+
+        client.client.rest.post.mockResolvedValueOnce({ refreshed_urls: [] });
+        await expect(client.openAttachment(rawUrl, { refresh: true })).rejects.toThrow(
+            "Discord did not refresh attachment URL"
+        );
     });
 });

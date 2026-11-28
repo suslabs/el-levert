@@ -12,30 +12,6 @@ import ToolParams from "../../../util/ai/ToolParams.js";
 
 import AIError from "../../../errors/AIError.js";
 
-const validHasTypes = new Set(Object.values(MessageSearchHasType));
-
-function parseDateArg(value, name) {
-    if (!Util.nonemptyString(value)) {
-        return null;
-    }
-
-    const ms = Date.parse(value);
-
-    if (!Number.isFinite(ms)) {
-        throw new AIError(`Invalid ${name} date: ${value}`);
-    }
-
-    return new Date(Math.max(ms, DiscordUtil.discordEpoch));
-}
-
-function parseHasArg(hasList) {
-    if (!Array.isArray(hasList) || Util.empty(hasList)) {
-        return [];
-    }
-
-    return hasList.map(item => String(item).trim().toLowerCase()).filter(item => validHasTypes.has(item));
-}
-
 class SearchMessagesTool extends MessageHistoryTool {
     static info = {
         name: "search_messages",
@@ -87,10 +63,10 @@ class SearchMessagesTool extends MessageHistoryTool {
             authorId = this.parseUserId(args.authorId),
             mentionsId = this.parseUserId(args.mentions),
             includeBots = args.includeBots ?? true,
-            hasTypes = parseHasArg(args.has),
+            hasTypes = SearchMessagesTool._parseHasArg(args.has),
             pinned = typeof args.pinned === "boolean" ? args.pinned : null,
-            since = parseDateArg(args.since, "since"),
-            until = parseDateArg(args.until, "until");
+            since = SearchMessagesTool._parseDateArg(args.since, "since"),
+            until = SearchMessagesTool._parseDateArg(args.until, "until");
 
         const hasFilters =
             !Util.empty(query) ||
@@ -118,26 +94,29 @@ class SearchMessagesTool extends MessageHistoryTool {
         const searchOptions = {
             checkAccess: true,
             user_id: request.author.id,
+            channelId
+        };
+
+        const queryOptions = {
             limit,
-            offset: args.offset ?? 0,
-            sortBy: args.sortBy ?? "timestamp",
-            sortOrder: args.sortOrder ?? "desc",
-            includeNsfw: request.channel?.nsfw === true,
-            channelId,
-            content: Util.empty(query) ? null : query,
-            authorIds: authorId === null ? null : [authorId],
-            authorTypes: authorId === null && !includeBots ? [MessageSearchAuthorType.NotBot] : null,
-            mentions: mentionsId === null ? null : [mentionsId],
-            has: Util.empty(hasTypes) ? null : hasTypes,
+            offset: args.offset > 0 ? args.offset : undefined,
+            sort_by: args.sortBy ?? "timestamp",
+            sort_order: args.sortOrder ?? "desc",
+            include_nsfw: request.channel?.nsfw === true,
+            content: Util.empty(query) ? undefined : query,
+            author_id: authorId === null ? undefined : [authorId],
+            author_type: authorId === null && !includeBots ? [MessageSearchAuthorType.NotBot] : undefined,
+            mentions: mentionsId === null ? undefined : [mentionsId],
+            has: Util.empty(hasTypes) ? undefined : hasTypes,
             pinned,
-            minId: since === null ? null : DiscordUtil.snowflakeFromDate(since),
-            maxId: until === null ? null : DiscordUtil.snowflakeFromDate(until)
+            min_id: since === null ? undefined : DiscordUtil.snowflakeFromDate(since),
+            max_id: until === null ? undefined : DiscordUtil.snowflakeFromDate(until)
         };
 
         let res;
 
         try {
-            res = await getClient().searchMessages(request.guild, searchOptions);
+            res = await getClient().searchMessages(request.guild, searchOptions, queryOptions);
         } catch (err) {
             if (err instanceof DiscordAPIError || err.name === "ClientError") {
                 throw new AIError(err.message);
@@ -173,6 +152,32 @@ class SearchMessagesTool extends MessageHistoryTool {
         }
 
         return out;
+    }
+
+    static _validHasTypes = new Set(Object.values(MessageSearchHasType));
+
+    static _parseHasArg(hasList) {
+        if (!Array.isArray(hasList) || Util.empty(hasList)) {
+            return [];
+        }
+
+        return hasList
+            .map(item => String(item).trim().toLowerCase())
+            .filter(item => SearchMessagesTool._validHasTypes.has(item));
+    }
+
+    static _parseDateArg(value, name) {
+        if (!Util.nonemptyString(value)) {
+            return null;
+        }
+
+        const ms = Date.parse(value);
+
+        if (!Number.isFinite(ms)) {
+            throw new AIError(`Invalid ${name} date: ${value}`);
+        }
+
+        return new Date(Math.max(ms, DiscordUtil.discordEpoch));
     }
 }
 
