@@ -7,10 +7,11 @@ version: 1.0.0
 
 # Code Style
 
+- **Never perform mechanical replacements.** Evaluate every file and expression individually on readability, nesting depth, and intent. Only decompose genuinely multi-level nested object expressions or complex spreads; leave simple single-level object literals, inline `: undefined` properties, and straightforward expressions alone instead of mechanically expanding them.
 - Format changed code with Prettier. Keep edits scoped to relevant files and write readable, direct code without obfuscation.
 - Prefer `const`. Group declarations only when the variables share a clear purpose; put distinct concerns in separate declaration blocks with a blank line between them. Normalize input parameters in place at function entry rather than creating aliases.
 - Use short, descriptive names consistent with nearby code; use `i` for loop counters and `idx` for other indices.
-- Use a single-layer ternary for a clear two-way expression. Keep complex or multiline branches as `if / else`; chain mutually exclusive conditions with `else if`. Use `switch` for enum alternatives.
+- Use a single-layer ternary for a clear two-way expression, judging readability case-by-case rather than mechanically converting every `if / else` or forcing nested/complex branches into ternaries. Keep complex or multiline branches as `if / else`; chain mutually exclusive conditions with `else if`. Use `switch` for enum alternatives.
 - Normalize options at entry with the existing utility. Reuse `ObjectUtil.setValuesWithDefaults` for an object with declared defaults, and read the normalized values directly. For an unresolved option, use a named local with `options.name ?? default`. Group extracted option declarations together in one `const` block (or a few semantic `const` groups when distinct) rather than putting each option on its own separate declaration line. Apply each default once. Preserve presence separately when omission and explicit `null` mean different things.
 - Keep one implementation and source of truth per concept. Extend or replace the existing owner instead of adding parallel helpers, state, calculations, or fallback paths.
 - Do not invent local conventions. Before choosing an implementation style not specified here, inspect comparable code in the repository and follow its established pattern. When no comparable pattern exists, choose the clearest design consistent with repository architecture.

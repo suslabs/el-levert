@@ -7,6 +7,7 @@ version: 1.0.0
 
 # Workflow
 
+- **Never perform mechanical replacements.** Every edit must be judged case-by-case against the surrounding code's semantics and readability; inspect each call site individually instead of doing pattern sweeps, and immediately revert any mechanical bloat spotted during diff review.
 - Before editing, map the affected files, contracts, callers, and ownership boundaries. Implement the complete change, then audit the diff for correctness, layering, errors, missed callers, and dead code. Fix issues found in the audit.
 - Carry authorized work through implementation, audit, and verification until the requested behavior works and known issues introduced by the work are resolved. Do not stop at a partial result while further progress is possible; report any external blocker and remaining work explicitly.
 - Resolve routine implementation choices independently and document material assumptions. After a cohesive change set, run the relevant tests or build, investigate failures, and rerun until they pass. Return control only when the work and verification are complete or an external blocker prevents further progress.
