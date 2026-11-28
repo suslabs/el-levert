@@ -1,10 +1,10 @@
 import fs from "node:fs/promises";
 
-import MarkdownParser from "../../parsers/markdown/MarkdownParser.js";
+import MarkdownParser from "../parsers/markdown/MarkdownParser.js";
 
-import Util from "../../util/Util.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
-import BM25Index from "../../util/search/BM25Index.js";
+import Util from "../util/Util.js";
+import ObjectUtil from "../util/ObjectUtil.js";
+import BM25Index from "../util/search/BM25Index.js";
 
 class DocsLibrary {
     static fieldWeights = {
@@ -81,7 +81,9 @@ class DocsLibrary {
     }
 
     _addSections(sections) {
-        sections.forEach(section => this.index.add(section));
+        for (const section of sections) {
+            this.index.add(section);
+        }
     }
 }
 

@@ -2,6 +2,8 @@ import DBManager from "./DBManager.js";
 import ReminderDatabase from "../../database/ReminderDatabase.js";
 
 import Reminder from "../../structures/Reminder.js";
+import CommandContext from "../../structures/command/context/CommandContext.js";
+import SnoozePrompt from "../../structures/interaction/components/SnoozePrompt.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
@@ -12,7 +14,6 @@ import LoggerUtil from "../../util/LoggerUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
 import IntervalLoop from "../../util/misc/IntervalLoop.js";
-import SnoozeUtil from "../../util/commands/SnoozeUtil.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 
 import ReminderError from "../../errors/ReminderError.js";
@@ -363,18 +364,11 @@ class ReminderManager extends DBManager {
         const out = prefix + reminder.format();
         getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(user)}...`);
 
-        const session = SnoozeUtil.createSession(user, reminder),
-            row = SnoozeUtil.createSnoozeRow(session.id);
-
-        const msg = await user.send({
-            content: out,
-            components: [row]
-        });
+        const prompt = new SnoozePrompt(reminder, user);
+        await prompt.send(new CommandContext({ author: user }), out);
 
         this._lastSentReminders.set(reminder.user, reminder);
         await this._completeOccurrence(reminder, idx);
-
-        session.setMessage(msg);
     }
 
     startSendLoop() {

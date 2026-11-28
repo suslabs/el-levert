@@ -1,6 +1,7 @@
 import { EmbedBuilder } from "discord.js";
 
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
+import Paginator from "../../structures/interaction/components/Paginator.js";
 
 import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
@@ -197,7 +198,7 @@ class TagLeaderboardCommand {
                     return `${getEmoji("info")} ${userSubject} **no** tags with usage.`;
                 }
 
-                return await PaginationUtil.paginate(ctx, {
+                return await new Paginator({
                     initialData: {
                         items: initialRes.items,
                         totalCount: initialRes.totalCount,
@@ -208,8 +209,8 @@ class TagLeaderboardCommand {
 
                     fetch: page => getClient().tagManager.userLeaderboard(filter, page),
 
-                    render: (items, { page }) => {
-                        const startIndex = (page - 1) * ctx.pageSize,
+                    render: (items, { page, pageSize }) => {
+                        const startIndex = (page - 1) * pageSize,
                             desc = formatUserTags(items, startIndex, true);
 
                         return {
@@ -224,7 +225,7 @@ class TagLeaderboardCommand {
                         return formatUserTags(allStats.items, 0, discord);
                     },
                     filename: `usage_${user.username}.txt`
-                });
+                }).send(ctx);
             }
 
             const stats = await getClient().tagManager.userLeaderboard({ user: user.id }, { limit: 0 });
@@ -293,7 +294,7 @@ class TagLeaderboardCommand {
             return emptyMsg;
         }
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items,
                 totalCount,
@@ -304,10 +305,10 @@ class TagLeaderboardCommand {
 
             fetch: page => getClient().tagManager.leaderboard(filter, page),
 
-            render: async (items, { page }) => {
+            render: async (items, { page, pageSize }) => {
                 await getClient().tagManager.resolveLeaderboardUsers(items, l_type);
 
-                const startIndex = (page - 1) * ctx.pageSize,
+                const startIndex = (page - 1) * pageSize,
                     desc = formatLeaderboard(items, l_type, startIndex, true);
 
                 return {
@@ -322,11 +323,7 @@ class TagLeaderboardCommand {
                 return await dumpLeaderboard(allItems, discord);
             },
             filename: `leaderboard_${l_type}.txt`
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

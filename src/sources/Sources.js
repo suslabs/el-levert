@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import AISourceTypes from "../../structures/ai/AISourceTypes.js";
-import PackModes from "../../structures/PackModes.js";
+import AISourceTypes from "../structures/ai/AISourceTypes.js";
+import PackModes from "../structures/PackModes.js";
 
 const Sources = Object.freeze({
     nomiCodex: {
@@ -33,7 +33,7 @@ const Sources = Object.freeze({
         priority: 2,
         options: {
             name: "GregTech CEu reference",
-            files: [fileURLToPath(new URL("../docs/gregtech.md", import.meta.url))]
+            files: [fileURLToPath(new URL("./docs/gregtech.md", import.meta.url))]
         }
     },
 
@@ -42,7 +42,7 @@ const Sources = Object.freeze({
         priority: 1,
         options: {
             name: "script and CanvasKit docs",
-            files: [fileURLToPath(new URL("../docs/scripts.md", import.meta.url))],
+            files: [fileURLToPath(new URL("./docs/scripts.md", import.meta.url))],
             urls: {
                 "CanvasKit loader reference":
                     "https://raw.githubusercontent.com/Alex31TheDev/cycdraw/main/canvaskit/canvaskitloader.d.ts"

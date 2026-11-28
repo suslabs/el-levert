@@ -1,7 +1,7 @@
 import BaseStructure from "../BaseStructure.js";
-import NomiCodexClient from "../../ai/sources/NomiCodexClient.js";
-import WikiClient from "../../ai/sources/WikiClient.js";
-import DocsLibrary from "../../ai/sources/DocsLibrary.js";
+import NomiCodexClient from "../../sources/NomiCodexClient.js";
+import WikiClient from "../../sources/WikiClient.js";
+import DocsLibrary from "../../sources/DocsLibrary.js";
 
 import AISourceTypes from "./AISourceTypes.js";
 

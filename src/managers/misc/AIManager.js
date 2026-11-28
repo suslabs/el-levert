@@ -10,7 +10,7 @@ import WebSearcher from "../../ai/search/WebSearcher.js";
 import PageReader from "../../ai/search/PageReader.js";
 import { loadStealthBrowser } from "../../ai/browser/index.js";
 import AISourceRegistry from "../../ai/sources/AISourceRegistry.js";
-import Sources from "../../ai/sources/Sources.js";
+import Sources from "../../sources/Sources.js";
 import PromptLoader from "../../loaders/ai/PromptLoader.js";
 
 import { getConfig, getLogger } from "../../LevertClient.js";

@@ -2,6 +2,8 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import PaginationUtil from "../../util/commands/PaginationUtil.js";
@@ -116,7 +118,7 @@ class TagSearchCommand {
             return `${header} **${results.join("**, **")}**`;
         }
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items: results,
                 totalCount,
@@ -138,11 +140,7 @@ class TagSearchCommand {
                 return dumpItems.join("\n");
             },
             filename: "tags.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

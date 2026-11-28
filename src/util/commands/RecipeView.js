@@ -1,7 +1,8 @@
 import { AxiosError } from "axios";
 import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
 
-import NomiCodexClient from "../../ai/sources/NomiCodexClient.js";
+import NomiCodexClient from "../../sources/NomiCodexClient.js";
+import ListDetail from "../../structures/interaction/components/ListDetail.js";
 
 import { OverclockingValues } from "../../structures/OverclockingValues.js";
 
@@ -11,7 +12,6 @@ import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
 import DiscordUtil from "../DiscordUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
-import ListDetailView from "./ListDetailView.js";
 import PaginationUtil from "./PaginationUtil.js";
 import HTMLUtil from "../misc/HTMLUtil.js";
 
@@ -136,18 +136,16 @@ class RecipeView {
 
         const items = entries.map((entry, i) => ({ entry, number: i + 1 }));
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new ListDetail({
             items,
-            maxLimit: ListDetailView.maxLimit,
+            renderItem: result => this._renderItem(item, result, count, limits),
+            getLabel: result => result.number,
             render: (results, info) => this._renderList(item, results, info, limits),
-            controls: ListDetailView.createPicker(result => this._renderItem(item, result, count, limits), {
-                getLabel: result => result.number
-            }),
 
             dumpHeader: bold(this._title(item.name, true)),
             formatDump: allItems => this._formatLines(allItems).join("\n"),
             filename: "recipes.md"
-        });
+        }).send(ctx);
     }
 
     static _createEmbed() {

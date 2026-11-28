@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import NomiCodexClient from "../../../src/ai/sources/NomiCodexClient.js";
+import NomiCodexClient from "../../../src/sources/NomiCodexClient.js";
 
 import Util from "../../../src/util/Util.js";
 import HTTPUtil from "../../../src/util/vm/HTTPUtil.js";

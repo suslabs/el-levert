@@ -4,6 +4,8 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import PermissionManager from "../../managers/database/PermissionManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import Util from "../../util/Util.js";
 import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
@@ -47,12 +49,12 @@ class PermListCommand {
 
             const header = `${getEmoji("info")} Registered permissions:`;
 
-            return await PaginationUtil.paginate(ctx, {
+            return await new Paginator({
                 items: allGroups,
                 defaultLimit: PermListCommand.defaultLimit,
 
-                render: (items, { page }) => {
-                    const startIndex = (page - 1) * ctx.pageSize,
+                render: (items, { page, pageSize }) => {
+                    const startIndex = (page - 1) * pageSize,
                         format = formatGroups(items, startIndex, true);
 
                     return {
@@ -64,7 +66,7 @@ class PermListCommand {
                 dumpHeader: header,
                 formatDump: (items, discord = true) => formatGroups(items, 0, discord),
                 filename: "permissions.txt"
-            });
+            }).send(ctx);
         }
 
         const initialRes = await getClient().permManager.listGroups({ fetchUsernames: true }, paginationOpts);
@@ -75,7 +77,7 @@ class PermListCommand {
 
         const header = `${getEmoji("info")} Registered permissions:`;
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -88,8 +90,8 @@ class PermListCommand {
                 return await getClient().permManager.listGroups({ fetchUsernames: true }, { page, limit, offset });
             },
 
-            render: (items, { page }) => {
-                const startIndex = (page - 1) * ctx.pageSize,
+            render: (items, { page, pageSize }) => {
+                const startIndex = (page - 1) * pageSize,
                     format = formatGroups(items, startIndex, true);
 
                 return {
@@ -107,11 +109,7 @@ class PermListCommand {
                 return formatGroups(allGroups, 0, discord);
             },
             filename: "permissions.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

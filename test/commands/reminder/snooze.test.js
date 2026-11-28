@@ -12,7 +12,8 @@ import {
 
 let runtime;
 let msg;
-let SnoozeUtil;
+let CommandContext;
+let SnoozePrompt;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
@@ -20,7 +21,8 @@ beforeEach(async () => {
         loadVMs: false
     });
     msg = createCommandMessage("%reminder snooze");
-    SnoozeUtil = (await import("../../../src/util/commands/SnoozeUtil.js")).default;
+    ({ default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js"));
+    ({ default: SnoozePrompt } = await import("../../../src/structures/interaction/components/SnoozePrompt.js"));
 });
 
 afterEach(async () => {
@@ -59,7 +61,8 @@ describe("reminder snooze command", () => {
             false
         );
 
-        const session = SnoozeUtil.createSession(msg.author, reminder);
+        const prompt = new SnoozePrompt(reminder, msg.author),
+            session = prompt.createSession(new CommandContext({ author: msg.author }));
 
         expect(session.context.constructor.name).toBe("CommandContext");
         expect(typeof session.context.clone).toBe("function");
@@ -98,7 +101,8 @@ describe("reminder snooze command", () => {
             false
         );
 
-        const session = SnoozeUtil.createSession(msg.author, reminder);
+        const prompt = new SnoozePrompt(reminder, msg.author),
+            session = prompt.createSession(new CommandContext({ author: msg.author }));
         const replyMock = vi.fn().mockResolvedValue(true);
 
         const interaction = {
@@ -130,7 +134,8 @@ describe("reminder snooze command", () => {
             false
         );
 
-        const session = SnoozeUtil.createSession(msg.author, reminder);
+        const prompt = new SnoozePrompt(reminder, msg.author),
+            session = prompt.createSession(new CommandContext({ author: msg.author }));
         const showModalSpy = vi.fn().mockResolvedValue(true);
 
         const customButtonInteraction = {

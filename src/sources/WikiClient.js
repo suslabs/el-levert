@@ -1,10 +1,10 @@
-import Util from "../../util/Util.js";
-import ArrayUtil from "../../util/ArrayUtil.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
-import HTMLUtil from "../../util/misc/HTMLUtil.js";
-import HTTPUtil from "../../util/vm/HTTPUtil.js";
+import Util from "../util/Util.js";
+import ArrayUtil from "../util/ArrayUtil.js";
+import ObjectUtil from "../util/ObjectUtil.js";
+import HTMLUtil from "../util/misc/HTMLUtil.js";
+import HTTPUtil from "../util/vm/HTTPUtil.js";
 
-import AIError from "../../errors/AIError.js";
+import AIError from "../errors/AIError.js";
 
 class WikiClient {
     static apiPath = "w/api.php";

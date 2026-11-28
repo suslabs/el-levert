@@ -3,6 +3,8 @@ import { escapeMarkdown } from "discord.js";
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
@@ -172,7 +174,7 @@ class PermAuditCommand {
                 return `${getEmoji("info")} Found **no** permission revisions.`;
             }
 
-            return await PaginationUtil.paginate(ctx, {
+            return await new Paginator({
                 items: allRevisions,
                 defaultLimit: PermAuditCommand.defaultLimit,
                 maxLimit: PermAuditCommand.maxLimit,
@@ -196,7 +198,7 @@ class PermAuditCommand {
                         discord
                     }),
                 filename: "permission_audit.txt"
-            });
+            }).send(ctx);
         }
 
         const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
@@ -205,7 +207,7 @@ class PermAuditCommand {
             return `${getEmoji("info")} Found **no** permission revisions.`;
         }
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -239,11 +241,7 @@ class PermAuditCommand {
                 });
             },
             filename: "permission_audit.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

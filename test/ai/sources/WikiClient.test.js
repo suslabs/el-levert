@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import WikiClient from "../../../src/ai/sources/WikiClient.js";
-import Sources from "../../../src/ai/sources/Sources.js";
+import WikiClient from "../../../src/sources/WikiClient.js";
+import Sources from "../../../src/sources/Sources.js";
 
 import Util from "../../../src/util/Util.js";
 

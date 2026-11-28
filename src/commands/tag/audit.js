@@ -4,6 +4,8 @@ import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
@@ -154,7 +156,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                 return `${getEmoji("info")} Found **no** tag revisions.`;
             }
 
-            return await PaginationUtil.paginate(ctx, {
+            return await new Paginator({
                 items: allRevisions,
                 defaultLimit: TagAuditCommand.defaultLimit,
                 maxLimit: TagAuditCommand.maxLimit,
@@ -183,7 +185,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                         discord
                     }),
                 filename: "tag_audit.txt"
-            });
+            }).send(ctx);
         }
 
         const initialRes = await getClient().tagManager.audit(filterOpts, paginationOpts);
@@ -192,7 +194,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             return `${getEmoji("info")} Found **no** tag revisions.`;
         }
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -231,11 +233,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                 });
             },
             filename: "tag_audit.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

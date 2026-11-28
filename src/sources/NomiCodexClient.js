@@ -1,11 +1,11 @@
 import PackSource from "./PackSource.js";
 
-import ObjectUtil from "../../util/ObjectUtil.js";
-import HTMLUtil from "../../util/misc/HTMLUtil.js";
-import { isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
-import HTTPUtil from "../../util/vm/HTTPUtil.js";
+import ObjectUtil from "../util/ObjectUtil.js";
+import HTMLUtil from "../util/misc/HTMLUtil.js";
+import { isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
+import HTTPUtil from "../util/vm/HTTPUtil.js";
 
-import AIError from "../../errors/AIError.js";
+import AIError from "../errors/AIError.js";
 
 class NomiCodexClient extends PackSource {
     static renderWait = 8;

@@ -42,16 +42,18 @@ class ComponentSession {
             timeout = options.timeout ?? getConfig()?.interactionTimeout ?? ComponentSession._defaultTimeout,
             message = options.message ?? null,
             onDestroy = options.onDestroy ?? null,
+            component = options.component ?? null,
             spec = options.spec ?? null;
 
         this.id = id;
         this.context = ctx;
-        this.command = ctx.command;
+        this.command = ctx.command ?? null;
         this.authorId = ctx.author.id;
 
         this.interactionMode = interactionMode;
         this.timeout = timeout;
         this.onDestroy = onDestroy;
+        this.component = component;
 
         if (message !== null) {
             this.message = message;
@@ -96,8 +98,14 @@ class ComponentSession {
             return true;
         }
 
-        const command = this.command ?? commandContext.command,
+        let res;
+
+        if (this.component !== null) {
+            res = await this.component.handleInteraction(commandContext);
+        } else {
+            const command = this.command ?? commandContext.command;
             res = await command.executeInteraction(commandContext, interactionContext);
+        }
 
         this.setTimestamp();
         return res;

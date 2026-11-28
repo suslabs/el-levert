@@ -1,5 +1,7 @@
 import { EmbedBuilder } from "discord.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
@@ -269,12 +271,11 @@ class TagFullSearchCommand {
             items: initialSlice.results.map((result, i) => ({ result, range: initialRanges[i] ?? [] }))
         };
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             defaultLimit: limit,
             window: currentWindow,
-            fetch: ({ page, limit: pageSize }, fetchCtx) => {
-                const session = fetchCtx.paginationSession ?? ctx.paginationSession,
-                    activeWindow = session != null && session.window != null ? session.window : currentWindow;
+            fetch: ({ page, limit: pageSize, paginator }) => {
+                const activeWindow = paginator.window ?? currentWindow;
 
                 if (page >= activeWindow.startPage && page <= activeWindow.endPage) {
                     const offsetInWindow = (page - activeWindow.startPage) * pageSize;
@@ -299,11 +300,7 @@ class TagFullSearchCommand {
                     items: newSlice.results.map((result, i) => ({ result, range: newRanges[i] ?? [] }))
                 };
 
-                if (session != null) {
-                    session.window = newWindow;
-                } else {
-                    currentWindow = newWindow;
-                }
+                paginator.window = newWindow;
 
                 const offsetInWindow = (page - newWindow.startPage) * pageSize;
 
@@ -313,11 +310,11 @@ class TagFullSearchCommand {
                 };
             },
 
-            render: (pageItems, { page }) => {
+            render: (pageItems, { page, pageSize }) => {
                 const pageResults = pageItems.map(item => item.result),
                     pageRanges = pageItems.map(item => item.range);
 
-                const startIndex = (page - 1) * ctx.pageSize,
+                const startIndex = (page - 1) * pageSize,
                     desc = formatSearchResults(
                         this,
                         pageResults,
@@ -346,11 +343,7 @@ class TagFullSearchCommand {
                 );
             },
             filename: "results.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

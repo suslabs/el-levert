@@ -1,6 +1,6 @@
 import SourceTool from "../SourceTool.js";
 
-import NomiCodexClient from "../../../sources/NomiCodexClient.js";
+import NomiCodexClient from "../../../../sources/NomiCodexClient.js";
 
 import { OverclockingValues } from "../../../../structures/OverclockingValues.js";
 

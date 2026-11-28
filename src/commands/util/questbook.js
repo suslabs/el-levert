@@ -1,7 +1,6 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import ListDetailView from "../../util/commands/ListDetailView.js";
 import PaginationUtil from "../../util/commands/PaginationUtil.js";
 import QuestSearchUtil from "../../util/commands/QuestSearchUtil.js";
 import QuestbookUtil from "../../util/commands/QuestbookUtil.js";
@@ -70,10 +69,6 @@ class QuestbookCommand {
 
             return `${getEmoji("warn")} ${err.message}. Questbooks: ${QuestbookUtil.formatNames(manager)}`;
         }
-    }
-
-    async interactionHandler(ctx) {
-        return await ListDetailView.handleInteraction(ctx);
     }
 }
 

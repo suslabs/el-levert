@@ -2,6 +2,8 @@ import { EmbedBuilder } from "discord.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
@@ -109,7 +111,7 @@ class TagListCommand {
         const s = totalCount === 1 ? "" : "s",
             footer = `${totalCount} total tag${s}`;
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             defaultLimit: TagListCommand.defaultLimit,
             initialData: {
                 items,
@@ -124,8 +126,8 @@ class TagListCommand {
                     offset
                 }),
 
-            render: (items, { page }) => {
-                const startIndex = (page - 1) * ctx.pageSize,
+            render: (items, { page, pageSize }) => {
+                const startIndex = (page - 1) * pageSize,
                     desc = formatTagList(items, startIndex);
 
                 return {
@@ -140,11 +142,7 @@ class TagListCommand {
                 return formatFullTags(allTags.items);
             },
             filename: "tags.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

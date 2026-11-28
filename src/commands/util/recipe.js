@@ -1,10 +1,10 @@
-import NomiCodexClient from "../../ai/sources/NomiCodexClient.js";
-import Sources from "../../ai/sources/Sources.js";
+import NomiCodexClient from "../../sources/NomiCodexClient.js";
+import Sources from "../../sources/Sources.js";
+import ListDetail from "../../structures/interaction/components/ListDetail.js";
 
 import { getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import ListDetailView from "../../util/commands/ListDetailView.js";
 import PaginationUtil from "../../util/commands/PaginationUtil.js";
 import RecipeView from "../../util/commands/RecipeView.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
@@ -60,7 +60,7 @@ class RecipeCommand {
 - --light: Use the light theme for cards.
 - --list: Always show the result list.
 - --page <num>: Page number of results (default: 1).
-- --limit <num>: Results per page (1-${ListDetailView.maxLimit}, default: ${PaginationUtil.defaultLimit}).
+- --limit <num>: Results per page (1-${ListDetail.maxLimit}, default: ${PaginationUtil.defaultLimit}).
 - --all: Dump all matching results.`,
         arguments: [
             ...PaginationUtil.getPaginationArguments(),
@@ -99,10 +99,6 @@ class RecipeCommand {
 
             return RecipeView.notice(`${getEmoji("warn")} ${err.message}.`);
         }
-    }
-
-    async interactionHandler(ctx) {
-        return await ListDetailView.handleInteraction(ctx);
     }
 }
 

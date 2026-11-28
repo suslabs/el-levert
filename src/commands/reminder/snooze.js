@@ -2,7 +2,6 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
-import SnoozeUtil from "../../util/commands/SnoozeUtil.js";
 
 class ReminderSnoozeCommand {
     static info = {
@@ -72,10 +71,6 @@ class ReminderSnoozeCommand {
 
         const format = reminder.format(false);
         return `${getEmoji("info")} Reminder snoozed until ${format}.`;
-    }
-
-    async interactionHandler(ctx) {
-        return await SnoozeUtil.handleInteraction(ctx);
     }
 }
 

@@ -1,10 +1,10 @@
 import { EmbedBuilder, bold, escapeMarkdown, inlineCode } from "discord.js";
 
+import ListDetail from "../../structures/interaction/components/ListDetail.js";
+
 import { getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../Util.js";
-import ListDetailView from "./ListDetailView.js";
-import PaginationUtil from "./PaginationUtil.js";
 import QuestbookUtil from "./QuestbookUtil.js";
 
 function formatLine(quest) {
@@ -30,13 +30,10 @@ class QuestSearchUtil {
 
         const footer = QuestbookUtil.formatBook(book, mode);
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new ListDetail({
             items: quests,
-            maxLimit: ListDetailView.maxLimit,
-
-            controls: ListDetailView.createPicker(quest => QuestbookUtil.formatQuest(book, mode, quest), {
-                getLabel: quest => quest.id
-            }),
+            renderItem: quest => QuestbookUtil.formatQuest(book, mode, quest),
+            getLabel: quest => quest.id,
 
             render: items => ({
                 content: `${header} Click one or use ${usage}:`,
@@ -48,7 +45,7 @@ class QuestSearchUtil {
             dumpHeader: header,
             formatDump: () => quests.map(formatLine).join("\n"),
             filename: "quests.txt"
-        });
+        }).send(ctx);
     }
 }
 

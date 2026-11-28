@@ -4,6 +4,8 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import ReminderManager from "../../managers/database/ReminderManager.js";
 
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import Util from "../../util/Util.js";
 import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
@@ -41,12 +43,12 @@ class ReminderListCommand {
 
             const header = `${getEmoji("info")} Your reminders:`;
 
-            return await PaginationUtil.paginate(ctx, {
+            return await new Paginator({
                 items: allReminders,
                 defaultLimit: ReminderListCommand.defaultLimit,
 
-                render: (items, { page }) => {
-                    const startIndex = (page - 1) * ctx.pageSize,
+                render: (items, { page, pageSize }) => {
+                    const startIndex = (page - 1) * pageSize,
                         format = formatReminders(items, startIndex, true);
 
                     return {
@@ -58,7 +60,7 @@ class ReminderListCommand {
                 dumpHeader: header,
                 formatDump: (items, discord = true) => formatReminders(items, 0, discord),
                 filename: "reminders.txt"
-            });
+            }).send(ctx);
         }
 
         const initialRes = await getClient().reminderManager.list({ user: ctx.msg.author.id }, paginationOpts);
@@ -69,7 +71,7 @@ class ReminderListCommand {
 
         const header = `${getEmoji("info")} Your reminders:`;
 
-        return await PaginationUtil.paginate(ctx, {
+        return await new Paginator({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -81,8 +83,8 @@ class ReminderListCommand {
                 return await getClient().reminderManager.list({ user: ctx.msg.author.id }, { page, limit, offset });
             },
 
-            render: (items, { page }) => {
-                const startIndex = (page - 1) * ctx.pageSize,
+            render: (items, { page, pageSize }) => {
+                const startIndex = (page - 1) * pageSize,
                     format = formatReminders(items, startIndex, true);
 
                 return {
@@ -100,11 +102,7 @@ class ReminderListCommand {
                 return formatReminders(allReminders, 0, discord);
             },
             filename: "reminders.txt"
-        });
-    }
-
-    async interactionHandler(ctx) {
-        return await PaginationUtil.handleInteraction(ctx);
+        }).send(ctx);
     }
 }
 

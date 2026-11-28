@@ -1,6 +1,6 @@
-import PackModes from "../../structures/PackModes.js";
+import PackModes from "../structures/PackModes.js";
 
-import ObjectUtil from "../../util/ObjectUtil.js";
+import ObjectUtil from "../util/ObjectUtil.js";
 
 class PackSource {
     constructor(http, options) {
