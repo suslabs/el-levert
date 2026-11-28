@@ -82,6 +82,36 @@ describe("tag command", () => {
         const missing = await executeCommand(command, "mybinta", { msg });
         expect(missing).not.toContain("mybintag");
     });
+
+    test("generates dynamic subcommand help filtered by permission level", async () => {
+        const command = getCommand(runtime, "tag");
+
+        const userHelp = await executeCommand(command, "-h", { msg });
+        const userText = userHelp.embeds[0].data.description;
+
+        expect(userText).toContain("**Subcommands:**");
+        expect(userText).toContain("- **add** `<name> [body]`: Creates a new tag under your ownership.");
+        expect(userText).not.toContain("**audit**");
+        expect(userText).not.toContain("**audit\\_clear**");
+        expect(userText).not.toContain("**info**");
+        expect(userText).not.toContain("**set\\_type**");
+
+        const modMsg = createCommandMessage("%tag", {
+            author: {
+                id: "mod-1",
+                username: "moderator"
+            }
+        });
+        await addAdmin(runtime, modMsg.author.id);
+
+        const modHelp = await executeCommand(command, "-h", { msg: modMsg });
+        const modText = modHelp.embeds[0].data.description;
+
+        expect(modText).toContain("**audit** `[tag_name] [revision_id] [--options]` *(mod)*:");
+        expect(modText).toContain("**set\\_type** `<name> <flag> [value]` *(mod)*:");
+        expect(modText).not.toContain("**audit_clear**");
+        expect(modText).not.toContain("**audit\\_clear**");
+    });
 });
 
 describe("Merged Branch Coverage", () => {

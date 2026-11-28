@@ -71,8 +71,8 @@ class Command extends TextCommand {
         return subNames.join(sep);
     }
 
-    getHelpText() {
-        return super.getHelpText(true);
+    getHelpText(discord = true, context = null) {
+        return super.getHelpText(discord, context);
     }
 
     getArgsHelp(args, discord = true) {
@@ -136,6 +136,31 @@ class Command extends TextCommand {
         }
 
         return await getClient().permManager.maxLevel(userId);
+    }
+
+    _getHelpSubcmds(context) {
+        return this.getSubcmds(context?.perm);
+    }
+
+    _getSubcmdHelpBadge(subcmd, discord) {
+        let label = null;
+
+        if (subcmd.ownerOnly) {
+            label = "owner";
+        } else if (typeof subcmd.allowed === "string") {
+            label = subcmd.allowed;
+        } else if (subcmd.allowed > getClient().permManager.getLevels().default) {
+            const levels = getClient().permManager.getLevels(),
+                matched = Object.entries(levels).find(([, val]) => val === subcmd.allowed);
+
+            label = matched ? Util.first(matched) : `perm ${subcmd.allowed}`;
+        }
+
+        if (label === null) {
+            return "";
+        }
+
+        return discord ? ` *(${label})*` : ` (${label})`;
     }
 }
 

@@ -9,6 +9,7 @@ class TextCommandInfo extends BaseCommandInfo {
     static defaultValues = {
         ...BaseCommandInfo.defaultValues,
         args: "",
+        summary: "",
         description: "",
         usage: "",
         parser: {},
@@ -22,6 +23,7 @@ class TextCommandInfo extends BaseCommandInfo {
     static dataProps = [
         ...BaseCommandInfo.dataProps,
         "args",
+        "summary",
         "description",
         "usage",
         "parser",

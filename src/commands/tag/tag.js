@@ -41,33 +41,8 @@ class TagCommand {
         name: "tag",
         aliases: ["t"],
         args: "<name> [args]",
-        description: `Create, manage, and execute tags and scripts. When called with a tag name, executes the tag and passes any additional text as arguments.
-
-Subcommands:
-- add <name> [body]: Create a new tag.
-- edit <name> [body]: Edit an existing tag's body.
-- delete <name>: Delete a tag.
-- rename <name> <new_name>: Rename a tag.
-- alias <name> <target> [args]: Create an alias to another tag or stream.
-- aliases <name>: List all aliases pointing to a tag.
-- raw <name>: Show the stored body/script of a tag without executing it.
-- uses <name>: Show how many times a tag has been used.
-- stream <tag1 > tag2 > ...>: Execute a pipeline of tags/operators.
-- audit [tag_name] [revision_id] [--options]: View revision history or diff.
-- audit_clear [tag_name] [revision_id] [end_revision_id] [--options]: Clear tag audit history (owner only).
-- revert <name> [revision_id]: Restore a previous tag state.
-- info <name> [default|json|raw]: Show tag details and metadata (moderators).
-- list [user]: List your tags or another user's tags.
-- search <text> [limit]: Search tag names.
-- fullsearch <query> [limit]: Search inside tag bodies.
-- leaderboard (count/size/usage) [limit]: Show tag leaderboards.
-- quota: Check your tag storage quota.
-- chown <name> <new_owner>: Transfer tag ownership.
-- hide <name> / unhide <name>: Hide or unhide a tag.
-- random [prefix]: Execute a random tag matching prefix.
-- count [scope]: Count tags by scope/type.
-- dump [inline/full] [spaces]: Export tag database (full sends JSON file).
-- set_type <name> <type|version>: Set script tag type/version (moderators).`,
+        description:
+            "Create, manage, and execute tags and scripts. When called with a tag name, executes the tag and passes any additional text as arguments.",
         usage: "- <name>: Name of the tag to execute.\n- [args]: Optional arguments passed to the tag.",
         arguments: [
             {

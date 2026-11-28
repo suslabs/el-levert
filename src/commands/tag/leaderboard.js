@@ -78,6 +78,7 @@ class TagLeaderboardCommand {
         parent: "tag",
         subcommand: true,
         args: "<count|size|uses|user> [user|limit] [mode] [--page <num>] [--limit <num>] [--all]",
+        summary: "Show tag rankings by count, size, usage, or user.",
         description:
             "Show rankings for tags by count of tags owned per user, total storage size consumed in KB, tags that have been used, or leaderboard positions for a user.",
         usage: "- <count|size|uses|user>: Ranking metric to display, or 'user' for user leaderboard.\n- [user|limit]: User name/mention for user or uses mode (defaults to yourself), or number of entries to show (max 50).\n- [mode]: 'uses' to view tag usage rankings for that user.",

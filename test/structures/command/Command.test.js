@@ -127,4 +127,75 @@ describe("Command", () => {
         await expect(Command._getPermLevel(null, { asUser: "admin-user" })).resolves.toBe(8);
         await expect(Command._getPermLevel(null, {})).resolves.toBe(runtime.client.permManager.getLevels().default);
     });
+
+    test("filters help subcommands by caller permission and adds level badges", async () => {
+        const mods = await runtime.client.permManager.addGroup("mods", 3, true);
+        await runtime.client.permManager.add(mods, "mod-user", true);
+
+        const command = new TestCommand({
+            name: "tag",
+            description: "Manage tags."
+        });
+
+        command.addSubcommand(
+            new TestCommand({
+                name: "list",
+                parent: "tag",
+                subcommand: true,
+                description: "List tags."
+            })
+        );
+        command.addSubcommand(
+            new TestCommand({
+                name: "audit",
+                parent: "tag",
+                subcommand: true,
+                allowed: "mod",
+                description: "View audit log."
+            })
+        );
+        command.addSubcommand(
+            new TestCommand({
+                name: "clear",
+                parent: "tag",
+                subcommand: true,
+                ownerOnly: true,
+                description: "Clear history."
+            })
+        );
+
+        const userHelp = await command.execute(
+            new CommandContext({
+                argsText: "-h",
+                message: { author: { id: "plain-user" }, channel: {} }
+            })
+        );
+        const userSubcmds = userHelp.embeds[0].data.fields[2].value;
+
+        expect(userSubcmds).toContain("**list**");
+        expect(userSubcmds).not.toContain("**audit**");
+        expect(userSubcmds).not.toContain("**clear**");
+
+        const modHelp = await command.execute(
+            new CommandContext({
+                argsText: "-h",
+                message: { author: { id: "mod-user" }, channel: {} }
+            })
+        );
+        const modSubcmds = modHelp.embeds[0].data.fields[2].value;
+
+        expect(modSubcmds).toContain("**audit** *(mod)*: View audit log.");
+        expect(modSubcmds).not.toContain("**clear**");
+
+        const ownerHelp = await command.execute(
+            new CommandContext({
+                argsText: "-h",
+                message: { author: { id: "owner-id" }, channel: {} }
+            })
+        );
+        const ownerSubcmds = ownerHelp.embeds[0].data.fields[2].value;
+
+        expect(ownerSubcmds).toContain("**audit** *(mod)*: View audit log.");
+        expect(ownerSubcmds).toContain("**clear** *(owner)*: Clear history.");
+    });
 });

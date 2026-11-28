@@ -4,12 +4,50 @@ import BaseCommand from "./BaseCommand.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
+import DiscordUtil from "../../util/DiscordUtil.js";
 
 import CommandParser from "../../parsers/command/CommandParser.js";
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 
 import TextCommandInfo from "./info/TextCommandInfo.js";
 import TextCommandContext from "./context/TextCommandContext.js";
+
+function extractSummary(description) {
+    if (!Util.nonemptyString(description)) {
+        return "";
+    }
+
+    const firstPara = Util.first(description.trim().split(/\r?\n\s*\r?\n/)),
+        normalized = firstPara.replace(/\s+/g, " ").trim();
+
+    const match = normalized.match(/^.+?[.!?](?=\s+[A-Z]|$)/);
+    return match ? Util.first(match) : normalized;
+}
+
+function chunkHelpText(text, maxLen) {
+    const lines = text.split("\n"),
+        chunks = [];
+
+    let current = "";
+
+    for (const line of lines) {
+        const safeLine = line.length > maxLen ? Util.trimString(line, maxLen) : line,
+            next = Util.empty(current) ? safeLine : `${current}\n${safeLine}`;
+
+        if (next.length > maxLen && !Util.empty(current)) {
+            chunks.push(current);
+            current = safeLine;
+        } else {
+            current = next;
+        }
+    }
+
+    if (!Util.empty(current)) {
+        chunks.push(current);
+    }
+
+    return chunks;
+}
 
 class TextCommand extends BaseCommand {
     static infoClass = TextCommandInfo;
@@ -26,7 +64,7 @@ class TextCommand extends BaseCommand {
     }
 
     get hasHelp() {
-        return !Util.empty(this.description) || !Util.empty(this.usage);
+        return !Util.empty(this.description) || !Util.empty(this.usage) || !Util.empty(this.getSubcmds());
     }
 
     matches(name, checkAliases = true) {
@@ -115,7 +153,11 @@ class TextCommand extends BaseCommand {
         return this.helpArgs.includes(firstArg);
     }
 
-    getHelpText(discord = false) {
+    getSummary() {
+        return Util.empty(this.summary) ? extractSummary(this.description) : this.summary;
+    }
+
+    getHelpText(discord = false, context = null) {
         const description = Util.empty(this.description) ? "No description provided." : this.description,
             usage = this.usage ?? "",
             args = this.args ?? "";
@@ -130,32 +172,26 @@ class TextCommand extends BaseCommand {
             }
         }
 
-        const usageText = Util.empty(text) ? "No usage provided." : text;
+        const usageText = Util.empty(text) ? "No usage provided." : text,
+            subcmds = this._getHelpSubcmds(context),
+            subcmdsText = this._formatSubcmdsHelp(subcmds, discord);
+
+        const sections = [
+            { name: "Description", value: description },
+            { name: "Usage", value: usageText }
+        ];
+
+        if (!Util.empty(subcmdsText)) {
+            sections.push({ name: "Subcommands", value: subcmdsText });
+        }
 
         if (discord) {
-            const embed = new EmbedBuilder();
-
-            if (description.length > 1024 || usageText.length > 1024) {
-                embed.setDescription(`**Description:**\n${description}\n\n**Usage:**\n${usageText}`);
-            } else {
-                embed.addFields(
-                    {
-                        name: "Description",
-                        value: description
-                    },
-                    {
-                        name: "Usage",
-                        value: usageText
-                    }
-                );
-            }
-
             return {
-                embeds: [embed]
+                embeds: this._buildHelpEmbeds(sections)
             };
         }
 
-        return `Description:\n${description}\n\nUsage:\n${usageText}`;
+        return sections.map(section => `${section.name}:\n${section.value}`).join("\n\n");
     }
 
     getArgsHelp(args, discord = false) {
@@ -191,7 +227,7 @@ class TextCommand extends BaseCommand {
         }
 
         if (this.isHelpCall(context)) {
-            return this.getHelpText();
+            return this.getHelpText(undefined, context);
         }
 
         return await super.execute(context);
@@ -199,6 +235,55 @@ class TextCommand extends BaseCommand {
 
     equals(cmd) {
         return super.equals(cmd) && ArrayUtil.sameElements(this.aliases, cmd.aliases, false);
+    }
+
+    _getHelpSubcmds() {
+        return this.getSubcmds();
+    }
+
+    _getSubcmdHelpBadge() {
+        return "";
+    }
+
+    _formatSubcmdHelpEntry(subcmd, discord) {
+        const name = discord ? bold(escapeMarkdown(subcmd.name)) : subcmd.name,
+            args = Util.empty(subcmd.args) ? "" : " " + (discord ? inlineCode(subcmd.args) : subcmd.args),
+            badge = this._getSubcmdHelpBadge(subcmd, discord),
+            summary = subcmd.getSummary();
+
+        const suffix = Util.empty(summary) ? "" : `: ${summary}`;
+        return `- ${name}${args}${badge}${suffix}`;
+    }
+
+    _formatSubcmdsHelp(subcmds, discord) {
+        if (Util.empty(subcmds)) {
+            return "";
+        }
+
+        const sorted = [...subcmds].sort((a, b) => a.name.localeCompare(b.name));
+        return sorted.map(subcmd => this._formatSubcmdHelpEntry(subcmd, discord)).join("\n");
+    }
+
+    _buildHelpEmbeds(sections) {
+        const totalChars = sections.reduce((sum, section) => sum + section.name.length + section.value.length, 0),
+            fitsFields =
+                sections.length <= DiscordUtil.embedLimits.fields &&
+                totalChars <= DiscordUtil.embedLimits.total &&
+                sections.every(section => section.value.length <= DiscordUtil.embedLimits.fieldValue);
+
+        if (fitsFields) {
+            return [new EmbedBuilder().addFields(sections)];
+        }
+
+        const fullText = sections.map(section => `**${section.name}:**\n${section.value}`).join("\n\n");
+
+        if (fullText.length <= DiscordUtil.embedLimits.description) {
+            return [new EmbedBuilder().setDescription(fullText)];
+        }
+
+        return chunkHelpText(fullText, DiscordUtil.embedLimits.description).map(chunk =>
+            new EmbedBuilder().setDescription(chunk)
+        );
     }
 
     _formatSubcmdHelp(subcmds, discord) {

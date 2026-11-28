@@ -77,4 +77,69 @@ describe("TextCommand", () => {
             { name: "Usage", value: "No usage provided." }
         ]);
     });
+
+    test("auto-generates subcommand help using summaries, first sentences, and embed limits", () => {
+        const parent = new ParentTextCommand({
+            name: "tool",
+            description: "Tool parent description.",
+            usage: "tool <subcommand>",
+            prefix: "!"
+        });
+
+        parent.addSubcommand(
+            new ChildTextCommand({
+                name: "zeta",
+                parent: "tool",
+                subcommand: true,
+                args: "<input>",
+                summary: "Custom concise summary.",
+                description: "Long description that should be overridden by the custom summary."
+            })
+        );
+        parent.addSubcommand(
+            new ChildTextCommand({
+                name: "alpha",
+                parent: "tool",
+                subcommand: true,
+                args: "<name>",
+                description: "Delay an action (e.g. 5m, 10m). Extra details follow in sentence two."
+            })
+        );
+
+        const plainHelp = parent.getHelpText();
+        expect(plainHelp).toContain(
+            "Subcommands:\n- alpha <name>: Delay an action (e.g. 5m, 10m).\n- zeta <input>: Custom concise summary."
+        );
+
+        const discordHelp = parent.getHelpText(true);
+        expect(discordHelp.embeds).toHaveLength(1);
+        expect(discordHelp.embeds[0].data.fields[2]).toEqual({
+            name: "Subcommands",
+            value: "- **alpha** `<name>`: Delay an action (e.g. 5m, 10m).\n- **zeta** `<input>`: Custom concise summary."
+        });
+
+        const hugeParent = new ParentTextCommand({
+            name: "huge",
+            description: "Huge command",
+            usage: "huge <subcommand>"
+        });
+
+        for (let i = 0; i < 45; i++) {
+            hugeParent.addSubcommand(
+                new ChildTextCommand({
+                    name: `sub_${String(i).padStart(2, "0")}`,
+                    parent: "huge",
+                    subcommand: true,
+                    args: "<arg>",
+                    summary: "A".repeat(90)
+                })
+            );
+        }
+
+        const hugeHelp = hugeParent.getHelpText(true);
+        expect(hugeHelp.embeds.length).toBeGreaterThan(1);
+        for (const embed of hugeHelp.embeds) {
+            expect(embed.data.description.length).toBeLessThanOrEqual(4096);
+        }
+    });
 });

@@ -8,6 +8,7 @@ class TagSetTypeCommand {
     static info = {
         name: "set_type",
         args: "<name> <flag> [value]",
+        summary: "Change a script tag's execution type or version flag.",
         description:
             "Changes a script tag's execution type, runtime environment, or script version flag (moderators only).",
         usage: "- <name>: The name of the tag to modify.\n- <flag>: The type property or script setting to change.\n- [value]: New setting value.",

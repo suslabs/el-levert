@@ -10,6 +10,7 @@ class ReminderSnoozeCommand {
         parent: "reminder",
         subcommand: true,
         args: "[index] <duration>",
+        summary: "Snooze an active reminder or delay the last received reminder.",
         description:
             "Snooze an active reminder or delay the last received reminder by a specified duration (e.g. 5m, 15m, 1h).",
         usage: "- [index]: Optional numerical index (1-based) of the reminder to snooze.\n- <duration>: Duration to delay the reminder by (e.g. 10m, 1h, 2d).",
