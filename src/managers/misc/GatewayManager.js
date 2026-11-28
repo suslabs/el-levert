@@ -17,6 +17,7 @@ import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 
@@ -257,12 +258,11 @@ class GatewayManager extends Manager {
             return;
         }
 
-        let parsedJson;
+        const parsedJson = ObjectUtil.parseJson(data.toString(), err =>
+            getLogger().warn("Received invalid JSON from WebSocket:", err.message)
+        );
 
-        try {
-            parsedJson = JSON.parse(data.toString());
-        } catch (err) {
-            getLogger().warn("Received invalid JSON from WebSocket:", err.message);
+        if (!TypeTester.isObject(parsedJson)) {
             socket.send(
                 JSON.stringify({
                     status: "error",

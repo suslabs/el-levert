@@ -35,6 +35,26 @@ const ObjectUtil = Object.freeze({
         return Object.fromEntries(Object.entries(obj).map(([key, value]) => [value, key]));
     },
 
+    parseJson: (value, fallback) => {
+        const getFallback = err => {
+            if (typeof fallback === "function") {
+                return fallback(err);
+            }
+
+            return TypeTester.isObject(fallback) || Array.isArray(fallback) ? structuredClone(fallback) : fallback;
+        };
+
+        if (typeof value !== "string") {
+            return value ?? getFallback(new TypeError("Expected JSON string"));
+        }
+
+        try {
+            return JSON.parse(value);
+        } catch (err) {
+            return getFallback(err);
+        }
+    },
+
     guaranteeObject: (obj, fallback = {}, key = null) => {
         if (TypeTester.isObject(obj)) {
             return obj;

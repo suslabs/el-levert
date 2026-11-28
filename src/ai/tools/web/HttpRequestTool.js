@@ -6,9 +6,9 @@ import { getClient } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
+import ObjectUtil from "../../../util/ObjectUtil.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 import ToolParams from "../../../util/ai/ToolParams.js";
-import AIUtil from "../../../util/ai/AIUtil.js";
 
 import AIError from "../../../errors/AIError.js";
 
@@ -58,15 +58,18 @@ class HttpRequestTool extends WebTool {
             throw new AIError("That endpoint is reserved");
         }
 
+        const headers = {
+            accept: "application/json, text/plain;q=0.9"
+        };
+
+        for (const header of ArrayUtil.guaranteeArray(args.headers, null, true)) {
+            headers[header.name] = header.value;
+        }
+
         const res = await aiManager.http.request({
             url,
             method: method.toLowerCase(),
-            headers: {
-                accept: "application/json, text/plain;q=0.9",
-                ...Object.fromEntries(
-                    ArrayUtil.guaranteeArray(args.headers, null, true).map(header => [header.name, header.value])
-                )
-            },
+            headers,
             responseType: "text",
             transformResponse: data => data,
             timeout: session.toolTimeout(),
@@ -92,7 +95,7 @@ class HttpRequestTool extends WebTool {
             return Util.trimString(text, HttpRequestTool.maxBodyLength);
         }
 
-        return AIUtil.parseJson(text, text);
+        return ObjectUtil.parseJson(text, text);
     }
 }
 

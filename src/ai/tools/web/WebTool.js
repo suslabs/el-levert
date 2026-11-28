@@ -1,5 +1,4 @@
 import { Buffer } from "node:buffer";
-import path from "node:path";
 
 import AITool from "../AITool.js";
 
@@ -35,7 +34,7 @@ class WebTool extends AITool {
         let base = WebTool._sanitizeImageBase(preferredName);
 
         if (Util.empty(base)) {
-            base = WebTool._sanitizeImageBase(WebTool._basenameFromUrl(url));
+            base = WebTool._sanitizeImageBase(HTTPUtil.getUrlBasename(url));
         }
 
         if (Util.empty(base)) {
@@ -147,14 +146,6 @@ class WebTool extends AITool {
             .replace(WebTool._invalidImageNameRegex, "_")
             .replace(/^_+|_+$/g, "")
             .slice(0, WebTool.maxImageNameLength);
-    }
-
-    static _basenameFromUrl(value) {
-        try {
-            return decodeURIComponent(path.posix.basename(new URL(value).pathname));
-        } catch {
-            return "";
-        }
     }
 
     static _getImageExtension(mimeType) {

@@ -60,12 +60,8 @@ class InspectorPacketParser {
             return null;
         }
 
-        try {
-            const packet = JSON.parse(msg);
-            return TypeTester.isObject(packet) ? packet : null;
-        } catch (err) {
-            return null;
-        }
+        const packet = ObjectUtil.parseJson(msg);
+        return TypeTester.isObject(packet) ? packet : null;
     }
 
     _parsePacket(msg, handlers) {

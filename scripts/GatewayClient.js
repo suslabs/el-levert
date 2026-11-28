@@ -10,6 +10,8 @@ import IdentifyPacket from "../src/structures/gateway/packets/IdentifyPacket.js"
 import ResumePacket from "../src/structures/gateway/packets/ResumePacket.js";
 
 import Util from "../src/util/Util.js";
+import TypeTester from "../src/util/TypeTester.js";
+import ObjectUtil from "../src/util/ObjectUtil.js";
 
 import ClientError from "../src/errors/ClientError.js";
 
@@ -259,12 +261,11 @@ class GatewayClient extends EventEmitter {
     }
 
     _handleMessage(data) {
-        let parsedJson;
+        const parsedJson = ObjectUtil.parseJson(data.toString(), err =>
+            console.error("Received invalid JSON from server:", err.message)
+        );
 
-        try {
-            parsedJson = JSON.parse(data.toString());
-        } catch (err) {
-            console.error("Received invalid JSON from server:", err.message);
+        if (!TypeTester.isObject(parsedJson)) {
             return;
         }
 

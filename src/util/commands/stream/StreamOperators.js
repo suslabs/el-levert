@@ -2,6 +2,7 @@ import { getClient } from "../../../LevertClient.js";
 
 import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
+import ObjectUtil from "../../ObjectUtil.js";
 import DiscordUtil from "../../DiscordUtil.js";
 
 function echo(input, args) {
@@ -128,15 +129,7 @@ async function unembed(input, args, msg, options) {
         ...(options?.embedOptions ?? options?.options?.embedOptions)
     };
 
-    let target = input;
-
-    if (typeof input === "string") {
-        try {
-            target = JSON.parse(input);
-        } catch {
-            target = input;
-        }
-    }
+    const target = ObjectUtil.parseJson(input, input);
 
     let embeds = extractEmbeds(target);
 

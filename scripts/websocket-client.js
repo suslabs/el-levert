@@ -7,17 +7,18 @@ import { hideBin } from "yargs/helpers";
 import GatewayClient from "./GatewayClient.js";
 
 import Util from "../src/util/Util.js";
+import ObjectUtil from "../src/util/ObjectUtil.js";
 
-let config;
+const defaultConfig = {
+    serverHost: "127.0.0.1",
+    websocketPort: 8081
+};
+
+let config = defaultConfig;
 
 try {
-    config = JSON.parse(readFileSync("./config/config.json", "utf-8"));
-} catch (err) {
-    config = {
-        serverHost: "127.0.0.1",
-        websocketPort: 8081
-    };
-}
+    config = ObjectUtil.parseJson(readFileSync("./config/config.json", "utf-8"), defaultConfig);
+} catch (err) {}
 
 const host = config.serverHost ?? "127.0.0.1",
     port = config.websocketPort ?? 8081,
@@ -74,12 +75,7 @@ function parseInteractiveLine(line) {
     line = line.trim();
 
     if (line.startsWith("{")) {
-        try {
-            return JSON.parse(line);
-        } catch (err) {
-            console.error("Invalid JSON:", err.message);
-            return null;
-        }
+        return ObjectUtil.parseJson(line, err => console.error("Invalid JSON:", err.message));
     }
 
     const [op, rest] = splitArgs(line),
@@ -157,7 +153,7 @@ function startRepl(client) {
 
         const parsed = parseInteractiveLine(line);
 
-        if (parsed === null || typeof parsed.op === "undefined" || Util.empty(parsed.op)) {
+        if (parsed == null || typeof parsed.op === "undefined" || Util.empty(parsed.op)) {
             rl.prompt();
             return;
         }

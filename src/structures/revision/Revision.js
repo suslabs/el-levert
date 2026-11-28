@@ -44,8 +44,8 @@ class Revision extends BaseStructure {
 
         super(data);
 
-        this.key = this.constructor._parseJson(this.key, {});
-        this.changed = this.constructor._parseJson(this.changed, []);
+        this.key = ObjectUtil.parseJson(this.key, {});
+        this.changed = ObjectUtil.parseJson(this.changed, []);
 
         this._snapshot = snapshot;
         this._parsedSnapshot = undefined;
@@ -58,7 +58,7 @@ class Revision extends BaseStructure {
             this._parsedSnapshot = null;
             return null;
         } else {
-            this._parsedSnapshot = this.constructor._parseJson(this._snapshot, {});
+            this._parsedSnapshot = ObjectUtil.parseJson(this._snapshot, {});
             return this._parsedSnapshot;
         }
     }
@@ -69,18 +69,6 @@ class Revision extends BaseStructure {
         }
 
         return data;
-    }
-
-    static _parseJson(value, fallback) {
-        if (typeof value !== "string") {
-            return value ?? structuredClone(fallback);
-        }
-
-        try {
-            return JSON.parse(value);
-        } catch (err) {
-            return structuredClone(fallback);
-        }
     }
 }
 

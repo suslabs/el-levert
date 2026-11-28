@@ -6,18 +6,19 @@ import { hideBin } from "yargs/helpers";
 import GatewayClient from "./GatewayClient.js";
 
 import Util from "../src/util/Util.js";
+import ObjectUtil from "../src/util/ObjectUtil.js";
 import FileUtil from "../src/util/misc/FileUtil.js";
 
-let config;
+const defaultConfig = {
+    serverHost: "127.0.0.1",
+    websocketPort: 8081
+};
+
+let config = defaultConfig;
 
 try {
-    config = JSON.parse(readFileSync("./config/config.json", "utf-8"));
-} catch (err) {
-    config = {
-        serverHost: "127.0.0.1",
-        websocketPort: 8081
-    };
-}
+    config = ObjectUtil.parseJson(readFileSync("./config/config.json", "utf-8"), defaultConfig);
+} catch (err) {}
 
 const host = config.serverHost ?? "127.0.0.1",
     port = config.websocketPort ?? 8081,
@@ -48,10 +49,11 @@ const sourceUrl = FileUtil.toFileUrl(filePath);
 let extraData = {};
 
 if (Util.nonemptyString(payloadArg)) {
-    try {
-        extraData = JSON.parse(payloadArg);
-    } catch (err) {
-        console.error(`Error parsing debug payload "${payloadArg}":`, err.message);
+    extraData = ObjectUtil.parseJson(payloadArg, err =>
+        console.error(`Error parsing debug payload "${payloadArg}":`, err.message)
+    );
+
+    if (typeof extraData === "undefined") {
         process.exit(1);
     }
 }

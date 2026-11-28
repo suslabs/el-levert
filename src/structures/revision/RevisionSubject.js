@@ -1,5 +1,7 @@
 import BaseStructure from "../BaseStructure.js";
 
+import ObjectUtil from "../../util/ObjectUtil.js";
+
 class RevisionSubject extends BaseStructure {
     static defaultValues = {
         id: 0,
@@ -17,24 +19,12 @@ class RevisionSubject extends BaseStructure {
     constructor(data) {
         super(data);
 
-        this.key = this.constructor._parseJson(this.key, {});
-        this.staticSnapshot = this.constructor._parseJson(this.staticSnapshot, {});
+        this.key = ObjectUtil.parseJson(this.key, {});
+        this.staticSnapshot = ObjectUtil.parseJson(this.staticSnapshot, {});
     }
 
     get deletedState() {
         return this.deleted !== null;
-    }
-
-    static _parseJson(value, fallback) {
-        if (typeof value !== "string") {
-            return value ?? structuredClone(fallback);
-        }
-
-        try {
-            return JSON.parse(value);
-        } catch (err) {
-            return structuredClone(fallback);
-        }
     }
 }
 

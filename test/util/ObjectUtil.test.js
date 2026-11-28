@@ -123,4 +123,23 @@ describe("ObjectUtil", () => {
         expect(ObjectUtil.wipeObject(all)).toBe(2);
         expect(all).toEqual({});
     });
+
+    test("parses JSON values with cloned fallbacks", () => {
+        const fallback = { ok: true };
+        expect(ObjectUtil.parseJson('{"a":1}', fallback)).toEqual({ a: 1 });
+        expect(ObjectUtil.parseJson({ a: 2 }, fallback)).toEqual({ a: 2 });
+        expect(ObjectUtil.parseJson("null")).toBeNull();
+        expect(ObjectUtil.parseJson("not json")).toBeUndefined();
+
+        const invalid = ObjectUtil.parseJson("not json", fallback);
+        expect(invalid).toEqual({ ok: true });
+        expect(invalid).not.toBe(fallback);
+
+        const errors = [];
+        expect(ObjectUtil.parseJson("not json", err => errors.push(err.message) && undefined)).toBeUndefined();
+        expect(errors).toHaveLength(1);
+
+        expect(ObjectUtil.parseJson(null, [])).toEqual([]);
+        expect(ObjectUtil.parseJson("bad", "raw")).toBe("raw");
+    });
 });

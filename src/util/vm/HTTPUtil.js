@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import axios from "axios";
@@ -220,11 +221,7 @@ const HTTPUtil = Object.freeze({
                     const json = HTTPUtil.jsonRequestRegex.test(req.url) || req.responseType === "json",
                         text = data.toString("utf8");
 
-                    try {
-                        resData = json ? JSON.parse(text) : text;
-                    } catch {
-                        resData = text;
-                    }
+                    resData = json ? ObjectUtil.parseJson(text, text) : text;
                 }
 
                 return {
@@ -324,6 +321,14 @@ const HTTPUtil = Object.freeze({
         }
 
         return HTTPUtil.webProtocols.has(parsed.protocol) ? parsed.hostname.toLowerCase() : null;
+    },
+
+    getUrlBasename: url => {
+        try {
+            return decodeURIComponent(path.posix.basename(new URL(url).pathname));
+        } catch {
+            return "";
+        }
     },
 
     getContentType: headers => String(headers?.["content-type"] ?? "").toLowerCase(),

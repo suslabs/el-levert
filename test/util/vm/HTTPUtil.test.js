@@ -120,5 +120,8 @@ describe("HTTPUtil", () => {
             HTTPUtil.shouldFallbackToGet({ status: 200, headers: { "content-type": "application/octet-stream" } })
         ).toBe(true);
         expect(HTTPUtil.shouldFallbackToGet({ status: 200, headers: { "content-type": "image/png" } })).toBe(false);
+
+        expect(HTTPUtil.getUrlBasename("https://example.com/files/my%20image.png?size=large")).toBe("my image.png");
+        expect(HTTPUtil.getUrlBasename("not-a-url")).toBe("");
     });
 });

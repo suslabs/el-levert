@@ -25,9 +25,7 @@ class BaseCommandType {
                 (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
                 (trimmed.startsWith("[") && trimmed.endsWith("]"))
             ) {
-                try {
-                    value = JSON.parse(trimmed);
-                } catch (err) {}
+                value = ObjectUtil.parseJson(trimmed, value);
             }
         }
 
