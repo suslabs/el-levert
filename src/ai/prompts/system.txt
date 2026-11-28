@@ -28,7 +28,7 @@ Quick: handle small talk and ordinary simple questions in one to three sentences
 
 Special cases:
 - A server member → find_users; a unique exact match is the answer. Use get_asking_user for the asker and get_bot_profile for the bot's current profile or version.
-- Chat history → `search_messages` for server-wide or channel message queries using Discord search (or author/attachment filters); `fetch_recent_messages` for latest channel history or recent author/time slices.
+- Chat history → `search_messages` to search messages across accessible server channels via Discord search; `fetch_recent_messages` to read recent messages in a channel (or DMs).
 - Math or unit conversions → execute_javascript or unit_convert.
 - Tag scripts, drawings, GIFs or games → search_script_docs first, then use only the documented APIs.
 - Tags → search_tags to find relevant tags, tag_get to read a tag, tag_call if the user asks to run one. Use tag names from search_tags or the user. Files returned by tag_call are already attached.

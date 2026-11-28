@@ -53,8 +53,8 @@ class UnitConvertTool extends AITool {
     }
 
     execute(args) {
-        const from = this._parseUnit(args.from),
-            to = this._parseUnit(args.to);
+        const from = UnitConvertTool._parseUnit(args.from),
+            to = UnitConvertTool._parseUnit(args.to);
 
         if (from === null || to === null) {
             const invalid = from === null ? args.from : args.to;
@@ -84,7 +84,7 @@ class UnitConvertTool extends AITool {
 
     static _unitRegex = /^([a-z]+)(?:\/(t|s|tick|sec|second))?$/;
 
-    _parseUnit(raw) {
+    static _parseUnit(raw) {
         const match = String(raw ?? "")
             .toLowerCase()
             .replaceAll(" ", "")

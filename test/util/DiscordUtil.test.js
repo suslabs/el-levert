@@ -106,90 +106,54 @@ describe("DiscordUtil", () => {
         expect(DiscordUtil.parseAttachmentUrl("not a discord attachment")).toBeNull();
     });
 
-    test("detects expired attachment URLs and refreshes links embedded in text", async () => {
+    test("parses user/channel ids, canonicalizes media URLs, and collects or replaces attachment links in text", () => {
         const now = 1_750_000_000_000,
             expiredHex = Math.floor((now - 60_000) / 1000).toString(16),
             freshHex = Math.floor((now + 3_600_000) / 1000).toString(16);
 
-        const expiredUrl = `https://media.discordapp.net/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa&format=webp&`,
+        const expiredUrl = `https://media.discordapp.net/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa&format=webp&amp;`,
             freshUrl = `https://cdn.discordapp.com/attachments/1/2/new.png?ex=${freshHex}&is=01&hm=bb`,
             unsignedUrl = "https://cdn.discordapp.com/attachments/1/2/unsigned.png";
+
+        expect(DiscordUtil.parseChannelId("<#1268613021123608682>")).toBe("1268613021123608682");
+        expect(DiscordUtil.parseChannelId("1268613021123608682")).toBe("1268613021123608682");
+        expect(DiscordUtil.parseChannelId("not-an-id")).toBeNull();
+
+        expect(DiscordUtil.parseUserId("<@!1268613021123608682>")).toBe("1268613021123608682");
+        expect(DiscordUtil.parseUserId("not-an-id")).toBeNull();
 
         expect(DiscordUtil.isAttachmentExpired(expiredUrl, now)).toBe(true);
         expect(DiscordUtil.isAttachmentExpired(unsignedUrl, now)).toBe(true);
         expect(DiscordUtil.isAttachmentExpired(freshUrl, now)).toBe(false);
         expect(DiscordUtil.isAttachmentExpired("https://example.com/a.png", now)).toBe(false);
 
-        const calls = [];
-        const rest = {
-            post: async (route, options) => {
-                calls.push({ route, urls: options.body.attachment_urls });
-                return {
-                    refreshed_urls: options.body.attachment_urls
-                        .filter(url => url.startsWith("https://cdn.discordapp.com/"))
-                        .map(url => ({
-                            original: url,
-                            refreshed: `${url.split("?")[0]}?ex=${freshHex}&is=02&hm=ff`
-                        }))
-                };
-            }
-        };
-
-        const out = await DiscordUtil.refreshAttachmentUrlsInText(
-            rest,
-            `Old [img](${expiredUrl}) and unsigned ${unsignedUrl} and fresh ${freshUrl}`,
-            { now }
+        expect(DiscordUtil.canonicalAttachmentUrl(expiredUrl)).toBe(
+            `https://cdn.discordapp.com/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa`
         );
 
-        expect(out).toBe(
-            `Old [img](https://cdn.discordapp.com/attachments/1/2/old.png?ex=${freshHex}&is=02&hm=ff) and unsigned https://cdn.discordapp.com/attachments/1/2/unsigned.png?ex=${freshHex}&is=02&hm=ff and fresh ${freshUrl}`
+        expect(
+            DiscordUtil.collectAttachmentUrls(
+                `Old [img](${expiredUrl}) and unsigned ${unsignedUrl} and fresh ${freshUrl}`,
+                { now }
+            )
+        ).toEqual([DiscordUtil.normalizeAttachmentUrl(expiredUrl), unsignedUrl]);
+
+        const refreshed = new Map([
+            [
+                DiscordUtil.normalizeAttachmentUrl(expiredUrl),
+                `https://cdn.discordapp.com/attachments/1/2/old.png?ex=${freshHex}`
+            ],
+            [unsignedUrl, `https://cdn.discordapp.com/attachments/1/2/unsigned.png?ex=${freshHex}`]
+        ]);
+
+        expect(
+            DiscordUtil.replaceAttachmentUrlsInText(
+                `Old [img](${expiredUrl}) and unsigned ${unsignedUrl} and fresh ${freshUrl}`,
+                refreshed
+            )
+        ).toBe(
+            `Old [img](https://cdn.discordapp.com/attachments/1/2/old.png?ex=${freshHex}) and unsigned https://cdn.discordapp.com/attachments/1/2/unsigned.png?ex=${freshHex} and fresh ${freshUrl}`
         );
-        expect(calls).toEqual([
-            { route: "/attachments/refresh-urls", urls: [expiredUrl, unsignedUrl] },
-            {
-                route: "/attachments/refresh-urls",
-                urls: [`https://cdn.discordapp.com/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa`]
-            }
-        ]);
-    });
-
-    test("refreshes one or more attachment URLs in order and returns null for missing results", async () => {
-        const first = "https://cdn.discordapp.com/attachments/1/2/a.png?ex=00&is=00&hm=00",
-            second = "https://cdn.discordapp.com/attachments/1/2/b.png?ex=00&is=00&hm=00",
-            unmatched = "https://cdn.discordapp.com/attachments/1/2/c.png";
-
-        const calls = [];
-        const rest = {
-            post: async (route, options) => {
-                calls.push({ route, body: options.body });
-                return {
-                    refreshed_urls: [
-                        { original: second, refreshed: "fresh-b" },
-                        { original: first, refreshed: "fresh-a" }
-                    ]
-                };
-            }
-        };
-
-        await expect(DiscordUtil.refreshAttachmentUrls(rest, [first, second, first])).resolves.toEqual([
-            "fresh-a",
-            "fresh-b",
-            "fresh-a"
-        ]);
-        expect(calls).toEqual([
-            {
-                route: "/attachments/refresh-urls",
-                body: { attachment_urls: [first, second, first] }
-            }
-        ]);
-
-        await expect(DiscordUtil.refreshAttachmentUrls(rest, unmatched)).resolves.toEqual([null]);
-        await expect(DiscordUtil.refreshAttachmentUrls(rest, first)).resolves.toEqual(["fresh-a"]);
-
-        const failure = new Error("refresh failed");
-        await expect(
-            DiscordUtil.refreshAttachmentUrls({ post: async () => Promise.reject(failure) }, [first])
-        ).rejects.toBe(failure);
     });
 
     test("markdown trimming closes delimiters opened after the first character", () => {

@@ -317,19 +317,19 @@ class ReactionHandler extends Handler {
         info.right = Util.clamp(unmatchedRight.length, 0, this.parens.left.length);
         info.total = info.left + info.right;
 
-        this.parens.left.slice(0, info.right).forEach((emoji, i) => {
+        for (const [i, emoji] of this.parens.left.slice(0, info.right).entries()) {
             info.hits.push({
                 index: unmatchedRight[i],
                 emoji
             });
-        });
+        }
 
-        this.parens.right.slice(0, info.left).forEach((emoji, i) => {
+        for (const [i, emoji] of this.parens.right.slice(0, info.left).entries()) {
             info.hits.push({
                 index: unmatchedLeft[i],
                 emoji
             });
-        });
+        }
 
         return info;
     }
@@ -354,15 +354,15 @@ class ReactionHandler extends Handler {
 
         const planned = [];
 
-        wordMatches.forEach(match => {
+        for (const match of wordMatches) {
             planned.push({
                 index: match.index,
                 emoji: getEmoji(match.emojis),
                 word: match.word
             });
-        });
+        }
 
-        parens.hits.forEach(hit => planned.push(hit));
+        planned.push(...parens.hits);
         planned.sort((a, b) => a.index - b.index);
 
         const emojis = ArrayUtil.unique(planned.map(p => p.emoji).filter(emoji => emoji != null));

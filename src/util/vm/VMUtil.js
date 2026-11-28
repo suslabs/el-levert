@@ -235,8 +235,7 @@ let VMUtil = {
                 if (reqError == null) {
                     return resData;
                 } else {
-                    // eslint-disable-next-line no-restricted-syntax
-                    throw new Error(`Request failed with status code ${resStatus}`);
+                    throw new UtilError(`Request failed with status code ${resStatus}`);
                 }
             case VMHttpErrorTypes.value:
                 return {

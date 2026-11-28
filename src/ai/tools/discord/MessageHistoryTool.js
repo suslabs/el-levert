@@ -5,7 +5,6 @@ import AITool from "../AITool.js";
 import { getClient } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
-import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import DiscordUtil from "../../../util/DiscordUtil.js";
 
@@ -53,57 +52,26 @@ class MessageHistoryTool extends AITool {
     }
 
     async formatMessages(msgs) {
-        const urls = [];
+        const client = getClient(),
+            rawAttachments = msgs.map(msg => DiscordUtil.getAttachmentUrls(msg));
 
-        for (const msg of msgs) {
-            for (const info of DiscordUtil.findAttachmentUrls(msg.content ?? "")) {
-                if (DiscordUtil.isAttachmentExpired(info)) {
-                    urls.push(DiscordUtil.normalizeAttachmentUrl(info.prefix + info.search));
-                }
-            }
+        const [contents, refreshedUrls] = await Promise.all([
+            client.refreshAttachmentText(msgs.map(msg => msg.content ?? "")),
+            client.refreshExpiredAttachmentUrls(rawAttachments.flat())
+        ]);
 
-            for (const url of DiscordUtil.getAttachmentUrls(msg)) {
-                if (DiscordUtil.isAttachmentUrl(url) && DiscordUtil.isAttachmentExpired(url)) {
-                    urls.push(DiscordUtil.normalizeAttachmentUrl(url));
-                }
-            }
-        }
+        let urlOffset = 0;
 
-        const uniqueUrls = ArrayUtil.unique(urls),
-            resolved = new Map();
+        return msgs.map((msg, i) => {
+            const count = rawAttachments[i].length,
+                attachments = refreshedUrls.slice(urlOffset, urlOffset + count);
 
-        if (!Util.empty(uniqueUrls)) {
-            const refreshed = await getClient().refreshAttachmentUrls(uniqueUrls);
-
-            for (let i = 0; i < uniqueUrls.length; i++) {
-                resolved.set(uniqueUrls[i], refreshed[i]);
-            }
-        }
-
-        return msgs.map(msg => this.formatMessage(msg, resolved));
+            urlOffset += count;
+            return this.formatMessage(msg, contents[i], attachments);
+        });
     }
 
-    formatMessage(msg, resolvedUrls = null) {
-        let content = msg.content ?? "";
-
-        if (resolvedUrls !== null && DiscordUtil.hasAttachmentUrls(content)) {
-            DiscordUtil.attachUrlRegex.lastIndex = 0;
-
-            content = content.replace(DiscordUtil.attachUrlRegex, match => {
-                const normalized = DiscordUtil.normalizeAttachmentUrl(match);
-                return resolvedUrls.get(normalized) ?? match;
-            });
-        }
-
-        const attachments = DiscordUtil.getAttachmentUrls(msg).map(url => {
-            if (resolvedUrls === null) {
-                return url;
-            }
-
-            const normalized = DiscordUtil.normalizeAttachmentUrl(url);
-            return resolvedUrls.get(normalized) ?? url;
-        });
-
+    formatMessage(msg, content = msg.content, attachments = DiscordUtil.getAttachmentUrls(msg)) {
         return {
             id: msg.id,
             source: msg.url,

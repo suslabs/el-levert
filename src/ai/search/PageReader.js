@@ -58,8 +58,7 @@ function pageText(minLength) {
         }
     }
 
-    const images = Array.from(urls);
-    return { title: doc.title, text, ...(images.slice(0, 1).join("") ? { images } : {}) };
+    return { title: doc.title, text, images: Array.from(urls) };
 }
 
 class PageReader {
@@ -120,11 +119,13 @@ class PageReader {
     }
 
     static async _readRendered(page, timeout) {
+        let rendered;
+
         try {
             const content = await page.waitForFunction(pageText, { timeout }, PageReader.minTextLength);
 
             try {
-                return await content.jsonValue();
+                rendered = await content.jsonValue();
             } finally {
                 await content.dispose();
             }
@@ -133,8 +134,14 @@ class PageReader {
                 throw err;
             }
 
-            return await page.evaluate(pageText, 0);
+            rendered = await page.evaluate(pageText, 0);
         }
+
+        if (rendered != null && Util.empty(rendered.images)) {
+            delete rendered.images;
+        }
+
+        return rendered;
     }
 
     async _render(url, timeout) {

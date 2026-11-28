@@ -10,9 +10,13 @@ class AISourceLedger {
 
     record(value) {
         if (Array.isArray(value)) {
-            value.forEach(item => this.record(item));
+            for (const item of value) {
+                this.record(item);
+            }
         } else if (TypeTester.isObject(value)) {
-            Object.entries(value).forEach(([key, item]) => this._recordEntry(key, item));
+            for (const [key, item] of Object.entries(value)) {
+                this._recordEntry(key, item);
+            }
         }
     }
 

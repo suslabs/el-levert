@@ -42,7 +42,10 @@ class BaseLimiter extends TimedStore {
 
     sweepItems() {
         const now = Date.now();
-        this.items.forEach((_, id) => this._pruneKey(id, now, true));
+
+        for (const id of this.items.keys()) {
+            this._pruneKey(id, now, true);
+        }
     }
 
     prune(key, now) {
@@ -59,7 +62,9 @@ class BaseLimiter extends TimedStore {
             return;
         }
 
-        this.items.forEach((_, id) => this._pruneKey(id, time, false));
+        for (const id of this.items.keys()) {
+            this._pruneKey(id, time, false);
+        }
     }
 
     reset(key) {

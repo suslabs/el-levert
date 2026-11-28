@@ -438,7 +438,9 @@ class SqlDatabase {
     }
 
     _resetQueryLoaders() {
-        this._queryLoaders.forEach((_, queryPath) => this._queryLoaders.set(queryPath, null));
+        for (const queryPath of this._queryLoaders.keys()) {
+            this._queryLoaders.set(queryPath, null);
+        }
     }
 
     async _unloadDatabase() {

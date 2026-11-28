@@ -32,7 +32,7 @@ class AskingUserTool extends AITool {
             ...DiscordUtil.getUserSummary(user, member),
             createdAt: user.createdAt.toISOString(),
             joinedServerAt: member?.joinedAt?.toISOString() ?? null,
-            roles: [].concat(member !== null && getRoles(member, session.request.guildId)).filter(Boolean)
+            roles: member !== null ? getRoles(member, session.request.guildId) : []
         };
     }
 }

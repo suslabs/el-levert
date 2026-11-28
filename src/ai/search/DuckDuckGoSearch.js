@@ -34,12 +34,14 @@ class DuckDuckGoSearch extends SearchBackend {
             });
         }
 
-        return page
+        const results = page
             .split(DuckDuckGoSearch._resultSplitRegex)
             .slice(1)
             .map(block => this._parseResult(block))
             .filter(result => result !== null)
             .slice(0, limit);
+
+        return this.formatResponse(results);
     }
 
     static _resultSplitRegex = /class="result results_links/;

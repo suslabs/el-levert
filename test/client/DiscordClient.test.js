@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { ActivityType, ChannelType, DiscordAPIError, RESTJSONErrorCodes, Collection } from "discord.js";
 
 import DiscordClient from "../../src/client/DiscordClient.js";
@@ -19,6 +19,9 @@ function createClient() {
     client.client = {
         options: {
             makeCache: () => new Collection()
+        },
+        rest: {
+            post: vi.fn()
         },
         destroy: vi.fn(),
         login: vi.fn(),
@@ -47,6 +50,10 @@ function createClient() {
 }
 
 describe("DiscordClient", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     test("allows explicitly selected users according to the configured mention policy", () => {
         const client = createClient();
         client.setOptions({ mentionUsers: false, pingReply: true });
@@ -83,9 +90,9 @@ describe("DiscordClient", () => {
         const thing = new Thing();
         thing.id = "123";
 
-        expect(client._parseDiscordId(thing, "thing", Thing)).toEqual(["123", thing]);
+        expect(DiscordClient._parseDiscordId(thing, "thing", Thing)).toEqual(["123", thing]);
         expect(
-            client._parseDiscordId(
+            DiscordClient._parseDiscordId(
                 {
                     id: "456"
                 },
@@ -93,9 +100,9 @@ describe("DiscordClient", () => {
                 Thing
             )
         ).toEqual(["456", null]);
-        expect(client._parseDiscordId(null, "thing", Thing, false)).toEqual([null, null]);
-        expect(() => client._parseDiscordId("", "thing", Thing, true)).toThrow("length = 0");
-        expect(() => client._parseDiscordId(1, "thing", Thing, true)).toThrow("Invalid thing ID provided");
+        expect(DiscordClient._parseDiscordId(null, "thing", Thing, false)).toEqual([null, null]);
+        expect(() => DiscordClient._parseDiscordId("", "thing", Thing, true)).toThrow("length = 0");
+        expect(() => DiscordClient._parseDiscordId(1, "thing", Thing, true)).toThrow("Invalid thing ID provided");
     });
 
     test("logs in successfully, handles failed logins, logs out, and updates ready state", async () => {
@@ -182,8 +189,7 @@ describe("DiscordClient", () => {
     test("fetches guilds, members, users, and messages through success and unknown-id branches", async () => {
         const client = createClient();
 
-        client._parseDiscordId = vi
-            .fn()
+        vi.spyOn(DiscordClient, "_parseDiscordId")
             .mockReturnValueOnce([
                 "guild-id",
                 {
@@ -269,8 +275,7 @@ describe("DiscordClient", () => {
         await expect(client.fetchGuild("id", null)).resolves.toBeUndefined();
         await expect(client.findUsers("   ")).rejects.toThrow("No query provided");
 
-        client._parseDiscordId = vi
-            .fn()
+        vi.spyOn(DiscordClient, "_parseDiscordId")
             .mockReturnValueOnce([
                 "channel-id",
                 {
@@ -559,26 +564,26 @@ describe("DiscordClient", () => {
         await expect(client.fetchMember("guild-id", "user-id")).rejects.toThrow("member failed");
 
         const missingChannelClient = createClient();
-        missingChannelClient._parseDiscordId = vi.fn().mockReturnValueOnce(["channel-id", null]);
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValueOnce(["channel-id", null]);
         missingChannelClient.client.channels.fetch.mockRejectedValueOnce({
             code: RESTJSONErrorCodes.UnknownChannel
         });
         expect(await missingChannelClient.fetchChannel("channel-id")).toBeNull();
 
         const missingAccessClient = createClient();
-        missingAccessClient._parseDiscordId = vi.fn().mockReturnValueOnce(["channel-id", null]);
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValueOnce(["channel-id", null]);
         missingAccessClient.client.channels.fetch.mockRejectedValueOnce({
             code: RESTJSONErrorCodes.MissingAccess
         });
         expect(await missingAccessClient.fetchChannel("channel-id")).toBeNull();
 
         const channelErrClient = createClient();
-        channelErrClient._parseDiscordId = vi.fn().mockReturnValueOnce(["channel-id", null]);
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValueOnce(["channel-id", null]);
         channelErrClient.client.channels.fetch.mockRejectedValueOnce(new Error("channel failed"));
         await expect(channelErrClient.fetchChannel("channel-id")).rejects.toThrow("channel failed");
 
         const dmClient = createClient();
-        dmClient._parseDiscordId = vi.fn().mockReturnValue([
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValue([
             "channel-id",
             {
                 type: ChannelType.DM,
@@ -604,7 +609,7 @@ describe("DiscordClient", () => {
         ).rejects.toThrow("Invalid user ID provided");
 
         const guildClient = createClient();
-        guildClient._parseDiscordId = vi.fn().mockReturnValue([
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValue([
             "channel-id",
             {
                 type: ChannelType.GuildText,
@@ -633,7 +638,7 @@ describe("DiscordClient", () => {
         ).rejects.toThrow("isn't the same as the channel's guild");
 
         const threadClient = createClient();
-        threadClient._parseDiscordId = vi.fn().mockReturnValue([
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValue([
             "channel-id",
             {
                 type: ChannelType.PublicThread,
@@ -663,7 +668,7 @@ describe("DiscordClient", () => {
                 })
             }
         };
-        threadOkClient._parseDiscordId = vi.fn().mockReturnValue(["channel-id", threadChannel]);
+        vi.spyOn(DiscordClient, "_parseDiscordId").mockReturnValueOnce(["channel-id", threadChannel]);
         threadOkClient.fetchMember = vi.fn().mockResolvedValueOnce({
             guild: "guild-1"
         });
@@ -673,6 +678,7 @@ describe("DiscordClient", () => {
                 user_id: "user-1"
             })
         ).toBe(threadChannel);
+        vi.restoreAllMocks();
 
         const messageErrClient = createClient();
         messageErrClient.fetchChannel = vi.fn().mockResolvedValueOnce({
@@ -1011,5 +1017,81 @@ describe("DiscordClient", () => {
         expect(member.roles.cache.has("role-1")).toBe(true);
         expect(member.user.username).toBe("member-user");
         expect(member.user.globalName).toBe("member-global");
+    });
+
+    test("refreshes attachment URLs, expired URLs, and URLs embedded in text", async () => {
+        const client = createClient(),
+            now = 1_750_000_000_000,
+            expiredHex = Math.floor((now - 60_000) / 1000).toString(16),
+            freshHex = Math.floor((now + 3_600_000) / 1000).toString(16);
+
+        const expiredProxy = `https://media.discordapp.net/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa&format=webp&`,
+            freshUrl = `https://cdn.discordapp.com/attachments/1/2/new.png?ex=${freshHex}&is=01&hm=bb`,
+            unsignedUrl = "https://cdn.discordapp.com/attachments/1/2/unsigned.png",
+            externalUrl = "https://example.com/a.png";
+
+        const calls = [];
+        client.client.rest.post.mockImplementation(async (route, options) => {
+            calls.push({ route, urls: options.body.attachment_urls });
+            return {
+                refreshed_urls: options.body.attachment_urls
+                    .filter(url => url.startsWith("https://cdn.discordapp.com/"))
+                    .map(url => ({
+                        original: url,
+                        refreshed: `${url.split("?")[0]}?ex=${freshHex}&is=02&hm=ff`
+                    }))
+            };
+        });
+
+        await expect(
+            client.refreshAttachmentText(
+                `Old [img](${expiredProxy}) and unsigned ${unsignedUrl} and fresh ${freshUrl}`,
+                { now }
+            )
+        ).resolves.toBe(
+            `Old [img](https://cdn.discordapp.com/attachments/1/2/old.png?ex=${freshHex}&is=02&hm=ff) and unsigned https://cdn.discordapp.com/attachments/1/2/unsigned.png?ex=${freshHex}&is=02&hm=ff and fresh ${freshUrl}`
+        );
+
+        expect(calls).toEqual([
+            { route: "/attachments/refresh-urls", urls: [expiredProxy, unsignedUrl] },
+            {
+                route: "/attachments/refresh-urls",
+                urls: [`https://cdn.discordapp.com/attachments/1/2/old.png?ex=${expiredHex}&is=01&hm=aa`]
+            }
+        ]);
+
+        calls.length = 0;
+
+        await expect(client.refreshExpiredAttachmentUrls([expiredProxy, freshUrl, externalUrl], now)).resolves.toEqual([
+            `https://cdn.discordapp.com/attachments/1/2/old.png?ex=${freshHex}&is=02&hm=ff`,
+            freshUrl,
+            externalUrl
+        ]);
+
+        const first = "https://cdn.discordapp.com/attachments/1/2/a.png?ex=00&is=00&hm=00",
+            second = "https://cdn.discordapp.com/attachments/1/2/b.png?ex=00&is=00&hm=00";
+
+        client.client.rest.post.mockResolvedValue({
+            refreshed_urls: [
+                { original: second, refreshed: "fresh-b" },
+                { original: first, refreshed: "fresh-a" }
+            ]
+        });
+
+        await expect(client.refreshAttachmentUrls([first, second, first])).resolves.toEqual([
+            "fresh-a",
+            "fresh-b",
+            "fresh-a"
+        ]);
+        await expect(client.refreshAttachmentUrls(first)).resolves.toEqual(["fresh-a"]);
+        await expect(client.refreshAttachmentUrls(unsignedUrl)).resolves.toEqual([null]);
+
+        client.logger.warn = vi.fn();
+        client.client.rest.post.mockRejectedValue(new Error("refresh failed"));
+
+        await expect(client.refreshAttachmentUrls([first])).rejects.toThrow("refresh failed");
+        await expect(client.refreshExpiredAttachmentUrls([expiredProxy], now)).resolves.toEqual([expiredProxy]);
+        await expect(client.refreshAttachmentText(`see ${expiredProxy}`, { now })).resolves.toBe(`see ${expiredProxy}`);
+        expect(client.logger.warn).toHaveBeenCalledTimes(2);
     });
 });

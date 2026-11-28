@@ -38,7 +38,9 @@ function func_cb(socket, name, args) {
 
 function runScript(socket, script) {
     if (typeof script.funcs !== "undefined") {
-        script.funcs.forEach(x => (script.scope[x] = func_cb.bind(undefined, socket, x)));
+        for (const x of script.funcs) {
+            script.scope[x] = func_cb.bind(undefined, socket, x);
+        }
     }
 
     if (typeof script.additionalPath !== "undefined") {

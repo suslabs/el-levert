@@ -6,6 +6,7 @@ import CommandReaderKinds from "../reader/CommandReaderKinds.js";
 import CommandTypeNames from "../type/CommandTypeNames.js";
 
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 
 class CommandArgument {
     constructor(name, from, reader, type, valid, lowercase, typeName) {
@@ -127,7 +128,7 @@ class CommandArgument {
     }
 
     _collectTypeIssues(result) {
-        return [].concat(result.issue).filter(Boolean);
+        return ArrayUtil.compact(result.issue);
     }
 
     _validateRequired(issues, rules, value, input) {

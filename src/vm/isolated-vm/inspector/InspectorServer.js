@@ -80,7 +80,9 @@ class InspectorServer {
             return;
         }
 
-        this._sessions.forEach(session => session.close());
+        for (const session of this._sessions.values()) {
+            session.close();
+        }
 
         this._sessions.clear();
         this._sessionUsers.clear();

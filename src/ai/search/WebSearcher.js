@@ -134,14 +134,12 @@ class WebSearcher {
                 release = this.quotas.acquire(entry.id);
 
             try {
-                const raw = await entry.backend.search(query, limit, timeout),
-                    results = Array.isArray(raw) ? raw : ArrayUtil.guaranteeArray(raw?.results),
-                    backendImages = Array.isArray(raw) ? [] : ArrayUtil.guaranteeArray(raw?.images);
+                const { results, images } = await entry.backend.search(query, limit, timeout);
 
                 release(true);
 
                 if (!Util.empty(results) || i === candidates.length - 1) {
-                    return { results, backendImages };
+                    return { results, backendImages: images };
                 }
 
                 getLogger().warn(`Web search on ${entry.backend.name} returned no results.`);

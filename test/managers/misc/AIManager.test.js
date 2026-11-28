@@ -260,4 +260,30 @@ describe("AIManager", () => {
             "http_request"
         ]);
     });
+
+    test("stores and expires AI conversations across unload and TTL", async () => {
+        runtime = await createCommandRuntime({
+            config: { enableAI: true },
+            auth: { geminiKey: "test-key" }
+        });
+
+        const manager = runtime.client.aiManager;
+        const { default: AIConversation } = await import("../../../src/structures/ai/AIConversation.js");
+
+        const initial = new AIConversation({ msg: { id: "q1" }, replyMsg: { id: "ctx1" } }).addTurn("Hello", {
+            answer: "World",
+            expert: true
+        });
+
+        expect(manager.saveConversation("reply-1", initial)).toBe(true);
+        expect(manager.getConversation("reply-1")).toBe(initial);
+        expect(manager.getConversation("reply-1").expert).toBe(true);
+
+        manager.conversations.setItem("expired-msg", initial, 1);
+        await new Promise(resolve => setTimeout(resolve, 15));
+        expect(manager.getConversation("expired-msg")).toBeNull();
+
+        await manager.unload();
+        expect(manager.getConversation("reply-1")).toBeNull();
+    });
 });

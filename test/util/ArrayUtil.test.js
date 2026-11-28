@@ -157,5 +157,9 @@ describe("ArrayUtil", () => {
         expect(ArrayUtil.toBuffer({ 0: 65, 1: 66 })).toEqual(Buffer.from("AB"));
         expect(ArrayUtil.toBuffer({ data: [65, 66] })).toEqual(Buffer.from("AB"));
         expect(ArrayUtil.toUint8Array({ data: [65, 66] })).toEqual(new Uint8Array([65, 66]));
+
+        expect(ArrayUtil.compact(["a", null, "", 0, "b", false, undefined])).toEqual(["a", "b"]);
+        expect(ArrayUtil.compact(null)).toEqual([]);
+        expect(ArrayUtil.compact("only")).toEqual(["only"]);
     });
 });

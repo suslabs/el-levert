@@ -164,7 +164,7 @@ class AIReply {
 
         const msg = await this.updater.finish(this.view.renderResult(result, this.controls));
 
-        if (msg?.id) {
+        if (Util.nonemptyString(msg?.id)) {
             aiManager.saveConversation(msg.id, updatedConversation);
         }
 

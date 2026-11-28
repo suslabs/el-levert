@@ -995,7 +995,13 @@ class TagManager extends DBManager {
             offset
         });
 
-        return res.other.hasInfo ? res : (res.results.forEach(x => (x.body = "")), res);
+        if (!res.other.hasInfo) {
+            for (const x of res.results) {
+                x.body = "";
+            }
+        }
+
+        return res;
     }
 
     async fullSearchSort(query) {

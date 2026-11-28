@@ -97,4 +97,28 @@ describe("HTTPUtil", () => {
             })
         ).toThrow("Request body exceeds maximum upload size of 5 bytes");
     });
+
+    test("builds queries, sniffs image MIME types, and decides HEAD fallback", () => {
+        expect(HTTPUtil.appendQuery("https://example.com/search", { q: "test", tag: ["a", "b"], skip: null })).toBe(
+            "https://example.com/search?q=test&tag=a&tag=b"
+        );
+        expect(HTTPUtil.appendQuery("https://example.com/search?x=1", { q: "test" })).toBe(
+            "https://example.com/search?x=1&q=test"
+        );
+
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d]);
+        const webp = Buffer.concat([Buffer.from("RIFF1234"), Buffer.from("WEBP")]);
+
+        expect(HTTPUtil.detectImageMimeType(png)).toBe("image/png");
+        expect(HTTPUtil.detectImageMimeType(webp)).toBe("image/webp");
+        expect(HTTPUtil.getImageMimeType({ "content-type": "application/octet-stream" }, png)).toBe("image/png");
+        expect(HTTPUtil.getImageMimeType({ "content-type": "image/jpeg" }, png)).toBe("image/jpeg");
+
+        expect(HTTPUtil.shouldFallbackToGet(null)).toBe(true);
+        expect(HTTPUtil.shouldFallbackToGet({ status: 405, headers: {} })).toBe(true);
+        expect(
+            HTTPUtil.shouldFallbackToGet({ status: 200, headers: { "content-type": "application/octet-stream" } })
+        ).toBe(true);
+        expect(HTTPUtil.shouldFallbackToGet({ status: 200, headers: { "content-type": "image/png" } })).toBe(false);
+    });
 });

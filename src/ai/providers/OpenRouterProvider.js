@@ -84,7 +84,9 @@ function toChat(body) {
         messages.push({ role: "system", content: system });
     }
 
-    body.contents.forEach((content, i) => messages.push(...toMessages(content, i)));
+    for (const [i, content] of body.contents.entries()) {
+        messages.push(...toMessages(content, i));
+    }
 
     const chat = { messages },
         declarations = Util.first(body.tools)?.functionDeclarations ?? [];

@@ -32,6 +32,10 @@ class SearchBackend {
         return { title, url, snippet: Util.trimString(snippet, this.constructor.maxSnippetLength) };
     }
 
+    formatResponse(results, images = []) {
+        return { results, images };
+    }
+
     async request(config) {
         config = ObjectUtil.guaranteeObject(config);
 
@@ -50,7 +54,21 @@ class SearchBackend {
         return res;
     }
 
-    async searchJson(url, headers, data, timeout) {
+    filterResults(results, limit) {
+        return ArrayUtil.guaranteeArray(results)
+            .filter(result => typeof result?.url === "string" && HTTPUtil.getHost(result.url) !== null)
+            .slice(0, limit);
+    }
+
+    filterImages(images) {
+        const urls = ArrayUtil.guaranteeArray(images)
+            .map(entry => (typeof entry === "string" ? entry : entry?.url))
+            .filter(url => typeof url === "string" && HTTPUtil.getHost(url) !== null);
+
+        return ArrayUtil.unique(urls);
+    }
+
+    async postSearch(url, headers, data, timeout) {
         const res = await this.request({
             url,
             method: "post",
@@ -61,9 +79,10 @@ class SearchBackend {
             timeout
         });
 
-        return ArrayUtil.guaranteeArray(res.data?.results)
-            .filter(result => typeof result?.url === "string" && HTTPUtil.getHost(result.url) !== null)
-            .slice(0, data.max_results);
+        return {
+            results: this.filterResults(res.data?.results, data.max_results),
+            images: this.filterImages(res.data?.images)
+        };
     }
 }
 

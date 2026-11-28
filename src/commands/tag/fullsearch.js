@@ -25,14 +25,14 @@ function getWordIndices(body, ranges) {
         const start = ranges[i],
             end = ranges[i + 1];
 
-        matches.forEach((match, j) => {
+        for (const [j, match] of matches.entries()) {
             const wordStart = match.index,
                 wordEnd = wordStart + Util.first(match).length;
 
             if (start < wordEnd && end > wordStart) {
                 wordInds.add(j);
             }
-        });
+        }
     }
 
     return [matches.map(match => Util.first(match)), Array.from(wordInds)];

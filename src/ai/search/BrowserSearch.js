@@ -12,7 +12,7 @@ class BrowserSearch extends SearchBackend {
     static resultSelector = "article[data-testid='result']";
 
     async search(query, limit, timeout) {
-        const url = `${BrowserSearch.url}?${new URLSearchParams({ q: query, ia: "web" })}`;
+        const url = HTTPUtil.appendQuery(BrowserSearch.url, { q: query, ia: "web" });
 
         const deadline = Util.createDeadline(timeout);
 
@@ -45,9 +45,11 @@ class BrowserSearch extends SearchBackend {
             throw new AIError("The browser search returned no results");
         }
 
-        return valid
-            .slice(0, limit)
-            .map(result => this.formatResult(result.title.trim(), result.url, result.snippet.trim()));
+        return this.formatResponse(
+            valid
+                .slice(0, limit)
+                .map(result => this.formatResult(result.title.trim(), result.url, result.snippet.trim()))
+        );
     }
 }
 

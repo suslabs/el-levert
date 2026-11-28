@@ -13,38 +13,6 @@ import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 
 import AIError from "../../../errors/AIError.js";
 
-function detectImageMimeType(buf) {
-    if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-        return "image/png";
-    } else if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-        return "image/jpeg";
-    } else if (buf.length >= 4 && buf.subarray(0, 4).toString("ascii") === "GIF8") {
-        return "image/gif";
-    } else if (
-        buf.length >= 12 &&
-        buf.subarray(0, 4).toString("ascii") === "RIFF" &&
-        buf.subarray(8, 12).toString("ascii") === "WEBP"
-    ) {
-        return "image/webp";
-    }
-
-    return "";
-}
-
-function getMimeType(headers, data) {
-    const raw = Util.first(HTTPUtil.getContentType(headers).split(";")).trim();
-
-    if (raw.startsWith("image/")) {
-        return raw;
-    }
-
-    if (data !== null && (Util.empty(raw) || raw === "application/octet-stream" || raw === "binary/octet-stream")) {
-        return detectImageMimeType(data);
-    }
-
-    return raw;
-}
-
 class WebTool extends AITool {
     static maxImageSize = 8 * Util.dataBytes.megabyte;
 
@@ -96,7 +64,7 @@ class WebTool extends AITool {
         let refreshed;
 
         try {
-            [refreshed] = await DiscordUtil.refreshAttachmentUrls(getClient().client.rest, url);
+            [refreshed] = await getClient().refreshAttachmentUrls([url]);
         } catch (err) {
             throw new AIError(`Failed to refresh Discord attachment: ${err.message}`);
         }
@@ -120,10 +88,7 @@ class WebTool extends AITool {
         let method = headOnly ? "head" : "get",
             res = await this._requestImage(url, method, timeout, maxContentLength);
 
-        if (
-            headOnly &&
-            (res === null || !isSuccessStatus(res.status) || !HTTPUtil.getContentType(res.headers).startsWith("image/"))
-        ) {
+        if (headOnly && HTTPUtil.shouldFallbackToGet(res)) {
             const getRes = await this._requestImage(url, "get", timeout, maxContentLength);
 
             if (getRes !== null && isSuccessStatus(getRes.status)) {
@@ -141,7 +106,7 @@ class WebTool extends AITool {
         }
 
         const data = method === "head" ? null : Buffer.from(res.data),
-            mimeType = getMimeType(res.headers, data);
+            mimeType = HTTPUtil.getImageMimeType(res.headers, data);
 
         if (!mimeType.startsWith("image/")) {
             throw new AIError(`URL is not an image (${Util.empty(mimeType) ? "unknown type" : mimeType})`);
@@ -157,6 +122,19 @@ class WebTool extends AITool {
     formatHost(value) {
         const url = String(value ?? "");
         return this.formatArg(HTTPUtil.getHost(url) ?? url);
+    }
+
+    attachImageFile(session, image, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const name = WebTool.getImageFileName(image.url, image.mimeType, options.name, session.files);
+        session.attachFile(name, image.data);
+
+        if (options.embed === true) {
+            session.showImage(`attachment://${name}`);
+        }
+
+        return name;
     }
 
     static _invalidImageNameRegex = /[^\w-]+/g;

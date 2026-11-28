@@ -7,11 +7,12 @@ import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarne
 
 let runtime, view;
 
-let AIReplyView, ComponentSession, AIPhases, AIError;
+let AIReplyControls, AIReplyView, ComponentSession, AIPhases, AIError;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
 
+    ({ default: AIReplyControls } = await import("../../../src/structures/ai/AIReplyControls.js"));
     ({ default: AIReplyView } = await import("../../../src/structures/ai/AIReplyView.js"));
     ({ default: ComponentSession } = await import("../../../src/structures/interaction/ComponentSession.js"));
     ({ default: AIPhases } = await import("../../../src/structures/ai/AIPhases.js"));
@@ -28,6 +29,11 @@ afterEach(async () => {
 const embedOf = payload => payload.embeds[0].toJSON();
 
 const cancelSession = { id: "cancel-1" };
+const createControls = (session = cancelSession, followUps = []) => {
+    const controls = new AIReplyControls(null, { session });
+    controls.followUps = followUps;
+    return controls;
+};
 
 const session = (steps, text = "", finishing = false) => ({
     phase: steps.at(-1)?.phase ?? AIPhases.thinking,
@@ -44,7 +50,7 @@ describe("AIReplyView", () => {
                     { phase: AIPhases.reading, emoji: "🏷️", status: 'Reading tag "steel"' },
                     { phase: AIPhases.searching, emoji: "🌐", status: 'Searching the web for "test_*"' }
                 ]),
-                cancelSession
+                cancelSession ? createControls(cancelSession) : null
             )
         );
 
@@ -56,7 +62,7 @@ describe("AIReplyView", () => {
     test("previews the streamed answer and the finishing step", () => {
         const steps = [{ phase: AIPhases.searching, emoji: "🌐", status: 'Searching the web for "test"' }],
             embed = embedOf(
-                view.renderProgress(session(steps, `Here are the results: ${"x".repeat(300)}`, true), cancelSession)
+                view.renderProgress(session(steps, `Here are the results: ${"x".repeat(300)}`, true), createControls())
             );
 
         const [status, preview] = embed.description.split("\n\n"),
@@ -69,7 +75,7 @@ describe("AIReplyView", () => {
     });
 
     test("status updates swap old buttons for a red cancel button and clear attachments", () => {
-        const payload = view.renderThinking(cancelSession),
+        const payload = view.renderThinking(createControls()),
             [button] = payload.components[0].toJSON().components;
 
         expect(button).toMatchObject({ label: "Cancel", style: ButtonStyle.Danger, custom_id: "ai:cancel:cancel-1" });
@@ -90,7 +96,7 @@ describe("AIReplyView", () => {
                     reasoning: 0,
                     elapsed: 12345
                 },
-                null
+                createControls()
             );
 
         const embeds = payload.embeds.map(embed => embed.toJSON());
@@ -107,7 +113,7 @@ describe("AIReplyView", () => {
                 emoji: "💻",
                 status: `Step ${i}`
             })),
-            lines = embedOf(view.renderProgress(session(steps), cancelSession)).description.split("\n");
+            lines = embedOf(view.renderProgress(session(steps), createControls())).description.split("\n");
 
         expect(lines).toHaveLength(AIReplyView.maxStatusLines);
         expect(lines.at(-1)).toBe("💻 *Step 7...*");
@@ -126,7 +132,7 @@ describe("AIReplyView", () => {
                     reasoning: 0,
                     elapsed: 12345
                 },
-                null
+                createControls()
             ),
             embed = embedOf(payload);
 
@@ -154,7 +160,7 @@ describe("AIReplyView", () => {
                 reasoning: 0,
                 elapsed: 12345
             },
-            null
+            createControls()
         );
         const embed = embedOf(payload);
         embed.description = DiscordUtil.escapeMassMentions(embed.description);
@@ -179,7 +185,7 @@ describe("AIReplyView", () => {
                 reasoning: 0,
                 elapsed: 12345
             },
-            null
+            createControls()
         );
 
         expect(payload.files.map(file => [file.name, file.attachment.toString()])).toEqual([
@@ -199,7 +205,8 @@ describe("AIReplyView", () => {
     test("preserves bold in follow-ups and binds their buttons to the session", () => {
         const question = "Show me the **Distillation Tower** recipes for **Crude Oil**?";
         const followUps = [question, "Two_?"],
-            session = new ComponentSession({ author: { id: "1" } }, { spec: { followUps, history: [] } });
+            session = new ComponentSession({ author: { id: "1" } }),
+            controls = createControls(session, followUps);
 
         const payload = view.renderResult(
             {
@@ -213,7 +220,7 @@ describe("AIReplyView", () => {
                 reasoning: 0,
                 elapsed: 12345
             },
-            session
+            controls
         );
 
         const buttons = payload.components[0].toJSON().components;

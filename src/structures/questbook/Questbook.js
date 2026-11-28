@@ -195,7 +195,10 @@ class Questbook {
 
     static _createBook(quests, version) {
         const index = new BM25Index(Questbook.fieldWeights, Questbook.indexOptions);
-        quests.forEach(quest => index.add(quest));
+
+        for (const quest of quests) {
+            index.add(quest);
+        }
 
         return { index, version, list: quests, quests: new Map(quests.map(quest => [quest.id, quest])) };
     }

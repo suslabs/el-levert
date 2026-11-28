@@ -28,19 +28,16 @@ class AttachImageTool extends WebTool {
     }
 
     async execute(args, session) {
-        const { url, mimeType, data } = await this.fetchImage(args.url, session, {
+        const image = await this.fetchImage(args.url, session, {
             maxContentLength: AttachImageTool.maxSize
         });
 
-        const name = WebTool.getImageFileName(url, mimeType, args.name, session.files);
+        const attached = this.attachImageFile(session, image, {
+            name: args.name,
+            embed: args.embed === true
+        });
 
-        session.attachFile(name, data);
-
-        if (args.embed === true) {
-            session.showImage(`attachment://${name}`);
-        }
-
-        return { attached: name };
+        return { attached };
     }
 }
 

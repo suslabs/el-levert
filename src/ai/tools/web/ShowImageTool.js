@@ -27,22 +27,17 @@ class ShowImageTool extends WebTool {
     }
 
     async execute(args, session) {
-        const shouldAttach = args.attach === true,
-            { url, mimeType, data } = await this.fetchImage(args.url, session, {
-                headOnly: !shouldAttach,
-                maxContentLength: WebTool.maxImageSize
-            });
+        const image = await this.fetchImage(args.url, session, {
+            headOnly: args.attach !== true,
+            maxContentLength: WebTool.maxImageSize
+        });
 
-        if (data !== null) {
-            const name = WebTool.getImageFileName(url, mimeType, null, session.files);
-
-            session.attachFile(name, data);
-            session.showImage(`attachment://${name}`);
-
-            return { shown: true, attached: name };
+        if (image.data !== null) {
+            const attached = this.attachImageFile(session, image, { embed: true });
+            return { shown: true, attached };
         }
 
-        session.showImage(url);
+        session.showImage(image.url);
         return { shown: true };
     }
 }

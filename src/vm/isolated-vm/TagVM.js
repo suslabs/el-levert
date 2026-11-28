@@ -130,7 +130,7 @@ class TagVM extends VM {
         logFinished(inspectorInfo.enable);
 
         let dataType;
-        [out, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOuput(out);
+        [out, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOutput(out);
 
         if (logContent) {
             logOutput(out, dataType);
@@ -282,7 +282,7 @@ class TagVM extends VM {
         });
     }
 
-    _handleScriptOuput(out) {
+    _handleScriptOutput(out) {
         return [VMUtil.formatOutput(out), "script"];
     }
 

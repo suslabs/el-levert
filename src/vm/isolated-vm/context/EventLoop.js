@@ -20,7 +20,9 @@ class EventLoop {
     }
 
     clearAll() {
-        this._pendingTimers.forEach(handle => clearTimeout(handle));
+        for (const handle of this._pendingTimers) {
+            clearTimeout(handle);
+        }
 
         this._pendingTimers.clear();
 
