@@ -50,23 +50,23 @@ class MessageTracker extends Tracker {
     }
 
     _pruneOldData() {
-        if (this.items.size >= this.trackLimit) {
-            const oldest = this.items.keys().next().value;
-            this.items.delete(oldest);
+        if (this.size >= this.trackLimit) {
+            const oldest = this.keys().next().value;
+            this.removeItem(oldest);
         }
     }
 
     _getOrCreate(triggerId) {
         let data = this._getData(triggerId);
 
-        if (typeof data !== "undefined") {
+        if (data !== null) {
             return data;
         }
 
         data = this.constructor._createData(triggerId);
 
         this._pruneOldData();
-        this.items.set(triggerId, data);
+        this.setItem(triggerId, data);
 
         return data;
     }

@@ -107,16 +107,16 @@ describe("RateLimiter", () => {
         expect(limiter.check(userB, 300)).toBe(false);
 
         expect(limiter.size).toBe(2);
-        expect(limiter.has(userA)).toBe(true);
-        expect(limiter.has("nonexistent")).toBe(false);
+        expect(limiter.has(userA, 300)).toBe(true);
+        expect(limiter.has("nonexistent", 300)).toBe(false);
 
         expect(limiter.getRemaining(userA, 300)).toBe(0);
         expect(limiter.getCount(userA, 300)).toBe(2);
 
         // Reset userA only
-        expect(limiter.reset(userA)).toBe(true);
-        expect(limiter.has(userA)).toBe(false);
-        expect(limiter.has(userB)).toBe(true);
+        expect(limiter.reset(userA, 300)).toBe(true);
+        expect(limiter.has(userA, 300)).toBe(false);
+        expect(limiter.has(userB, 300)).toBe(true);
         expect(limiter.canRequest(userA, 300)).toBe(true);
     });
 
@@ -141,13 +141,13 @@ describe("RateLimiter", () => {
         const limiter = new RateLimiter(5, 1000);
 
         limiter.check("item1", 100);
-        expect(limiter.findItem("item1")).toEqual([100]);
-        expect(limiter.findItem("item2")).toBeNull();
+        expect(limiter.findItem("item1", 100)).toEqual([100]);
+        expect(limiter.findItem("item2", 100)).toBeNull();
 
-        const removed = limiter.removeItem("item1");
+        const removed = limiter.removeItem("item1", 100);
         expect(removed).toEqual([100]);
-        expect(limiter.hasItem("item1")).toBe(false);
-        expect(limiter.removeItem("nonexistent")).toBeNull();
+        expect(limiter.hasItem("item1", 100)).toBe(false);
+        expect(limiter.removeItem("nonexistent", 100)).toBeNull();
 
         limiter.check("a", 100);
         limiter.check("b", 100);
@@ -181,8 +181,8 @@ describe("RateLimiter", () => {
 
         // Pruning at 1150 will expire key1 (1150 - 1000 = 150 > 100), but keep key2 (200 > 150)
         limiter.prune(1150);
-        expect(limiter.has("key1")).toBe(false);
-        expect(limiter.has("key2")).toBe(true);
+        expect(limiter.has("key1", 1150)).toBe(false);
+        expect(limiter.has("key2", 1150)).toBe(true);
 
         // Pruning at 1300 will expire key2
         limiter.prune(1300);

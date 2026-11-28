@@ -19,9 +19,9 @@ class QuotaLimiter extends BaseLimiter {
 
     getActive(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.items.get(id);
+            item = this.findItem(id, time);
 
-        if (typeof item === "undefined" || item.until <= time) {
+        if (item === null || item.until <= time) {
             return null;
         }
 
@@ -40,9 +40,9 @@ class QuotaLimiter extends BaseLimiter {
 
     getTimeToReset(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.items.get(id);
+            item = this.findItem(id, time);
 
-        if (typeof item === "undefined") {
+        if (item === null) {
             return 0;
         }
 
@@ -55,14 +55,14 @@ class QuotaLimiter extends BaseLimiter {
 
     canRequest(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.items.get(id);
+            item = this.findItem(id, time);
 
-        return typeof item === "undefined" || (item.until <= time && !item.probing);
+        return item === null || (item.until <= time && !item.probing);
     }
 
     limit(key, delay = null, data = null, now = Date.now()) {
         const id = this.constructor._getId(key) ?? BaseLimiter.defaultKey,
-            current = this.items.get(id);
+            current = this.findItem(id, now);
 
         const remaining = current ? current.until - now : 0;
 
@@ -78,24 +78,25 @@ class QuotaLimiter extends BaseLimiter {
             resolvedDelay = delay ?? this._getBackoffDelay(hits);
 
         if (resolvedDelay <= 0) {
-            if (remaining <= 0 && typeof current !== "undefined") {
-                this.items.delete(id);
+            if (remaining <= 0 && current !== null) {
+                this.removeItem(id, now);
             }
 
             return 0;
         }
 
-        const extra = TypeTester.isObject(data) ? data : null;
+        const extra = TypeTester.isObject(data) ? data : null,
+            grace = this._getBackoffDelay(hits);
 
-        this.items.set(id, { ...extra, hits, until: now + resolvedDelay, probing: false });
+        this.setItem(id, { ...extra, hits, until: now + resolvedDelay, probing: false }, resolvedDelay + grace, now);
         return resolvedDelay;
     }
 
     acquire(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.items.get(id);
+            item = this.findItem(id, time);
 
-        if (typeof item === "undefined") {
+        if (item === null) {
             return releaseUnrestricted;
         } else if (item.until > time || item.probing) {
             return null;
@@ -112,8 +113,8 @@ class QuotaLimiter extends BaseLimiter {
             released = true;
             item.probing = false;
 
-            if (this.items.get(id) === item && this._canClear(item, recovered, ...args)) {
-                this.items.delete(id);
+            if (this.findItem(id, now) === item && this._canClear(item, recovered, ...args)) {
+                this.removeItem(id, now);
             }
         };
     }
@@ -184,20 +185,22 @@ class QuotaLimiter extends BaseLimiter {
         }
     }
 
-    _pruneKey(id, now, keepBackoff = false) {
-        const item = this.items.get(id);
+    _isExpired(id, entry, now) {
+        if (entry.value.probing) {
+            return false;
+        }
 
-        if (typeof item === "undefined" || item.probing) {
+        return super._isExpired(id, entry, now);
+    }
+
+    _pruneKey(id, now) {
+        const item = this.findItem(id, now);
+
+        if (item === null || item.probing || item.until > now) {
             return;
         }
 
-        const grace = keepBackoff ? this._getBackoffDelay(item.hits) : 0;
-
-        if (item.until + grace > now) {
-            return;
-        }
-
-        this.items.delete(id);
+        this.removeItem(id, now);
     }
 }
 

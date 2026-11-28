@@ -3,35 +3,12 @@ import Tracker from "./Tracker.js";
 import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
-import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 
 class TimedTracker extends Tracker {
     constructor(sweepInterval = 0, options) {
         options = ObjectUtil.guaranteeObject(options);
-        super(true, { ...options, sweepInterval });
-    }
-
-    sweepItems() {
-        const now = Date.now(),
-            expired = [];
-
-        for (const [id, item] of this.items.entries()) {
-            const timeout = item.timeout ?? this.sweepInterval;
-
-            if (timeout > 0) {
-                const dt = Util.timeDelta(now, item.timestamp);
-
-                if (dt > timeout) {
-                    expired.push([id, item]);
-                }
-            }
-        }
-
-        return ArrayUtil.maybeAsyncForEach(expired, ([id, item]) => {
-            this.removeItem(id);
-            return this._onExpire(item);
-        });
+        super(true, { ...options, ttl: options.ttl ?? sweepInterval, sweepInterval });
     }
 
     static _sweepFunc(itemName) {

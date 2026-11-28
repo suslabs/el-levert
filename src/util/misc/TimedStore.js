@@ -1,4 +1,5 @@
 import TypeTester from "../TypeTester.js";
+import ArrayUtil from "../ArrayUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
 import IntervalLoop from "./IntervalLoop.js";
 
@@ -18,8 +19,7 @@ class TimedStore {
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        this.items = new Map();
-        this._expiries = new Map();
+        this._items = new Map();
 
         this.ttl = options.ttl ?? 0;
         this.sweepInterval = options.sweepInterval ?? 0;
@@ -44,83 +44,114 @@ class TimedStore {
     }
 
     get size() {
-        return this.items.size;
+        return this._items.size;
     }
 
-    has(key) {
-        return this.findItem(key) !== null;
-    }
+    *entries(now = Date.now()) {
+        for (const [id, entry] of this._items) {
+            if (this._isExpired(id, entry, now, false)) {
+                this._items.delete(id);
+                this._onExpire(entry.value, id);
+                continue;
+            }
 
-    hasItem(key) {
-        return this.has(key);
-    }
-
-    findItem(key) {
-        const id = this.constructor._getId(key);
-
-        if (id == null) {
-            return null;
+            yield [id, entry.value];
         }
+    }
 
-        if (this._isExpired(id)) {
-            this.items.delete(id);
-            this._expiries.delete(id);
-            return null;
+    *keys(now = Date.now()) {
+        for (const [id] of this.entries(now)) {
+            yield id;
         }
-
-        return this.items.get(id) ?? null;
     }
 
-    getItem(key) {
-        return this.findItem(key);
+    *values(now = Date.now()) {
+        for (const [, value] of this.entries(now)) {
+            yield value;
+        }
     }
 
-    setItem(key, value, ttl = this.ttl) {
+    has(key, now = Date.now()) {
+        return this.findItem(key, now) !== null;
+    }
+
+    hasItem(key, now = Date.now()) {
+        return this.has(key, now);
+    }
+
+    findItem(key, now = Date.now()) {
+        const entry = this._getEntry(key, now);
+        return entry === null ? null : entry.value;
+    }
+
+    getItem(key, now = Date.now()) {
+        return this.findItem(key, now);
+    }
+
+    setItem(key, value, ttl = this.ttl, now = Date.now()) {
         const id = this.constructor._getId(key);
 
         if (id == null) {
             return false;
         }
 
-        this.items.set(id, value);
-
-        if (ttl > 0) {
-            this._expiries.set(id, Date.now() + ttl);
-        } else {
-            this._expiries.delete(id);
-        }
+        this._items.set(id, {
+            value,
+            expiresAt: TimedStore._getExpiresAt(ttl, now)
+        });
 
         return true;
     }
 
-    removeItem(key) {
-        const item = this.findItem(key);
+    touch(key, ttl = this.ttl, now = Date.now()) {
+        const entry = this._getEntry(key, now);
 
-        if (item === null) {
+        if (entry === null) {
+            return false;
+        }
+
+        entry.expiresAt = TimedStore._getExpiresAt(ttl, now);
+        return true;
+    }
+
+    removeItem(key, now = Date.now()) {
+        const id = this.constructor._getId(key);
+
+        if (id == null) {
             return null;
         }
 
-        const id = this.constructor._getId(key);
-        this.items.delete(id);
-        this._expiries.delete(id);
+        const entry = this._items.get(id);
 
-        return item;
+        if (typeof entry === "undefined") {
+            return null;
+        }
+
+        this._items.delete(id);
+
+        if (this._isExpired(id, entry, now, false)) {
+            this._onExpire(entry.value, id);
+            return null;
+        }
+
+        return entry.value;
     }
 
-    sweepItems() {
-        const now = Date.now();
+    sweepItems(now = Date.now()) {
+        const expired = [];
 
-        for (const [id, expiresAt] of this._expiries) {
-            if (expiresAt <= now) {
-                this._expiries.delete(id);
-                this.items.delete(id);
+        for (const [id, entry] of this._items) {
+            if (this._isExpired(id, entry, now, true)) {
+                this._items.delete(id);
+                expired.push([id, entry]);
             }
         }
+
+        return ArrayUtil.maybeAsyncForEach(expired, ([id, entry]) => this._onExpire(entry.value, id));
     }
 
     clear() {
-        this.items.clear();
-        this._expiries.clear();
+        this._items.clear();
         return true;
     }
 
@@ -130,6 +161,10 @@ class TimedStore {
 
     destroy() {
         const stopped = this._sweepLoop?.stop();
+
+        if (TypeTester.isPromise(stopped)) {
+            return stopped.finally(() => this.clear());
+        }
 
         this.clear();
         return stopped;
@@ -143,10 +178,37 @@ class TimedStore {
         return target;
     }
 
-    _isExpired(id, now = Date.now()) {
-        const expiresAt = this._expiries.get(id);
-        return typeof expiresAt === "number" && expiresAt <= now;
+    static _getExpiresAt(ttl, now) {
+        return ttl > 0 ? now + ttl : null;
     }
+
+    _getEntry(key, now = Date.now()) {
+        const id = this.constructor._getId(key);
+
+        if (id == null) {
+            return null;
+        }
+
+        const entry = this._items.get(id);
+
+        if (typeof entry === "undefined") {
+            return null;
+        }
+
+        if (this._isExpired(id, entry, now, false)) {
+            this._items.delete(id);
+            this._onExpire(entry.value, id);
+            return null;
+        }
+
+        return entry;
+    }
+
+    _isExpired(id, entry, now) {
+        return entry.expiresAt !== null && entry.expiresAt <= now;
+    }
+
+    _onExpire() {}
 
     _onSweepError() {}
 

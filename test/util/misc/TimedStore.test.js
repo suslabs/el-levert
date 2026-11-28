@@ -9,13 +9,12 @@ class TestStore extends TimedStore {
         this.expired = [];
     }
 
-    sweepItems() {
-        for (const [id, item] of this.items) {
-            if (item.expired) {
-                this.removeItem(id);
-                this.expired.push(id);
-            }
-        }
+    _isExpired(id, entry, now) {
+        return entry.value.expired || super._isExpired(id, entry, now);
+    }
+
+    _onExpire(item, id) {
+        this.expired.push(id);
     }
 }
 
@@ -28,30 +27,47 @@ afterEach(() => {
 });
 
 describe("TimedStore & BaseLimiter", () => {
-    test("stores items by raw or object id and supports CRUD, clear, and sweep lifecycle", () => {
-        const store = new TestStore({ sweepInterval: 50 });
+    test("stores items by raw or object id and supports TTL, touch, clear, and sweep lifecycle", () => {
+        const store = new TestStore({ ttl: 100, sweepInterval: 50 });
 
         expect(store.size).toBe(0);
         expect(store.findItem(null)).toBeNull();
+        expect(store.setItem(null, {})).toBe(false);
+        expect(store.touch("missing")).toBe(false);
         expect(store.has("a")).toBe(false);
 
         const entry = { id: "a", expired: true };
-        store.items.set("a", entry);
-        expect(store.hasItem(entry)).toBe(true);
-        expect(store.getItem(entry)).toBe(entry);
-        expect(store.size).toBe(1);
-
-        vi.advanceTimersByTime(50);
-        expect(store.has("a")).toBe(false);
+        store.setItem("a", entry);
+        expect(store.hasItem(entry)).toBe(false);
         expect(store.expired).toEqual(["a"]);
 
-        store.items.set("b", { id: "b" });
-        expect(store.removeItem({ id: "b" })).toEqual({ id: "b" });
+        const active = { id: "ttl", expired: false };
+        store.setItem(active, active);
+        expect(store.hasItem(active)).toBe(true);
+        expect(store.getItem(active)).toBe(active);
+        expect(store.size).toBe(1);
+
+        vi.advanceTimersByTime(60);
+        expect(store.touch(active)).toBe(true);
+        vi.advanceTimersByTime(60);
+        expect(store.getItem(active)).toBe(active);
+        vi.advanceTimersByTime(60);
+        expect(store.has("ttl")).toBe(false);
+
+        store.setItem("b", { id: "b", expired: false }, 0);
+        expect(Array.from(store.entries())).toEqual([["b", { id: "b", expired: false }]]);
+        expect(Array.from(store.keys())).toEqual(["b"]);
+        expect(Array.from(store.values())).toEqual([{ id: "b", expired: false }]);
+        expect(store.removeItem({ id: "b" })).toEqual({ id: "b", expired: false });
         expect(store.removeItem("b")).toBeNull();
 
-        store.items.set("c", { id: "c" });
+        store.setItem("c", { id: "c", expired: false });
         expect(store.clearItems()).toBe(true);
         expect(store.size).toBe(0);
+
+        store.setItem("d", { id: "d", expired: false }, 25);
+        vi.advanceTimersByTime(50);
+        expect(store.has("d")).toBe(false);
 
         expect(store.destroy()).toBeUndefined();
         expect(store._sweepLoop.running).toBe(false);
@@ -74,9 +90,9 @@ describe("TimedStore & BaseLimiter", () => {
         const disabledSweep = new TestStore({ sweepInterval: 50, enableSweep: false });
         expect(disabledSweep.enableSweep).toBe(false);
         expect(disabledSweep._sweepLoop).toBeNull();
-        disabledSweep.items.set("x", { id: "x", expired: true });
+        disabledSweep.setItem("x", { id: "x", expired: true }, 0);
         disabledSweep.sweepItems();
         vi.advanceTimersByTime(100);
-        expect(disabledSweep.has("x")).toBe(true);
+        expect(disabledSweep.has({ id: "never-expires" })).toBe(false);
     });
 });

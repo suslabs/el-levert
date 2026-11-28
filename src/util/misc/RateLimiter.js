@@ -37,13 +37,10 @@ class RateLimiter extends BaseLimiter {
             return -1;
         }
 
-        const [id, time] = this._resolveArgs(key, now);
+        const [id, time] = this._resolveArgs(key, now),
+            bucket = this._pruneKey(id, time);
 
-        this._pruneKey(id, time);
-
-        const bucket = this.items.get(id),
-            count = bucket?.length ?? 0;
-
+        const count = bucket?.length ?? 0;
         return Math.max(0, this.maxRequests - count);
     }
 
@@ -52,11 +49,9 @@ class RateLimiter extends BaseLimiter {
             return 0;
         }
 
-        const [id, time] = this._resolveArgs(key, now);
+        const [id, time] = this._resolveArgs(key, now),
+            bucket = this._pruneKey(id, time);
 
-        this._pruneKey(id, time);
-
-        const bucket = this.items.get(id);
         return bucket?.length ?? 0;
     }
 
@@ -65,13 +60,10 @@ class RateLimiter extends BaseLimiter {
             return 0;
         }
 
-        const [id, time] = this._resolveArgs(key, now);
+        const [id, time] = this._resolveArgs(key, now),
+            bucket = this._pruneKey(id, time);
 
-        this._pruneKey(id, time);
-
-        const bucket = this.items.get(id);
-
-        if (typeof bucket === "undefined" || bucket.length < this.maxRequests) {
+        if (bucket === null || bucket.length < this.maxRequests) {
             return 0;
         }
 
@@ -84,13 +76,10 @@ class RateLimiter extends BaseLimiter {
             return true;
         }
 
-        const [id, time] = this._resolveArgs(key, now);
+        const [id, time] = this._resolveArgs(key, now),
+            bucket = this._pruneKey(id, time);
 
-        this._pruneKey(id, time);
-
-        const bucket = this.items.get(id),
-            count = bucket?.length ?? 0;
-
+        const count = bucket?.length ?? 0;
         return count < this.maxRequests;
     }
 
@@ -100,13 +89,10 @@ class RateLimiter extends BaseLimiter {
         }
 
         const [id, time] = this._resolveArgs(key, now);
+        let bucket = this._pruneKey(id, time);
 
-        this._pruneKey(id, time);
-        let bucket = this.items.get(id);
-
-        if (typeof bucket === "undefined") {
+        if (bucket === null) {
             bucket = [];
-            this.items.set(id, bucket);
         }
 
         if (bucket.length >= this.maxRequests) {
@@ -114,6 +100,8 @@ class RateLimiter extends BaseLimiter {
         }
 
         bucket.push(time);
+        this.setItem(id, bucket, this.window, time);
+
         return true;
     }
 
@@ -122,20 +110,25 @@ class RateLimiter extends BaseLimiter {
     }
 
     _pruneKey(id, now) {
-        const bucket = this.items.get(id);
+        const bucket = this.findItem(id, now);
 
-        if (typeof bucket === "undefined") {
-            return;
+        if (bucket === null) {
+            return null;
         }
 
         const threshold = now - this.window,
             filtered = bucket.filter(t => t > threshold);
 
         if (Util.empty(filtered)) {
-            this.items.delete(id);
-        } else {
-            this.items.set(id, filtered);
+            this.removeItem(id, now);
+            return null;
         }
+
+        if (filtered.length !== bucket.length) {
+            this.setItem(id, filtered, this.window, Util.last(filtered));
+        }
+
+        return filtered;
     }
 }
 

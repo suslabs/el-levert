@@ -40,14 +40,6 @@ class BaseLimiter extends TimedStore {
         );
     }
 
-    sweepItems() {
-        const now = Date.now();
-
-        for (const id of this.items.keys()) {
-            this._pruneKey(id, now, true);
-        }
-    }
-
     prune(key, now) {
         if (typeof key === "number" && typeof now === "undefined") {
             now = key;
@@ -58,22 +50,21 @@ class BaseLimiter extends TimedStore {
 
         if (key != null) {
             const id = this.constructor._getId(key);
-            this._pruneKey(id, time, false);
+            this._pruneKey(id, time);
             return;
         }
 
-        for (const id of this.items.keys()) {
-            this._pruneKey(id, time, false);
+        for (const id of Array.from(this.keys(time))) {
+            this._pruneKey(id, time);
         }
     }
 
-    reset(key) {
+    reset(key, now = Date.now()) {
         if (key == null) {
             return this.clear();
         }
 
-        const id = this.constructor._getId(key);
-        return this.items.delete(id);
+        return this.removeItem(key, now) !== null;
     }
 
     execute(key, func) {

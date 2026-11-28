@@ -40,9 +40,7 @@ class Tracker extends TimedStore {
         }
 
         item = this.constructor._createItem(item);
-        this.items.set(id, item);
-
-        return true;
+        return this.setItem(id, item, item.timeout ?? this.ttl, item.timestamp);
     }
 
     clear() {
@@ -107,7 +105,7 @@ class Tracker extends TimedStore {
             return null;
         }
 
-        for (const [triggerId, data] of this.items) {
+        for (const [triggerId, data] of this.entries()) {
             if (data[listName].some(trackedItem => this.constructor._getId(trackedItem) === itemId)) {
                 return triggerId;
             }
@@ -117,13 +115,11 @@ class Tracker extends TimedStore {
     }
 
     deleteData(triggerMsg) {
-        const triggerId = this.constructor._getId(triggerMsg);
-
-        if (!this.enableTracking || triggerId == null) {
+        if (!this.enableTracking) {
             return false;
         }
 
-        return this.items.delete(triggerId);
+        return this.removeItem(triggerMsg) !== null;
     }
 
     clearTrackedMsgs() {
@@ -276,7 +272,7 @@ class Tracker extends TimedStore {
                     [oldItem, data] = res;
 
                     if (this.constructor._dataEmpty(data)) {
-                        this.items.delete(triggerId);
+                        this.removeItem(triggerId);
                     }
                 } else {
                     oldItem = res;
@@ -310,7 +306,7 @@ class Tracker extends TimedStore {
                 [item, data] = res;
 
                 if (this.constructor._dataEmpty(data)) {
-                    this.items.delete(triggerId);
+                    this.removeItem(triggerId);
                 }
 
                 return item ?? null;
@@ -366,19 +362,21 @@ class Tracker extends TimedStore {
 
     _getData(triggerId) {
         if (this.enableTracking && triggerId != null) {
-            return this.items.get(triggerId);
+            return this.findItem(triggerId);
         }
+
+        return null;
     }
 
     _getOrCreate(triggerId) {
         let data = this._getData(triggerId);
 
-        if (typeof data !== "undefined") {
+        if (data !== null) {
             return data;
         }
 
         data = this.constructor._createData(triggerId);
-        this.items.set(triggerId, data);
+        this.setItem(triggerId, data);
 
         return data;
     }

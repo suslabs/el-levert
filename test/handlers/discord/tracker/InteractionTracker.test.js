@@ -29,7 +29,7 @@ describe("InteractionTracker", () => {
         expect(tracker.hasSession("1")).toBe(true);
         expect(tracker.getSession("1")).toBe(session);
 
-        tracker.items.get("1").timestamp = Date.now() - 100;
+        vi.setSystemTime(Date.now() + 100);
         await tracker._sweepSessions();
 
         expect(tracker.hasSession("1")).toBe(false);

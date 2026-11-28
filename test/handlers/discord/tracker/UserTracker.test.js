@@ -34,12 +34,12 @@ describe("UserTracker", () => {
 
         tracker.clearUsers();
         tracker.addUser("old");
-        tracker.findUser("old").timestamp = Date.now() - 100;
+        vi.setSystemTime(Date.now() + 100);
         expect(tracker._sweepUsers()).toBeUndefined();
         expect(tracker.findUser("old")).toBeNull();
 
         tracker.clearUsers();
-        expect(tracker.items.size).toBe(0);
+        expect(tracker.size).toBe(0);
         expect(tracker.destroy()).toBeUndefined();
     });
 });
