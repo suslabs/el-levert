@@ -14,47 +14,6 @@ import Benchmark from "../../util/misc/Benchmark.js";
 
 import normalizeText from "../../util/misc/normalizeText.js";
 
-function logParensUsage(msg, parens) {
-    const s = parens.total === 1 ? "i" : "e";
-
-    getLogger().info(
-        `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-    );
-}
-
-function logWordsUsage(msg, words) {
-    getLogger().info(
-        `Reacting to word(s): "${words.join('", "')}" sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-    );
-}
-
-function logReactTime(key) {
-    if (!getLogger().isDebugEnabled()) {
-        Benchmark.stopTiming(key, null);
-        return;
-    }
-
-    const elapsed = Benchmark.stopTiming(key, false);
-    getLogger().debug(`Reacting took ${Util.formatNumber(elapsed)} ms.`);
-}
-
-function logRemove(msg) {
-    getLogger().isDebugEnabled() &&
-        getLogger().debug(
-            `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-        );
-}
-
-function logRemoveTime(key) {
-    if (!getLogger().isDebugEnabled()) {
-        Benchmark.stopTiming(key, null);
-        return;
-    }
-
-    const elapsed = Benchmark.stopTiming(key, false);
-    getLogger().debug(`Removing reactions took ${Util.formatNumber(elapsed)} ms.`);
-}
-
 function getEmoji(reactList) {
     return Util.single(reactList) ? Util.first(reactList) : Util.randomElement(reactList);
 }
@@ -87,27 +46,6 @@ function getReactionEmoji(reaction) {
     }
 
     return null;
-}
-
-function getReactMap(funnyWords) {
-    const reactMap = new Map();
-
-    for (const elem of funnyWords) {
-        const words = toStringArray(elem.word ?? elem.words).map(word => normalizeText(word).trim()),
-            emojis = toStringArray(elem.emoji ?? elem.emojis);
-
-        if (Util.empty(words) || Util.empty(emojis)) {
-            continue;
-        }
-
-        for (const word of words) {
-            if (Util.nonemptyString(word)) {
-                reactMap.set(word, emojis);
-            }
-        }
-    }
-
-    return reactMap;
 }
 
 class ReactionHandler extends Handler {
@@ -144,17 +82,17 @@ class ReactionHandler extends Handler {
         const plan = this._getReactionPlan(msg.content);
 
         if (!Util.empty(plan.words)) {
-            logWordsUsage(msg, plan.words);
+            ReactionHandler._logWordsUsage(msg, plan.words);
         }
 
         if (plan.parens.total > 0) {
-            logParensUsage(msg, plan.parens);
+            ReactionHandler._logParensUsage(msg, plan.parens);
         }
 
         const reacted = await this._reactWithPlan(msg, plan);
 
         if (reacted) {
-            logReactTime("reaction_execute");
+            ReactionHandler._logReactTime("reaction_execute");
         } else {
             Benchmark.stopTiming("reaction_execute", null);
         }
@@ -173,17 +111,17 @@ class ReactionHandler extends Handler {
             diff = this._getReactionDiff(msg, plan.emojis);
 
         if (!Util.empty(plan.words) && !Util.empty(diff.added)) {
-            logWordsUsage(msg, plan.words);
+            ReactionHandler._logWordsUsage(msg, plan.words);
         }
 
         if (plan.parens.total > 0 && !Util.empty(diff.added)) {
-            logParensUsage(msg, plan.parens);
+            ReactionHandler._logParensUsage(msg, plan.parens);
         }
 
         const reacted = await this._reactWithDiff(msg, diff);
 
         if (reacted) {
-            logReactTime("reaction_resubmit");
+            ReactionHandler._logReactTime("reaction_resubmit");
         } else {
             Benchmark.stopTiming("reaction_resubmit", null);
         }
@@ -201,13 +139,13 @@ class ReactionHandler extends Handler {
     }
 
     async removeReacts(msg) {
-        logRemove(msg);
+        ReactionHandler._logRemove(msg);
         Benchmark.startTiming("reaction_remove");
 
         const botId = getClient().client.user.id;
         await this.reactionTracker.deleteWithCallback(msg, "reaction", react => react.users.remove(botId));
 
-        logRemoveTime("reaction_remove");
+        ReactionHandler._logRemoveTime("reaction_remove");
     }
 
     static _faceRegex = (() => {
@@ -222,10 +160,72 @@ class ReactionHandler extends Handler {
         );
     })();
 
+    static _logParensUsage(msg, parens) {
+        const s = parens.total === 1 ? "i" : "e";
+
+        getLogger().info(
+            `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+        );
+    }
+
+    static _logWordsUsage(msg, words) {
+        getLogger().info(
+            `Reacting to word(s): "${words.join('", "')}" sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+        );
+    }
+
+    static _logReactTime(key) {
+        if (!getLogger().isDebugEnabled()) {
+            Benchmark.stopTiming(key, null);
+            return;
+        }
+
+        const elapsed = Benchmark.stopTiming(key, false);
+        getLogger().debug(`Reacting took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _logRemove(msg) {
+        getLogger().isDebugEnabled() &&
+            getLogger().debug(
+                `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            );
+    }
+
+    static _logRemoveTime(key) {
+        if (!getLogger().isDebugEnabled()) {
+            Benchmark.stopTiming(key, null);
+            return;
+        }
+
+        const elapsed = Benchmark.stopTiming(key, false);
+        getLogger().debug(`Removing reactions took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _getReactMap(funnyWords) {
+        const reactMap = new Map();
+
+        for (const elem of funnyWords) {
+            const words = toStringArray(elem.word ?? elem.words).map(word => normalizeText(word).trim()),
+                emojis = toStringArray(elem.emoji ?? elem.emojis);
+
+            if (Util.empty(words) || Util.empty(emojis)) {
+                continue;
+            }
+
+            for (const word of words) {
+                if (Util.nonemptyString(word)) {
+                    reactMap.set(word, emojis);
+                }
+            }
+        }
+
+        return reactMap;
+    }
+
     _setWords() {
         this.funnyWords = getClient().reactions.funnyWords;
 
-        this._reactMap = getReactMap(this.funnyWords);
+        this._reactMap = ReactionHandler._getReactMap(this.funnyWords);
         this._wordList = [...this._reactMap.keys()];
         this._wordRegex = RegexUtil.getWordRegex(this._wordList);
     }
@@ -415,7 +415,7 @@ class ReactionHandler extends Handler {
         }
 
         if (hasRemoved) {
-            logRemove(msg);
+            ReactionHandler._logRemove(msg);
 
             Benchmark.startTiming("reaction_diff_remove");
 
@@ -431,7 +431,7 @@ class ReactionHandler extends Handler {
                 })
             );
 
-            logRemoveTime("reaction_diff_remove");
+            ReactionHandler._logRemoveTime("reaction_diff_remove");
         }
 
         if (hasAdded) {
@@ -454,11 +454,11 @@ class ReactionHandler extends Handler {
             return false;
         }
 
-        logParensUsage(msg, plan.parens);
+        ReactionHandler._logParensUsage(msg, plan.parens);
         const reacted = await this._reactWithPlan(msg, plan);
 
         if (reacted) {
-            logReactTime("reaction_parens");
+            ReactionHandler._logReactTime("reaction_parens");
         } else {
             Benchmark.stopTiming("reaction_parens", null);
         }
@@ -479,11 +479,11 @@ class ReactionHandler extends Handler {
             return false;
         }
 
-        logWordsUsage(msg, plan.words);
+        ReactionHandler._logWordsUsage(msg, plan.words);
         const reacted = await this._reactWithPlan(msg, plan);
 
         if (reacted) {
-            logReactTime("reaction_words");
+            ReactionHandler._logReactTime("reaction_words");
         } else {
             Benchmark.stopTiming("reaction_words", null);
         }

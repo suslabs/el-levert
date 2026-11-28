@@ -6,47 +6,12 @@ import Util from "../util/Util.js";
 import LoggerUtil from "../util/LoggerUtil.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import StreamUtil from "../util/misc/StreamUtil.js";
-import AIUtil from "../util/ai/AIUtil.js";
 import { httpStatusCodes, isServerErrorStatus, isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
 
 import AIError from "../errors/AIError.js";
 
-function addUsage(state, model, usage) {
-    state.tokens += usage.tokens;
-    state.reasoning += usage.reasoning;
-
-    getLogger().debug(
-        `AI request to ${model} used ${Util.formatNumber(usage.tokens)} tokens (${Util.formatNumber(usage.cached)} cached).`
-    );
-}
-
-function isKeyRejected(status) {
-    return status === httpStatusCodes.UNAUTHORIZED || status === httpStatusCodes.FORBIDDEN;
-}
-
-function canCoolDown(status) {
-    return (
-        status === httpStatusCodes.TOO_MANY_REQUESTS ||
-        status === httpStatusCodes.PAYMENT_REQUIRED ||
-        status === httpStatusCodes.REQUEST_TIMEOUT ||
-        isServerErrorStatus(status)
-    );
-}
-
-function canFallback(status) {
-    return status === httpStatusCodes.NOT_FOUND || isKeyRejected(status) || canCoolDown(status);
-}
-
 function combineSignals(timeoutSignal, signal) {
     return signal === null ? timeoutSignal : AbortSignal.any([timeoutSignal, signal]);
-}
-
-function getProviderKeyId(provider, keyIdx) {
-    return `${provider}#${keyIdx}`;
-}
-
-function getKeyId(spec, keyIdx) {
-    return `${spec.provider}:${spec.name}#${keyIdx}`;
 }
 
 class ModelRouter {
@@ -116,6 +81,44 @@ class ModelRouter {
 
     static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
 
+    static _isKeyRejected(status) {
+        return status === httpStatusCodes.UNAUTHORIZED || status === httpStatusCodes.FORBIDDEN;
+    }
+
+    static _canCoolDown(status) {
+        return (
+            status === httpStatusCodes.TOO_MANY_REQUESTS ||
+            status === httpStatusCodes.PAYMENT_REQUIRED ||
+            status === httpStatusCodes.REQUEST_TIMEOUT ||
+            isServerErrorStatus(status)
+        );
+    }
+
+    static _canFallback(status) {
+        return (
+            status === httpStatusCodes.NOT_FOUND ||
+            ModelRouter._isKeyRejected(status) ||
+            ModelRouter._canCoolDown(status)
+        );
+    }
+
+    static _getProviderKeyId(provider, keyIdx) {
+        return `${provider}#${keyIdx}`;
+    }
+
+    static _getKeyId(spec, keyIdx) {
+        return `${spec.provider}:${spec.name}#${keyIdx}`;
+    }
+
+    static _addUsage(state, model, usage) {
+        state.tokens += usage.tokens;
+        state.reasoning += usage.reasoning;
+
+        getLogger().debug(
+            `AI request to ${model} used ${Util.formatNumber(usage.tokens)} tokens (${Util.formatNumber(usage.cached)} cached).`
+        );
+    }
+
     _getSpec(state) {
         return this.models[state.modelIdx] ?? null;
     }
@@ -140,7 +143,7 @@ class ModelRouter {
 
         if (stream && !isSuccessStatus(res.status)) {
             const text = (await StreamUtil.read(res.data)).toString();
-            res.data = AIUtil.parseJson(text, { error: { message: text } });
+            res.data = ObjectUtil.parseJson(text, { error: { message: text } });
         }
 
         return res;
@@ -225,18 +228,18 @@ class ModelRouter {
         const message = res?.data?.error?.message,
             note = Util.nonemptyString(message) ? `: ${this.redactLogText(message)}` : "";
 
-        if (isKeyRejected(status)) {
-            this.rejectedKeys.set(getProviderKeyId(spec.provider, keyIdx), status);
+        if (ModelRouter._isKeyRejected(status)) {
+            this.rejectedKeys.set(ModelRouter._getProviderKeyId(spec.provider, keyIdx), status);
             getLogger().error(
                 `AI key ${keyIdx + 1} for ${spec.provider} was rejected (HTTP ${status}${note}). Skipping it until the bot restarts.`
             );
             return;
         }
 
-        const keyId = getKeyId(spec, keyIdx);
+        const keyId = ModelRouter._getKeyId(spec, keyIdx);
         state.failed.add(keyId);
 
-        if (!canCoolDown(status)) {
+        if (!ModelRouter._canCoolDown(status)) {
             getLogger().warn(`AI model ${spec.id} ${reason} on key ${keyIdx + 1}${note}. Trying the next one.`);
             return;
         }
@@ -258,10 +261,10 @@ class ModelRouter {
         const provider = this._getProviderFor(spec);
 
         for (let i = 0; i < provider.keys.length; i++) {
-            const keyId = getKeyId(spec, i),
+            const keyId = ModelRouter._getKeyId(spec, i),
                 scopes = provider.getQuotaKeys(spec.name, i);
 
-            if (state.failed.has(keyId) || this.rejectedKeys.has(getProviderKeyId(spec.provider, i))) {
+            if (state.failed.has(keyId) || this.rejectedKeys.has(ModelRouter._getProviderKeyId(spec.provider, i))) {
                 continue;
             }
 
@@ -288,7 +291,7 @@ class ModelRouter {
                     const { res, out } = attempt;
 
                     if (out === null) {
-                        if (!canFallback(res.status)) {
+                        if (!ModelRouter._canFallback(res.status)) {
                             throw this._createError(spec, res);
                         }
 
@@ -296,7 +299,7 @@ class ModelRouter {
                         continue;
                     }
 
-                    addUsage(state, spec.id, out.usage);
+                    ModelRouter._addUsage(state, spec.id, out.usage);
 
                     if (!stream || out.finishReason !== null) {
                         if (!state.models.includes(spec.id)) {
@@ -341,7 +344,7 @@ class ModelRouter {
             const provider = this._getProviderFor(spec);
 
             for (const [i] of provider.keys.entries()) {
-                const rejected = this.rejectedKeys.get(getProviderKeyId(spec.provider, i));
+                const rejected = this.rejectedKeys.get(ModelRouter._getProviderKeyId(spec.provider, i));
 
                 if (typeof rejected !== "undefined") {
                     rejectedStatus ??= rejected;
@@ -351,7 +354,7 @@ class ModelRouter {
                 const limit = this.quotas.getStrictestActive(provider.getQuotaKeys(spec.name, i));
 
                 if (limit === null) {
-                    const status = isKeyRejected(state.lastStatus) ? null : state.lastStatus;
+                    const status = ModelRouter._isKeyRejected(state.lastStatus) ? null : state.lastStatus;
                     return { status, retryIn: 0 };
                 } else if (soonest === null || limit.until < soonest.until) {
                     soonest = limit;

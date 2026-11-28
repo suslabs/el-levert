@@ -42,14 +42,6 @@ const AIUtil = Object.freeze({
         return Util.empty(lists) || lists.some(key => !Util.empty(res[key]));
     },
 
-    parseJson: (text, fallback) => {
-        try {
-            return JSON.parse(text);
-        } catch {
-            return fallback;
-        }
-    },
-
     normalizeQuery: query => query.trim().replace(/\s+/g, " ").toLowerCase(),
 
     pageChars: Object.freeze({

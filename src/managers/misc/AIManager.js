@@ -26,19 +26,6 @@ import AIUtil from "../../util/ai/AIUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
-async function loadBrowser(allowLocalhostRequests) {
-    const StealthBrowser = await loadStealthBrowser();
-
-    if (StealthBrowser === null) {
-        getLogger().error(
-            'Cannot initialize "browser" search backend: optional browser dependencies could not be loaded.'
-        );
-        return null;
-    }
-
-    return new StealthBrowser(allowLocalhostRequests);
-}
-
 class AIManager extends Manager {
     static $name = "aiManager";
     static loadPriority = 4;
@@ -134,7 +121,7 @@ class AIManager extends Manager {
         });
         this.prompt = new AIPrompt(`${AIPromptGuard.instruction}\n\n${this.prompts.system}`);
         this.triage = new AITriage(this.prompts.triage);
-        this.browser = await loadBrowser(aiConfig.allowLocalhostRequests);
+        this.browser = await AIManager._loadBrowser(aiConfig.allowLocalhostRequests);
         this.pageReader = new PageReader(this.http, this.browser);
         this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
 
@@ -195,6 +182,19 @@ class AIManager extends Manager {
         }
 
         return usable;
+    }
+
+    static async _loadBrowser(allowLocalhostRequests) {
+        const StealthBrowser = await loadStealthBrowser();
+
+        if (StealthBrowser === null) {
+            getLogger().error(
+                'Cannot initialize "browser" search backend: optional browser dependencies could not be loaded.'
+            );
+            return null;
+        }
+
+        return new StealthBrowser(allowLocalhostRequests);
     }
 
     _createProviders(config, http, parsedModels) {

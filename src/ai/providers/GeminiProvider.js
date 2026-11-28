@@ -7,38 +7,6 @@ import SSEUtil from "../../util/misc/SSEUtil.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
 
-function withThinking(body, thinkingLevel) {
-    if (thinkingLevel === null) {
-        return body;
-    }
-
-    return {
-        ...body,
-        generationConfig: {
-            ...body.generationConfig,
-            thinkingConfig: { thinkingLevel }
-        }
-    };
-}
-
-function parseUsage(usage) {
-    usage = ObjectUtil.guaranteeObject(usage);
-
-    return {
-        tokens: usage.totalTokenCount ?? 0,
-        cached: usage.cachedContentTokenCount ?? 0,
-        reasoning: usage.thoughtsTokenCount ?? 0
-    };
-}
-
-function getFinishReason(finishReason, blockReason, interrupted) {
-    if (blockReason !== null) {
-        return blockReason;
-    }
-
-    return interrupted ? null : finishReason;
-}
-
 class GeminiProvider extends AIProvider {
     static $name = "gemini";
 
@@ -84,14 +52,14 @@ class GeminiProvider extends AIProvider {
         return {
             url: HTTPUtil.joinUrl(this.endpoint, "models", `${encodeURIComponent(model)}:${method}`),
             headers: { "content-type": "application/json", "x-goog-api-key": key },
-            data: withThinking(body, thinkingLevel)
+            data: GeminiProvider._withThinking(body, thinkingLevel)
         };
     }
 
     parseResponse(data) {
         return {
             parts: Util.first(data.candidates)?.content?.parts ?? [],
-            usage: parseUsage(data.usageMetadata)
+            usage: GeminiProvider._parseUsage(data.usageMetadata)
         };
     }
 
@@ -124,9 +92,9 @@ class GeminiProvider extends AIProvider {
 
         return {
             parts,
-            finishReason: getFinishReason(finishReason, blockReason, error !== null),
+            finishReason: GeminiProvider._getFinishReason(finishReason, blockReason, error !== null),
             error,
-            usage: parseUsage(usage)
+            usage: GeminiProvider._parseUsage(usage)
         };
     }
 
@@ -185,6 +153,40 @@ class GeminiProvider extends AIProvider {
     static _findDetail(error, type) {
         const details = ArrayUtil.guaranteeArray(error?.details, null, true);
         return details.find(detail => detail?.["@type"] === type) ?? null;
+    }
+
+    static _withThinking(body, thinkingLevel) {
+        if (thinkingLevel === null) {
+            return body;
+        }
+
+        const generationConfig = {
+            ...body.generationConfig,
+            thinkingConfig: { thinkingLevel }
+        };
+
+        return {
+            ...body,
+            generationConfig
+        };
+    }
+
+    static _parseUsage(usage) {
+        usage = ObjectUtil.guaranteeObject(usage);
+
+        return {
+            tokens: usage.totalTokenCount ?? 0,
+            cached: usage.cachedContentTokenCount ?? 0,
+            reasoning: usage.thoughtsTokenCount ?? 0
+        };
+    }
+
+    static _getFinishReason(finishReason, blockReason, interrupted) {
+        if (blockReason !== null) {
+            return blockReason;
+        }
+
+        return interrupted ? null : finishReason;
     }
 
     static _getPacificWallTime(date) {

@@ -6,6 +6,14 @@ import IntervalLoop from "./IntervalLoop.js";
 
 import UtilError from "../../errors/UtilError.js";
 
+function formatTime(key, time) {
+    return `${key}: ${time.toLocaleString()}ms`;
+}
+
+function formatCount(name, count) {
+    return `${name}_${count}`;
+}
+
 class Benchmark {
     static data = Object.create(null);
     static counts = Object.create(null);
@@ -87,7 +95,7 @@ class Benchmark {
             return time ?? NaN;
         }
 
-        return typeof time === "undefined" ? `Key "${key}" not found.` : this._formatTime(key, time);
+        return typeof time === "undefined" ? `Key "${key}" not found.` : formatTime(key, time);
     }
 
     static deleteTime(key) {
@@ -173,10 +181,10 @@ class Benchmark {
         }
 
         if (format) {
-            const times = Object.entries(this.data).map(([key, time]) => this._formatTime(key, time));
+            const times = Object.entries(this.data).map(([key, time]) => formatTime(key, time));
 
             if (useSum) {
-                times.push(this._formatTime("sum", sum));
+                times.push(formatTime("sum", sum));
             }
 
             return times.join(",\n");
@@ -218,7 +226,7 @@ class Benchmark {
         if (typeof count === "undefined" || typeof originalName === "undefined") {
             return `Count "${displayName}" not found.`;
         } else {
-            return this._formatCount(originalName, count);
+            return formatCount(originalName, count);
         }
     }
 
@@ -265,7 +273,7 @@ class Benchmark {
             return false;
         }
 
-        const key = this._formatCount(originalName, count);
+        const key = formatCount(originalName, count);
         this.deleteTime(key);
 
         this.counts[name]--;
@@ -387,20 +395,12 @@ class Benchmark {
     static _timepointSweepInterval = 30 / Util.durationSeconds.milli;
     static _timepointSweepLoop = new IntervalLoop(() => this._sweepTimepoints(), this._timepointSweepInterval);
 
-    static _formatTime(key, time) {
-        return `${key}: ${time.toLocaleString()}ms`;
-    }
-
     static _formatTimeKey(key) {
         if (typeof key !== "string") {
             throw new UtilError("Time keys must be strings");
         }
 
         return key;
-    }
-
-    static _formatCount(name, count) {
-        return `${name}_${count}`;
     }
 
     static _formatCountInput(name) {

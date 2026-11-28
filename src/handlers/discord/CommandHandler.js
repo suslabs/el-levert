@@ -16,31 +16,6 @@ import Benchmark from "../../util/misc/Benchmark.js";
 
 import CommandError from "../../errors/CommandError.js";
 
-function logCommandUsage(msg, name, args) {
-    const cmdArgs = Util.empty(args)
-        ? "."
-        : ` with args:${getClient().aiManager?.formatLog(args) ?? LoggerUtil.formatLog(args)}`;
-
-    getLogger().info(
-        `User ${DiscordUtil.formatUser(msg.author)} used command "${name}" in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})${cmdArgs}`
-    );
-}
-
-function logExecutionTime(elapsed) {
-    getLogger().info(`Command execution took ${Util.formatNumber(elapsed)} ms.`);
-}
-
-function logCommandOutput(cmd, out) {
-    if (!getLogger().isDebugEnabled()) {
-        return;
-    }
-
-    const redactText = getClient().aiManager?.redactLogText,
-        output = DiscordUtil.formatMessageLog(out, undefined, undefined, { redactText });
-
-    getLogger().debug(`Command "${cmd.name}" returned:${output}`);
-}
-
 class CommandHandler extends MessageHandler {
     static $name = "commandHandler";
     priority = 1;
@@ -73,6 +48,31 @@ class CommandHandler extends MessageHandler {
 
         const deleted = await this.delete(msg);
         return invocation === null ? deleted : await this._executeInvocation(msg, invocation, { isEdit: true });
+    }
+
+    static _logCommandUsage(msg, name, args) {
+        const cmdArgs = Util.empty(args)
+            ? "."
+            : ` with args:${getClient().aiManager?.formatLog(args) ?? LoggerUtil.formatLog(args)}`;
+
+        getLogger().info(
+            `User ${DiscordUtil.formatUser(msg.author)} used command "${name}" in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})${cmdArgs}`
+        );
+    }
+
+    static _logExecutionTime(elapsed) {
+        getLogger().info(`Command execution took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _logCommandOutput(cmd, out) {
+        if (!getLogger().isDebugEnabled()) {
+            return;
+        }
+
+        const redactText = getClient().aiManager?.redactLogText,
+            output = DiscordUtil.formatMessageLog(out, undefined, undefined, { redactText });
+
+        getLogger().debug(`Command "${cmd.name}" returned:${output}`);
     }
 
     async _executeInvocation(msg, invocation, options) {
@@ -248,7 +248,7 @@ class CommandHandler extends MessageHandler {
     }
 
     async _executeCommand(cmd, context) {
-        logCommandUsage(context.msg, cmd.name, context.argsText);
+        CommandHandler._logCommandUsage(context.msg, cmd.name, context.argsText);
 
         let outRes = null,
             outErr = null;
@@ -272,7 +272,7 @@ class CommandHandler extends MessageHandler {
             timedOut: outErr === timeoutError
         };
 
-        logExecutionTime(outInfo.elapsed);
+        CommandHandler._logExecutionTime(outInfo.elapsed);
         return [outRes, outErr, outInfo];
     }
 
@@ -308,7 +308,7 @@ class CommandHandler extends MessageHandler {
             }
         }
 
-        logCommandOutput(cmd, output);
+        CommandHandler._logCommandOutput(cmd, output);
         await this.contextReply(context, output, options);
     }
 

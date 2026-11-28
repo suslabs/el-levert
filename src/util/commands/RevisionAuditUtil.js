@@ -74,24 +74,23 @@ const RevisionAuditUtil = Object.freeze({
         if (DiscordUtil.embedComponentsOverSizeLimit(embed)) {
             const diffText = await RevisionAuditUtil._formatDiff(diff, true, false);
 
+            const diffLines = [
+                `${titlePrefix} #${revNum} for ${label}`,
+                `Operation: ${revision.operation}`,
+                `Actor: ${rawActor}`,
+                version !== null ? `Version: ${version}` : null,
+                useSubjectIndex && revision.id !== revNum ? `Global ID: #${revision.id}` : null,
+                `Created: ${DiscordUtil.formatTimestamp(revision.created, { discord: false })}`,
+                `Changed: ${revision.changed.join(", ")}`,
+                "",
+                diffText
+            ].filter(Boolean);
+
+            const attach = DiscordUtil.getFileAttach(diffLines.join("\n"), `${filePrefix}-${revNum}.txt`);
+
             return {
                 content: `${titlePrefix} **#${revNum}** for **${label}**:`,
-                ...DiscordUtil.getFileAttach(
-                    [
-                        `${titlePrefix} #${revNum} for ${label}`,
-                        `Operation: ${revision.operation}`,
-                        `Actor: ${rawActor}`,
-                        version !== null ? `Version: ${version}` : null,
-                        useSubjectIndex && revision.id !== revNum ? `Global ID: #${revision.id}` : null,
-                        `Created: ${DiscordUtil.formatTimestamp(revision.created, { discord: false })}`,
-                        `Changed: ${revision.changed.join(", ")}`,
-                        "",
-                        diffText
-                    ]
-                        .filter(Boolean)
-                        .join("\n"),
-                    `${filePrefix}-${revNum}.txt`
-                )
+                ...attach
             };
         }
 

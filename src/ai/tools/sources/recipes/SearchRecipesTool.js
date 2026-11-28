@@ -28,61 +28,8 @@ function getInitials(name) {
         .join("");
 }
 
-function getItem(data, query) {
-    if (data.error === NomiCodexClient.notFoundError || data.item == null) {
-        return null;
-    }
-
-    const { id, name } = data.item,
-        item = { id, name: HTMLUtil.stripTags(name) };
-
-    query = AIUtil.normalizeQuery(query);
-    const matches = ` ${AIUtil.normalizeQuery(item.name)} `.includes(` ${query} `) || id?.toLowerCase() === query;
-
-    return matches ? item : null;
-}
-
-function countMachines(entries, getType) {
-    return Object.fromEntries(ArrayUtil.frequency(entries, entry => HTMLUtil.stripTags(getType(entry))));
-}
-
 function toSeconds(ticks) {
     return ticks / OverclockingValues.ticksPerSecond;
-}
-
-function formatRecipe(recipe, itemId) {
-    const out = {
-        itemId: recipe.itemId ?? itemId,
-        idx: recipe.idx ?? null,
-        role: recipe.role,
-        machine: recipe.type,
-        euPerTick: recipe.eu,
-        seconds: toSeconds(recipe.dur),
-        tier: recipe.tier,
-        heat: recipe.heat,
-        cleanroom: recipe.clean ?? false,
-        inputs: HTMLUtil.stripTags(recipe.ins),
-        outputs: HTMLUtil.stripTags(recipe.outs)
-    };
-
-    const variants = recipe.variants ?? [];
-
-    if (!Util.empty(variants)) {
-        out.variants = variants.length;
-        out.alsoIn = ArrayUtil.unique(variants.map(variant => variant.type).filter(type => type !== recipe.type));
-    }
-
-    return out;
-}
-
-function formatUse(use) {
-    return {
-        makes: HTMLUtil.stripTags(use.n),
-        machine: use.t,
-        euPerTick: use.e,
-        seconds: toSeconds(use.d),
-        inputs: HTMLUtil.stripTags(use.i)
-    };
 }
 
 class SearchRecipesTool extends SourceTool {
@@ -245,13 +192,13 @@ class SearchRecipesTool extends SourceTool {
         const matches = SearchRecipesTool._filterByMachine(entries, getType, machine),
             shown = matches.slice(0, SearchRecipesTool.maxResults);
 
-        out.machines = countMachines(entries, getType);
+        out.machines = SearchRecipesTool._countMachines(entries, getType);
 
         if (uses) {
-            out.uses = shown.map(use => formatUse(use));
+            out.uses = shown.map(use => SearchRecipesTool._formatUse(use));
             out.totalUses = matches.length;
         } else {
-            out.recipes = shown.map(recipe => formatRecipe(recipe, item.id));
+            out.recipes = shown.map(recipe => SearchRecipesTool._formatRecipe(recipe, item.id));
             out.totalRecipes = matches.length;
         }
 
@@ -328,6 +275,59 @@ class SearchRecipesTool extends SourceTool {
         return entries.filter(entry => SearchRecipesTool._matchesMachine(getType(entry), machine));
     }
 
+    static _countMachines(entries, getType) {
+        return Object.fromEntries(ArrayUtil.frequency(entries, entry => HTMLUtil.stripTags(getType(entry))));
+    }
+
+    static _getItem(data, query) {
+        if (data.error === NomiCodexClient.notFoundError || data.item == null) {
+            return null;
+        }
+
+        const { id, name } = data.item,
+            item = { id, name: HTMLUtil.stripTags(name) };
+
+        query = AIUtil.normalizeQuery(query);
+        const matches = ` ${AIUtil.normalizeQuery(item.name)} `.includes(` ${query} `) || id?.toLowerCase() === query;
+
+        return matches ? item : null;
+    }
+
+    static _formatRecipe(recipe, itemId) {
+        const out = {
+            itemId: recipe.itemId ?? itemId,
+            idx: recipe.idx ?? null,
+            role: recipe.role,
+            machine: recipe.type,
+            euPerTick: recipe.eu,
+            seconds: toSeconds(recipe.dur),
+            tier: recipe.tier,
+            heat: recipe.heat,
+            cleanroom: recipe.clean ?? false,
+            inputs: HTMLUtil.stripTags(recipe.ins),
+            outputs: HTMLUtil.stripTags(recipe.outs)
+        };
+
+        const variants = recipe.variants ?? [];
+
+        if (!Util.empty(variants)) {
+            out.variants = variants.length;
+            out.alsoIn = ArrayUtil.unique(variants.map(variant => variant.type).filter(type => type !== recipe.type));
+        }
+
+        return out;
+    }
+
+    static _formatUse(use) {
+        return {
+            makes: HTMLUtil.stripTags(use.n),
+            machine: use.t,
+            euPerTick: use.e,
+            seconds: toSeconds(use.d),
+            inputs: HTMLUtil.stripTags(use.i)
+        };
+    }
+
     async _search(query, uses, session, expert) {
         return await this.source.search(query, {
             mode: this.source.getMode(expert),
@@ -338,14 +338,14 @@ class SearchRecipesTool extends SourceTool {
 
     async _resolveItem(query, uses, session, expert) {
         const data = await this._search(query, uses, session, expert),
-            item = getItem(data, query);
+            item = SearchRecipesTool._getItem(data, query);
 
         const fluidQuery = query.replace(SearchRecipesTool._fluidQualifier, "").trim(),
             fluid = fluidQuery !== query;
 
         if (item === null && fluid && Util.nonemptyString(fluidQuery)) {
             const fluidData = await this._search(fluidQuery, uses, session, expert),
-                fluidItem = getItem(fluidData, fluidQuery);
+                fluidItem = SearchRecipesTool._getItem(fluidData, fluidQuery);
 
             if (fluidItem?.id?.startsWith("f:")) {
                 return { data: fluidData, item: fluidItem, fluid };

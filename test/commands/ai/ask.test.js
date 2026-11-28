@@ -355,7 +355,7 @@ describe("a command", () => {
         await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
 
         expect(recorder.sent.at(-1).components).toEqual([]);
-        expect(runtime.client.interactionHandler.tracker.items.size).toBe(0);
+        expect(runtime.client.interactionHandler.tracker.size).toBe(0);
     });
 
     test("follow-up buttons answer as the clicking user with conversation history", async () => {

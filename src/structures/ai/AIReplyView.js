@@ -13,115 +13,6 @@ import { httpStatusCodes, isServerErrorStatus } from "../../util/misc/HttpStatus
 
 const httpUrlRegex = /^https?:\/\//i;
 
-function addImages(embed, images) {
-    if (Util.empty(images)) {
-        return [embed];
-    }
-
-    const [first, ...rest] = images,
-        hasExternalUrl = httpUrlRegex.test(first);
-
-    if (hasExternalUrl) {
-        embed.setURL(first);
-    }
-
-    embed.setImage(first);
-
-    return [
-        embed,
-        ...rest.map(url => {
-            const extra = new EmbedBuilder().setImage(url);
-            return hasExternalUrl ? extra.setURL(first) : extra;
-        })
-    ];
-}
-
-function formatStatus(emoji, status) {
-    return `${emoji} *${escapeMarkdown(status)}...*`;
-}
-
-function getDescriptionLimit(embed) {
-    const { author, footer } = DiscordUtil.getEmbedData(embed),
-        authorLength = DiscordUtil.escapeMassMentions(author.name).length,
-        footerLength = DiscordUtil.escapeMassMentions(footer?.text ?? "").length;
-
-    return Math.min(DiscordUtil.embedLimits.description, DiscordUtil.embedCharLimit - authorLength - footerLength);
-}
-
-function fitText(text, limit, tail = "") {
-    let fitted = text;
-
-    for (;;) {
-        const length = DiscordUtil.escapeMassMentions(AIUtil.joinSections(fitted, tail)).length,
-            excess = length - limit;
-
-        if (excess <= 0 || Util.empty(fitted)) {
-            return fitted;
-        }
-
-        const available = fitted.length - excess;
-        fitted = available < 3 ? "" : Util.trimString(text, available, null, { tight: true });
-    }
-}
-
-function formatExtras(result, limit) {
-    const questions = AIUtil.formatList(
-            "Follow-ups:",
-            result.followUps.map(followUp => escapeMarkdown(followUp, { bold: false }))
-        ),
-        followUps = fitText(questions, limit);
-
-    const sources = [];
-
-    for (const source of result.sources) {
-        const candidate = AIUtil.joinSections(AIUtil.formatList("Sources:", [...sources, source]), followUps);
-
-        if (DiscordUtil.escapeMassMentions(candidate).length <= limit) {
-            sources.push(source);
-        }
-    }
-
-    return {
-        extras: AIUtil.joinSections(AIUtil.formatList("Sources:", sources), followUps),
-        omittedSources: sources.length < result.sources.length
-    };
-}
-
-function formatError(err) {
-    const hint = getErrorHint(err.ref ?? {});
-    return [`${getEmoji("error")} ${Util.capitalize(err.message)}.`, hint].filter(Util.nonemptyString).join("\n");
-}
-
-function formatRetry(retryIn) {
-    if (retryIn <= 0) {
-        return "Try again in a minute.";
-    }
-
-    return `Try again in ${bold(Util.shortDuration(retryIn))}.`;
-}
-
-function getUnavailableReason(status) {
-    if (status === httpStatusCodes.TOO_MANY_REQUESTS) {
-        return "The AI usage limits are used up for now.";
-    } else if (status === httpStatusCodes.PAYMENT_REQUIRED) {
-        return "The AI provider reports a billing or credit limit.";
-    } else if (isServerErrorStatus(status)) {
-        return "The AI models are overloaded right now.";
-    } else {
-        return "Every model is busy right now.";
-    }
-}
-
-function getErrorHint(ref) {
-    if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
-        return "The bot's AI API key was rejected.";
-    } else if (typeof ref.retryIn === "number") {
-        return `${getUnavailableReason(ref.status)} ${formatRetry(ref.retryIn)}`;
-    } else {
-        return "";
-    }
-}
-
 class AIReplyView {
     static thinkingEmoji = "💭";
     static finishingStatus = "Finishing response";
@@ -166,15 +57,15 @@ class AIReplyView {
         const embed = this._createEmbed(this.name)
             .setColor(AIReplyView.answerColor)
             .setFooter({
-                text: fitText(AIReplyView._formatFooter(result), DiscordUtil.embedLimits.footer)
+                text: AIReplyView._fitText(AIReplyView._formatFooter(result), DiscordUtil.embedLimits.footer)
             });
 
-        const limit = getDescriptionLimit(embed),
+        const limit = AIReplyView._getDescriptionLimit(embed),
             tailLimit = Math.max(0, limit - Math.min(answer.length, AIReplyView.maxPreviewLength) - 2);
 
-        const { extras, omittedSources } = formatExtras(result, tailLimit);
+        const { extras, omittedSources } = AIReplyView._formatExtras(result, tailLimit);
 
-        const preview = fitText(answer, limit, extras);
+        const preview = AIReplyView._fitText(answer, limit, extras);
 
         embed.setDescription(AIUtil.joinSections(preview, extras));
 
@@ -184,7 +75,7 @@ class AIReplyView {
                 : answer;
 
         return {
-            ...this._createPayload(addImages(embed, result.images), controls.renderFollowUpRow()),
+            ...this._createPayload(AIReplyView._addImages(embed, result.images), controls.renderFollowUpRow()),
             files: AIReplyView._createFiles(result.files, needsAttachment ? fullAnswer : null)
         };
     }
@@ -207,19 +98,128 @@ class AIReplyView {
 
     renderError(err) {
         const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor),
-            limit = getDescriptionLimit(embed);
+            limit = AIReplyView._getDescriptionLimit(embed);
 
-        embed.setDescription(fitText(formatError(err), limit));
+        embed.setDescription(AIReplyView._fitText(AIReplyView._formatError(err), limit));
 
         return this._createPayload([embed]);
     }
 
-    static _formatStatuses(phase, steps) {
-        if (Util.empty(steps)) {
-            return [formatStatus(AIReplyView.thinkingEmoji, phase)];
+    static _addImages(embed, images) {
+        if (Util.empty(images)) {
+            return [embed];
         }
 
-        return steps.map(step => formatStatus(step.emoji, step.status));
+        const [first, ...rest] = images,
+            hasExternalUrl = httpUrlRegex.test(first);
+
+        if (hasExternalUrl) {
+            embed.setURL(first);
+        }
+
+        embed.setImage(first);
+
+        return [
+            embed,
+            ...rest.map(url => {
+                const extra = new EmbedBuilder().setImage(url);
+                return hasExternalUrl ? extra.setURL(first) : extra;
+            })
+        ];
+    }
+
+    static _getDescriptionLimit(embed) {
+        const { author, footer } = DiscordUtil.getEmbedData(embed),
+            authorLength = DiscordUtil.escapeMassMentions(author.name).length,
+            footerLength = DiscordUtil.escapeMassMentions(footer?.text ?? "").length;
+
+        return Math.min(DiscordUtil.embedLimits.description, DiscordUtil.embedCharLimit - authorLength - footerLength);
+    }
+
+    static _fitText(text, limit, tail = "") {
+        let fitted = text;
+
+        for (;;) {
+            const length = DiscordUtil.escapeMassMentions(AIUtil.joinSections(fitted, tail)).length,
+                excess = length - limit;
+
+            if (excess <= 0 || Util.empty(fitted)) {
+                return fitted;
+            }
+
+            const available = fitted.length - excess;
+            fitted = available < 3 ? "" : Util.trimString(text, available, null, { tight: true });
+        }
+    }
+
+    static _formatExtras(result, limit) {
+        const questions = AIUtil.formatList(
+                "Follow-ups:",
+                result.followUps.map(followUp => escapeMarkdown(followUp, { bold: false }))
+            ),
+            followUps = AIReplyView._fitText(questions, limit);
+
+        const sources = [];
+
+        for (const source of result.sources) {
+            const candidate = AIUtil.joinSections(AIUtil.formatList("Sources:", [...sources, source]), followUps);
+
+            if (DiscordUtil.escapeMassMentions(candidate).length <= limit) {
+                sources.push(source);
+            }
+        }
+
+        return {
+            extras: AIUtil.joinSections(AIUtil.formatList("Sources:", sources), followUps),
+            omittedSources: sources.length < result.sources.length
+        };
+    }
+
+    static _formatStatus(emoji, status) {
+        return `${emoji} *${escapeMarkdown(status)}...*`;
+    }
+
+    static _formatRetry(retryIn) {
+        if (retryIn <= 0) {
+            return "Try again in a minute.";
+        }
+
+        return `Try again in ${bold(Util.shortDuration(retryIn))}.`;
+    }
+
+    static _getUnavailableReason(status) {
+        if (status === httpStatusCodes.TOO_MANY_REQUESTS) {
+            return "The AI usage limits are used up for now.";
+        } else if (status === httpStatusCodes.PAYMENT_REQUIRED) {
+            return "The AI provider reports a billing or credit limit.";
+        } else if (isServerErrorStatus(status)) {
+            return "The AI models are overloaded right now.";
+        } else {
+            return "Every model is busy right now.";
+        }
+    }
+
+    static _getErrorHint(ref) {
+        if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
+            return "The bot's AI API key was rejected.";
+        } else if (typeof ref.retryIn === "number") {
+            return `${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
+        } else {
+            return "";
+        }
+    }
+
+    static _formatError(err) {
+        const hint = AIReplyView._getErrorHint(err.ref ?? {});
+        return [`${getEmoji("error")} ${Util.capitalize(err.message)}.`, hint].filter(Util.nonemptyString).join("\n");
+    }
+
+    static _formatStatuses(phase, steps) {
+        if (Util.empty(steps)) {
+            return [AIReplyView._formatStatus(AIReplyView.thinkingEmoji, phase)];
+        }
+
+        return steps.map(step => AIReplyView._formatStatus(step.emoji, step.status));
     }
 
     static _formatPreview(text, finishing) {
@@ -294,7 +294,7 @@ class AIReplyView {
     }
 
     _createEmbed(title) {
-        const name = fitText(title, DiscordUtil.embedLimits.author);
+        const name = AIReplyView._fitText(title, DiscordUtil.embedLimits.author);
         return new EmbedBuilder().setAuthor({ name, iconURL: this.icon });
     }
 
@@ -303,9 +303,9 @@ class AIReplyView {
             preview = AIReplyView._formatPreview(text, finishing);
 
         const embed = this._createEmbed(`${this.name} - ${phase}...`),
-            limit = getDescriptionLimit(embed);
+            limit = AIReplyView._getDescriptionLimit(embed);
 
-        embed.setDescription(fitText(AIUtil.joinSections(statusText, preview), limit));
+        embed.setDescription(AIReplyView._fitText(AIUtil.joinSections(statusText, preview), limit));
 
         return this._createPayload([embed], [controls.renderCancelRow()]);
     }

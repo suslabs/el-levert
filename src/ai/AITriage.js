@@ -11,14 +11,6 @@ import ToolParams from "../util/ai/ToolParams.js";
 
 import AIError from "../errors/AIError.js";
 
-function toolNames(value, registered) {
-    const names = ArrayUtil.guaranteeArray(value, null, true)
-        .filter(name => typeof name === "string")
-        .map(name => name.trim().toLowerCase());
-
-    return Array.from(new Set(names.filter(name => registered.includes(name))));
-}
-
 class AITriage {
     static baseProperties = Object.freeze({
         effort: ToolParams.string("How much work the question needs.", { enum: AIEfforts.values }),
@@ -72,6 +64,14 @@ class AITriage {
         return AITriage._parse(text, names, aiManager.promptGuard, triageTools);
     }
 
+    static _toolNames(value, registered) {
+        const names = ArrayUtil.guaranteeArray(value, null, true)
+            .filter(name => typeof name === "string")
+            .map(name => name.trim().toLowerCase());
+
+        return Array.from(new Set(names.filter(name => registered.includes(name))));
+    }
+
     static _buildSchema(triageTools) {
         const properties = { ...AITriage.baseProperties },
             required = [...AITriage.baseRequired];
@@ -107,9 +107,9 @@ class AITriage {
         const lookup = String(data.lookup ?? "").trim(),
             scope = AIToolScopes.has(data.toolScope) ? data.toolScope : AIToolScopes.auto;
 
-        const required = toolNames(data.requiredTools, names),
-            excluded = toolNames(data.excludedTools, names),
-            allowed = toolNames(data.allowedTools, names);
+        const required = AITriage._toolNames(data.requiredTools, names),
+            excluded = AITriage._toolNames(data.excludedTools, names),
+            allowed = AITriage._toolNames(data.allowedTools, names);
 
         const customLookups = [],
             requiresResearch = [];

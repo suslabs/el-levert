@@ -10,15 +10,6 @@ import ArrayUtil from "../../../util/ArrayUtil.js";
 import DiscordUtil from "../../../util/DiscordUtil.js";
 import ToolParams from "../../../util/ai/ToolParams.js";
 
-function formatOutput(out) {
-    if (!TypeTester.isObject(out)) {
-        return String(out ?? "");
-    }
-
-    const embeds = (out.embeds ?? []).map(embed => DiscordUtil.stringifyEmbed(embed));
-    return [out.content, ...embeds].filter(Util.nonemptyString).join("\n");
-}
-
 class TagCallTool extends TagTool {
     static info = {
         name: "tag_call",
@@ -60,7 +51,7 @@ class TagCallTool extends TagTool {
             session.attachFile(file.name, file.attachment);
         }
 
-        const output = await getClient().refreshAttachmentText(formatOutput(out));
+        const output = await getClient().refreshAttachmentText(TagCallTool._formatOutput(out));
 
         return {
             source: `tag:${tag.name}`,
@@ -68,6 +59,15 @@ class TagCallTool extends TagTool {
             attached: files.map(file => file.name),
             communityMaintained: true
         };
+    }
+
+    static _formatOutput(out) {
+        if (!TypeTester.isObject(out)) {
+            return String(out ?? "");
+        }
+
+        const embeds = (out.embeds ?? []).map(embed => DiscordUtil.stringifyEmbed(embed));
+        return [out.content, ...embeds].filter(Util.nonemptyString).join("\n");
     }
 }
 

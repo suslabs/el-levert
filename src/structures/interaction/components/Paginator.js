@@ -18,40 +18,6 @@ import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import PaginationUtil from "../../../util/commands/PaginationUtil.js";
 
-function resolveTargetPage(action, currentPage, totalPages) {
-    switch (action) {
-        case "first":
-            return 1;
-        case "prev":
-            return Math.max(1, currentPage - 1);
-        case "next":
-            return Math.min(totalPages, currentPage + 1);
-        case "last":
-            return totalPages;
-        default:
-            return null;
-    }
-}
-
-function resolveInteractionTargetPage(interaction, action, currentPage, totalPages) {
-    if (interaction.isModalSubmit()) {
-        if (action !== "modal") {
-            return null;
-        }
-
-        const pageStr = interaction.fields.getTextInputValue("page_number").trim(),
-            parsedPage = Util.parseInt(pageStr);
-
-        if (Number.isNaN(parsedPage)) {
-            return null;
-        }
-
-        return Util.clamp(parsedPage, 1, totalPages);
-    }
-
-    return resolveTargetPage(action, currentPage, totalPages);
-}
-
 class Paginator extends InteractionComponent {
     static customIdPrefix = "page";
     static defaultLimit = PaginationUtil.defaultLimit;
@@ -198,7 +164,7 @@ class Paginator extends InteractionComponent {
             return true;
         }
 
-        const targetPage = resolveInteractionTargetPage(interaction, action, this.page, this.totalPages);
+        const targetPage = Paginator._resolveInteractionTargetPage(interaction, action, this.page, this.totalPages);
 
         if (targetPage === null || (targetPage === this.page && canUpdate)) {
             if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
@@ -213,6 +179,40 @@ class Paginator extends InteractionComponent {
         }
 
         return await this._updatePage(ctx, targetPage);
+    }
+
+    static _resolveTargetPage(action, currentPage, totalPages) {
+        switch (action) {
+            case "first":
+                return 1;
+            case "prev":
+                return Math.max(1, currentPage - 1);
+            case "next":
+                return Math.min(totalPages, currentPage + 1);
+            case "last":
+                return totalPages;
+            default:
+                return null;
+        }
+    }
+
+    static _resolveInteractionTargetPage(interaction, action, currentPage, totalPages) {
+        if (interaction.isModalSubmit()) {
+            if (action !== "modal") {
+                return null;
+            }
+
+            const pageStr = interaction.fields.getTextInputValue("page_number").trim(),
+                parsedPage = Util.parseInt(pageStr);
+
+            if (Number.isNaN(parsedPage)) {
+                return null;
+            }
+
+            return Util.clamp(parsedPage, 1, totalPages);
+        }
+
+        return Paginator._resolveTargetPage(action, currentPage, totalPages);
     }
 
     static _createButton(sessionId, action, disabled) {

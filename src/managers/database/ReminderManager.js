@@ -18,11 +18,6 @@ import IntervalUtil from "../../util/date/IntervalUtil.js";
 
 import ReminderError from "../../errors/ReminderError.js";
 
-function logTime() {
-    const elapsed = Benchmark.stopTiming("send_reminders", false);
-    getLogger().info(`Sending reminders took ${Util.formatNumber(elapsed)} ms.`);
-}
-
 class ReminderManager extends DBManager {
     static $name = "reminderManager";
     static loadPriority = 3;
@@ -398,6 +393,11 @@ class ReminderManager extends DBManager {
         }
     }
 
+    static _logTime() {
+        const elapsed = Benchmark.stopTiming("send_reminders", false);
+        getLogger().info(`Sending reminders took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
     async _completeOccurrence(reminder, idx) {
         const current = await this.remind_db.fetchById(reminder.id);
 
@@ -449,7 +449,7 @@ class ReminderManager extends DBManager {
                 throw failed.reason;
             }
 
-            logTime();
+            ReminderManager._logTime();
         } catch (err) {
             Benchmark.stopTiming("send_reminders", null);
             throw err;

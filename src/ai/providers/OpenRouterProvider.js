@@ -8,147 +8,6 @@ import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import AIUtil from "../../util/ai/AIUtil.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
 
-function getMetadataHeader(res, name) {
-    const headers = res?.data?.error?.metadata?.headers;
-
-    if (!TypeTester.isObject(headers)) {
-        return null;
-    }
-
-    const target = name.toLowerCase();
-    return Object.entries(headers).find(([key]) => key.toLowerCase() === target)?.[1] ?? null;
-}
-
-function getCallId(turnIdx, i) {
-    return `call_${turnIdx}_${i}`;
-}
-
-function toContentPart(part) {
-    if (typeof part.inlineData !== "undefined") {
-        const url = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-        return { type: "image_url", image_url: { url } };
-    }
-
-    return { type: "text", text: part.text };
-}
-
-function toAssistantMessage(content, turnIdx) {
-    const calls = AIUtil.getCalls(content.parts),
-        text = AIUtil.getText(content.parts);
-
-    const message = { role: "assistant", content: Util.empty(text) ? null : text };
-
-    if (!Util.empty(calls)) {
-        message.tool_calls = calls.map((call, i) => ({
-            id: call.id ?? getCallId(turnIdx, i),
-            type: "function",
-            function: { name: call.name, arguments: JSON.stringify(call.args) }
-        }));
-    }
-
-    return [message];
-}
-
-function toUserMessages(content, turnIdx) {
-    const responses = content.parts.filter(part => typeof part.functionResponse !== "undefined"),
-        inputs = content.parts.filter(
-            part => (typeof part.text === "string" && !part.thought) || typeof part.inlineData !== "undefined"
-        );
-
-    const messages = responses.map((part, i) => ({
-        role: "tool",
-        tool_call_id: part.functionResponse.id ?? getCallId(turnIdx - 1, i),
-        content: JSON.stringify(part.functionResponse.response)
-    }));
-
-    if (!Util.empty(inputs)) {
-        messages.push({ role: "user", content: inputs.map(toContentPart) });
-    }
-
-    return messages;
-}
-
-function toMessages(content, turnIdx) {
-    if (content.role === "model") {
-        return toAssistantMessage(content, turnIdx);
-    }
-
-    return toUserMessages(content, turnIdx);
-}
-
-function toChat(body) {
-    const messages = [],
-        system = AIUtil.getText(body.systemInstruction?.parts ?? []);
-
-    if (!Util.empty(system)) {
-        messages.push({ role: "system", content: system });
-    }
-
-    for (const [i, content] of body.contents.entries()) {
-        messages.push(...toMessages(content, i));
-    }
-
-    const chat = { messages },
-        declarations = Util.first(body.tools)?.functionDeclarations ?? [];
-
-    if (!Util.empty(declarations)) {
-        chat.tools = declarations.map(decl => ({ type: "function", function: decl }));
-
-        const calling = body.toolConfig?.functionCallingConfig,
-            forcedTool = calling?.mode === "ANY" ? Util.first(calling.allowedFunctionNames) : null;
-
-        chat.tool_choice =
-            typeof forcedTool === "string" ? { type: "function", function: { name: forcedTool } } : "auto";
-    }
-
-    const schema = body.generationConfig?.responseSchema;
-
-    if (typeof schema !== "undefined") {
-        chat.response_format = { type: "json_schema", json_schema: { name: "response", schema } };
-    }
-
-    return chat;
-}
-
-function addCallDeltas(calls, deltas) {
-    for (const delta of deltas) {
-        const call = (calls[delta.index] ??= { id: null, name: "", args: "" });
-
-        call.id = delta.id ?? call.id;
-        call.name += delta.function?.name ?? "";
-        call.args += delta.function?.arguments ?? "";
-    }
-}
-
-function toCallPart(call) {
-    const functionCall = { name: call.name, args: Util.empty(call.args) ? {} : AIUtil.parseJson(call.args, {}) };
-
-    if (call.id !== null) {
-        functionCall.id = call.id;
-    }
-
-    return { functionCall };
-}
-
-function toParts(content, toolCalls) {
-    return []
-        .concat(
-            Util.nonemptyString(content) && { text: content },
-            toolCalls.map(call => toCallPart({ id: call.id, name: call.function.name, args: call.function.arguments }))
-        )
-        .filter(Boolean);
-}
-
-function parseUsage(usage) {
-    usage = ObjectUtil.guaranteeObject(usage);
-
-    return {
-        tokens: usage.total_tokens ?? 0,
-        cached: usage.prompt_tokens_details?.cached_tokens ?? 0,
-        reasoning: usage.completion_tokens_details?.reasoning_tokens ?? 0
-    };
-}
-
 class OpenRouterProvider extends AIProvider {
     static $name = "openrouter";
 
@@ -168,7 +27,7 @@ class OpenRouterProvider extends AIProvider {
 
         const stream = options.stream ?? false;
 
-        const data = { ...toChat(body), model, stream };
+        const data = { ...OpenRouterProvider._toChat(body), model, stream };
 
         if (stream) {
             data.stream_options = { include_usage: true };
@@ -185,8 +44,8 @@ class OpenRouterProvider extends AIProvider {
         const message = Util.first(data.choices).message;
 
         return {
-            parts: toParts(message.content, message.tool_calls ?? []),
-            usage: parseUsage(data.usage)
+            parts: OpenRouterProvider._toParts(message.content, message.tool_calls ?? []),
+            usage: OpenRouterProvider._parseUsage(data.usage)
         };
     }
 
@@ -216,7 +75,7 @@ class OpenRouterProvider extends AIProvider {
 
             finishReason = choice.finish_reason ?? finishReason;
 
-            addCallDeltas(calls, choice.delta.tool_calls ?? []);
+            OpenRouterProvider._addCallDeltas(calls, choice.delta.tool_calls ?? []);
 
             if (Util.nonemptyString(choice.delta.content)) {
                 const textParts = [{ text: choice.delta.content }];
@@ -226,13 +85,13 @@ class OpenRouterProvider extends AIProvider {
             }
         }
 
-        parts.push(...calls.map(toCallPart));
+        parts.push(...calls.map(OpenRouterProvider._toCallPart));
 
         return {
             parts,
             finishReason: error === null ? OpenRouterProvider._getFinishReason(finishReason) : null,
             error,
-            usage: parseUsage(usage)
+            usage: OpenRouterProvider._parseUsage(usage)
         };
     }
 
@@ -260,7 +119,7 @@ class OpenRouterProvider extends AIProvider {
         let delay = super.getUnblockDelay(res);
 
         if (delay === null) {
-            const metaRetryAfter = getMetadataHeader(res, "retry-after");
+            const metaRetryAfter = OpenRouterProvider._getMetadataHeader(res, "retry-after");
 
             if (metaRetryAfter != null) {
                 delay = super.getUnblockDelay({ headers: { "retry-after": metaRetryAfter } });
@@ -271,13 +130,48 @@ class OpenRouterProvider extends AIProvider {
             return delay;
         }
 
-        const reset = res?.headers?.["x-ratelimit-reset"] ?? getMetadataHeader(res, "x-ratelimit-reset");
+        const reset =
+            res?.headers?.["x-ratelimit-reset"] ?? OpenRouterProvider._getMetadataHeader(res, "x-ratelimit-reset");
         return OpenRouterProvider._parseRateLimitReset(reset);
     }
 
     static _minEpochMs = 1e12;
     static _freeTierSourceRegex = /free[_ -]?tier/i;
     static _freeLimitMessageRegex = /free-models-per-(?:day|min)/i;
+
+    static _getMetadataHeader(res, name) {
+        const headers = res?.data?.error?.metadata?.headers;
+
+        if (!TypeTester.isObject(headers)) {
+            return null;
+        }
+
+        const target = name.toLowerCase();
+        return Object.entries(headers).find(([key]) => key.toLowerCase() === target)?.[1] ?? null;
+    }
+
+    static _getCallId(turnIdx, i) {
+        return `call_${turnIdx}_${i}`;
+    }
+
+    static _toContentPart(part) {
+        if (typeof part.inlineData !== "undefined") {
+            const url = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+            return { type: "image_url", image_url: { url } };
+        }
+
+        return { type: "text", text: part.text };
+    }
+
+    static _addCallDeltas(calls, deltas) {
+        for (const delta of deltas) {
+            const call = (calls[delta.index] ??= { id: null, name: "", args: "" });
+
+            call.id = delta.id ?? call.id;
+            call.name += delta.function?.name ?? "";
+            call.args += delta.function?.arguments ?? "";
+        }
+    }
 
     static _isFreeAccountLimit(res) {
         const error = res?.data?.error,
@@ -311,6 +205,122 @@ class OpenRouterProvider extends AIProvider {
             resetIn = resetAt - Date.now();
 
         return resetIn > 0 ? resetIn : null;
+    }
+
+    static _toAssistantMessage(content, turnIdx) {
+        const calls = AIUtil.getCalls(content.parts),
+            text = AIUtil.getText(content.parts);
+
+        const message = { role: "assistant", content: Util.empty(text) ? null : text };
+
+        if (!Util.empty(calls)) {
+            message.tool_calls = calls.map((call, i) => ({
+                id: call.id ?? OpenRouterProvider._getCallId(turnIdx, i),
+                type: "function",
+                function: { name: call.name, arguments: JSON.stringify(call.args) }
+            }));
+        }
+
+        return [message];
+    }
+
+    static _toUserMessages(content, turnIdx) {
+        const responses = content.parts.filter(part => typeof part.functionResponse !== "undefined"),
+            inputs = content.parts.filter(
+                part => (typeof part.text === "string" && !part.thought) || typeof part.inlineData !== "undefined"
+            );
+
+        const messages = responses.map((part, i) => ({
+            role: "tool",
+            tool_call_id: part.functionResponse.id ?? OpenRouterProvider._getCallId(turnIdx - 1, i),
+            content: JSON.stringify(part.functionResponse.response)
+        }));
+
+        if (!Util.empty(inputs)) {
+            messages.push({ role: "user", content: inputs.map(OpenRouterProvider._toContentPart) });
+        }
+
+        return messages;
+    }
+
+    static _toMessages(content, turnIdx) {
+        if (content.role === "model") {
+            return OpenRouterProvider._toAssistantMessage(content, turnIdx);
+        }
+
+        return OpenRouterProvider._toUserMessages(content, turnIdx);
+    }
+
+    static _toChat(body) {
+        const messages = [],
+            system = AIUtil.getText(body.systemInstruction?.parts ?? []);
+
+        if (!Util.empty(system)) {
+            messages.push({ role: "system", content: system });
+        }
+
+        for (const [i, content] of body.contents.entries()) {
+            messages.push(...OpenRouterProvider._toMessages(content, i));
+        }
+
+        const chat = { messages },
+            declarations = Util.first(body.tools)?.functionDeclarations ?? [];
+
+        if (!Util.empty(declarations)) {
+            chat.tools = declarations.map(decl => ({ type: "function", function: decl }));
+
+            const calling = body.toolConfig?.functionCallingConfig,
+                forcedTool = calling?.mode === "ANY" ? Util.first(calling.allowedFunctionNames) : null;
+
+            chat.tool_choice =
+                typeof forcedTool === "string" ? { type: "function", function: { name: forcedTool } } : "auto";
+        }
+
+        const schema = body.generationConfig?.responseSchema;
+
+        if (typeof schema !== "undefined") {
+            chat.response_format = { type: "json_schema", json_schema: { name: "response", schema } };
+        }
+
+        return chat;
+    }
+
+    static _toCallPart(call) {
+        const functionCall = {
+            name: call.name,
+            args: Util.empty(call.args) ? {} : ObjectUtil.parseJson(call.args, {})
+        };
+
+        if (call.id !== null) {
+            functionCall.id = call.id;
+        }
+
+        return { functionCall };
+    }
+
+    static _toParts(content, toolCalls) {
+        return []
+            .concat(
+                Util.nonemptyString(content) && { text: content },
+                toolCalls.map(call =>
+                    OpenRouterProvider._toCallPart({
+                        id: call.id,
+                        name: call.function.name,
+                        args: call.function.arguments
+                    })
+                )
+            )
+            .filter(Boolean);
+    }
+
+    static _parseUsage(usage) {
+        usage = ObjectUtil.guaranteeObject(usage);
+
+        return {
+            tokens: usage.total_tokens ?? 0,
+            cached: usage.prompt_tokens_details?.cached_tokens ?? 0,
+            reasoning: usage.completion_tokens_details?.reasoning_tokens ?? 0
+        };
     }
 
     static _getFinishReason(reason) {

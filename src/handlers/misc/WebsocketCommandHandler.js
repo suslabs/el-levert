@@ -9,33 +9,6 @@ import Util from "../../util/Util.js";
 
 import CommandError from "../../errors/CommandError.js";
 
-function getClientId(packet, socket) {
-    return packet.clientId ?? socket.clientId ?? "unknown";
-}
-
-function normalizePacket(packet) {
-    packet ??= {};
-
-    return {
-        id: packet.id ?? null,
-        op: packet.op,
-        data: packet.data ?? {}
-    };
-}
-
-function reply(socket, packet, status, data) {
-    packet = normalizePacket(packet);
-
-    return socket.send(
-        JSON.stringify({
-            id: packet.id,
-            op: packet.op,
-            status,
-            data
-        })
-    );
-}
-
 class WebsocketCommandHandler extends Handler {
     static $name = "websocketCommandHandler";
 
@@ -49,12 +22,12 @@ class WebsocketCommandHandler extends Handler {
     }
 
     async execute(packet, socket) {
-        packet = normalizePacket(packet);
+        packet = WebsocketCommandHandler._normalizePacket(packet);
 
         const cmd = this._getCommand(packet);
 
         if (cmd === null) {
-            reply(socket, packet, "error", `Command "${packet.op}" not found.`);
+            WebsocketCommandHandler._reply(socket, packet, "error", `Command "${packet.op}" not found.`);
             return;
         }
 
@@ -73,7 +46,7 @@ class WebsocketCommandHandler extends Handler {
     }
 
     contextReply(context, status, data) {
-        return reply(
+        return WebsocketCommandHandler._reply(
             context.socket,
             {
                 id: context.id,
@@ -81,6 +54,33 @@ class WebsocketCommandHandler extends Handler {
             },
             status,
             data
+        );
+    }
+
+    static _getClientId(packet, socket) {
+        return packet.clientId ?? socket.clientId ?? "unknown";
+    }
+
+    static _normalizePacket(packet) {
+        packet ??= {};
+
+        return {
+            id: packet.id ?? null,
+            op: packet.op,
+            data: packet.data ?? {}
+        };
+    }
+
+    static _reply(socket, packet, status, data) {
+        packet = WebsocketCommandHandler._normalizePacket(packet);
+
+        return socket.send(
+            JSON.stringify({
+                id: packet.id,
+                op: packet.op,
+                status,
+                data
+            })
         );
     }
 
@@ -95,7 +95,7 @@ class WebsocketCommandHandler extends Handler {
             handler: this,
             args: packet.data,
             id: packet.id,
-            clientId: getClientId(packet, socket),
+            clientId: WebsocketCommandHandler._getClientId(packet, socket),
             socket
         });
     }
@@ -121,13 +121,13 @@ class WebsocketCommandHandler extends Handler {
             return false;
         }
 
-        const clientId = context?.clientId ?? getClientId(packet, socket),
+        const clientId = context?.clientId ?? WebsocketCommandHandler._getClientId(packet, socket),
             msg = `Another command is already in flight for client: ${clientId}`;
 
         if (context !== null) {
             context.reply("error", msg);
         } else {
-            reply(socket, packet, "error", msg);
+            WebsocketCommandHandler._reply(socket, packet, "error", msg);
         }
 
         return true;
@@ -141,7 +141,7 @@ class WebsocketCommandHandler extends Handler {
         if (context !== null) {
             context.reply("error", err.message);
         } else {
-            reply(socket, packet, "error", err.message);
+            WebsocketCommandHandler._reply(socket, packet, "error", err.message);
         }
     }
 }

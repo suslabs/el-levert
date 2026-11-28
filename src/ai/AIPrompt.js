@@ -5,55 +5,6 @@ import { getClient, getConfig } from "../LevertClient.js";
 import Util from "../util/Util.js";
 import DiscordUtil from "../util/DiscordUtil.js";
 
-function runtimeLines(request, toolNames, effort) {
-    const author = request.author;
-
-    const lines = [
-        `- Current date/time (UTC): ${new Date().toISOString()}`,
-        `- Available tools: ${toolNames.join(", ")}`,
-        request.guild === null ? "- Location: direct messages" : "- Location: a Discord server",
-        `- Channel: ${channelMention(request.channel.id)}`,
-        `- Asking user mention: ${userMention(author.id)}`,
-        `- Command prefix: ${getConfig().cmdPrefix}`,
-        `- Effort: ${effort}`
-    ];
-
-    const questbooks = formatQuestbooks();
-
-    if (!Util.empty(questbooks)) {
-        lines.push(`- Questbooks: ${questbooks}`);
-    }
-
-    return lines;
-}
-
-function formatQuestbooks() {
-    const manager = getClient().questbookManager;
-
-    if (typeof manager === "undefined") {
-        return "";
-    }
-
-    return manager.names.map(name => `${name} (${manager.get(name).title})`).join(", ");
-}
-
-function formatAttachments(items, urls) {
-    return items.map((attach, i) => ({
-        name: attach.name,
-        contentType: attach.contentType,
-        url: urls[i]
-    }));
-}
-
-function getReplyTextParts(msg) {
-    const embedText = msg.embeds.flatMap(embed => [
-        embed.description,
-        ...embed.fields.map(field => `${field.name}: ${field.value}`)
-    ]);
-
-    return [msg.content, ...embedText].filter(Util.nonemptyString);
-}
-
 class AIPrompt {
     static maxReplyLength = 1200;
 
@@ -67,7 +18,7 @@ class AIPrompt {
     }
 
     build(request, toolNames, effort) {
-        const lines = runtimeLines(request, toolNames, effort);
+        const lines = AIPrompt._runtimeLines(request, toolNames, effort);
         return `${this.instructions}\n\n## RUNTIME CONTEXT\n${lines.join("\n")}`;
     }
 
@@ -76,7 +27,7 @@ class AIPrompt {
             msgItems = sourceMsg === null ? [] : DiscordUtil.getAttachments(sourceMsg),
             replyItems = request.replyMsg === null ? [] : DiscordUtil.getAttachments(request.replyMsg);
 
-        const rawReplyText = request.replyMsg === null ? "" : getReplyTextParts(request.replyMsg).join("\n"),
+        const rawReplyText = request.replyMsg === null ? "" : AIPrompt._getReplyTextParts(request.replyMsg).join("\n"),
             client = getClient();
 
         const [refreshedUrls, replyText] = await Promise.all([
@@ -87,7 +38,7 @@ class AIPrompt {
         const context = {
             serverName: request.guild?.name,
             askingUserName: request.author.globalName ?? request.author.username,
-            attachments: formatAttachments(msgItems, refreshedUrls.slice(0, msgItems.length))
+            attachments: AIPrompt._formatAttachments(msgItems, refreshedUrls.slice(0, msgItems.length))
         };
 
         if (request.replyMsg !== null) {
@@ -128,11 +79,60 @@ class AIPrompt {
         return notes.join("\n");
     }
 
+    static _formatQuestbooks() {
+        const manager = getClient().questbookManager;
+
+        if (typeof manager === "undefined") {
+            return "";
+        }
+
+        return manager.names.map(name => `${name} (${manager.get(name).title})`).join(", ");
+    }
+
+    static _runtimeLines(request, toolNames, effort) {
+        const author = request.author;
+
+        const lines = [
+            `- Current date/time (UTC): ${new Date().toISOString()}`,
+            `- Available tools: ${toolNames.join(", ")}`,
+            request.guild === null ? "- Location: direct messages" : "- Location: a Discord server",
+            `- Channel: ${channelMention(request.channel.id)}`,
+            `- Asking user mention: ${userMention(author.id)}`,
+            `- Command prefix: ${getConfig().cmdPrefix}`,
+            `- Effort: ${effort}`
+        ];
+
+        const questbooks = AIPrompt._formatQuestbooks();
+
+        if (!Util.empty(questbooks)) {
+            lines.push(`- Questbooks: ${questbooks}`);
+        }
+
+        return lines;
+    }
+
+    static _formatAttachments(items, urls) {
+        return items.map((attach, i) => ({
+            name: attach.name,
+            contentType: attach.contentType,
+            url: urls[i]
+        }));
+    }
+
+    static _getReplyTextParts(msg) {
+        const embedText = msg.embeds.flatMap(embed => [
+            embed.description,
+            ...embed.fields.map(field => `${field.name}: ${field.value}`)
+        ]);
+
+        return [msg.content, ...embedText].filter(Util.nonemptyString);
+    }
+
     static _replyContext(msg, items, urls, replyText) {
         return {
             authorId: msg.author.id,
             text: Util.trimString(replyText, AIPrompt.maxReplyLength),
-            attachments: formatAttachments(items, urls)
+            attachments: AIPrompt._formatAttachments(items, urls)
         };
     }
 }

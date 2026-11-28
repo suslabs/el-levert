@@ -4,12 +4,6 @@ import AIPhases from "../../../structures/ai/AIPhases.js";
 
 import DiscordUtil from "../../../util/DiscordUtil.js";
 
-function getRoles(member, guildId) {
-    return Array.from(member.roles.cache.values())
-        .filter(role => role.id !== guildId)
-        .map(role => role.name);
-}
-
 class AskingUserTool extends AITool {
     static info = {
         name: "get_asking_user",
@@ -32,8 +26,14 @@ class AskingUserTool extends AITool {
             ...DiscordUtil.getUserSummary(user, member),
             createdAt: user.createdAt.toISOString(),
             joinedServerAt: member?.joinedAt?.toISOString() ?? null,
-            roles: member !== null ? getRoles(member, session.request.guildId) : []
+            roles: member !== null ? AskingUserTool._getRoles(member, session.request.guildId) : []
         };
+    }
+
+    static _getRoles(member, guildId) {
+        return Array.from(member.roles.cache.values())
+            .filter(role => role.id !== guildId)
+            .map(role => role.name);
     }
 }
 

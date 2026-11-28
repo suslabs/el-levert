@@ -237,19 +237,19 @@ let VMUtil = {
                 } else {
                     throw new UtilError(`Request failed with status code ${resStatus}`);
                 }
-            case VMHttpErrorTypes.value:
-                return {
-                    ...resData,
-                    ok: res?.status >= 100 && res?.status < 300,
-                    url: res?.request?.res?.responseUrl ?? reqConfig?.url ?? null,
-                    ...(reqError == null
-                        ? {}
-                        : {
-                              error: {
-                                  message: reqError?.message ?? String(reqError)
-                              }
-                          })
-                };
+            case VMHttpErrorTypes.value: {
+                const ok = res?.status >= 100 && res?.status < 300,
+                    url = res?.request?.res?.responseUrl ?? reqConfig?.url ?? null;
+
+                const out = { ...resData, ok, url };
+
+                if (reqError != null) {
+                    const errMsg = reqError?.message ?? String(reqError);
+                    out.error = { message: errMsg };
+                }
+
+                return out;
+            }
         }
     },
 

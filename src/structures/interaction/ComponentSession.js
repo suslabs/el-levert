@@ -140,14 +140,12 @@ class ComponentSession {
         }
 
         const disabledRows = this.message.components.map(row => {
-            const rawRow = typeof row.toJSON === "function" ? row.toJSON() : row;
+            const rawRow = typeof row.toJSON === "function" ? row.toJSON() : row,
+                components = rawRow.components.map(comp => ({ ...comp, disabled: true }));
 
             return {
                 ...rawRow,
-                components: rawRow.components.map(comp => ({
-                    ...comp,
-                    disabled: true
-                }))
+                components
             };
         });
 

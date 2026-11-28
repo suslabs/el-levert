@@ -12,37 +12,6 @@ import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
-function logUsage(msg, str) {
-    getLogger().info(
-        `Generating preview for "${Util.first(str.match(DiscordUtil.msgUrlRegex))}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-    );
-}
-
-function logGenerateCancelled(reason) {
-    getLogger().info(`Generating preview cancelled: ${reason}.`);
-}
-
-function logPreviewSending(preview) {
-    if (getLogger().isDebugEnabled()) {
-        getLogger().debug(`Sending preview:${DiscordUtil.formatMessageLog(preview)}`);
-    }
-}
-
-function logGenerateTime() {
-    if (!getLogger().isDebugEnabled()) {
-        Benchmark.stopTiming("preview_generate", null);
-        return;
-    }
-
-    const elapsed = Benchmark.stopTiming("preview_generate", false);
-    getLogger().debug(`Preview generation took ${Util.formatNumber(elapsed)} ms.`);
-}
-
-function logSendTime() {
-    const elapsed = Benchmark.stopTiming("preview_send", false);
-    getLogger().info(`Sending preview took ${Util.formatNumber(elapsed)} ms.`);
-}
-
 class PreviewHandler extends MessageHandler {
     static $name = "previewHandler";
 
@@ -74,7 +43,7 @@ class PreviewHandler extends MessageHandler {
             throw new HandlerError("Invalid input string", str);
         }
 
-        logUsage(msg, str);
+        PreviewHandler._logUsage(msg, str);
         Benchmark.startTiming("preview_generate");
 
         const [prevMsg, sv_id, ch_id, msg_id] = await this._resolveTarget(msg, match);
@@ -134,7 +103,7 @@ class PreviewHandler extends MessageHandler {
                 text: `From ${channel}`
             });
 
-        logGenerateTime();
+        PreviewHandler._logGenerateTime();
         return embed;
     }
 
@@ -161,7 +130,7 @@ class PreviewHandler extends MessageHandler {
             } else if (ignoredPreviewErrors.some(str => err.message.includes(str))) {
                 Benchmark.stopTiming("preview_send", null);
 
-                logGenerateCancelled(err.message);
+                PreviewHandler._logGenerateCancelled(err.message);
                 return false;
             }
 
@@ -173,7 +142,7 @@ class PreviewHandler extends MessageHandler {
             return true;
         }
 
-        logPreviewSending(preview);
+        PreviewHandler._logPreviewSending(preview);
 
         this._sendTyping(msg);
         await this._addDelay(0);
@@ -187,10 +156,41 @@ class PreviewHandler extends MessageHandler {
                 limitType: MessageLimitTypes.none
             }
         )
-            .then(() => logSendTime())
+            .then(() => PreviewHandler._logSendTime())
             .catch(() => Benchmark.stopTiming("preview_send", null));
 
         return true;
+    }
+
+    static _logUsage(msg, str) {
+        getLogger().info(
+            `Generating preview for "${Util.first(str.match(DiscordUtil.msgUrlRegex))}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+        );
+    }
+
+    static _logGenerateCancelled(reason) {
+        getLogger().info(`Generating preview cancelled: ${reason}.`);
+    }
+
+    static _logPreviewSending(preview) {
+        if (getLogger().isDebugEnabled()) {
+            getLogger().debug(`Sending preview:${DiscordUtil.formatMessageLog(preview)}`);
+        }
+    }
+
+    static _logGenerateTime() {
+        if (!getLogger().isDebugEnabled()) {
+            Benchmark.stopTiming("preview_generate", null);
+            return;
+        }
+
+        const elapsed = Benchmark.stopTiming("preview_generate", false);
+        getLogger().debug(`Preview generation took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _logSendTime() {
+        const elapsed = Benchmark.stopTiming("preview_send", false);
+        getLogger().info(`Sending preview took ${Util.formatNumber(elapsed)} ms.`);
     }
 
     async _resolveTarget(msg, match) {

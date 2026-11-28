@@ -10,32 +10,6 @@ import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
 import QuestbookError from "../../errors/QuestbookError.js";
 
-function formatItem(item) {
-    return `${item.count}x ${item.id}${item.damage === 0 ? "" : `:${item.damage}`}`;
-}
-
-function formatFluid(fluid) {
-    return `${fluid.amount} mB ${fluid.name}`;
-}
-
-function getChapters(lines) {
-    const chapters = new Map();
-
-    for (const line of lines) {
-        for (const id of line.quests) {
-            const names = chapters.get(id);
-
-            if (typeof names === "undefined") {
-                chapters.set(id, [line.name]);
-            } else {
-                names.push(line.name);
-            }
-        }
-    }
-
-    return chapters;
-}
-
 class Questbook {
     static fieldWeights = {
         title: 3,
@@ -162,9 +136,35 @@ class Questbook {
 
     static _taskPrefixRegex = /^bq_standard:/;
 
+    static _formatItem(item) {
+        return `${item.count}x ${item.id}${item.damage === 0 ? "" : `:${item.damage}`}`;
+    }
+
+    static _formatFluid(fluid) {
+        return `${fluid.amount} mB ${fluid.name}`;
+    }
+
+    static _getChapters(lines) {
+        const chapters = new Map();
+
+        for (const line of lines) {
+            for (const id of line.quests) {
+                const names = chapters.get(id);
+
+                if (typeof names === "undefined") {
+                    chapters.set(id, [line.name]);
+                } else {
+                    names.push(line.name);
+                }
+            }
+        }
+
+        return chapters;
+    }
+
     static _formatTask(task) {
         const type = task.type.replace(Questbook._taskPrefixRegex, ""),
-            reqs = [...task.items.map(formatItem), ...task.fluids.map(formatFluid)];
+            reqs = [...task.items.map(Questbook._formatItem), ...task.fluids.map(Questbook._formatFluid)];
 
         return Util.empty(reqs) ? type : `${type}: ${reqs.join(", ")}`;
     }
@@ -186,7 +186,7 @@ class Questbook {
     }
 
     static _createQuests(book) {
-        const chapters = getChapters(book.lines);
+        const chapters = Questbook._getChapters(book.lines);
 
         return book.quests
             .filter(quest => chapters.has(quest.id))

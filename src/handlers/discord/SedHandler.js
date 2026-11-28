@@ -15,35 +15,9 @@ import { ScriptCommandType } from "../../parsers/command/type/index.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
-function logUsage(msg) {
-    getLogger().info(
-        `Generating sed for "${msg.content}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-    );
-}
-
-function logGenerateCancelled(reason) {
-    getLogger().info(`Generating sed cancelled: ${reason}.`);
-}
-
-function logSedSending(sed) {
-    if (getLogger().isDebugEnabled()) {
-        getLogger().debug(`Sending replaced message:${DiscordUtil.formatMessageLog(sed)}`);
-    }
-}
-
-function logGenerateTime() {
-    if (!getLogger().isDebugEnabled()) {
-        Benchmark.stopTiming("sed_generate", null);
-        return;
-    }
-
-    const elapsed = Benchmark.stopTiming("sed_generate", false);
-    getLogger().debug(`Sed generation took ${Util.formatNumber(elapsed)} ms.`);
-}
-
-function logSendTime() {
-    const elapsed = Benchmark.stopTiming("sed_send", false);
-    getLogger().info(`Sending replaced message took ${Util.formatNumber(elapsed)} ms.`);
+function parsePattern(str = "") {
+    const { body } = ScriptCommandType.parse(str);
+    return body.replaceAll("\\/", "/");
 }
 
 class SedHandler extends MessageHandler {
@@ -67,7 +41,7 @@ class SedHandler extends MessageHandler {
     }
 
     async generateSed(msg, str) {
-        logUsage(msg);
+        SedHandler._logUsage(msg);
         Benchmark.startTiming("sed_generate");
 
         const [rules, singleRule] = SedHandler._parseRules(str),
@@ -96,7 +70,7 @@ class SedHandler extends MessageHandler {
                 text: `From ${channel}`
             });
 
-        logGenerateTime();
+        SedHandler._logGenerateTime();
         return embed;
     }
 
@@ -124,7 +98,7 @@ class SedHandler extends MessageHandler {
                 return true;
             } else if (err.message.startsWith("Invalid input")) {
                 Benchmark.stopTiming("sed_send", null);
-                logGenerateCancelled(err.message);
+                SedHandler._logGenerateCancelled(err.message);
                 return false;
             }
 
@@ -138,7 +112,7 @@ class SedHandler extends MessageHandler {
             return true;
         }
 
-        logSedSending(sed);
+        SedHandler._logSedSending(sed);
 
         this._sendTyping(msg);
         await this._addDelay(0);
@@ -153,15 +127,41 @@ class SedHandler extends MessageHandler {
                 limitType: MessageLimitTypes.trim
             }
         )
-            .then(() => logSendTime())
+            .then(() => SedHandler._logSendTime())
             .catch(() => Benchmark.stopTiming("sed_send", null));
 
         return true;
     }
 
-    static _parsePattern(str = "") {
-        const { body } = ScriptCommandType.parse(str);
-        return body.replaceAll("\\/", "/");
+    static _logUsage(msg) {
+        getLogger().info(
+            `Generating sed for "${msg.content}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+        );
+    }
+
+    static _logGenerateCancelled(reason) {
+        getLogger().info(`Generating sed cancelled: ${reason}.`);
+    }
+
+    static _logSedSending(sed) {
+        if (getLogger().isDebugEnabled()) {
+            getLogger().debug(`Sending replaced message:${DiscordUtil.formatMessageLog(sed)}`);
+        }
+    }
+
+    static _logGenerateTime() {
+        if (!getLogger().isDebugEnabled()) {
+            Benchmark.stopTiming("sed_generate", null);
+            return;
+        }
+
+        const elapsed = Benchmark.stopTiming("sed_generate", false);
+        getLogger().debug(`Sed generation took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _logSendTime() {
+        const elapsed = Benchmark.stopTiming("sed_send", false);
+        getLogger().info(`Sending replaced message took ${Util.formatNumber(elapsed)} ms.`);
     }
 
     static _parseRule(match, expIndex) {
@@ -172,8 +172,8 @@ class SedHandler extends MessageHandler {
             });
         }
 
-        const regexText = SedHandler._parsePattern(match.groups.regex_text),
-            replace = SedHandler._parsePattern(match.groups.replace);
+        const regexText = parsePattern(match.groups.regex_text),
+            replace = parsePattern(match.groups.replace);
 
         const rawFlags = match.groups.flags_text ?? SedHandler.defaultFlags,
             flags = ScriptCommandType.parse(rawFlags).body.toLowerCase();

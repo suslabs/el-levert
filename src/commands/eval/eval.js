@@ -9,136 +9,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
 
-function formatPathError(err) {
-    return `${getEmoji(err.level)} ${err.message}.`;
-}
-
-async function evalBase(args, msg, options) {
-    options = ObjectUtil.guaranteeObject(options);
-
-    const allowFilePath = options.allowFilePath ?? false;
-
-    let downloaded;
-
-    try {
-        downloaded = await getClient().tagManager.downloadBody(args, msg, "eval");
-    } catch (err) {
-        if (err.name === "TagError") {
-            return {
-                body: null,
-                err: `${getEmoji("warn")} ${err.message}.`
-            };
-        } else {
-            return {
-                body: null,
-                err: DiscordUtil.formatErrorEmbed(`${getEmoji("error")} Downloading attachment failed:`, err, {
-                    charLimit: getConfig().errorCharLimit
-                })
-            };
-        }
-    }
-
-    let body;
-
-    if (downloaded === null) {
-        const parsedBody = allowFilePath
-            ? await EmulationCommandUtil.resolveGuessedPathBody(args, {
-                  name: "script"
-              })
-            : {
-                  body: args,
-                  err: null
-              };
-
-        if (parsedBody.err !== null) {
-            return {
-                body: null,
-                err: formatPathError(parsedBody.err)
-            };
-        }
-
-        ({ body } = ScriptCommandType.parse(parsedBody.body));
-    } else {
-        body = downloaded.body;
-    }
-
-    if (Util.empty(body)) {
-        return {
-            body: null,
-            err: `${getEmoji("error")} Can't eval an empty script.`
-        };
-    } else {
-        return { body, err: null };
-    }
-}
-
-async function altevalBase(args, msg, lang, options) {
-    const parsed = await evalBase(args, msg, options),
-        body = parsed.body;
-
-    if (parsed.err !== null) {
-        return parsed.err;
-    }
-
-    let evalOut, resCode;
-
-    try {
-        [evalOut, resCode] = await getClient().externalVM.runScript(body, lang);
-    } catch (err) {
-        if (err.name !== "ExternalVMError") {
-            const header = `${getEmoji("error")} Encountered exception while executing script:`;
-
-            return DiscordUtil.formatErrorEmbed(header, err, {
-                charLimit: getConfig().errorCharLimit
-            });
-        }
-
-        let parsedJson = {};
-
-        try {
-            parsedJson = JSON.parse(err.message);
-        } catch (parseErr) {
-            return `${getEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
-        }
-
-        const format = Object.values(parsedJson)
-            .map(errorEntry => ArrayUtil.guaranteeArray(errorEntry).map(Util.capitalize).join(", "))
-            .join("\n");
-
-        return `${getEmoji("error")} ${format}.`;
-    }
-
-    switch (resCode) {
-        case 3:
-            break;
-        case 6:
-            const compileHeader = `${getEmoji("error")} Script compilation failed:`;
-
-            return DiscordUtil.formatErrorEmbed(compileHeader, evalOut.compileOutput, {
-                filename: "compile_error.js",
-                charLimit: getConfig().errorCharLimit
-            });
-        default:
-            return `${getEmoji("error")} ${getClient().externalVM.codes[resCode]}.`;
-    }
-
-    let out = "";
-
-    if (!Util.empty(evalOut.stdout)) {
-        out += `\n${evalOut.stdout}`;
-    }
-
-    if (!Util.empty(evalOut.stderr)) {
-        if (!Util.empty(out)) {
-            out += "\n\n";
-        }
-
-        out += `stderr:\n${evalOut.stderr}`;
-    }
-
-    return out;
-}
-
 const langNames = {
     js: "By default"
 };
@@ -192,11 +62,129 @@ class EvalCommand {
     }
 
     async evalBase(args, msg, options) {
-        return await evalBase(args, msg, options);
+        options = ObjectUtil.guaranteeObject(options);
+
+        const allowFilePath = options.allowFilePath ?? false;
+
+        let downloaded;
+
+        try {
+            downloaded = await getClient().tagManager.downloadBody(args, msg, "eval");
+        } catch (err) {
+            if (err.name === "TagError") {
+                return {
+                    body: null,
+                    err: `${getEmoji("warn")} ${err.message}.`
+                };
+            } else {
+                return {
+                    body: null,
+                    err: DiscordUtil.formatErrorEmbed(`${getEmoji("error")} Downloading attachment failed:`, err, {
+                        charLimit: getConfig().errorCharLimit
+                    })
+                };
+            }
+        }
+
+        let body;
+
+        if (downloaded === null) {
+            const parsedBody = allowFilePath
+                ? await EmulationCommandUtil.resolveGuessedPathBody(args, {
+                      name: "script"
+                  })
+                : {
+                      body: args,
+                      err: null
+                  };
+
+            if (parsedBody.err !== null) {
+                return {
+                    body: null,
+                    err: EvalCommand._formatPathError(parsedBody.err)
+                };
+            }
+
+            ({ body } = ScriptCommandType.parse(parsedBody.body));
+        } else {
+            body = downloaded.body;
+        }
+
+        if (Util.empty(body)) {
+            return {
+                body: null,
+                err: `${getEmoji("error")} Can't eval an empty script.`
+            };
+        } else {
+            return { body, err: null };
+        }
     }
 
     async altevalBase(args, msg, lang, options) {
-        return await altevalBase(args, msg, lang, options);
+        const parsed = await this.evalBase(args, msg, options),
+            body = parsed.body;
+
+        if (parsed.err !== null) {
+            return parsed.err;
+        }
+
+        let evalOut, resCode;
+
+        try {
+            [evalOut, resCode] = await getClient().externalVM.runScript(body, lang);
+        } catch (err) {
+            if (err.name !== "ExternalVMError") {
+                const header = `${getEmoji("error")} Encountered exception while executing script:`;
+
+                return DiscordUtil.formatErrorEmbed(header, err, {
+                    charLimit: getConfig().errorCharLimit
+                });
+            }
+
+            let parsedJson = {};
+
+            try {
+                parsedJson = JSON.parse(err.message);
+            } catch (parseErr) {
+                return `${getEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
+            }
+
+            const format = Object.values(parsedJson)
+                .map(errorEntry => ArrayUtil.guaranteeArray(errorEntry).map(Util.capitalize).join(", "))
+                .join("\n");
+
+            return `${getEmoji("error")} ${format}.`;
+        }
+
+        switch (resCode) {
+            case 3:
+                break;
+            case 6:
+                const compileHeader = `${getEmoji("error")} Script compilation failed:`;
+
+                return DiscordUtil.formatErrorEmbed(compileHeader, evalOut.compileOutput, {
+                    filename: "compile_error.js",
+                    charLimit: getConfig().errorCharLimit
+                });
+            default:
+                return `${getEmoji("error")} ${getClient().externalVM.codes[resCode]}.`;
+        }
+
+        let out = "";
+
+        if (!Util.empty(evalOut.stdout)) {
+            out += `\n${evalOut.stdout}`;
+        }
+
+        if (!Util.empty(evalOut.stderr)) {
+            if (!Util.empty(out)) {
+                out += "\n\n";
+            }
+
+            out += `stderr:\n${evalOut.stderr}`;
+        }
+
+        return out;
     }
 
     canUseFilePath(ctx) {
@@ -271,6 +259,10 @@ class EvalCommand {
                 useConfigLimits: true
             }
         ];
+    }
+
+    static _formatPathError(err) {
+        return `${getEmoji(err.level)} ${err.message}.`;
     }
 }
 

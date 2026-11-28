@@ -5,19 +5,6 @@ import { isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
 
 import AIError from "../../errors/AIError.js";
 
-function toPage(data, contentType, isHtml, url) {
-    if (contentType.startsWith("image/")) {
-        throw new AIError("This URL is an image; use inspect_image");
-    } else if (isHtml) {
-        const page = HTMLUtil.toText(data),
-            images = HTMLUtil.extractImages(data, url);
-
-        return Util.empty(images) ? page : { ...page, images };
-    }
-
-    return { title: "", text: String(data) };
-}
-
 // Evaluated in Chromium, so this function must be self-contained.
 function pageText(minLength) {
     const doc = globalThis.document,
@@ -89,7 +76,7 @@ class PageReader {
         const contentType = HTTPUtil.getContentType(res.headers),
             isHtml = contentType.includes("html");
 
-        const original = isSuccessStatus(res.status) ? toPage(res.data, contentType, isHtml, url) : null;
+        const original = isSuccessStatus(res.status) ? PageReader._toPage(res.data, contentType, isHtml, url) : null;
 
         if (original !== null && (!isHtml || original.text.length >= PageReader.minTextLength)) {
             return original;
@@ -116,6 +103,19 @@ class PageReader {
         }
 
         throw new AIError(`HTTP ${res.status}`, res.status);
+    }
+
+    static _toPage(data, contentType, isHtml, url) {
+        if (contentType.startsWith("image/")) {
+            throw new AIError("This URL is an image; use inspect_image");
+        } else if (isHtml) {
+            const page = HTMLUtil.toText(data),
+                images = HTMLUtil.extractImages(data, url);
+
+            return Util.empty(images) ? page : { ...page, images };
+        }
+
+        return { title: "", text: String(data) };
     }
 
     static async _readRendered(page, timeout) {

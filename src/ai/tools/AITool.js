@@ -10,21 +10,6 @@ import AIUtil from "../../util/ai/AIUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
-function limitOutput(out) {
-    const text = JSON.stringify(out ?? null),
-        maxOutput = getClient().aiManager.maxToolOutput;
-
-    if (text.length <= maxOutput) {
-        return out;
-    }
-
-    return {
-        truncated: true,
-        found: AIUtil.hasFindings(out),
-        partial: text.slice(0, maxOutput)
-    };
-}
-
 class AITool {
     static info = null;
 
@@ -108,6 +93,21 @@ class AITool {
         };
     }
 
+    static _limitOutput(out) {
+        const text = JSON.stringify(out ?? null),
+            maxOutput = getClient().aiManager.maxToolOutput;
+
+        if (text.length <= maxOutput) {
+            return out;
+        }
+
+        return {
+            truncated: true,
+            found: AIUtil.hasFindings(out),
+            partial: text.slice(0, maxOutput)
+        };
+    }
+
     async _load(...args) {
         if (typeof this._childLoad === "function" && (await this._childLoad(...args)) === false) {
             this.enabled = false;
@@ -154,7 +154,7 @@ class AITool {
             getLogger().debug(`AI tool "${this.name}" returned:${aiManager.formatLog(out)}`);
         }
 
-        return limitOutput(out);
+        return AITool._limitOutput(out);
     }
 }
 

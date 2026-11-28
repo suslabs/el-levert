@@ -22,31 +22,6 @@ import { transpileScript } from "../../util/vm/transpileScript.js";
 import VMError from "../../errors/VMError.js";
 import { VMErrors, vmErrorMessages } from "./VMErrors.js";
 
-function logUsage(code) {
-    getLogger().isDebugEnabled() && getLogger().debug(`Running script:${LoggerUtil.formatLog(code)}`);
-}
-
-function logFinished(info) {
-    if (!info && !getLogger().isDebugEnabled()) {
-        Benchmark.stopTiming("vm_script", null);
-        return;
-    }
-
-    const elapsed = Benchmark.stopTiming("vm_script", false),
-        level = info ? "info" : "debug";
-
-    getLogger().log(level, `Script execution took ${Util.formatNumber(elapsed)} ms.`);
-}
-
-function logOutput(out, dataType) {
-    if (getLogger().isDebugEnabled()) {
-        const desc = dataType === "script" ? "output" : "data",
-            log = dataType === "reply" ? DiscordUtil.formatMessageLog(out) : LoggerUtil.formatLog(out);
-
-        getLogger().debug(`Returning ${dataType} ${desc}:${log}`);
-    }
-}
-
 class TagVM extends VM {
     static $name = "tagVM";
     static VMname = "isolated-vm";
@@ -78,7 +53,7 @@ class TagVM extends VM {
         code = transpileScript(code, options);
 
         if (logContent) {
-            logUsage(code);
+            TagVM._logUsage(code);
         }
 
         const inspectorInfo = this._getInspectorInfo(values, options, parentContext);
@@ -127,13 +102,13 @@ class TagVM extends VM {
             context?.dispose();
         }
 
-        logFinished(inspectorInfo.enable);
+        TagVM._logFinished(inspectorInfo.enable);
 
         let dataType;
         [out, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOutput(out);
 
         if (logContent) {
-            logOutput(out, dataType);
+            TagVM._logOutput(out, dataType);
         }
 
         return out;
@@ -157,6 +132,31 @@ class TagVM extends VM {
 
     getDisabledMessage() {
         return "Eval is disabled";
+    }
+
+    static _logUsage(code) {
+        getLogger().isDebugEnabled() && getLogger().debug(`Running script:${LoggerUtil.formatLog(code)}`);
+    }
+
+    static _logFinished(info) {
+        if (!info && !getLogger().isDebugEnabled()) {
+            Benchmark.stopTiming("vm_script", null);
+            return;
+        }
+
+        const elapsed = Benchmark.stopTiming("vm_script", false),
+            level = info ? "info" : "debug";
+
+        getLogger().log(level, `Script execution took ${Util.formatNumber(elapsed)} ms.`);
+    }
+
+    static _logOutput(out, dataType) {
+        if (getLogger().isDebugEnabled()) {
+            const desc = dataType === "script" ? "output" : "data",
+                log = dataType === "reply" ? DiscordUtil.formatMessageLog(out) : LoggerUtil.formatLog(out);
+
+            getLogger().debug(`Returning ${dataType} ${desc}:${log}`);
+        }
     }
 
     _setupInspectorServer() {
