@@ -113,6 +113,11 @@ Subcommands:
         ]
     };
 
+    static sourceLabels = Object.freeze({
+        attachedImage: "using the attached image",
+        fromReply: "from replied message"
+    });
+
     attachmentWarning =
         "**Heads-up! Discord-hosted images disappear if the original message that provided them is deleted.**";
     localFileWarning = "**Heads-up! Tag content was loaded from a local file.**";
@@ -164,6 +169,7 @@ Subcommands:
                 body: null,
                 meta: null,
                 attachment: false,
+                attachedImage: false,
                 fromReply: false,
                 localFile: false,
                 err: `${getEmoji("warn")} Tag body is empty.`
@@ -184,6 +190,7 @@ Subcommands:
                     body: null,
                     meta: null,
                     attachment: false,
+                    attachedImage: false,
                     fromReply: false,
                     localFile: false,
                     err: `${getEmoji("warn")} ${err.message}.`
@@ -193,6 +200,7 @@ Subcommands:
                     body: null,
                     meta: null,
                     attachment: false,
+                    attachedImage: false,
                     fromReply: false,
                     localFile: false,
                     err: DiscordUtil.formatErrorEmbed(`${getEmoji("error")} Downloading attachment failed:`, err, {
@@ -223,6 +231,7 @@ Subcommands:
                     body: null,
                     meta: null,
                     attachment: false,
+                    attachedImage: false,
                     fromReply: false,
                     localFile: false,
                     err: `${getEmoji(parsedBody.err.level)} ${parsedBody.err.message}.`
@@ -240,12 +249,14 @@ Subcommands:
             }
         }
 
-        const attachment = downloaded !== null ? !downloaded.isFile : DiscordUtil.hasAttachmentUrls(parsed.body);
+        const attachment = downloaded !== null ? !downloaded.isFile : DiscordUtil.hasAttachmentUrls(parsed.body),
+            attachedImage = hasAttachments && attachment;
 
         return {
             body: parsed.body,
             meta: parsed.meta,
             attachment,
+            attachedImage,
             fromReply,
             localFile: isLocalFile,
             err: null
@@ -372,6 +383,27 @@ Subcommands:
         } else {
             return "tag";
         }
+    }
+
+    formatTagReply(action, tag, name, parsed) {
+        const { attachment, localFile } = parsed;
+
+        const sources = Object.entries(TagCommand.sourceLabels)
+                .filter(([key]) => parsed[key])
+                .map(([, label]) => label),
+            suffix = Util.empty(sources) ? "" : ` ${sources.join(" ")}`;
+
+        let out = `${getEmoji("ok")} ${action} ${this.formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
+
+        if (attachment) {
+            out += `\n${this.attachmentWarning}`;
+        }
+
+        if (localFile) {
+            out += `\n${this.localFileWarning}`;
+        }
+
+        return out;
     }
 
     formatError(err, tag) {

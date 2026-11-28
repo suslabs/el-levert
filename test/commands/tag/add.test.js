@@ -135,7 +135,7 @@ describe("tag add command", () => {
 
         const res = await executeCommand(command, "add gamma", { msg: attachMsg });
 
-        expect(res).toContain("Created tag **gamma**");
+        expect(res).toContain("Created tag **gamma** using the attached image.");
         expect(res).toContain(command.attachmentWarning);
     });
 

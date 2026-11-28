@@ -242,6 +242,7 @@ describe("Merged Branch Coverage", () => {
                 body: "downloaded body",
                 meta: {},
                 attachment: false,
+                attachedImage: false,
                 err: null
             });
         });
@@ -262,6 +263,7 @@ describe("Merged Branch Coverage", () => {
                 body: "return 42;",
                 fromReply: true,
                 attachment: false,
+                attachedImage: false,
                 err: null
             });
             expect(parsed.meta.type).toBe("ivm");
@@ -271,6 +273,7 @@ describe("Merged Branch Coverage", () => {
                 body: "return 42;",
                 fromReply: true,
                 attachment: false,
+                attachedImage: false,
                 err: null
             });
             expect(explicitTypeParsed.meta.type).toBe("vm2");
@@ -298,6 +301,7 @@ describe("Merged Branch Coverage", () => {
                 body: "https://example.com/file.png",
                 fromReply: true,
                 attachment: true,
+                attachedImage: true,
                 err: null
             });
         });
@@ -497,6 +501,25 @@ describe("Merged Branch Coverage", () => {
             });
             expect(await run("edit fromrep", editFromReplyMsg)).toContain(
                 "Edited tag **fromrep** from replied message."
+            );
+
+            const addReplyImageMsg = createCommandMessage("%tag add repimg", {
+                replyMsg: createCommandMessage("", {
+                    attachments: [
+                        { url: "https://cdn.discordapp.com/attachments/1/2/image.png", contentType: "image/png" }
+                    ]
+                })
+            });
+
+            vi.spyOn(runtime.client.tagManager, "downloadBody").mockResolvedValueOnce({
+                body: "https://cdn.discordapp.com/attachments/1/2/image.png",
+                isScript: false,
+                isBinary: false,
+                isFile: false
+            });
+
+            expect(await run("add repimg", addReplyImageMsg)).toContain(
+                "Created tag **repimg** using the attached image from replied message."
             );
 
             vi.spyOn(runtime.client.tagManager, "add").mockRejectedValueOnce(new TagError("Create failed"));

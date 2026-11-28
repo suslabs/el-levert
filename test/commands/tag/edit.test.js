@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
     addAdmin,
@@ -40,6 +40,22 @@ describe("tag edit command", () => {
 
         await expect(executeCommand(command, `edit alpha ${url}`, { msg })).resolves.toBe(
             `:white_check_mark: Edited tag **alpha**.\n${command.attachmentWarning}`
+        );
+
+        const attachMsg = createCommandMessage("%tag edit alpha", {
+            author: msg.author,
+            attachments: [{ url: "https://cdn.discordapp.com/attachments/1/2/image.png", contentType: "image/png" }]
+        });
+
+        vi.spyOn(runtime.client.tagManager, "downloadBody").mockResolvedValueOnce({
+            body: "https://cdn.discordapp.com/attachments/1/2/image.png",
+            isScript: false,
+            isBinary: false,
+            isFile: false
+        });
+
+        await expect(executeCommand(command, "edit alpha", { msg: attachMsg })).resolves.toBe(
+            `:white_check_mark: Edited tag **alpha** using the attached image.\n${command.attachmentWarning}`
         );
     });
 

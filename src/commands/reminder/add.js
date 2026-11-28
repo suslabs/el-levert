@@ -1,7 +1,6 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import DiscordUtil from "../../util/DiscordUtil.js";
 import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 
@@ -87,21 +86,8 @@ class ReminderAddCommand {
             message = message.replaceAll("\\" + quote, quote);
         }
 
-        if (Util.empty(message) && ctx.replyMsg !== null) {
-            const replyContent = ctx.replyMsg.content ?? "",
-                jumpUrl =
-                    ctx.replyMsg.url ??
-                    DiscordUtil.getMessageUrl(ctx.replyMsg.guildId ?? "@me", ctx.replyMsg.channelId, ctx.replyMsg.id);
-
-            if (Util.nonemptyString(replyContent)) {
-                const maxContentLen = getClient().reminderManager.maxMsgLength - jumpUrl.length - 1,
-                    trimmed = Util.trimString(replyContent, maxContentLen, 1, { tight: true });
-
-                message = Util.empty(trimmed) ? jumpUrl : `${trimmed} ${jumpUrl}`;
-            } else {
-                message = jumpUrl;
-            }
-        }
+        let fromReply;
+        ({ message, fromReply } = this.parentCmd.resolveMessage(ctx, message));
 
         {
             let err;
@@ -140,10 +126,7 @@ class ReminderAddCommand {
             }
         }
 
-        const format = reminder.format(),
-            when = reminder.isRecurring && parsed.date <= Date.now() ? "shortly and then on" : "on";
-
-        return `${getEmoji("info")} You will be reminded ${when} ${format}`;
+        return this.parentCmd.formatReminderReply(reminder, parsed, { fromReply });
     }
 }
 

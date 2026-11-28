@@ -67,7 +67,7 @@ class TagEditCommand {
         let parsed = await this.parentCmd.parseBase(t_args, ctx, {
                 allowFilePath: this.parentCmd.canUseFilePath(ctx)
             }),
-            { body, meta, attachment, fromReply, localFile } = parsed;
+            { body, meta } = parsed;
 
         if (parsed.err !== null) {
             return parsed.err;
@@ -104,16 +104,7 @@ class TagEditCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        const suffix = fromReply ? " from replied message" : "";
-        let out = `${getEmoji("ok")} Edited ${this.parentCmd.formatTagType(newTag)} **${escapeMarkdown(t_name)}**${suffix}.`;
-
-        if (attachment) {
-            out += `\n${this.parentCmd.attachmentWarning}`;
-        } else if (localFile) {
-            out += `\n${this.parentCmd.localFileWarning}`;
-        }
-
-        return out;
+        return this.parentCmd.formatTagReply("Edited", newTag, t_name, parsed);
     }
 }
 

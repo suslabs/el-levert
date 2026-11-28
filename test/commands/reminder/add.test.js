@@ -69,7 +69,7 @@ describe("reminder add command", () => {
         };
 
         const res = await executeCommand(command, "add 1 hour", { msg, replyMsg });
-        expect(res).toContain("You will be reminded");
+        expect(res).toContain("You will be reminded from replied message on");
         expect(res).toContain("Check this important task tomorrow");
         expect(res).toContain("https://discord.com/channels/guild-111/ch-67890/msg-12345");
     });

@@ -1,9 +1,15 @@
-import { getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
+import DiscordUtil from "../../util/DiscordUtil.js";
 
 class ReminderCommand {
     static minInterval = Util.durationSeconds.minute / Util.durationSeconds.milli;
+
+    static sourceLabels = Object.freeze({
+        fromReply: "from replied message"
+    });
 
     static info = {
         name: "reminder",
@@ -29,6 +35,41 @@ class ReminderCommand {
 
         const minInterval = Util.duration(ReminderCommand.minInterval, { format: true });
         return `${getEmoji("warn")} Repeat interval must be at least ${minInterval}.`;
+    }
+
+    resolveMessage(ctx, message) {
+        if (!Util.empty(message) || ctx.replyMsg === null) {
+            return { message, fromReply: false };
+        }
+
+        const replyContent = ctx.replyMsg.content ?? "",
+            jumpUrl =
+                ctx.replyMsg.url ??
+                DiscordUtil.getMessageUrl(ctx.replyMsg.guildId ?? "@me", ctx.replyMsg.channelId, ctx.replyMsg.id);
+
+        if (Util.empty(replyContent)) {
+            return { message: jumpUrl, fromReply: true };
+        }
+
+        const maxContentLen = getClient().reminderManager.maxMsgLength - jumpUrl.length - 1,
+            trimmed = Util.trimString(replyContent, maxContentLen, 1, { tight: true });
+
+        return {
+            message: Util.empty(trimmed) ? jumpUrl : `${trimmed} ${jumpUrl}`,
+            fromReply: true
+        };
+    }
+
+    formatReminderReply(reminder, parsed, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const fromReply = options.fromReply ?? false;
+
+        const format = reminder.format(),
+            when = reminder.isRecurring && parsed.date <= Date.now() ? "shortly and then on" : "on",
+            suffix = fromReply ? ` ${ReminderCommand.sourceLabels.fromReply}` : "";
+
+        return `${getEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
     }
 }
 
