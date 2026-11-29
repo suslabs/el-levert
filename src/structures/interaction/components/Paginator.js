@@ -2,6 +2,7 @@ import {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
+    EmbedBuilder,
     ModalBuilder,
     TextInputBuilder,
     TextInputStyle
@@ -11,16 +12,166 @@ import InteractionComponent from "./InteractionComponent.js";
 import ComponentSession from "../ComponentSession.js";
 
 import InteractionModes from "../InteractionModes.js";
+import CommandReaderKinds from "../../../parsers/command/reader/CommandReaderKinds.js";
 
 import { getEmoji } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
+import DiscordUtil from "../../../util/DiscordUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import PaginationUtil from "../../../util/commands/PaginationUtil.js";
+import TypeTester from "../../../util/TypeTester.js";
+import CaseUtil from "../../../util/misc/CaseUtil.js";
+
+import UtilError from "../../../errors/UtilError.js";
 
 class Paginator extends InteractionComponent {
     static customIdPrefix = "page";
-    static defaultLimit = PaginationUtil.defaultLimit;
+    static defaultLimit = 10;
+
+    static getArguments(options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
+            pageName = options.pageName ?? "page",
+            limitName = options.limitName ?? "limit",
+            allName = options.allName ?? "all";
+
+        return [
+            Paginator._makeArg(pageName, {
+                shorthand: "p",
+                aliases: ["p"],
+                type: "integer"
+            }),
+            Paginator._makeArg(limitName, {
+                shorthand: "l",
+                aliases: ["l"],
+                type: "integer",
+                defaultValue: defaultLimit
+            }),
+            Paginator._makeArg(allName, {
+                shorthand: "a",
+                aliases: ["a"],
+                type: "boolean"
+            })
+        ];
+    }
+
+    static getOptions(ctx, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const pageName = options.pageName ?? "page",
+            limitName = options.limitName ?? "limit",
+            allName = options.allName ?? "all",
+            defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
+            maxLimit = options.maxLimit ?? 50;
+
+        const rawAll = Paginator._readArg(ctx, allName) ?? Paginator._readArg(ctx, "all"),
+            commandName = ctx.commandName ?? "";
+
+        const all =
+            Boolean(rawAll) || options.all === true || commandName.endsWith("all") || commandName.endsWith("_all");
+
+        const rawLimit =
+                options.limit ?? Paginator._readArg(ctx, limitName) ?? Paginator._readArg(ctx, "limit") ?? defaultLimit,
+            limit = Util.clamp(Number.isFinite(rawLimit) ? rawLimit : defaultLimit, 1, maxLimit);
+
+        const rawPage = options.page ?? Paginator._readArg(ctx, pageName) ?? Paginator._readArg(ctx, "page") ?? 1,
+            page = Math.max(1, Number.isFinite(rawPage) ? Math.trunc(rawPage) : 1),
+            offset = options.offset ?? (page - 1) * limit;
+
+        return { page, limit, offset, all };
+    }
+
+    static extractPageResult(result) {
+        if (result == null) {
+            return { items: [], totalCount: 0 };
+        }
+
+        const items = Array.isArray(result) ? result : (result.items ?? result.results ?? []),
+            totalCount = result.totalCount ?? result.total ?? result.count ?? items.length;
+
+        return { items, totalCount };
+    }
+
+    static async fetchPageData(spec, request, ctx) {
+        const items = spec.items ?? null;
+
+        if (items !== null) {
+            const { offset, limit } = request;
+            return {
+                items: items.slice(offset, offset + limit),
+                totalCount: items.length
+            };
+        }
+
+        const fetch = spec.fetch;
+
+        if (typeof fetch !== "function") {
+            return { items: [], totalCount: 0 };
+        }
+
+        return Paginator.extractPageResult(await fetch(request, ctx));
+    }
+
+    static async renderPage(ctx, spec, items, info) {
+        const render = spec.render;
+
+        if (typeof render !== "function") {
+            throw new UtilError("Pagination requires a page renderer.");
+        }
+
+        const rendered = await render(items, info, ctx);
+        return await Paginator._handleRenderOverflow(rendered, items, spec, ctx);
+    }
+
+    static formatRendered(rendered) {
+        if (typeof rendered === "string") {
+            return { content: rendered };
+        }
+
+        return ObjectUtil.guaranteeObject(rendered);
+    }
+
+    static async dumpAll(ctx, spec) {
+        spec = ObjectUtil.guaranteeObject(spec);
+
+        const { items } = await Paginator.fetchPageData(spec, { page: 1, limit: Infinity, offset: 0, all: true }, ctx);
+
+        if (Util.empty(items)) {
+            return spec.emptyMessage ?? `${getEmoji("info")} Found no results.`;
+        }
+
+        if (typeof spec.formatDump !== "function") {
+            return `${getEmoji("info")} Found ${items.length} results.`;
+        }
+
+        const header = spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Full export:`;
+
+        let dump = await spec.formatDump(items, true, ctx);
+
+        if (typeof dump !== "string") {
+            return dump;
+        }
+
+        const embedLimits = ctx.handler != null ? ctx.handler.getLimits().embed : [DiscordUtil.embedCharLimit],
+            isOversized = Util.overSizeLimits(dump, ...embedLimits);
+
+        if (!isOversized) {
+            return {
+                content: header,
+                embeds: [new EmbedBuilder().setDescription(dump)]
+            };
+        }
+
+        dump = await spec.formatDump(items, false, ctx);
+        const filename = spec.filename ?? "dump.txt";
+
+        return {
+            content: header,
+            ...DiscordUtil.getFileAttach(dump, filename)
+        };
+    }
 
     static createPaginationRow(sessionId, page, totalPages, disabled = false) {
         const atStart = page <= 1 || totalPages <= 1 || disabled,
@@ -56,10 +207,10 @@ class Paginator extends InteractionComponent {
     async send(ctx, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, this.spec);
+        const paginationOpts = Paginator.getOptions(ctx, this.spec);
 
         if (paginationOpts.all) {
-            return await PaginationUtil.dumpAll(ctx, this.spec);
+            return await Paginator.dumpAll(ctx, this.spec);
         }
 
         let { page, limit, offset } = paginationOpts;
@@ -75,9 +226,9 @@ class Paginator extends InteractionComponent {
         let data;
 
         if (initial?.page === page) {
-            data = PaginationUtil.extractPageResult(initial);
+            data = Paginator.extractPageResult(initial);
         } else {
-            data = await PaginationUtil.fetchPageData(this.spec, { page, limit, offset, paginator: this }, ctx);
+            data = await Paginator.fetchPageData(this.spec, { page, limit, offset, paginator: this }, ctx);
         }
 
         let { items, totalCount } = data,
@@ -86,7 +237,7 @@ class Paginator extends InteractionComponent {
         if (totalCount > 0 && Util.empty(items) && page > totalPages) {
             page = totalPages;
             offset = (page - 1) * limit;
-            ({ items, totalCount } = await PaginationUtil.fetchPageData(
+            ({ items, totalCount } = await Paginator.fetchPageData(
                 this.spec,
                 { page, limit, offset, paginator: this },
                 ctx
@@ -119,7 +270,7 @@ class Paginator extends InteractionComponent {
             paginator: this
         };
 
-        const rendered = await PaginationUtil.renderPage(ctx, this.spec, items, pageInfo);
+        const rendered = await Paginator.renderPage(ctx, this.spec, items, pageInfo);
 
         if (totalPages <= 1 && typeof this.spec.controls !== "function") {
             if (ctx.isInteraction) {
@@ -181,6 +332,61 @@ class Paginator extends InteractionComponent {
         return await this._updatePage(ctx, targetPage);
     }
 
+    static _makeArg(name, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const kebab = CaseUtil.toKebabCase(name),
+            aliases = ArrayUtil.unique([...(options.aliases ?? []), ...(kebab === name ? [] : [kebab])]);
+
+        return Object.freeze({
+            name,
+            kind: CommandReaderKinds.option,
+            ...options,
+            ...(Util.empty(aliases) ? {} : { aliases })
+        });
+    }
+
+    static _readArg(ctx, name) {
+        if (typeof ctx.parseArgs === "function") {
+            const { results } = ctx.parseArgs();
+
+            if (results.has(name)) {
+                return results.get(name).value;
+            }
+        }
+
+        return typeof ctx.arg === "function" ? ctx.arg(name) : undefined;
+    }
+
+    static async _handleRenderOverflow(rendered, items, spec, ctx) {
+        if (!TypeTester.isObject(rendered)) {
+            return rendered;
+        }
+
+        const embeds = rendered.embeds;
+
+        if (Util.empty(embeds) || typeof spec.formatDump !== "function") {
+            return rendered;
+        }
+
+        const embedLimits = ctx.handler != null ? ctx.handler.getLimits().embed : [DiscordUtil.embedCharLimit],
+            isOversized = embeds.some(embed => DiscordUtil.embedOverSizeLimit(embed, ...embedLimits));
+
+        if (!isOversized) {
+            return rendered;
+        }
+
+        const dump = await spec.formatDump(items, false, ctx),
+            filename = spec.filename ?? "page.txt";
+
+        const header = rendered.content ?? spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Results:`;
+
+        return {
+            content: header,
+            ...DiscordUtil.getFileAttach(dump, filename)
+        };
+    }
+
     static _resolveTargetPage(action, currentPage, totalPages) {
         switch (action) {
             case "first":
@@ -226,7 +432,7 @@ class Paginator extends InteractionComponent {
         const controls = this.spec.controls,
             extra = typeof controls === "function" ? controls(items, this, pageInfo) : null;
 
-        const payload = PaginationUtil.formatRendered(rendered),
+        const payload = Paginator.formatRendered(rendered),
             components = [...(payload.components ?? []), ...(extra?.rows ?? [])];
 
         if (this.totalPages > 1) {
@@ -279,7 +485,7 @@ class Paginator extends InteractionComponent {
 
     async _updatePage(ctx, targetPage) {
         const offset = (targetPage - 1) * this.pageSize,
-            { items, totalCount } = await PaginationUtil.fetchPageData(
+            { items, totalCount } = await Paginator.fetchPageData(
                 this.spec,
                 { page: targetPage, limit: this.pageSize, offset, paginator: this },
                 ctx
@@ -297,7 +503,7 @@ class Paginator extends InteractionComponent {
             paginator: this
         };
 
-        const rendered = await PaginationUtil.renderPage(ctx, this.spec, items, pageInfo),
+        const rendered = await Paginator.renderPage(ctx, this.spec, items, pageInfo),
             { payload, activate } = this._preparePage(rendered, items, pageInfo);
 
         await ctx.update({ content: "", embeds: [], files: [], attachments: [], components: [], ...payload });

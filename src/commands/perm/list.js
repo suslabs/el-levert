@@ -1,13 +1,12 @@
 import { EmbedBuilder } from "discord.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
-
 import PermissionManager from "../../managers/database/PermissionManager.js";
 
 import Paginator from "../../structures/interaction/components/Paginator.js";
 
+import { getClient, getEmoji } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function formatGroups(groups, startIndex = 0, discord = true) {
     const dot = discord ? "\\. " : ". ",
@@ -26,14 +25,14 @@ class PermListCommand {
         subcommand: true,
         args: "[--page <num>] [--limit <num>] [--all]",
         description: "List all registered permission groups, their permission levels, and member users.",
-        arguments: PaginationUtil.getPaginationArguments({
+        arguments: Paginator.getArguments({
             defaultLimit: PermListCommand.defaultLimit,
             maxLimit: PermListCommand.maxLimit
         })
     };
 
     async handler(ctx) {
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: PermListCommand.defaultLimit,
             maxLimit: PermListCommand.maxLimit
         });

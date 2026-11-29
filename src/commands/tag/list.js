@@ -8,7 +8,6 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function formatTagList(tags, startIndex = 0) {
     return tags.map((tag, i) => `${startIndex + i + 1}. ${tag.format()}`).join("\n");
@@ -43,7 +42,7 @@ class TagListCommand {
         description: "List all tags registered under your account, or under another specified user's account.",
         usage: "- [user]: Username, mention, or user ID to inspect tags for (defaults to yourself).",
         arguments: [
-            ...PaginationUtil.getPaginationArguments({ defaultLimit: TagListCommand.defaultLimit }),
+            ...Paginator.getArguments({ defaultLimit: TagListCommand.defaultLimit }),
             {
                 name: "userName",
                 kind: "positional",
@@ -67,7 +66,7 @@ class TagListCommand {
             user = find.user;
         }
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagListCommand.defaultLimit
         });
 
@@ -94,7 +93,7 @@ class TagListCommand {
                 return formatEmpty();
             }
 
-            return await PaginationUtil.dumpAll(ctx, {
+            return await Paginator.dumpAll(ctx, {
                 items,
                 dumpHeader: header,
                 formatDump: formatFullTags,

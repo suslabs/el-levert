@@ -5,7 +5,7 @@ import NomiCodexClient from "../../../src/sources/NomiCodexClient.js";
 import Util from "../../../src/util/Util.js";
 import HTTPUtil from "../../../src/util/vm/HTTPUtil.js";
 
-import { cleanupRuntime, createCommandRuntime, getCommand } from "../../helpers/commandHarness.js";
+import { cleanupRuntime, createCommandRuntime, executeCommand, getCommand } from "../../helpers/commandHarness.js";
 import { createDiscordMessage, defaultReplyValue } from "../../helpers/discordStubs.js";
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 
@@ -204,8 +204,8 @@ describe("rp command", () => {
         ]);
 
         const embed = Util.first(out.embeds);
-        expect(out.content ?? "").toBe("");
-        expect(embed.title).toBe("Uses: Steel Ingot");
+        expect(out.content).toBe("**Uses: Steel Ingot**");
+        expect(embed.title).toBeUndefined();
         expect(embed.image.url).toBe(card);
         expect(embed.color).toBe(0xa78bfa);
         expect(embed.description).toBe(
@@ -218,7 +218,8 @@ describe("rp command", () => {
         const out = await send("%rp steel --uses --expert --light");
         const embed = Util.first(out.embeds);
 
-        expect(embed.title).toBe("Uses: Steel Ingot");
+        expect(out.content).toBe("**Uses: Steel Ingot**");
+        expect(embed.title).toBeUndefined();
         expect(embed.description).toBe(
             "`1` makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**"
         );
@@ -230,7 +231,8 @@ describe("rp command", () => {
         const out = await send("%rp steel forge hammer --uses --expert --light");
         const embed = Util.first(out.embeds);
 
-        expect(embed.title).toBe("Uses: Steel Ingot");
+        expect(out.content).toBe("**Uses: Steel Ingot**");
+        expect(embed.title).toBeUndefined();
         expect(embed.description).toMatch(/… showing 10 of 12$/);
         expect(embed.description).not.toContain("%rp");
 
@@ -252,8 +254,8 @@ describe("rp command", () => {
         const out = await send("%rp steel --page 2");
 
         const embed = Util.first(out.embeds);
-        expect(out.content ?? "").toBe("");
-        expect(embed.title).toBe("Steel Ingot");
+        expect(out.content).toBe("**Steel Ingot**");
+        expect(embed.title).toBeUndefined();
         expect(embed.color).toBe(0xa78bfa);
         expect(embed.description).toContain(
             "`11` Blast Furnace • 120 EU/t • 40s (MV) • 1000K • cleanroom • also Alloy Blast Smelter\n  from **Steel Dust (11)** → **Steel Ingot (1)**"
@@ -274,8 +276,8 @@ describe("rp command", () => {
         expect(getParams("/shot").at(-1).r).toBe("26");
 
         const shownEmbed = Util.first(shown.output.embeds);
-        expect(shown.output.content).toBe("");
-        expect(shownEmbed.title).toBe("Steel Ingot");
+        expect(shown.output.content).toBe("**Steel Ingot**");
+        expect(shownEmbed.title).toBeUndefined();
         expect(shownEmbed.description).toContain("Steel Dust (11)");
         expect(shownEmbed.footer.text).toBe(embed.footer.text);
 
@@ -298,7 +300,8 @@ describe("rp command", () => {
         const firstPage = await press(prev.custom_id);
         const firstEmbed = Util.first(firstPage.output.embeds);
 
-        expect(firstEmbed.title).toBe("Steel Ingot");
+        expect(firstPage.output.content).toBe("**Steel Ingot**");
+        expect(firstEmbed.title).toBeUndefined();
         expect(firstEmbed.footer.text).toBe("NomiFactory CEu 1.7.7 • normal mode");
         expect(firstEmbed.description).toMatch(/… page 1 of 2 \(12 recipes\)$/);
         expect(firstEmbed.description).not.toContain("%rp");
@@ -312,7 +315,8 @@ describe("rp command", () => {
         const out = await send("%rp steel cooler --list --expert");
         const embed = Util.first(out.embeds);
 
-        expect(embed.title).toBe("Steel Ingot (Vacuum Freezer)");
+        expect(out.content).toBe("**Steel Ingot (Vacuum Freezer)**");
+        expect(embed.title).toBeUndefined();
         expect(embed.description).toBe(
             "`1` Vacuum Freezer • 120 EU/t • 40s\n  from **Hot Steel Ingot**\n" +
                 "_:information_source: Showing the hot ingot — the Vacuum Freezer step._"
@@ -326,7 +330,8 @@ describe("rp command", () => {
         expect(getParams("/search").at(-1).q).toBe("steel ingot ebf");
         expect(getParams("/shot").at(-1)).toMatchObject({ item: "ingotHotSteel", r: "16" });
         const embed = Util.first(out.embeds);
-        expect(embed.title).toBe("Hot Steel Ingot");
+        expect(out.content).toBe("**Hot Steel Ingot**");
+        expect(embed.title).toBeUndefined();
         expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
         expect(embed.description).toContain(
             "_recipe 1 of 1 • normal mode_\n:link: <https://sayaisha.github.io/NomiCodex/?item=ingotSteel>"
@@ -374,5 +379,9 @@ describe("rp command", () => {
         const dumped = await send("%rp steel --all");
         expect(dumped.content).toBe("**Steel Ingot**");
         expect(Util.first(dumped.embeds).description).toContain("`12` Blast Furnace");
+
+        const noHandlerView = await executeCommand(getCommand(runtime, "rp"), "steel 1");
+        expect(noHandlerView.content).toBe("**Steel Ingot**");
+        expect(Util.first(noHandlerView.embeds).title).toBeUndefined();
     });
 });

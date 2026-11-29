@@ -1,15 +1,14 @@
 import { escapeMarkdown } from "discord.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
-
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
 import Paginator from "../../structures/interaction/components/Paginator.js";
 
+import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 async function getDetail(revisionId, tagName) {
     let detail;
@@ -59,7 +58,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
 - --limit <number>: Number of entries per page (1-20, default: 10).
 - --all: Dump all matching revisions.`,
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: TagAuditCommand.defaultLimit,
                 maxLimit: TagAuditCommand.maxLimit
             }),
@@ -141,7 +140,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             to
         };
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagAuditCommand.defaultLimit,
             maxLimit: TagAuditCommand.maxLimit
         });

@@ -6,7 +6,6 @@ import Paginator from "../../structures/interaction/components/Paginator.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 class TagSearchCommand {
     static defaultResultLimit = TagManager.defaultSearchLimit;
@@ -24,7 +23,7 @@ class TagSearchCommand {
             requireArgs: true
         },
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: TagSearchCommand.defaultResultLimit,
                 maxLimit: TagSearchCommand.maxResultLimit
             }),
@@ -57,7 +56,7 @@ class TagSearchCommand {
             }
         }
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagSearchCommand.defaultResultLimit,
             maxLimit: TagSearchCommand.maxResultLimit
         });

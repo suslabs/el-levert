@@ -2,18 +2,18 @@ import { AxiosError } from "axios";
 import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
 
 import NomiCodexClient from "../../sources/NomiCodexClient.js";
-import ListDetail from "../../structures/interaction/components/ListDetail.js";
+import ListDetail from "../interaction/components/ListDetail.js";
+import Paginator from "../interaction/components/Paginator.js";
 
-import { OverclockingValues } from "../../structures/OverclockingValues.js";
+import { OverclockingValues } from "../OverclockingValues.js";
 
 import { getEmoji } from "../../LevertClient.js";
 
-import Util from "../Util.js";
-import ArrayUtil from "../ArrayUtil.js";
-import DiscordUtil from "../DiscordUtil.js";
-import ObjectUtil from "../ObjectUtil.js";
-import PaginationUtil from "./PaginationUtil.js";
-import HTMLUtil from "../misc/HTMLUtil.js";
+import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
+import DiscordUtil from "../../util/DiscordUtil.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
+import HTMLUtil from "../../util/misc/HTMLUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
@@ -118,9 +118,9 @@ class RecipeView {
 
         const count = entries.length;
 
-        const limits = ctx.handler?.getLimits().embed ?? [DiscordUtil.embedCharLimit];
+        const limits = ctx.handler != null ? ctx.handler.getLimits().embed : [DiscordUtil.embedCharLimit];
 
-        const { all } = PaginationUtil.getPaginationOptions(ctx);
+        const { all } = Paginator.getOptions(ctx);
 
         if (!this.list && this.number !== null) {
             const entry = entries[this.number - 1];
@@ -238,9 +238,12 @@ class RecipeView {
     }
 
     _result(title, description, [total, totalLines]) {
-        const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
+        const embed = RecipeView._createEmbed().setFooter({ text: this.footer });
 
-        const payload = { embeds: [embed] };
+        const payload = {
+            content: bold(title),
+            embeds: [embed]
+        };
 
         if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description }, { total, totalLines })) {
             Object.assign(payload, DiscordUtil.getFileAttach(description, "recipes.md"));

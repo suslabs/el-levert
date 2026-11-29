@@ -1,5 +1,7 @@
 import { EmbedBuilder } from "discord.js";
 
+import TagManager from "../../managers/database/TagManager.js";
+
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 import Paginator from "../../structures/interaction/components/Paginator.js";
 
@@ -7,10 +9,7 @@ import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
-import TagManager from "../../managers/database/TagManager.js";
-
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 const isUses = type => type === "uses" || type === "usage";
 
@@ -86,7 +85,7 @@ class TagLeaderboardCommand {
             requireArgs: true
         },
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: TagLeaderboardCommand.defaultLimit,
                 maxLimit: TagLeaderboardCommand.maxLimit
             }),
@@ -162,7 +161,7 @@ class TagLeaderboardCommand {
                 userSubject = isSelf ? "You have" : `User \`${user.username}\` has`;
 
             if (showUsage) {
-                const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+                const paginationOpts = Paginator.getOptions(ctx, {
                     defaultLimit: TagLeaderboardCommand.defaultLimit,
                     maxLimit: TagLeaderboardCommand.maxLimit
                 });
@@ -181,7 +180,7 @@ class TagLeaderboardCommand {
                         return `${getEmoji("info")} ${userSubject} **no** tags with usage.`;
                     }
 
-                    return await PaginationUtil.dumpAll(ctx, {
+                    return await Paginator.dumpAll(ctx, {
                         items: stats.items,
                         dumpHeader: header,
                         formatDump: (items, discord = true) => formatUserTags(items, 0, discord),
@@ -242,7 +241,7 @@ class TagLeaderboardCommand {
             return `${getEmoji("info")} ${userLabel} leaderboard positions:\n- Count: **#${stats.countPos}** (**${countNum}** tag${s})\n- Size: **#${stats.sizePos}** (**${quotaNum} kb**)`;
         }
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagLeaderboardCommand.defaultLimit,
             maxLimit: TagLeaderboardCommand.maxLimit
         });
@@ -278,7 +277,7 @@ class TagLeaderboardCommand {
                 return emptyMsg;
             }
 
-            return await PaginationUtil.dumpAll(ctx, {
+            return await Paginator.dumpAll(ctx, {
                 items,
                 dumpHeader: header,
                 formatDump: dumpLeaderboard,

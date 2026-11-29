@@ -1,7 +1,8 @@
+import Paginator from "../../structures/interaction/components/Paginator.js";
+
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 import QuestSearchUtil from "../../util/commands/QuestSearchUtil.js";
 import QuestbookUtil from "../../util/commands/QuestbookUtil.js";
 
@@ -15,7 +16,7 @@ class QuestbookCommand {
             "Shows a quest from a modpack questbook by name or id. When several quests match, lists them with buttons to open each one.",
         usage: "- <questbook>: Which questbook to search (e.g. nfu).\n- <quest or id>: A quest name (fuzzy matched) or a quest id from the list.\n- --expert, -e: Search the expert mode questbook.",
         arguments: [
-            ...PaginationUtil.getPaginationArguments(),
+            ...Paginator.getArguments(),
             {
                 name: "expert",
                 kind: "option",

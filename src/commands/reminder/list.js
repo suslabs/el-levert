@@ -1,13 +1,12 @@
 import { EmbedBuilder } from "discord.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
-
 import ReminderManager from "../../managers/database/ReminderManager.js";
 
 import Paginator from "../../structures/interaction/components/Paginator.js";
 
+import { getClient, getEmoji } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function formatReminders(reminders, startIndex = 0, discord = true) {
     return reminders.map((reminder, i) => `${startIndex + i + 1}. On ${reminder.format(true, discord)}`).join("\n");
@@ -23,11 +22,11 @@ class ReminderListCommand {
         subcommand: true,
         args: "[--page <num>] [--limit <num>] [--all]",
         description: "List all active scheduled reminders for your account.",
-        arguments: [...PaginationUtil.getPaginationArguments({ defaultLimit: ReminderListCommand.defaultLimit })]
+        arguments: [...Paginator.getArguments({ defaultLimit: ReminderListCommand.defaultLimit })]
     };
 
     async handler(ctx) {
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: ReminderListCommand.defaultLimit
         });
 

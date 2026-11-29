@@ -328,4 +328,130 @@ describe("Paginator component", () => {
         await multiPaginator.handleInteraction(ctx);
         expect(seen).toEqual([{ pageInfo: 2, pageOpt: 2 }]);
     });
+
+    test("getArguments provides page, limit, and all options with kebab-case aliases", () => {
+        const args = Paginator.getArguments({ defaultLimit: 5 });
+        expect(args).toHaveLength(3);
+
+        const [pageArg, limitArg, allArg] = args;
+
+        expect(pageArg.name).toBe("page");
+        expect(pageArg.type).toBe("integer");
+        expect(pageArg.aliases).toContain("p");
+
+        expect(limitArg.name).toBe("limit");
+        expect(limitArg.type).toBe("integer");
+        expect(limitArg.defaultValue).toBe(5);
+        expect(limitArg.aliases).toContain("l");
+
+        expect(allArg.name).toBe("all");
+        expect(allArg.type).toBe("boolean");
+        expect(allArg.aliases).toContain("a");
+
+        const [customPage, customLimit, customAll] = Paginator.getArguments({
+            pageName: "questPage",
+            limitName: "pageSize",
+            allName: "showAll"
+        });
+
+        expect(customPage.aliases).toEqual(["p", "quest-page"]);
+        expect(customLimit.aliases).toEqual(["l", "page-size"]);
+        expect(customAll.aliases).toEqual(["a", "show-all"]);
+    });
+
+    test("getOptions resolves options from parseArgs, legacy ctx.arg, and _all suffixes", () => {
+        const mockCtx = {
+            commandName: "list",
+            parseArgs: () => parsedArgs({ page: 2, limit: 15, all: false })
+        };
+
+        expect(Paginator.getOptions(mockCtx, { defaultLimit: 10, maxLimit: 50 })).toEqual({
+            page: 2,
+            limit: 15,
+            offset: 15,
+            all: false
+        });
+
+        expect(
+            Paginator.getOptions({
+                commandName: "list_all",
+                parseArgs: parsedArgs
+            }).all
+        ).toBe(true);
+
+        const legacyCtx = {
+            commandName: "items",
+            arg: name => ({ page: 3, limit: 20, all: true })[name]
+        };
+
+        expect(
+            Paginator.getOptions(legacyCtx, {
+                pageName: "questPage",
+                limitName: "pageSize",
+                allName: "showAll"
+            })
+        ).toEqual({ page: 3, limit: 20, offset: 40, all: true });
+    });
+
+    test("dumpAll and renderPage handle null ctx.handler limits and oversized dumps", async () => {
+        const smallHandlerCtx = {
+            handler: {
+                getLimits: () => ({
+                    embed: [50, null]
+                })
+            }
+        };
+
+        const fitRes = await Paginator.dumpAll(
+            { handler: null },
+            {
+                items: ["one", "two", "three"],
+                formatDump: items => items.join("\n"),
+                dumpHeader: "All items:"
+            }
+        );
+
+        expect(fitRes.content).toBe("All items:");
+        expect(fitRes.embeds).toHaveLength(1);
+        expect(fitRes.embeds[0].data.description).toBe("one\ntwo\nthree");
+        expect(fitRes.files).toBeUndefined();
+
+        const formatSpy = vi.fn((items, discord) => (discord ? "**" + "A".repeat(100) + "**" : "A".repeat(100)));
+
+        const fileRes = await Paginator.dumpAll(smallHandlerCtx, {
+            items: ["item"],
+            formatDump: formatSpy,
+            dumpHeader: "All items:",
+            filename: "export.txt"
+        });
+
+        expect(formatSpy).toHaveBeenCalledWith(["item"], true, smallHandlerCtx);
+        expect(formatSpy).toHaveBeenCalledWith(["item"], false, smallHandlerCtx);
+        expect(fileRes.content).toBe("All items:");
+        expect(fileRes.files).toHaveLength(1);
+        expect(fileRes.files[0].name).toBe("export.txt");
+        expect(fileRes.files[0].attachment.toString()).toBe("A".repeat(100));
+
+        const overflowRes = await Paginator.renderPage(
+            { handler: null },
+            {
+                render: () => ({
+                    content: "Header:",
+                    embeds: [
+                        new EmbedBuilder().addFields(
+                            Array.from({ length: 5 }, (_, i) => ({ name: `F${i}`, value: "A".repeat(1000) }))
+                        )
+                    ]
+                }),
+                formatDump: items => items.join("\n"),
+                filename: "overflow.txt"
+            },
+            ["x"],
+            { page: 1 }
+        );
+
+        expect(overflowRes.content).toBe("Header:");
+        expect(overflowRes.files).toHaveLength(1);
+        expect(overflowRes.files[0].name).toBe("overflow.txt");
+    });
 });

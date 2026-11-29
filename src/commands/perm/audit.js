@@ -10,7 +10,6 @@ import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function getLabel(revision) {
     switch (revision.target) {
@@ -69,7 +68,7 @@ class PermAuditCommand {
 - --limit <number>: Entries per page (1-20, default: 10).
 - --all: Dump all matching revisions.`,
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: PermAuditCommand.defaultLimit,
                 maxLimit: PermAuditCommand.maxLimit
             }),
@@ -133,11 +132,15 @@ class PermAuditCommand {
         if (Util.nonemptyString(subject) && subject.includes("/")) {
             const parts = subject.split("/");
 
-            if (parts.length === 2 && Util.nonemptyString(parts[0]) && Util.nonemptyString(parts[1])) {
-                const find = Util.first(await getClient().findUsers(parts[0], { sv_id: ctx.guildId }));
+            if (parts.length === 2) {
+                const [userText, group] = parts;
 
-                if (typeof find !== "undefined") {
-                    subject = `${find.id}/${parts[1]}`;
+                if (!Util.empty(userText) && !Util.empty(group)) {
+                    const find = Util.first(await getClient().findUsers(userText, { sv_id: ctx.guildId }));
+
+                    if (typeof find !== "undefined") {
+                        subject = `${find.id}/${group}`;
+                    }
                 }
             }
         }
@@ -159,7 +162,7 @@ class PermAuditCommand {
             to
         };
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: PermAuditCommand.defaultLimit,
             maxLimit: PermAuditCommand.maxLimit
         });
