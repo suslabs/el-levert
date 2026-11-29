@@ -64,7 +64,7 @@ class TextCommand extends BaseCommand {
     }
 
     get hasHelp() {
-        return !Util.empty(this.description) || !Util.empty(this.usage) || !Util.empty(this.getSubcmds());
+        return !Util.empty(this.description) || !Util.empty(this.usage) || (!this.subcommand && !Util.empty(this.getSubcmds()));
     }
 
     matches(name, checkAliases = true) {
@@ -172,8 +172,9 @@ class TextCommand extends BaseCommand {
             }
         }
 
-        const usageText = Util.empty(text) ? "No usage provided." : text,
-            subcmds = this._getHelpSubcmds(context),
+        const usageText = Util.empty(text) ? "No usage provided." : text;
+
+        const subcmds = this.subcommand ? [] : this.getSubcmds(context?.perm),
             subcmdsText = this._formatSubcmdsHelp(subcmds, discord);
 
         const sections = [
@@ -189,9 +190,9 @@ class TextCommand extends BaseCommand {
             return {
                 embeds: this._buildHelpEmbeds(sections)
             };
+        } else {
+            return sections.map(section => `${section.name}:\n${section.value}`).join("\n\n");
         }
-
-        return sections.map(section => `${section.name}:\n${section.value}`).join("\n\n");
     }
 
     getArgsHelp(args, discord = false) {
@@ -235,10 +236,6 @@ class TextCommand extends BaseCommand {
 
     equals(cmd) {
         return super.equals(cmd) && ArrayUtil.sameElements(this.aliases, cmd.aliases, false);
-    }
-
-    _getHelpSubcmds() {
-        return this.getSubcmds();
     }
 
     _getSubcmdHelpBadge() {

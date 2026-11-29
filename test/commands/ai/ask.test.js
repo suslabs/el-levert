@@ -1298,6 +1298,7 @@ describe("a command", () => {
         });
 
         manager.webSearcher = {
+            available: true,
             search: async query => {
                 lookups.web.push(query);
                 return { query, results: [{ title: "Tung Tung Tung Sahur meme", url: "https://example.test/tung" }] };
@@ -1337,6 +1338,7 @@ describe("a command", () => {
         const bodies = await setup(script);
 
         runtime.client.aiManager.webSearcher = {
+            available: true,
             search: async query => ({ query, results: [] })
         };
 
@@ -1360,6 +1362,7 @@ describe("a command", () => {
         const bodies = await setup(script, { triage: () => triage("research", "") });
 
         runtime.client.aiManager.webSearcher = {
+            available: true,
             search: async query => {
                 searches.push(query);
                 return { query, results: [] };

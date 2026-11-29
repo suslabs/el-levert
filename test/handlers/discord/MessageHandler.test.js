@@ -282,7 +282,7 @@ describe("MessageHandler", () => {
 
         handler.load();
 
-        const clearTrackedMsgs = vi.spyOn(handler.replyTracker, "clearTrackedMsgs");
+        const clearReplies = vi.spyOn(handler.replyTracker, "clear");
         const destroyUserTracker = vi.spyOn(handler.userTracker, "destroy");
 
         handler.replyTracker.deleteWithCallback = vi.fn().mockResolvedValueOnce(true);
@@ -294,7 +294,7 @@ describe("MessageHandler", () => {
 
         await handler.unload();
 
-        expect(clearTrackedMsgs).toHaveBeenCalledTimes(1);
+        expect(clearReplies).toHaveBeenCalledTimes(1);
         expect(destroyUserTracker).toHaveBeenCalledTimes(1);
 
         const untrackedHandler = createHandler();

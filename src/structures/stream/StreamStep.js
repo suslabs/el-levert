@@ -98,7 +98,7 @@ class StreamStep extends BaseStructure {
             opInput = this.args;
         }
 
-        return await StreamOperatorRegistry.execute(opName, opInput, opArgs, msg, options);
+        return await StreamOperatorRegistry.execute(opName, opInput, opArgs, msg, options.options ?? options);
     }
 
     async _executeTag(input, options, stepIndex, initialInput) {

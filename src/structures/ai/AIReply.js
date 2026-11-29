@@ -46,10 +46,6 @@ class AIReply {
         return new AIConversation({ rootRequest, turns });
     }
 
-    static getHistory(ctx) {
-        return AIReply.resolveConversation(ctx).turns;
-    }
-
     constructor(ctx, conversation = null) {
         conversation ??= ctx.isInteraction ? new AIConversation() : AIReply.resolveConversation(ctx);
 

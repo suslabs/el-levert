@@ -58,7 +58,7 @@ class Tracker extends TimedStore {
 
         const itemName = this.constructor.itemName || "item";
 
-        if (this.hasItem(id)) {
+        if (this.has(id)) {
             throw new HandlerError(`${Util.capitalize(itemName)} already exists`, id);
         } else if (!this.addItem(id)) {
             return;
@@ -122,10 +122,6 @@ class Tracker extends TimedStore {
         return this.removeItem(triggerMsg) !== null;
     }
 
-    clearTrackedMsgs() {
-        return this.clear();
-    }
-
     static _ready = false;
 
     static _createItem(item) {
@@ -176,7 +172,7 @@ class Tracker extends TimedStore {
     static _hasFunc(itemName) {
         const cap = Util.capitalize(itemName),
             func = function hasItem(id) {
-                return this.hasItem(id);
+                return this.has(id);
             };
 
         return {
@@ -212,7 +208,7 @@ class Tracker extends TimedStore {
     static _clearFunc(itemName) {
         const cap = Util.capitalize(itemName),
             func = function clearItems() {
-                return this.clearItems();
+                return this.clear();
             };
 
         return {
@@ -394,12 +390,13 @@ class Tracker extends TimedStore {
     }
 
     _editItem(triggerId, listName, oldItem, newItem) {
-        const data = this._getData(triggerId),
-            list = data?.[listName];
+        const data = this._getData(triggerId);
 
-        if (typeof list === "undefined") {
+        if (data === null) {
             return null;
         }
+
+        const list = data[listName];
 
         if (Array.isArray(newItem)) {
             const newItems = newItem,
@@ -422,12 +419,13 @@ class Tracker extends TimedStore {
     }
 
     _deleteItem(triggerId, listName, item) {
-        const data = this._getData(triggerId),
-            list = data?.[listName];
+        const data = this._getData(triggerId);
 
-        if (typeof list === "undefined") {
+        if (data === null) {
             return null;
         }
+
+        const list = data[listName];
 
         if (item == null) {
             const oldList = list;
@@ -435,7 +433,7 @@ class Tracker extends TimedStore {
 
             return [oldList, data];
         } else {
-            item = ArrayUtil.removeItem(list, item)[1];
+            [, item] = ArrayUtil.removeItem(list, item);
             return [item, data];
         }
     }

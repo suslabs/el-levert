@@ -283,7 +283,7 @@ class MessageHandler extends Handler {
 
     unload() {
         if (this.hasReplyTracker) {
-            this.replyTracker.clearTrackedMsgs();
+            this.replyTracker.clear();
         }
 
         if (this.hasUserTracker) {

@@ -2,6 +2,7 @@ import MessageHistoryTool from "./MessageHistoryTool.js";
 
 import AIPhases from "../../../structures/ai/AIPhases.js";
 
+import DiscordUtil from "../../../util/DiscordUtil.js";
 import ToolParams from "../../../util/ai/ToolParams.js";
 
 class FetchRecentMessagesTool extends MessageHistoryTool {
@@ -32,7 +33,7 @@ class FetchRecentMessagesTool extends MessageHistoryTool {
     async execute(args, session) {
         const limit = this.getLimit(args, MessageHistoryTool.pageSize);
 
-        const authorId = this.parseUserId(args.authorId),
+        const authorId = DiscordUtil.parseUserId(args.authorId),
             includeBots = args.includeBots ?? true;
 
         const since = Date.parse(args.since ?? ""),

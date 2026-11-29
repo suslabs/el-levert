@@ -23,7 +23,7 @@ const dummyMsg = {
 };
 
 function getReplyData(out) {
-    let options = null;
+    let options;
 
     if (Array.isArray(out) && !Util.empty(out)) {
         const obj = Util.last(out);
@@ -33,7 +33,17 @@ function getReplyData(out) {
         }
     }
 
-    return [Array.isArray(out) && Util.single(out) ? Util.first(out) : out, options ?? undefined];
+    return [Array.isArray(out) && Util.single(out) ? Util.first(out) : out, options];
+}
+
+function formatTagType(tag) {
+    if (tag.isBinary) {
+        return "binary tag";
+    } else if (tag.isScript) {
+        return "script tag";
+    } else {
+        return "tag";
+    }
 }
 
 class TagCommand {
@@ -74,7 +84,6 @@ class TagCommand {
             "leaderboard",
             "list",
             "owner",
-            "pipe",
             "quota",
             "random",
             "raw",
@@ -350,16 +359,6 @@ class TagCommand {
         await ctx.edit(editOut, editOptions);
     }
 
-    formatTagType(tag) {
-        if (tag.isBinary) {
-            return "binary tag";
-        } else if (tag.isScript) {
-            return "script tag";
-        } else {
-            return "tag";
-        }
-    }
-
     formatTagReply(action, tag, name, parsed) {
         const { attachment, localFile } = parsed;
 
@@ -368,7 +367,7 @@ class TagCommand {
                 .map(([, label]) => label),
             suffix = Util.empty(sources) ? "" : ` ${sources.join(" ")}`;
 
-        let out = `${getEmoji("ok")} ${action} ${this.formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
+        let out = `${getEmoji("ok")} ${action} ${formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
 
         if (attachment) {
             out += `\n${this.attachmentWarning}`;

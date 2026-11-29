@@ -146,7 +146,7 @@ describe("RateLimiter", () => {
 
         const removed = limiter.removeItem("item1", 100);
         expect(removed).toEqual([100]);
-        expect(limiter.hasItem("item1", 100)).toBe(false);
+        expect(limiter.has("item1", 100)).toBe(false);
         expect(limiter.removeItem("nonexistent", 100)).toBeNull();
 
         limiter.check("a", 100);

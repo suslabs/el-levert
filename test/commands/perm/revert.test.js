@@ -98,6 +98,9 @@ describe("permission revert command", () => {
         const revertUserRes = await run("revert membership alice/moderators");
         expect(revertUserRes).toContain("Reverted permission subject");
         expect(await runtime.client.permManager.isInGroup("moderators", "alice-id")).toBeTruthy();
+
+        expect(await run("revert membership alice/")).toContain("Membership must use the form");
+        expect(await run("revert membership /moderators")).toContain("Membership must use the form");
     });
 
     test("disallows permission revert when enableAuditLog is false", async () => {

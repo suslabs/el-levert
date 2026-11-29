@@ -60,8 +60,8 @@ class SearchMessagesTool extends MessageHistoryTool {
     async execute(args, session) {
         const query = String(args.query ?? "").trim(),
             limit = this.getLimit(args),
-            authorId = this.parseUserId(args.authorId),
-            mentionsId = this.parseUserId(args.mentions),
+            authorId = DiscordUtil.parseUserId(args.authorId),
+            mentionsId = DiscordUtil.parseUserId(args.mentions),
             includeBots = args.includeBots ?? true,
             hasTypes = SearchMessagesTool._parseHasArg(args.has),
             pinned = typeof args.pinned === "boolean" ? args.pinned : null,
@@ -85,7 +85,7 @@ class SearchMessagesTool extends MessageHistoryTool {
         }
 
         const request = session.request,
-            channelId = Util.nonemptyString(args.channelId) ? this.resolveChannelId(args.channelId) : null;
+            channelId = Util.nonemptyString(args.channelId) ? DiscordUtil.parseChannelId(args.channelId) : null;
 
         if (Util.nonemptyString(args.channelId) && channelId === null) {
             throw new AIError("Invalid channelId");

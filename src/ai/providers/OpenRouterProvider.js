@@ -2,6 +2,7 @@ import AIProvider from "./AIProvider.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import SSEUtil from "../../util/misc/SSEUtil.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
@@ -299,18 +300,16 @@ class OpenRouterProvider extends AIProvider {
     }
 
     static _toParts(content, toolCalls) {
-        return []
-            .concat(
-                Util.nonemptyString(content) && { text: content },
-                toolCalls.map(call =>
-                    OpenRouterProvider._toCallPart({
-                        id: call.id,
-                        name: call.function.name,
-                        args: call.function.arguments
-                    })
-                )
+        return ArrayUtil.compact([
+            Util.nonemptyString(content) && { text: content },
+            ...toolCalls.map(call =>
+                OpenRouterProvider._toCallPart({
+                    id: call.id,
+                    name: call.function.name,
+                    args: call.function.arguments
+                })
             )
-            .filter(Boolean);
+        ]);
     }
 
     static _parseUsage(usage) {

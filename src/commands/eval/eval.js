@@ -19,6 +19,10 @@ const altLangNames = {
     py: ":snake:"
 };
 
+function formatPathError(err) {
+    return `${getEmoji(err.level)} ${err.message}.`;
+}
+
 class EvalCommand {
     static info = {
         name: "eval",
@@ -101,7 +105,7 @@ class EvalCommand {
             if (parsedBody.err !== null) {
                 return {
                     body: null,
-                    err: EvalCommand._formatPathError(parsedBody.err)
+                    err: formatPathError(parsedBody.err)
                 };
             }
 
@@ -259,10 +263,6 @@ class EvalCommand {
                 useConfigLimits: true
             }
         ];
-    }
-
-    static _formatPathError(err) {
-        return `${getEmoji(err.level)} ${err.message}.`;
     }
 }
 

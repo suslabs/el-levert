@@ -126,7 +126,7 @@ async function resolveMessageFromUrl(text) {
 async function unembed(input, args, msg, options) {
     const embedOptions = {
         urls: false,
-        ...(options?.embedOptions ?? options?.options?.embedOptions)
+        ...options?.embedOptions
     };
 
     const target = ObjectUtil.parseJson(input, input);

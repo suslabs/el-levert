@@ -38,19 +38,19 @@ describe("TimedStore & BaseLimiter", () => {
 
         const entry = { id: "a", expired: true };
         store.setItem("a", entry);
-        expect(store.hasItem(entry)).toBe(false);
+        expect(store.has(entry)).toBe(false);
         expect(store.expired).toEqual(["a"]);
 
         const active = { id: "ttl", expired: false };
         store.setItem(active, active);
-        expect(store.hasItem(active)).toBe(true);
-        expect(store.getItem(active)).toBe(active);
+        expect(store.has(active)).toBe(true);
+        expect(store.findItem(active)).toBe(active);
         expect(store.size).toBe(1);
 
         vi.advanceTimersByTime(60);
         expect(store.touch(active)).toBe(true);
         vi.advanceTimersByTime(60);
-        expect(store.getItem(active)).toBe(active);
+        expect(store.findItem(active)).toBe(active);
         vi.advanceTimersByTime(60);
         expect(store.has("ttl")).toBe(false);
 
@@ -62,7 +62,7 @@ describe("TimedStore & BaseLimiter", () => {
         expect(store.removeItem("b")).toBeNull();
 
         store.setItem("c", { id: "c", expired: false });
-        expect(store.clearItems()).toBe(true);
+        expect(store.clear()).toBe(true);
         expect(store.size).toBe(0);
 
         store.setItem("d", { id: "d", expired: false }, 25);

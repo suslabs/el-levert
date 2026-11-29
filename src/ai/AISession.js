@@ -399,10 +399,8 @@ class AISession {
         let contents = this.contents;
 
         if (!Util.empty(note)) {
-            const last = Util.last(contents),
-                parts = [...last.parts, { text: note }];
-
-            contents = [...contents.slice(0, -1), { ...last, parts }];
+            const last = Util.last(contents);
+            contents = [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: note }] }];
         }
 
         const body = { systemInstruction: this.systemInstruction, contents };

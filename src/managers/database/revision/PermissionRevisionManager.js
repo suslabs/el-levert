@@ -120,12 +120,7 @@ class PermissionRevisionManager {
         let subjectId = options.subjectId;
 
         if (Util.nonemptyString(options.subject)) {
-            const parts = options.subject.split("/"),
-                subject =
-                    parts.length === 2
-                        ? await this.findUserSubject(parts[0], parts[1], tx)
-                        : await this.findGroupSubject(options.subject, tx);
-
+            const { subject } = await this._resolveSubjectTarget(options.subject, tx);
             subjectId = subject?.id ?? -1;
         }
 
@@ -168,12 +163,7 @@ class PermissionRevisionManager {
         options = ObjectUtil.guaranteeObject(options);
 
         if (Util.nonemptyString(options.subject)) {
-            const parts = options.subject.split("/"),
-                subject =
-                    parts.length === 2
-                        ? await this.findUserSubject(parts[0], parts[1], tx)
-                        : await this.findGroupSubject(options.subject, tx),
-                target = parts.length === 2 ? this.constructor.userTarget : this.constructor.groupTarget;
+            const { subject, target } = await this._resolveSubjectTarget(options.subject, tx);
 
             options = {
                 ...options,
@@ -244,6 +234,26 @@ class PermissionRevisionManager {
         }
 
         return spec;
+    }
+
+    async _resolveSubjectTarget(subjectText, tx) {
+        const parts = subjectText.split("/");
+
+        if (parts.length === 2) {
+            const [user, group] = parts;
+
+            if (!Util.empty(user) && !Util.empty(group)) {
+                return {
+                    subject: await this.findUserSubject(user, group, tx),
+                    target: this.constructor.userTarget
+                };
+            }
+        }
+
+        return {
+            subject: await this.findGroupSubject(subjectText, tx),
+            target: this.constructor.groupTarget
+        };
     }
 
     _groupData(group) {

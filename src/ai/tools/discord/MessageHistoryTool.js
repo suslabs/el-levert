@@ -21,7 +21,7 @@ class MessageHistoryTool extends AITool {
             pageSize = options.pageSize ?? MessageHistoryTool.pageSize;
 
         const request = session.request,
-            channelId = this.resolveChannelId(options.channelId) ?? request.channel.id;
+            channelId = DiscordUtil.parseChannelId(options.channelId) ?? request.channel.id;
 
         const msgs = [];
 
@@ -86,15 +86,6 @@ class MessageHistoryTool extends AITool {
             content: Util.trimString(content, MessageHistoryTool.maxContentLength),
             attachments
         };
-    }
-
-    resolveChannelId(id) {
-        const text = String(id ?? "");
-        return Util.first(DiscordUtil.findChannelIds(text)) ?? Util.first(DiscordUtil.findUserIds(text)) ?? null;
-    }
-
-    parseUserId(id) {
-        return Util.first(DiscordUtil.findUserIds(String(id ?? ""))) ?? null;
     }
 }
 

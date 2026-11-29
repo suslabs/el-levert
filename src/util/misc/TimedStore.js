@@ -75,17 +75,9 @@ class TimedStore {
         return this.findItem(key, now) !== null;
     }
 
-    hasItem(key, now = Date.now()) {
-        return this.has(key, now);
-    }
-
     findItem(key, now = Date.now()) {
         const entry = this._getEntry(key, now);
         return entry === null ? null : entry.value;
-    }
-
-    getItem(key, now = Date.now()) {
-        return this.findItem(key, now);
     }
 
     setItem(key, value, ttl = this.ttl, now = Date.now()) {
@@ -153,10 +145,6 @@ class TimedStore {
     clear() {
         this._items.clear();
         return true;
-    }
-
-    clearItems() {
-        return this.clear();
     }
 
     destroy() {
