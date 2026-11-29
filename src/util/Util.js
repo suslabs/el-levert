@@ -519,7 +519,12 @@ let Util = {
     },
 
     length: val => {
-        return val?.length ?? val?.size ?? 0;
+        const count = val?.length ?? val?.size;
+        if (typeof count === "number") {
+            return count;
+        }
+
+        return TypeTester.isPlainObject(val) ? Object.keys(val).length : 0;
     },
 
     stringLength: val => {

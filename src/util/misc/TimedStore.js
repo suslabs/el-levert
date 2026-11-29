@@ -83,7 +83,7 @@ class TimedStore {
     setItem(key, value, ttl = this.ttl, now = Date.now()) {
         const id = this.constructor._getId(key);
 
-        if (id == null) {
+        if (id == null || value == null) {
             return false;
         }
 

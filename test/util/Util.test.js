@@ -94,6 +94,9 @@ describe("Util", () => {
         expect(Util.empty([])).toBe(true);
         expect(Util.empty({ length: 1 })).toBe(false);
         expect(Util.empty({})).toBe(true);
+        expect(Util.empty({ enabled: false })).toBe(false);
+        expect(Util.single({ enabled: false })).toBe(true);
+        expect(Util.multiple(Object.assign(Object.create(null), { first: 1, second: 2 }))).toBe(true);
         expect(Util.single([1])).toBe(true);
         expect(Util.multiple([1, 2])).toBe(true);
         expect(Util.first("abcd", 1, 2)).toBe("bc");

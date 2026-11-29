@@ -33,6 +33,9 @@ describe("TimedStore & BaseLimiter", () => {
         expect(store.size).toBe(0);
         expect(store.findItem(null)).toBeNull();
         expect(store.setItem(null, {})).toBe(false);
+        expect(store.setItem("null", null)).toBe(false);
+        expect(store.setItem("undefined", undefined)).toBe(false);
+        expect(store.size).toBe(0);
         expect(store.touch("missing")).toBe(false);
         expect(store.has("a")).toBe(false);
 
@@ -71,6 +74,15 @@ describe("TimedStore & BaseLimiter", () => {
 
         expect(store.destroy()).toBeUndefined();
         expect(store._sweepLoop.running).toBe(false);
+    });
+
+    test("stores false and zero without confusing them with a missing value", () => {
+        const store = new TimedStore();
+
+        expect(store.setItem("false", false)).toBe(true);
+        expect(store.setItem("zero", 0)).toBe(true);
+        expect(store.has("false")).toBe(true);
+        expect(store.findItem("zero")).toBe(0);
     });
 
     test("supports static from on TimedStore subclasses and BaseLimiter call guards", () => {
