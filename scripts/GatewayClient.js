@@ -10,8 +10,6 @@ import IdentifyPacket from "../src/structures/gateway/packets/IdentifyPacket.js"
 import ResumePacket from "../src/structures/gateway/packets/ResumePacket.js";
 
 import Util from "../src/util/Util.js";
-import TypeTester from "../src/util/TypeTester.js";
-import ObjectUtil from "../src/util/ObjectUtil.js";
 
 import ClientError from "../src/errors/ClientError.js";
 
@@ -261,19 +259,20 @@ class GatewayClient extends EventEmitter {
     }
 
     _handleMessage(data) {
-        const parsedJson = ObjectUtil.parseJson(data.toString(), err =>
-            console.error("Received invalid JSON from server:", err.message)
-        );
+        let envelope;
 
-        if (!TypeTester.isObject(parsedJson)) {
+        try {
+            envelope = PacketParser.decode(data.toString());
+        } catch (err) {
+            console.error("Received invalid WebSocket frame:", err.message);
             return;
         }
 
-        if (typeof parsedJson.op === "number") {
+        if (typeof envelope.op === "number") {
             let packet;
 
             try {
-                packet = PacketParser.parse(data.toString());
+                packet = PacketParser.parse(envelope);
             } catch (err) {
                 console.error("Invalid control packet:", err.message);
                 this._cleanupSocket();
@@ -285,20 +284,20 @@ class GatewayClient extends EventEmitter {
             return;
         }
 
-        if (parsedJson.status === "inspector_ready") {
-            this.emit("inspector_ready", parsedJson.data);
+        if (envelope.status === "inspector_ready") {
+            this.emit("inspector_ready", envelope.data);
             return;
         }
 
-        const pending = this.pendingRequests.get(parsedJson.id);
+        const pending = this.pendingRequests.get(envelope.id);
 
         if (typeof pending !== "undefined") {
-            this.pendingRequests.delete(parsedJson.id);
+            this.pendingRequests.delete(envelope.id);
 
-            if (parsedJson.status === "error") {
-                pending.reject(new ClientError(parsedJson.data));
+            if (envelope.status === "error") {
+                pending.reject(new ClientError(envelope.data));
             } else {
-                pending.resolve(parsedJson);
+                pending.resolve(envelope);
             }
         }
     }

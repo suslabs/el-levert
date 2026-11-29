@@ -15,10 +15,6 @@ class BaseCommandReader {
         this.read = this._read.bind(this);
     }
 
-    read(...args) {
-        return this._childRead.apply(this, args);
-    }
-
     getSourceText(session) {
         return session.getSourceText(this.options.from);
     }

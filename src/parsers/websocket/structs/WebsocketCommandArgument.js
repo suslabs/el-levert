@@ -20,6 +20,14 @@ const jsonTypeNames = {
     lengthTypeNames = new Set([CommandTypeNames.string, CommandTypeNames.script]);
 
 class WebsocketCommandArgument {
+    static getObjectSchema(args, additionalProperties = false) {
+        const properties = Object.fromEntries(args.map(arg => [arg.name, arg.getJsonSchema()]));
+
+        const required = args.filter(arg => arg.isRequired()).map(arg => arg.name);
+
+        return { properties, required, additionalProperties };
+    }
+
     constructor(options = {}) {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -61,9 +69,10 @@ class WebsocketCommandArgument {
     }
 
     _matchesIssue(issue) {
-        const path = issue.ref.instancePath ?? "";
+        const path = issue.ref.instancePath,
+            name = this.name.replaceAll("~", "~0").replaceAll("/", "~1");
 
-        return path === `/${this.name}` || path.startsWith(`/${this.name}/`);
+        return path === `/${name}` || path.startsWith(`/${name}/`);
     }
 
     _applyJsonType(schema) {
@@ -85,28 +94,7 @@ class WebsocketCommandArgument {
             return;
         }
 
-        const properties = {},
-            required = [];
-
-        for (const [key, value] of Object.entries(this.properties ?? {})) {
-            const arg = new WebsocketCommandArgument({
-                ...value,
-                name: key
-            });
-
-            properties[key] = arg.getJsonSchema();
-
-            if (arg.isRequired()) {
-                required.push(key);
-            }
-        }
-
-        schema.properties = properties;
-        schema.additionalProperties = this.additionalProperties ?? false;
-
-        if (!Util.empty(required)) {
-            schema.required = required;
-        }
+        Object.assign(schema, WebsocketCommandArgument.getObjectSchema(this.properties, this.additionalProperties));
     }
 
     _applyItems(schema) {
@@ -114,10 +102,7 @@ class WebsocketCommandArgument {
             return;
         }
 
-        schema.items = new WebsocketCommandArgument({
-            ...this.items,
-            name: this.items.name ?? this.name
-        }).getJsonSchema();
+        schema.items = this.items.getJsonSchema();
     }
 
     _applyEnumValues(schema) {
@@ -125,11 +110,7 @@ class WebsocketCommandArgument {
             return;
         }
 
-        const values = this.type?.options?.values ?? this.type?.values;
-
-        if (Array.isArray(values)) {
-            schema.enum = values;
-        }
+        schema.enum = this.type.options.values;
     }
 
     _applyValidation(schema) {

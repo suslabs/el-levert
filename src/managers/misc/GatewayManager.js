@@ -17,7 +17,6 @@ import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 
@@ -258,11 +257,12 @@ class GatewayManager extends Manager {
             return;
         }
 
-        const parsedJson = ObjectUtil.parseJson(data.toString(), err =>
-            getLogger().warn("Received invalid JSON from WebSocket:", err.message)
-        );
+        let envelope;
 
-        if (!TypeTester.isObject(parsedJson)) {
+        try {
+            envelope = PacketParser.decode(data.toString());
+        } catch (err) {
+            getLogger().warn("Received invalid WebSocket frame:", err.message);
             socket.send(
                 JSON.stringify({
                     status: "error",
@@ -272,11 +272,11 @@ class GatewayManager extends Manager {
             return;
         }
 
-        if (typeof parsedJson.op === "number") {
+        if (typeof envelope.op === "number") {
             let packet;
 
             try {
-                packet = PacketParser.parse(data.toString());
+                packet = PacketParser.parse(envelope);
             } catch (err) {
                 getLogger().warn("Invalid control packet:", err.message);
                 this._closeSocket(socket, closeCodes.UNKNOWN_OPCODE, "Invalid control packet");
@@ -295,7 +295,7 @@ class GatewayManager extends Manager {
 
         if (typeof this.handleMessage === "function") {
             try {
-                await this.handleMessage(parsedJson, socket);
+                await this.handleMessage(envelope, socket);
             } catch (err) {
                 getLogger().error("Error handling websocket packet:", err);
             }

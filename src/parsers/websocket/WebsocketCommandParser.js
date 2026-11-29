@@ -20,7 +20,7 @@ import CommandError from "../../errors/CommandError.js";
 const ajv = new Ajv({
     coerceTypes: true,
     useDefaults: true,
-    removeAdditional: "all",
+    removeAdditional: true,
     allowUnionTypes: true,
     allErrors: true
 });
@@ -28,19 +28,18 @@ const ajv = new Ajv({
 class WebsocketCommandParser {
     constructor(argsDef, isResponse = false) {
         this.isResponse = isResponse;
-        this.arguments = [];
-        this.validateFn = null;
-
         this._compileArguments(argsDef);
     }
 
     parse(data, context) {
-        const source = ObjectUtil.guaranteeObject(data),
-            session = new WebsocketCommandParseSession(context),
-            coercedData = { ...source };
+        data = ObjectUtil.guaranteeObject(data);
+
+        const coercedData = structuredClone(data);
+
+        const session = new WebsocketCommandParseSession(context);
 
         this._validateData(session, coercedData);
-        this._buildResults(session, source, coercedData);
+        this._buildResults(session, data, coercedData);
 
         return session;
     }
@@ -49,7 +48,10 @@ class WebsocketCommandParser {
         const compiledArgs = WebsocketCommandSchema.compile(this._normalizeArguments(argsDef));
 
         this.arguments = compiledArgs.map(arg => this._createArgument(arg));
-        this.validateFn = ajv.compile(this._createJsonSchema());
+        this.validateFn = ajv.compile({
+            type: "object",
+            ...WebsocketCommandArgument.getObjectSchema(this.arguments)
+        });
     }
 
     _normalizeArguments(argsDef) {
@@ -73,6 +75,13 @@ class WebsocketCommandParser {
             throw new CommandError(`Unsupported websocket type: ${typeName}`);
         }
 
+        const properties =
+            arg.kind === CommandReaderKinds.group
+                ? Object.values(arg.properties).map(child => this._createArgument(child))
+                : null;
+
+        const items = arg.items ? this._createArgument(arg.items) : null;
+
         return new WebsocketCommandArgument({
             name: arg.name,
             reader: new PropertyWebsocketReader({
@@ -82,31 +91,11 @@ class WebsocketCommandParser {
             valid: arg.valid,
             typeName,
             kind: arg.kind,
-            properties: arg.properties,
-            items: arg.items,
+            properties,
+            items,
             defaultValue: arg.defaultValue,
             additionalProperties: arg.additionalProperties
         });
-    }
-
-    _createJsonSchema() {
-        const properties = {},
-            required = [];
-
-        for (const arg of this.arguments) {
-            properties[arg.name] = arg.getJsonSchema();
-
-            if (arg.isRequired()) {
-                required.push(arg.name);
-            }
-        }
-
-        return {
-            type: "object",
-            properties,
-            required,
-            additionalProperties: false
-        };
     }
 
     _validateData(session, data) {
@@ -120,7 +109,14 @@ class WebsocketCommandParser {
     }
 
     _createIssue(error) {
-        const propName = error.instancePath ? error.instancePath.slice(1) : (error.params.missingProperty ?? "unknown");
+        let path = error.instancePath;
+
+        if (error.keyword === "required") {
+            const name = error.params.missingProperty.replaceAll("~", "~0").replaceAll("/", "~1");
+            path += `/${name}`;
+        }
+
+        const propName = path ? path.slice(1) : "unknown";
 
         let message = `Validation error for field "${propName}": ${error.message}`;
 
@@ -134,7 +130,7 @@ class WebsocketCommandParser {
         }
 
         return new WebsocketCommandValidationIssue(error.keyword, message, {
-            instancePath: error.instancePath
+            instancePath: path
         });
     }
 
