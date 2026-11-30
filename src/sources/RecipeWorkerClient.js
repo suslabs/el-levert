@@ -7,7 +7,6 @@ import HTTPUtil from "../util/vm/HTTPUtil.js";
 import ModpackError from "../errors/ModpackError.js";
 
 class RecipeWorkerClient {
-    static renderWait = 8;
     static cardTimeout = 11;
 
     static notFoundError = "not found";
@@ -61,9 +60,7 @@ class RecipeWorkerClient {
             item: itemId,
             mode,
             r: idx + 1,
-            sel: "card",
-            format: "json",
-            wait: RecipeWorkerClient.renderWait
+            format: "json"
         };
 
         if (use !== null) {

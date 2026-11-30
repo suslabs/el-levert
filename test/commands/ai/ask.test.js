@@ -2236,7 +2236,7 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(searches).toEqual([{ q: "signalum dust", mode: "normal" }]);
-        expect(shots).toEqual([{ item: itemId, mode: "normal", r: "1", sel: "card", format: "json", wait: "8" }]);
+        expect(shots).toEqual([{ item: itemId, mode: "normal", r: "1", format: "json" }]);
 
         const found = bodies[1].body.contents.at(-1).parts[0].functionResponse.response;
 

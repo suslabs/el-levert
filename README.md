@@ -165,7 +165,8 @@ If reactions are enabled, the file defines the bracket reactions and the word-tr
         "recipes": {
             "searchUrls": ["https://nomi-codex.vercel.app/api/search"],
             "shotUrl": "https://nomi-codex.vercel.app/api/shot",
-            "siteUrl": "https://sayaisha.github.io/NomiCodex"
+            "siteUrl": "https://nomi-codex.vercel.app",
+            "cardTimeout": 30
         },
         "questbook": {
             "normal": "https://example.com/normal/DefaultQuests.json",
@@ -188,7 +189,7 @@ If reactions are enabled, the file defines the bracket reactions and the word-tr
 - `title` and `version` name the pack in replies and in the AI prompts.
 - `guilds` lists the server IDs that use the pack. A server can belong to only one pack.
 - `modes` lists the pack modes (`normal`, `expert`). It defaults to `["normal"]`. In packs without an expert mode, `--expert` is left out of the help and ignored.
-- `recipes` points at a recipe worker that answers the same search and card requests as NomiCodex. `searchUrls` are tried in order. `cardTimeout` is how many seconds `%rp` waits for a recipe card before replying with text and a link instead (default 11). Raise it for workers whose first render of a card is slow.
+- `recipes` points at a recipe worker that answers NomiCodex's search and card requests; `/api/shot?format=json` answers once the card is rendered. `searchUrls` are tried in order. `cardTimeout` is how many seconds `%rp` waits for a recipe card before replying with text and a link instead (default 11). Raise it for workers whose first render of a card is slow.
 - `questbook` sets where the quests come from: either a map of each mode to a BetterQuesting `DefaultQuests.json` file, or, for packs like Supersymmetry that keep their questbook as a folder of quest files, the GitHub `repo` (`owner/name`), `branch`, quest `folder` and the `lang` file the quest text comes from. Both are parsed the same way.
 - `recipes` and `questbook` are both optional. `%rp` and `%qb` are only loaded when at least one pack sets them up.
 
@@ -621,7 +622,7 @@ Examples:
 - `cleanroomcalc` / `crc <width>x<height>x<length>`: Calculates required filter casings, plascrete, and construction blocks for a GregTech cleanroom of given dimensions (e.g. `5x5x5`, `9x7x9`).
 - `stoik <reactants> -> <products>`: Balances chemical equations and verifies reaction stoichiometry.
 - `questbook` / `qb <quest name or id> [--expert]`: Shows a quest from this server's modpack questbook (e.g. `%qb steel age`), with its requirements and the questbook version. When several quests match, lists them with a button for each, ten per page; clicking one opens it in place and **Back** returns to the list. Quests too long for an embed are sent as a file. Add `--expert` for the expert mode questbook, in packs that have one.
-- `rp <item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]`: Looks up recipes for this server's modpack through its recipe worker (NomiCodex for Nomifactory CEu). Use the buttons to browse pages and open recipe cards. Add a machine name to filter the recipes or use `--uses` to find recipes that consume the item. Use `--limit` to set the number of results per page or `--all` to export the full list.
+- `rp <item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]`: Looks up recipes for this server's modpack through its recipe worker (NomiCodex for Nomifactory CEu, the SuSy recipe worker for Supersymmetry). Use the buttons to browse pages and open recipe cards. Add a machine name to filter the recipes or use `--uses` to find recipes that consume the item. Use `--limit` to set the number of results per page or `--all` to export the full list.
 
 ### 10. AI assistant: `a` / `ai` / `ask`
 

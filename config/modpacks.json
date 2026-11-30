@@ -5,12 +5,10 @@
         "guilds": ["927050775073534012"],
         "modes": ["normal", "expert"],
         "recipes": {
-            "searchUrls": [
-                "https://nomi-codex.vercel.app/api/search",
-                "https://nomicodex-search.cloudrender70.workers.dev/search"
-            ],
+            "searchUrls": ["https://nomi-codex.vercel.app/api/search"],
             "shotUrl": "https://nomi-codex.vercel.app/api/shot",
-            "siteUrl": "https://sayaisha.github.io/NomiCodex"
+            "siteUrl": "https://nomi-codex.vercel.app",
+            "cardTimeout": 30
         },
         "questbook": {
             "normal": "https://raw.githubusercontent.com/Nomi-CEu/Nomi-CEu/main/overrides/config-overrides/normal/betterquesting/DefaultQuests.json",
@@ -19,7 +17,7 @@
     },
     "susy": {
         "title": "Supersymmetry",
-        "guilds": ["881234100504109166", "1549174608366927882"],
+        "guilds": ["881234100504109166", "1549174608366927882", "1577030170580226199"],
         "recipes": {
             "searchUrls": ["https://susy-recipes.vercel.app/api/search"],
             "shotUrl": "https://susy-recipes.vercel.app/api/shot",
