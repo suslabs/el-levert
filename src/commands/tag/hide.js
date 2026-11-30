@@ -59,7 +59,9 @@ class TagHideCommand {
         }
 
         try {
-            await getClient().tagManager.hide(tag, false, this.parentCmd.getMutationOptions(ctx));
+            await getClient().tagManager.hide(tag, false, {
+                actor: ctx.msg.author.id
+            });
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;

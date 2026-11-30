@@ -87,7 +87,9 @@ class TagRenameCommand {
                 {
                     validateNew: false
                 },
-                this.parentCmd.getMutationOptions(ctx)
+                {
+                    actor: ctx.msg.author.id
+                }
             );
         } catch (err) {
             if (err.name !== "TagError") {

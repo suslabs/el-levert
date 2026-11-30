@@ -84,6 +84,7 @@ class TagRevisionManager {
 
     getChanges(before, after, tx) {
         const manager = this._manager(tx);
+
         const oldSnapshot = before === null ? null : manager.getSnapshot(before.getData()),
             newSnapshot = after === null ? null : manager.getSnapshot(after.getData());
 

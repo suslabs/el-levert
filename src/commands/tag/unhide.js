@@ -59,7 +59,9 @@ class TagUnhideCommand {
         }
 
         try {
-            await getClient().tagManager.unhide(tag, false, this.parentCmd.getMutationOptions(ctx));
+            await getClient().tagManager.unhide(tag, false, {
+                actor: ctx.msg.author.id
+            });
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;

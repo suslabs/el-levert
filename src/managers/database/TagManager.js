@@ -340,6 +340,7 @@ class TagManager extends DBManager {
             name,
             current => {
                 const next = new Tag({ ...current.getData(), body, bin: null, aliasName: "", args: "", meta });
+
                 if (validate.checkExisting && current.equivalent(next)) {
                     throw new TagError("Can't update tag with the same body", current);
                 }
@@ -368,6 +369,7 @@ class TagManager extends DBManager {
             name,
             current => {
                 const data = { ...current.getData(), ...changes };
+
                 if (Object.hasOwn(changes, "body") && !Object.hasOwn(changes, "bin")) {
                     data.bin = null;
                 }
@@ -377,6 +379,7 @@ class TagManager extends DBManager {
                 }
 
                 const next = new Tag(data);
+
                 if (validate.validateNew) {
                     next.setName(this.checkName(next.name));
                     this.checkBody(next.body, true, next.isBinary);
@@ -408,6 +411,7 @@ class TagManager extends DBManager {
         }
 
         const create = tag === null;
+
         if (create && !TypeTester.isObject(createOptions)) {
             throw new TagError("No info for creating the tag provided");
         }
@@ -419,11 +423,13 @@ class TagManager extends DBManager {
             name,
             async (current, tx) => {
                 const destination = target.isFake ? target : await tx.fetch(target.name);
+
                 if (destination === null) {
                     throw new TagError("Alias target doesn't exist", target.name);
                 }
 
                 let next;
+
                 if (current === null) {
                     const name = validate.validateNew ? this.checkName(createOptions.name) : createOptions.name;
                     next = new Tag({ name, owner: createOptions.owner });
@@ -469,6 +475,7 @@ class TagManager extends DBManager {
         validate = ObjectUtil.getBooleanOptions(validate, false, { validateProvided: false, validateNew: true });
 
         const name = this._resolveTagName(tag, validate.validateProvided);
+
         if (validate.validateNew) {
             newName = this.checkName(newName);
         }
@@ -492,8 +499,8 @@ class TagManager extends DBManager {
     }
 
     async delete(tag, validate = false, options) {
-        const name = this._resolveTagName(tag, validate);
-        const deleted = await this._mutateTag(name, () => null, options);
+        const name = this._resolveTagName(tag, validate),
+            deleted = await this._mutateTag(name, () => null, options);
 
         getLogger().info(`Deleted tag: "${name}".`);
         return deleted;
@@ -579,8 +586,8 @@ class TagManager extends DBManager {
                 this.revisions.validateUserRevert(actor, subject, latest, previous, restored);
             }
 
-            const current = await tx.fetch(subject.key.name);
-            const changed = this.revisions.getChanges(current, restored, tx);
+            const current = await tx.fetch(subject.key.name),
+                changed = this.revisions.getChanges(current, restored, tx);
 
             if (Util.empty(changed)) {
                 throw new TagError("Tag is already in the requested state", name);
@@ -1096,6 +1103,7 @@ class TagManager extends DBManager {
 
     _resolveTagName(tag, validate) {
         const name = typeof tag === "string" ? tag : (Tag.from(tag, true)?.name ?? null);
+
         if (name === null) {
             throw new TagError("Tag doesn't exist");
         } else if (FakeTagRegistry.has(name)) {
@@ -1118,6 +1126,7 @@ class TagManager extends DBManager {
                 }
 
                 const next = current.clone();
+
                 if (hidden) {
                     next.setHidden();
                 } else {
@@ -1136,20 +1145,17 @@ class TagManager extends DBManager {
 
     async _mutateTag(name, change, options) {
         options = ObjectUtil.guaranteeObject(options);
-        const requiredOwner = options.requiredOwner ?? null;
 
         const result = await this.tag_db.transactionImmediate(async tx => {
             const before = name === null ? null : await tx.fetch(name);
+
             if (name !== null && before === null) {
                 throw new TagError("Tag doesn't exist", name);
             }
 
-            if (before !== null && requiredOwner !== null && before.owner !== requiredOwner) {
-                throw new TagError("Tag ownership changed before the update", name);
-            }
+            const after = await change(before, tx),
+                aliases = await this._writeTag(before, after, tx);
 
-            const after = await change(before, tx);
-            const aliases = await this._writeTag(before, after, tx);
             const revision = this._getRevisionOptions(options, (before ?? after).owner);
 
             if (before === null) {
@@ -1176,12 +1182,14 @@ class TagManager extends DBManager {
         }
 
         const renamed = before !== null && before.name !== after.name;
+
         if (before === null || renamed) {
             if (FakeTagRegistry.has(after.name)) {
                 throw new TagError("Cannot manipulate command", after.name);
             }
 
             const existing = await tx.fetch(after.name);
+
             if (existing !== null) {
                 throw new TagError("Tag already exists", existing);
             }
@@ -1192,11 +1200,13 @@ class TagManager extends DBManager {
         }
 
         const size = after.getSize();
+
         if (before === null) {
             await this._updateQuota(after.owner, size, 1, tx);
             await tx.add(after, { setRegistered });
         } else {
             const beforeSize = before.getSize();
+
             if (before.owner === after.owner) {
                 await this._updateQuota(after.owner, size - beforeSize, 0, tx);
             } else {

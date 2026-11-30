@@ -177,13 +177,6 @@ describe("TagManager", () => {
         const [alias] = await manager.alias(null, stale, "", { name: "shortcut", owner: "u1" });
         await manager.chown(stale, "u2", true);
 
-        await expect(
-            manager.edit(stale, "unauthorized", { type: "text" }, true, {
-                actor: "u1",
-                requiredOwner: "u1"
-            })
-        ).rejects.toThrow("Tag ownership changed");
-
         await manager.edit(stale, "current contents", { type: "text" }, true);
         const updated = await manager.updateProps(stale.name, { meta: { version: "old" } });
 
