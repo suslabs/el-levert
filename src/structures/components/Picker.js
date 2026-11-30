@@ -14,6 +14,7 @@ class Picker {
 
     constructor(onPick, options) {
         options = ObjectUtil.guaranteeObject(options);
+
         this.onPick = onPick;
         this.getLabel = options.getLabel ?? null;
 

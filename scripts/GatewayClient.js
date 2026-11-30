@@ -326,11 +326,11 @@ class GatewayClient extends EventEmitter {
             digits: 2
         });
 
-        const logMsg = isRateLimited
-            ? `Rate limit exceeded. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`
-            : `Disconnected. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`;
+        const reason = isRateLimited ? "Rate limit exceeded" : "Disconnected";
 
-        console.log(logMsg);
+        console.log(
+            `${reason}. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`
+        );
 
         this._reconnectTimeout = setTimeout(() => {
             this.connect(true);
@@ -424,9 +424,11 @@ class GatewayClient extends EventEmitter {
             return;
         }
 
+        const msPerSecond = Util.durationSeconds.second / Util.durationSeconds.milli;
+
         for (;;) {
             const now = Date.now(),
-                elapsed = (now - this._lastRefillTime) / 1000;
+                elapsed = (now - this._lastRefillTime) / msPerSecond;
 
             const toAdd = Math.floor(elapsed * this.maxRPS);
 
@@ -439,7 +441,7 @@ class GatewayClient extends EventEmitter {
                 this._tokens--;
                 return;
             } else {
-                const refillDelay = 1000 / this.maxRPS;
+                const refillDelay = msPerSecond / this.maxRPS;
                 await this.constructor.delay(refillDelay);
             }
         }

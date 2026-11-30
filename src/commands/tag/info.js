@@ -147,8 +147,9 @@ class TagInfoCommand {
             };
         }
 
-        const raw = mode === "raw",
-            info = await tag.getInfo(raw),
+        const raw = mode === "raw";
+
+        const info = await tag.getInfo(raw),
             infoJson = JSON.stringify(info, undefined, 4);
 
         if (infoJson.length + 10 > getClient().commandHandler.outCharLimit) {

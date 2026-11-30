@@ -46,8 +46,9 @@ class DiscordReplyDelivery {
             return await this._sendInteractionReply(interaction, data, options);
         }
 
-        const replies = [],
-            replyOptions = { ...options, fetchMessage: true };
+        const replies = [];
+
+        const replyOptions = { ...options, fetchMessage: true };
 
         for (const item of data) {
             const followUp = !Util.empty(replies);

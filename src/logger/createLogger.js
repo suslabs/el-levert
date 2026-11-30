@@ -47,6 +47,7 @@ function getDefaultMeta(config) {
 
 function createLogger(config) {
     const level = config.level ?? process.env.LOG_LEVEL ?? "debug";
+
     const transports = [];
 
     if (config.filename != null) {

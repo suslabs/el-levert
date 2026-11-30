@@ -54,14 +54,12 @@ function stringifyEmbeds(embeds, options) {
 }
 
 async function fetchDiscordMessage(channelId, messageId) {
-    const client = getClient();
-
-    if (client === null || !Util.nonemptyString(channelId)) {
+    if (!Util.nonemptyString(channelId)) {
         return null;
     }
 
     try {
-        return await client.fetchMessage(channelId, messageId);
+        return (await getClient()?.fetchMessage(channelId, messageId)) ?? null;
     } catch {
         return null;
     }

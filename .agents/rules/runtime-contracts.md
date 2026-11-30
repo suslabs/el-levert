@@ -15,5 +15,5 @@ version: 1.0.0
 - Validate external input where it enters the system. Pass the validated representation to downstream handlers. Keep domain-specific checks with the code that interprets that input.
 - Normalize optional argument objects at entry and apply defaults once. Subsequent code reads the guaranteed options object directly. Reserve optional chaining for actual optional values inside it. Reuse the established owner for repeated preparation, dispatch, and response resolution.
 - Keep permission decisions at their policy boundary. Pass audit attribution to persistence separately from authorization. Preserve the distinction between invoking author, interaction actor, and session owner.
-- Call `getLogger()` where logging occurs. Do not store its result in a local variable or field.
+- Call the runtime singleton getters `getClient()`, `getConfig()`, and `getLogger()` at the point of use. Never bind an entire returned singleton to a variable or field, even within one function. Bind a specific collaborator or settings section when reused, such as `const tagManager = getClient().tagManager`. Call `getLogger()` where logging occurs. Keep explicitly passed loggers at the lower-level client and global error handler boundaries.
 - Do not set embed titles. Message `content` is the header; follow existing title-free embed patterns.

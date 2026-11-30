@@ -122,9 +122,9 @@ class AIReplyView extends InteractiveView {
     }
 
     renderError(err) {
-        const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor),
-            limit = AIReplyView._getDescriptionLimit(embed);
+        const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor);
 
+        const limit = AIReplyView._getDescriptionLimit(embed);
         embed.setDescription(AIReplyView._fitText(AIReplyView._formatError(err), limit));
 
         return this._createPayload([embed]);
@@ -336,9 +336,9 @@ class AIReplyView extends InteractiveView {
         const statusText = AIReplyView._formatStatuses(phase, steps).slice(-AIReplyView.maxStatusLines).join("\n"),
             preview = AIReplyView._formatPreview(text, finishing);
 
-        const embed = this._createEmbed(`${this.name} - ${phase}...`),
-            limit = AIReplyView._getDescriptionLimit(embed);
+        const embed = this._createEmbed(`${this.name} - ${phase}...`);
 
+        const limit = AIReplyView._getDescriptionLimit(embed);
         embed.setDescription(AIReplyView._fitText(AIUtil.joinSections(statusText, preview), limit));
 
         return this._createPayload([embed], [this.controls.renderCancelRow()]);

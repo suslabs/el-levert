@@ -106,6 +106,7 @@ class AIReplyControls {
 
     async _hideButtonsWhile(callback) {
         const { session } = this.view;
+
         const delivery = getClient().replyDelivery;
 
         await delivery.editMessage(session, { components: [] });

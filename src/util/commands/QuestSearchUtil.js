@@ -24,11 +24,9 @@ class QuestSearchUtil {
             return QuestbookUtil.formatQuest(book, mode, Util.first(quests));
         }
 
-        const usage = inlineCode(`${getConfig().cmdPrefix}${QuestSearchUtil.commandName} ${book.name} <id>`);
-
-        const header = `${getEmoji("info")} Found **${Util.formatNumber(quests.length)}** quests.`;
-
-        const footer = QuestbookUtil.formatBook(book, mode);
+        const usage = inlineCode(`${getConfig().cmdPrefix}${QuestSearchUtil.commandName} ${book.name} <id>`),
+            header = `${getEmoji("info")} Found **${Util.formatNumber(quests.length)}** quests.`,
+            footer = QuestbookUtil.formatBook(book, mode);
 
         return await new ListDetail({
             items: quests,

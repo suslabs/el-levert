@@ -52,12 +52,11 @@ class MessageHistoryTool extends AITool {
     }
 
     async formatMessages(msgs) {
-        const client = getClient(),
-            rawAttachments = msgs.map(msg => DiscordUtil.getAttachmentUrls(msg));
+        const rawAttachments = msgs.map(msg => DiscordUtil.getAttachmentUrls(msg));
 
         const [contents, refreshedUrls] = await Promise.all([
-            client.refreshAttachmentText(msgs.map(msg => msg.content ?? "")),
-            client.refreshExpiredAttachmentUrls(rawAttachments.flat())
+            getClient().refreshAttachmentText(msgs.map(msg => msg.content ?? "")),
+            getClient().refreshExpiredAttachmentUrls(rawAttachments.flat())
         ]);
 
         let urlOffset = 0;

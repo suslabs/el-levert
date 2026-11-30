@@ -21,15 +21,10 @@ function hasReplies(replies) {
 class MessageHandler extends Handler {
     static get rateLimiter() {
         if (this._rateLimiter === null) {
-            const config = getConfig();
+            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig() ?? {};
 
-            if (config != null) {
-                const limit = config.commandRateLimit,
-                    window = config.commandRateLimitWindow;
-
-                if (limit > 0 && window > 0) {
-                    this._rateLimiter = new RateLimiter(limit, window);
-                }
+            if (limit > 0 && window > 0) {
+                this._rateLimiter = new RateLimiter(limit, window);
             }
         }
 

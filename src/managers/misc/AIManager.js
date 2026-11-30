@@ -57,8 +57,7 @@ class AIManager extends Manager {
     }
 
     async load() {
-        const config = getConfig(),
-            aiConfig = config.ai;
+        const aiConfig = getConfig().ai;
 
         this.maxSteps = Util.normalizeLimit(aiConfig.maxSteps);
         this.quickMaxSteps = aiConfig.quickMaxSteps;
@@ -106,7 +105,7 @@ class AIManager extends Manager {
         this.http = http;
         this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
         this.conversations = new TimedStore({
-            ttl: config.interactionTimeout,
+            ttl: getConfig().interactionTimeout,
             sweepInterval: AIManager.conversationSweepInterval
         });
 
