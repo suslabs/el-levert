@@ -2,7 +2,7 @@ import { escapeMarkdown } from "discord.js";
 
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 

@@ -3,7 +3,7 @@ import { EmbedBuilder } from "discord.js";
 import TagManager from "../../managers/database/TagManager.js";
 
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
@@ -207,7 +207,10 @@ class TagLeaderboardCommand {
                     defaultLimit: TagLeaderboardCommand.defaultLimit,
                     maxLimit: TagLeaderboardCommand.maxLimit,
 
-                    fetch: page => getClient().tagManager.userLeaderboard(filter, page),
+                    fetch: async request => {
+                        const stats = await getClient().tagManager.userLeaderboard(filter, request);
+                        return stats ?? { items: [], totalCount: 0 };
+                    },
 
                     render: (items, { page, pageSize }) => {
                         const startIndex = (page - 1) * pageSize,

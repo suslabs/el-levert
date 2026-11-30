@@ -174,8 +174,8 @@ class AISession {
         let text = content;
 
         if (typeof content !== "string") {
-            const data = ArrayUtil.toBuffer(content);
-            text = isUtf8(data) ? data.toString("utf8") : "";
+            content = ArrayUtil.toBuffer(content);
+            text = isUtf8(content) ? content.toString("utf8") : "";
         }
 
         if (getClient().aiManager.promptGuard.contains([name, text])) {

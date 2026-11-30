@@ -1,13 +1,13 @@
-function defaultReplyValue(data) {
+function defaultReplyValue(data, id = "reply-1") {
     const content = typeof data === "string" ? data : (data?.content ?? "");
 
     return Promise.resolve({
-        id: "reply-1",
+        id,
         content,
         embeds: data?.embeds ?? [],
         files: data?.files ?? [],
         components: data?.components ?? [],
-        edit: async next => defaultReplyValue(next),
+        edit: async next => defaultReplyValue({ ...data, ...next }, id),
         delete: async () => undefined
     });
 }
@@ -137,4 +137,87 @@ function createDiscordMessage(content, overrides = {}) {
     };
 }
 
-export { createDiscordChannel, createDiscordMember, createDiscordMessage, createDiscordUser, defaultReplyValue };
+function createDiscordInteraction(customId, options = {}) {
+    const user = options.user ?? createDiscordUser(),
+        message = options.message ?? null,
+        fields = options.fields ?? null;
+
+    const calls = [];
+    const followUps = new Map();
+    let response = null;
+
+    const interaction = {
+        customId,
+        user,
+        message,
+        fields,
+        calls,
+        replied: false,
+        deferred: false,
+        isMessageComponent: () => fields === null,
+        isModalSubmit: () => fields !== null,
+        isRepliable: () => true,
+        webhook: {
+            async editMessage(id, data) {
+                calls.push(["webhook.editMessage", id, data]);
+                const message = await followUps.get(id).edit(data);
+                followUps.set(id, message);
+                return message;
+            }
+        },
+        async reply(data) {
+            calls.push(["reply", data]);
+            response = await defaultReplyValue(data, options.replyId ?? "interaction-reply");
+            interaction.replied = true;
+            return data.withResponse ? { resource: { message: response } } : { interaction };
+        },
+        async deferReply(data) {
+            calls.push(["deferReply", data]);
+            interaction.deferred = true;
+        },
+        async deferUpdate() {
+            calls.push(["deferUpdate"]);
+            response = message;
+            interaction.deferred = true;
+        },
+        async update(data) {
+            calls.push(["update", data]);
+            response = await message.edit(data);
+            interaction.replied = true;
+            return data.withResponse ? { resource: { message: response } } : { interaction };
+        },
+        async editReply(data) {
+            calls.push(["editReply", data]);
+            response =
+                response === null
+                    ? await defaultReplyValue(data, options.replyId ?? "interaction-reply")
+                    : await response.edit(data);
+            interaction.replied = true;
+            return response;
+        },
+        async followUp(data) {
+            calls.push(["followUp", data]);
+            const msg = await defaultReplyValue(data, options.replyId ?? `interaction-follow-up-${followUps.size}`);
+            followUps.set(msg.id, msg);
+            return msg;
+        },
+        async fetchReply() {
+            return response;
+        },
+        async showModal(modal) {
+            calls.push(["showModal", modal]);
+            interaction.replied = true;
+        }
+    };
+
+    return interaction;
+}
+
+export {
+    createDiscordChannel,
+    createDiscordInteraction,
+    createDiscordMember,
+    createDiscordMessage,
+    createDiscordUser,
+    defaultReplyValue
+};

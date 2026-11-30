@@ -31,6 +31,7 @@ import UtilError from "../errors/UtilError.js";
 let DiscordUtil = {
     msgCharLimit: 2000,
     msgFileLimit: 10,
+    msgEmbedLimit: 10,
     embedCharLimit: 4096,
 
     readMessagePermissions: PermissionsBitField.Flags.ViewChannel | PermissionsBitField.Flags.ReadMessageHistory,
@@ -963,13 +964,7 @@ let DiscordUtil = {
 
         let oversized = options.oversized;
 
-        if (oversized === true) {
-            oversized = DiscordUtil.embedOverSizeLimit(embedData, charLimit, lineLimit, {
-                areas: EmbedCountAreas.body
-            });
-        }
-
-        if (oversized == null) {
+        if (oversized === true || oversized == null) {
             oversized = DiscordUtil.embedOverSizeLimit(embedData, charLimit, lineLimit, {
                 areas: EmbedCountAreas.body
             });
@@ -988,6 +983,40 @@ let DiscordUtil = {
             })
         ) {
             delete embedData.fields;
+        }
+
+        const max = DiscordUtil.embedLimits;
+        const tight = { tight: true };
+
+        if (typeof embedData.title === "string" && embedData.title.length > max.title) {
+            embedData.title = Util.trimString(embedData.title, max.title, null, tight);
+        }
+
+        if (typeof embedData.description === "string" && embedData.description.length > max.description) {
+            embedData.description = Util.trimString(embedData.description, max.description, null, tight);
+        }
+
+        if (embedData.author != null && embedData.author.name.length > max.author) {
+            embedData.author = {
+                ...embedData.author,
+                name: Util.trimString(embedData.author.name, max.author, null, tight)
+            };
+        }
+
+        if (embedData.footer != null && embedData.footer.text.length > max.footer) {
+            embedData.footer = {
+                ...embedData.footer,
+                text: Util.trimString(embedData.footer.text, max.footer, null, tight)
+            };
+        }
+
+        if (Array.isArray(embedData.fields)) {
+            embedData.fields = embedData.fields.slice(0, max.fields).map(field => {
+                const name = Util.trimString(field.name, max.fieldName, null, tight),
+                    value = Util.trimString(field.value, max.fieldValue, null, tight);
+
+                return name === field.name && value === field.value ? field : { ...field, name, value };
+            });
         }
 
         return embedData;

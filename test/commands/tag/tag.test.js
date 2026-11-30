@@ -55,13 +55,10 @@ describe("tag command", () => {
             "Created tag **alpine**"
         );
 
-        await expect(executeCommand(command, "alpha", { msg })).resolves.toEqual([
-            "body one",
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ]);
+        await expect(executeCommand(command, "alpha", { msg })).resolves.toEqual({
+            data: "body one",
+            options: { useConfigLimits: true }
+        });
 
         const missing = await executeCommand(command, "alpah", { msg });
         expect(missing).toContain("doesn't exist");
@@ -397,23 +394,14 @@ describe("Merged Branch Coverage", () => {
             vi.spyOn(runtime.client.tagManager, "execute").mockResolvedValueOnce("https://example.com/watch?v=1");
             vi.spyOn(runtime.client.previewHandler, "canPreview").mockReturnValueOnce(true);
             vi.spyOn(runtime.client.previewHandler, "generatePreview").mockResolvedValueOnce({
-                title: "preview"
+                description: "preview"
             });
             vi.spyOn(runtime.client.previewHandler, "removeLink").mockReturnValueOnce("");
 
-            expect(await run("alpha")).toEqual([
-                {
-                    embeds: [
-                        {
-                            title: "preview"
-                        }
-                    ]
-                },
-                {
-                    type: "options",
-                    limitType: "none"
-                }
-            ]);
+            expect(await run("alpha")).toEqual({
+                data: { embeds: [{ description: "preview" }] },
+                options: { limitType: "none" }
+            });
 
             vi.spyOn(runtime.client.tagManager, "fetch").mockResolvedValueOnce(alpha);
             vi.spyOn(runtime.client.tagManager, "execute").mockResolvedValueOnce("https://example.com/watch?v=2");
@@ -422,13 +410,10 @@ describe("Merged Branch Coverage", () => {
                 new Error("Preview failed")
             );
 
-            expect(await run("alpha")).toEqual([
-                "https://example.com/watch?v=2",
-                {
-                    type: "options",
-                    limitType: "none"
-                }
-            ]);
+            expect(await run("alpha")).toEqual({
+                data: "https://example.com/watch?v=2",
+                options: { limitType: "none" }
+            });
         });
 
         test("uses the explicit debug prefix in user inspector mode and edits the attach reply", async () => {
@@ -799,13 +784,7 @@ describe("Merged Branch Coverage", () => {
 
             vi.spyOn(runtime.client.tagManager, "random").mockResolvedValueOnce("alpha");
             const randomOut = await run("random alp");
-            expect(randomOut).toEqual([
-                "body",
-                {
-                    type: "options",
-                    useConfigLimits: true
-                }
-            ]);
+            expect(randomOut).toEqual({ data: "body", options: { useConfigLimits: true } });
 
             expect(await run("leaderboard")).toContain("<count|size|uses|user>");
             expect(await run("leaderboard nope")).toContain("has **no** tags");

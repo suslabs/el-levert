@@ -30,13 +30,7 @@ describe("admin_eval command", () => {
 
         const out = await executeCommand(command, "`1 + 1`", { msg });
 
-        expect(out).toEqual([
-            "2",
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ]);
+        expect(out).toEqual({ data: "2", options: { useConfigLimits: true } });
     });
 
     test("returns parser errors from evalBase unchanged", async () => {

@@ -21,6 +21,7 @@ const askerId = "100000000000000001",
     clickerId = "100000000000000002";
 
 let runtime, server;
+let responseIndex = 0;
 
 afterEach(async () => {
     await cleanupRuntime(runtime);
@@ -152,42 +153,42 @@ async function loadQuestbooks(configs) {
     await runtime.client.questbookManager.load();
 }
 
-function createSentMessage(id) {
+function createSentMessage(id, onEdit) {
     const msg = {
         id,
         guild: { id: "guild-1", name: "Test Guild" },
         channel: { id: "channel-1" },
+        content: "",
+        embeds: [],
+        components: [],
         payloads: [],
-        edit: async data => (msg.payloads.push(data), msg)
+        edit: async data => {
+            msg.payloads.push(data);
+            onEdit?.(data);
+            return Object.assign(msg, data);
+        }
     };
 
     return msg;
 }
 
 function createRecorder() {
-    const sent = [],
-        msg = createSentMessage("answer-1");
+    const sent = [];
+    const msg = createSentMessage(`answer-${++responseIndex}`, data => sent.push(data));
 
     let replies = 0;
 
-    const send = data => {
+    const send = async data => {
         replies++;
         sent.push(data);
 
-        return msg;
-    };
-
-    const handler = {
-        reply: async (_, data) => send(data),
-        contextReply: async (_, data) => send(data),
-        editFromContext: async (_, data) => (sent.push(data), msg),
-        getReply: () => null
+        return Object.assign(msg, data);
     };
 
     return {
         sent,
         msg,
-        handler,
+        send,
         get replies() {
             return replies;
         }
@@ -202,17 +203,23 @@ function createAskContext(question, recorder, overrides = {}) {
             roles: { cache: new Map([["role-1", { id: "role-1", name: "Member" }]]) }
         });
 
-    const msg = createDiscordMessage(`%a ${question}`, { author, member, ...overrides });
+    const msg = createDiscordMessage(`%a ${question}`, {
+        id: `question-${recorder.msg.id}`,
+        author,
+        member,
+        reply: recorder.send,
+        ...overrides
+    });
 
     return createDiscordCommandContext(getCommand(runtime, "a"), question, {
         msg,
-        handler: recorder.handler,
+        handler: runtime.client.commandHandler,
         replyMsg: overrides.replyMsg
     });
 }
 
 function createClick(customId, user, message) {
-    const reply = createSentMessage("followup-1");
+    const reply = createSentMessage(`${message.id}-followup`);
 
     const interaction = {
         customId,
@@ -237,20 +244,21 @@ function createClick(customId, user, message) {
         update: async data => {
             interaction.replied = true;
             message.payloads.push(data);
-
-            return message;
+            Object.assign(message, data);
+            return data.withResponse ? { resource: { message } } : { interaction };
         },
         reply: async data => {
             interaction.replied = true;
             reply.payloads.push(data);
-
-            return reply;
+            Object.assign(reply, data);
+            return data.withResponse ? { resource: { message: reply } } : { interaction };
         },
         editReply: async data => {
             const target = interaction.updated ? message : reply;
             target.payloads.push(data);
 
-            return target;
+            interaction.replied = true;
+            return Object.assign(target, data);
         }
     };
 
@@ -402,7 +410,7 @@ describe("a command", () => {
         expect(embedOf(payloads.at(-1)).description).toBe("More details.");
         expect(payloads.at(-1).components).toEqual([]);
 
-        const [hidden, restored] = recorder.msg.payloads;
+        const [hidden, restored] = recorder.msg.payloads.slice(-2);
 
         expect(hidden).toEqual({ components: [] });
         expect(restored.components.flatMap(row => row.toJSON().components).map(button => button.label)).toEqual([
@@ -424,7 +432,7 @@ describe("a command", () => {
         await runtime.client.interactionHandler.execute(other.interaction);
 
         expect(bodies).toHaveLength(1);
-        expect(other.reply.payloads[0].content).toContain("Only the command caller");
+        expect(other.reply.payloads[0].content).toContain("Only the owner");
 
         const asker = createClick(button.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
         await expect(runtime.client.interactionHandler.execute(asker.interaction)).resolves.toBe(true);
@@ -448,7 +456,7 @@ describe("a command", () => {
 
         expect(click.reply.payloads).toEqual([]);
 
-        const thinking = Util.first(recorder.msg.payloads);
+        const thinking = recorder.msg.payloads.at(-2);
 
         expect(buttonsOf(thinking).map(button => button.label)).toEqual(["Cancel"]);
         expect(thinking.attachments).toEqual([]);
@@ -473,7 +481,7 @@ describe("a command", () => {
         expect(click.reply.payloads.map(payload => payload.content)).toEqual([`<@${clickerId}>`, `<@${clickerId}>`]);
         expect(Util.first(click.reply.payloads).allowedMentions.users).toEqual([clickerId]);
 
-        const [hidden, restored] = recorder.msg.payloads;
+        const [hidden, restored] = recorder.msg.payloads.slice(-2);
 
         expect(hidden).toEqual({ components: [] });
         expect(buttonsOf(restored).map(restoredButton => restoredButton.label)).toEqual(["1"]);
@@ -612,6 +620,10 @@ describe("a command", () => {
         const guild = {
             id: "guild-1",
             name: "Test Guild",
+            members: {
+                me: null,
+                fetch: async id => createDiscordMember(createDiscordUser({ id }), { guildId: "guild-1" })
+            },
             channels: {
                 cache: new Map([
                     ["channel-1", makeChannel("channel-1", "general", true)],
@@ -1111,7 +1123,9 @@ describe("a command", () => {
 
         expect(bodies).toHaveLength(1);
         expect(recorder.sent).toHaveLength(1);
-        expect(recorder.sent[0]).toMatch(/You are asking too fast\. Please slow down! \(\*\*\d+s\*\*\)/);
+        expect(Util.first(recorder.sent).content).toMatch(
+            /You are asking too fast\. Please slow down! \(\*\*\d+s\*\*\)/
+        );
     });
 
     test("posts the answer without buttons when it has no follow-ups block", async () => {
@@ -1297,13 +1311,10 @@ describe("a command", () => {
             getLanguage: language => language ?? "en"
         });
 
-        manager.webSearcher = {
-            available: true,
-            search: async query => {
-                lookups.web.push(query);
-                return { query, results: [{ title: "Tung Tung Tung Sahur meme", url: "https://example.test/tung" }] };
-            }
-        };
+        vi.spyOn(manager.webSearcher, "search").mockImplementation(async query => {
+            lookups.web.push(query);
+            return { query, results: [{ title: "Tung Tung Tung Sahur meme", url: "https://example.test/tung" }] };
+        });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("who is tung tung tung shaur", recorder));
@@ -1337,10 +1348,10 @@ describe("a command", () => {
 
         const bodies = await setup(script);
 
-        runtime.client.aiManager.webSearcher = {
-            available: true,
-            search: async query => ({ query, results: [] })
-        };
+        vi.spyOn(runtime.client.aiManager.webSearcher, "search").mockImplementation(async query => ({
+            query,
+            results: []
+        }));
 
         await getCommand(runtime, "a").handler(createAskContext("who created nomifactory", createRecorder()));
 
@@ -1361,13 +1372,10 @@ describe("a command", () => {
         const script = [answer(["Steel is made in the **EBF**."])];
         const bodies = await setup(script, { triage: () => triage("research", "") });
 
-        runtime.client.aiManager.webSearcher = {
-            available: true,
-            search: async query => {
-                searches.push(query);
-                return { query, results: [] };
-            }
-        };
+        vi.spyOn(runtime.client.aiManager.webSearcher, "search").mockImplementation(async query => {
+            searches.push(query);
+            return { query, results: [] };
+        });
 
         await getCommand(runtime, "a").handler(
             createAskContext("what is steel used for in nomifactory", createRecorder())
@@ -1435,7 +1443,7 @@ describe("a command", () => {
         const other = createClick(cancel.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
         await runtime.client.interactionHandler.execute(other.interaction);
 
-        expect(other.reply.payloads[0].content).toContain("Only the command caller");
+        expect(other.reply.payloads[0].content).toContain("Only the owner");
 
         const asker = createClick(cancel.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
         await expect(runtime.client.interactionHandler.execute(asker.interaction)).resolves.toBe(true);
@@ -2213,7 +2221,7 @@ describe("a command", () => {
         const [button] = buttonsOf(final),
             session = runtime.client.interactionHandler.getSession(button.custom_id.split(":").at(-1));
 
-        expect(session.component.conversation.turns.at(-1)).toMatchObject({ role: "model", expert: true });
+        expect(session.view.controls.conversation.turns.at(-1)).toMatchObject({ role: "model", expert: true });
     });
 
     test("passes recipe roles and merged variants through and shows the recipe card", async () => {
@@ -2484,11 +2492,11 @@ describe("a command", () => {
 
         const payload = recorder.sent.at(-1);
         expect(payload.files.map(file => file.name).sort()).toEqual(["diagram_head_blocked.jpg", "diagram_ok.png"]);
-        expect(payload.embeds.map(embed => embed.data.image.url).sort()).toEqual([
+        expect(payload.embeds.map(embed => embed.image.url).sort()).toEqual([
             "attachment://diagram_head_blocked.jpg",
             "attachment://diagram_ok.png"
         ]);
-        expect(payload.embeds[0].data.url).toBeUndefined();
+        expect(payload.embeds[0].url).toBeUndefined();
     });
 
     test("reports that AI is unavailable when AIManager failed to initialize", async () => {

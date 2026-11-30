@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import Reminder from "../../../src/structures/Reminder.js";
+import Util from "../../../src/util/Util.js";
+
+import { createDiscordInteraction, createDiscordUser } from "../../helpers/discordStubs.js";
 
 import {
     cleanupRuntime,
@@ -10,19 +12,20 @@ import {
     executeCommand
 } from "../../helpers/commandHarness.js";
 
+const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+
 let runtime;
 let msg;
-let CommandContext;
-let SnoozePrompt;
+let CommandContext, SnoozePrompt;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true,
         loadVMs: false
     });
-    msg = createCommandMessage("%reminder snooze");
     ({ default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js"));
-    ({ default: SnoozePrompt } = await import("../../../src/structures/interaction/components/SnoozePrompt.js"));
+    ({ default: SnoozePrompt } = await import("../../../src/structures/views/SnoozePrompt.js"));
+    msg = createCommandMessage("%reminder snooze");
 });
 
 afterEach(async () => {
@@ -40,7 +43,7 @@ describe("reminder snooze command", () => {
             "You don't have any reminders to snooze."
         );
 
-        await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "Pay bill", false);
+        await runtime.client.reminderManager.add(msg.author.id, Date.now() + minute, "Pay bill", false);
 
         const out = await executeCommand(command, "snooze 15m", { msg });
         expect(out).toContain("Reminder snoozed until");
@@ -56,123 +59,94 @@ describe("reminder snooze command", () => {
     test("creates a valid session with clonable CommandContext and handles snooze button interactions", async () => {
         const reminder = await runtime.client.reminderManager.add(
             msg.author.id,
-            Date.now() + 60_000,
+            Date.now() + minute,
             "Clean room",
             false
         );
 
-        const prompt = new SnoozePrompt(reminder, msg.author),
-            session = prompt.createSession(new CommandContext({ author: msg.author }));
+        const prompt = new SnoozePrompt(reminder, msg.author);
+        const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
+        const { session } = prompt;
 
-        expect(session.context.constructor.name).toBe("CommandContext");
-        expect(typeof session.context.clone).toBe("function");
-
-        const clonedContext = session.context.clone({ isAuthor: true });
-        expect(clonedContext.constructor.name).toBe("CommandContext");
-
-        const replySpy = vi.fn().mockResolvedValue(true);
-        const interaction = {
-            isMessageComponent: () => true,
-            isModalSubmit: () => false,
-            customId: `snooze:5m:${session.id}`,
+        expect(session.context).toBeInstanceOf(CommandContext);
+        expect(session.message).toBe(sent);
+        const interaction = createDiscordInteraction(`snooze:5m:${session.id}`, {
             user: msg.author,
-            replied: false,
-            deferred: false,
-            reply: replySpy
-        };
+            message: sent
+        });
 
         const result = await runtime.client.interactionHandler.execute(interaction);
         expect(result).toBe(true);
-        expect(replySpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                content: expect.stringContaining("Reminder snoozed until"),
-                ephemeral: true
-            })
-        );
-        expect(replySpy.mock.calls[0][0].content).not.toContain("Clean room");
+        expect(interaction.calls).toEqual([
+            [
+                "reply",
+                expect.objectContaining({ content: expect.stringContaining("Reminder snoozed until"), ephemeral: true })
+            ]
+        ]);
+        expect(interaction.calls[0][1].content).not.toContain("Clean room");
         expect(session.active).toBe(false);
     });
 
     test("rejects interactions from non-author callers", async () => {
         const reminder = await runtime.client.reminderManager.add(
             msg.author.id,
-            Date.now() + 60_000,
+            Date.now() + minute,
             "Clean room",
             false
         );
 
-        const prompt = new SnoozePrompt(reminder, msg.author),
-            session = prompt.createSession(new CommandContext({ author: msg.author }));
-        const replyMock = vi.fn().mockResolvedValue(true);
-
-        const interaction = {
-            isMessageComponent: () => true,
-            isModalSubmit: () => false,
-            customId: `snooze:5m:${session.id}`,
-            user: { id: "intruder-user" },
-            replied: false,
-            deferred: false,
-            reply: replyMock
-        };
+        const prompt = new SnoozePrompt(reminder, msg.author);
+        const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
+        const { session } = prompt;
+        const interaction = createDiscordInteraction(`snooze:5m:${session.id}`, {
+            user: createDiscordUser({ id: "intruder-user" }),
+            message: sent
+        });
 
         const result = await runtime.client.interactionHandler.execute(interaction);
         expect(result).toBe(true);
-        expect(replyMock).toHaveBeenCalledWith(
-            expect.objectContaining({
-                content: expect.stringContaining("Only the command caller can interact with this message"),
-                ephemeral: true
-            })
-        );
+        expect(interaction.calls).toEqual([
+            ["reply", expect.objectContaining({ content: expect.stringContaining("Only the owner"), ephemeral: true })]
+        ]);
         expect(session.active).toBe(true);
     });
 
     test("handles custom modal snooze workflow", async () => {
         const reminder = await runtime.client.reminderManager.add(
             msg.author.id,
-            Date.now() + 60_000,
+            Date.now() + minute,
             "Walk dog",
             false
         );
 
-        const prompt = new SnoozePrompt(reminder, msg.author),
-            session = prompt.createSession(new CommandContext({ author: msg.author }));
-        const showModalSpy = vi.fn().mockResolvedValue(true);
-
-        const customButtonInteraction = {
-            isMessageComponent: () => true,
-            isModalSubmit: () => false,
-            customId: `snooze:custom:${session.id}`,
+        const prompt = new SnoozePrompt(reminder, msg.author);
+        const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
+        const { session } = prompt;
+        const customButtonInteraction = createDiscordInteraction(`snooze:custom:${session.id}`, {
             user: msg.author,
-            showModal: showModalSpy
-        };
+            message: sent
+        });
 
         const customResult = await runtime.client.interactionHandler.execute(customButtonInteraction);
         expect(customResult).toBe(true);
-        expect(showModalSpy).toHaveBeenCalledTimes(1);
+        const [kind, modal] = customButtonInteraction.calls[0];
+        expect(kind).toBe("showModal");
 
-        const replySpy = vi.fn().mockResolvedValue(true);
-        const modalSubmitInteraction = {
-            isMessageComponent: () => false,
-            isModalSubmit: () => true,
-            customId: `snooze:modal:${session.id}`,
+        const modalSubmitInteraction = createDiscordInteraction(modal.toJSON().custom_id, {
             user: msg.author,
-            fields: {
-                getTextInputValue: vi.fn().mockReturnValue("45m")
-            },
-            replied: false,
-            deferred: false,
-            reply: replySpy
-        };
+            message: sent,
+            fields: { getTextInputValue: () => "45m" }
+        });
 
         const modalResult = await runtime.client.interactionHandler.execute(modalSubmitInteraction);
         expect(modalResult).toBe(true);
-        expect(replySpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                content: expect.stringContaining("Reminder snoozed until"),
-                ephemeral: true
-            })
-        );
-        expect(replySpy.mock.calls[0][0].content).not.toContain("Walk dog");
+        expect(modalSubmitInteraction.calls).toEqual([
+            [
+                "reply",
+                expect.objectContaining({ content: expect.stringContaining("Reminder snoozed until"), ephemeral: true })
+            ]
+        ]);
+        expect(modalSubmitInteraction.calls[0][1].content).not.toContain("Walk dog");
         expect(session.active).toBe(false);
     });
 });

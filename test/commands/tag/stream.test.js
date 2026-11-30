@@ -92,27 +92,27 @@ describe("tag stream command and fake tag system", () => {
         const command = getCommand(runtime, "tag");
 
         const out1 = await executeCommand(command, "stream source_tag > upper", { msg });
-        expect(out1[0]).toBe("HELLO WORLD");
+        expect(out1.data).toBe("HELLO WORLD");
 
         const out2 = await executeCommand(command, "stream source_tag | upper", { msg });
-        expect(out2[0]).toBe("HELLO WORLD");
+        expect(out2.data).toBe("HELLO WORLD");
 
         const out3 = await executeCommand(command, "pipe source_tag | upper | lower", { msg });
-        expect(out3[0]).toBe("hello world");
+        expect(out3.data).toBe("hello world");
     });
 
     test("forwards input between tags in pipeline", async () => {
         const command = getCommand(runtime, "tag");
 
         const out = await executeCommand(command, "stream source_tag | echo_tag | upper", { msg });
-        expect(out[0]).toBe("HELLO WORLD");
+        expect(out.data).toBe("HELLO WORLD");
     });
 
     test("substitutes $ placeholder in step arguments", async () => {
         const command = getCommand(runtime, "tag");
 
         const out = await executeCommand(command, "stream source_tag | echo_tag prefix $ suffix", { msg });
-        expect(out[0]).toBe("prefix hello world suffix");
+        expect(out.data).toBe("prefix hello world suffix");
     });
 
     test("allows user tags to alias to stream", async () => {
@@ -122,7 +122,7 @@ describe("tag stream command and fake tag system", () => {
         expect(aliasRes).toContain("aliased");
 
         const out = await executeCommand(command, "mychain", { msg });
-        expect(out[0]).toBe("HELLO WORLD");
+        expect(out.data).toBe("HELLO WORLD");
     });
 
     test("allows user tags to alias to stream with runtime argument substitution", async () => {
@@ -131,7 +131,7 @@ describe("tag stream command and fake tag system", () => {
         await executeCommand(command, "alias shout stream echo_tag $ | upper", { msg });
 
         const out = await executeCommand(command, "shout custom_input", { msg });
-        expect(out[0]).toBe("CUSTOM_INPUT");
+        expect(out.data).toBe("CUSTOM_INPUT");
     });
 
     test("returns warning when tag in pipeline does not exist", async () => {
@@ -194,6 +194,6 @@ describe("tag stream command and fake tag system", () => {
         await executeCommand(command, "alias hop2 hop1", { msg });
 
         const out = await executeCommand(command, "hop2", { msg });
-        expect(out[0]).toBe("hello");
+        expect(out.data).toBe("hello");
     });
 });

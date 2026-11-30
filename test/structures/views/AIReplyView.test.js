@@ -1,24 +1,27 @@
 import { ButtonStyle } from "discord.js";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import AIError from "../../../src/errors/AIError.js";
+import AIPhases from "../../../src/structures/ai/AIPhases.js";
 import DiscordUtil from "../../../src/util/DiscordUtil.js";
 
 import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
+import { createDiscordMessage } from "../../helpers/discordStubs.js";
 
-let runtime, view;
-
-let AIReplyControls, AIReplyView, ComponentSession, AIPhases, AIError;
+let runtime, view, AIReplyView;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+    runtime = await createCommandRuntime({
+        loadHandlers: true,
+        config: { enableAI: true },
+        auth: { geminiKey: "test-key" }
+    });
 
-    ({ default: AIReplyControls } = await import("../../../src/structures/ai/AIReplyControls.js"));
-    ({ default: AIReplyView } = await import("../../../src/structures/ai/AIReplyView.js"));
-    ({ default: ComponentSession } = await import("../../../src/structures/interaction/ComponentSession.js"));
-    ({ default: AIPhases } = await import("../../../src/structures/ai/AIPhases.js"));
-    ({ default: AIError } = await import("../../../src/errors/AIError.js"));
+    const { default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js");
+    ({ default: AIReplyView } = await import("../../../src/structures/views/AIReplyView.js"));
 
-    view = new AIReplyView();
+    view = new AIReplyView(null, runtime.client.interactionHandler.renderer);
+    view.createSession(new CommandContext({ msg: createDiscordMessage("%ask query") }), { id: "cancel-1", timeout: 0 });
 });
 
 afterEach(async () => {
@@ -26,14 +29,8 @@ afterEach(async () => {
     runtime = null;
 });
 
-const embedOf = payload => payload.embeds[0].toJSON();
-
-const cancelSession = { id: "cancel-1" };
-const createControls = (session = cancelSession, followUps = []) => {
-    const controls = new AIReplyControls(null, { session });
-    controls.followUps = followUps;
-    return controls;
-};
+const render = reply => runtime.client.interactionHandler.renderer.render(reply);
+const embedOf = reply => render(reply).embeds[0];
 
 const session = (steps, text = "", finishing = false) => ({
     phase: steps.at(-1)?.phase ?? AIPhases.thinking,
@@ -49,8 +46,7 @@ describe("AIReplyView", () => {
                 session([
                     { phase: AIPhases.reading, emoji: "🏷️", status: 'Reading tag "steel"' },
                     { phase: AIPhases.searching, emoji: "🌐", status: 'Searching the web for "test_*"' }
-                ]),
-                cancelSession ? createControls(cancelSession) : null
+                ])
             )
         );
 
@@ -61,9 +57,7 @@ describe("AIReplyView", () => {
 
     test("previews the streamed answer and the finishing step", () => {
         const steps = [{ phase: AIPhases.searching, emoji: "🌐", status: 'Searching the web for "test"' }],
-            embed = embedOf(
-                view.renderProgress(session(steps, `Here are the results: ${"x".repeat(300)}`, true), createControls())
-            );
+            embed = embedOf(view.renderProgress(session(steps, `Here are the results: ${"x".repeat(300)}`, true)));
 
         const [status, preview] = embed.description.split("\n\n"),
             [text, finishing] = preview.split("\n");
@@ -75,7 +69,7 @@ describe("AIReplyView", () => {
     });
 
     test("status updates swap old buttons for a red cancel button and clear attachments", () => {
-        const payload = view.renderThinking(createControls()),
+        const payload = render(view.renderThinking()),
             [button] = payload.components[0].toJSON().components;
 
         expect(button).toMatchObject({ label: "Cancel", style: ButtonStyle.Danger, custom_id: "ai:cancel:cancel-1" });
@@ -84,8 +78,8 @@ describe("AIReplyView", () => {
 
     test("shows several images as a grid of embeds sharing one URL", () => {
         const images = ["https://img.test/a.png", "https://img.test/b.png"],
-            payload = view.renderResult(
-                {
+            payload = render(
+                view.renderResult({
                     answer: "Pics.",
                     sources: [],
                     followUps: [],
@@ -95,11 +89,10 @@ describe("AIReplyView", () => {
                     tokens: 1,
                     reasoning: 0,
                     elapsed: 12345
-                },
-                createControls()
+                })
             );
 
-        const embeds = payload.embeds.map(embed => embed.toJSON());
+        const { embeds } = payload;
 
         expect(embeds.map(embed => [embed.url, embed.image.url])).toEqual([
             [images[0], images[0]],
@@ -113,28 +106,28 @@ describe("AIReplyView", () => {
                 emoji: "💻",
                 status: `Step ${i}`
             })),
-            lines = embedOf(view.renderProgress(session(steps), createControls())).description.split("\n");
+            lines = embedOf(view.renderProgress(session(steps))).description.split("\n");
 
         expect(lines).toHaveLength(AIReplyView.maxStatusLines);
         expect(lines.at(-1)).toBe("💻 *Step 7...*");
     });
 
     test("keeps sources and attaches the full answer when trimming a long one", () => {
-        const payload = view.renderResult(
-                {
-                    answer: "a".repeat(5000),
-                    sources: ["https://example.test/page"],
-                    followUps: [],
-                    files: [],
-                    images: [],
-                    models: ["test-model"],
-                    tokens: 1234567,
-                    reasoning: 0,
-                    elapsed: 12345
-                },
-                createControls()
-            ),
-            embed = embedOf(payload);
+        const payload = render(
+            view.renderResult({
+                answer: "a".repeat(5000),
+                sources: ["https://example.test/page"],
+                followUps: [],
+                files: [],
+                images: [],
+                models: ["test-model"],
+                tokens: 1234567,
+                reasoning: 0,
+                elapsed: 12345
+            })
+        );
+
+        const [embed] = payload.embeds;
 
         expect(DiscordUtil.embedComponentsOverSizeLimit(embed, { total: DiscordUtil.embedCharLimit })).toBe(false);
         expect(embed.description.endsWith("Sources:\n1. https://example.test/page")).toBe(true);
@@ -148,8 +141,8 @@ describe("AIReplyView", () => {
     test("budgets for escaped mentions and saves an oversized source in the answer attachment", () => {
         const answer = "@everyone ".repeat(500).trim();
         const oversizedSource = `https://example.test/${"x".repeat(4500)}`;
-        const payload = view.renderResult(
-            {
+        const payload = render(
+            view.renderResult({
                 answer,
                 sources: [oversizedSource, "Quest A"],
                 followUps: ["What next?"],
@@ -159,11 +152,10 @@ describe("AIReplyView", () => {
                 tokens: 1,
                 reasoning: 0,
                 elapsed: 12345
-            },
-            createControls()
+            })
         );
-        const embed = embedOf(payload);
-        embed.description = DiscordUtil.escapeMassMentions(embed.description);
+
+        const [embed] = payload.embeds;
 
         expect(DiscordUtil.embedComponentsOverSizeLimit(embed, { total: DiscordUtil.embedCharLimit })).toBe(false);
         expect(embed.description).toContain("Sources:\n1. Quest A");
@@ -173,8 +165,8 @@ describe("AIReplyView", () => {
 
     test("gives the overflow attachment its own name when a tool already attached answer.md", () => {
         const answer = "a".repeat(5000);
-        const payload = view.renderResult(
-            {
+        const payload = render(
+            view.renderResult({
                 answer,
                 sources: [],
                 followUps: [],
@@ -184,8 +176,7 @@ describe("AIReplyView", () => {
                 tokens: 1,
                 reasoning: 0,
                 elapsed: 12345
-            },
-            createControls()
+            })
         );
 
         expect(payload.files.map(file => [file.name, file.attachment.toString()])).toEqual([
@@ -204,12 +195,11 @@ describe("AIReplyView", () => {
 
     test("preserves bold in follow-ups and binds their buttons to the session", () => {
         const question = "Show me the **Distillation Tower** recipes for **Crude Oil**?";
-        const followUps = [question, "Two_?"],
-            session = new ComponentSession({ author: { id: "1" } }),
-            controls = createControls(session, followUps);
+        const followUps = [question, "Two_?"];
+        const { id } = view.session;
 
-        const payload = view.renderResult(
-            {
+        const payload = render(
+            view.renderResult({
                 answer: "Answer.",
                 sources: [],
                 followUps,
@@ -219,16 +209,15 @@ describe("AIReplyView", () => {
                 tokens: 1,
                 reasoning: 0,
                 elapsed: 12345
-            },
-            controls
+            })
         );
 
         const buttons = payload.components[0].toJSON().components;
 
-        expect(embedOf(payload).description).toBe(`Answer.\n\nFollow-ups:\n1. ${question}\n2. Two\\_?`);
+        expect(payload.embeds[0].description).toBe(`Answer.\n\nFollow-ups:\n1. ${question}\n2. Two\\_?`);
         expect(buttons.map(button => [button.label, button.custom_id])).toEqual([
-            ["1", `ai:followup:0:${session.id}`],
-            ["2", `ai:followup:1:${session.id}`]
+            ["1", `ai:followup:0:${id}`],
+            ["2", `ai:followup:1:${id}`]
         ]);
     });
 
@@ -242,9 +231,7 @@ describe("AIReplyView", () => {
         });
     });
 
-    test("reads expert mode back from an answer's footer", async () => {
-        const { default: AIReplyView } = await import("../../../src/structures/ai/AIReplyView.js");
-
+    test("reads expert mode back from an answer's footer", () => {
         const message = text => ({ embeds: [{ description: "Answer.", footer: { text } }] });
 
         expect(AIReplyView.isExpertAnswer(message("Models: m | 10 tok | 1s | Expert mode"))).toBe(true);

@@ -1,0 +1,280 @@
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { EmbedBuilder } from "discord.js";
+
+import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
+
+import Util from "../../../src/util/Util.js";
+
+import { createDiscordInteraction, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    createDiscordCommandContext,
+    getCommand
+} from "../../helpers/commandHarness.js";
+
+let runtime, handler, command;
+let AttachmentComponent, ContentComponent, ListDetail, Paginator, ReplyView;
+
+beforeAll(async () => {
+    runtime = await createCommandRuntime({ loadHandlers: true, config: { maxFileSize: 32 * Util.dataBytes.megabyte } });
+    ({ default: AttachmentComponent } = await import("../../../src/structures/components/AttachmentComponent.js"));
+    ({ default: ContentComponent } = await import("../../../src/structures/components/ContentComponent.js"));
+    ({ default: ListDetail } = await import("../../../src/structures/views/ListDetail.js"));
+    ({ default: Paginator } = await import("../../../src/structures/views/Paginator.js"));
+    ({ default: ReplyView } = await import("../../../src/structures/views/ReplyView.js"));
+    handler = runtime.client.interactionHandler;
+    command = getCommand(runtime, "tag").getSubcmd("list");
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
+});
+
+function context(args = "", msg = createDiscordMessage(args)) {
+    return createDiscordCommandContext(command, args, { msg, handler: runtime.client.commandHandler });
+}
+
+function buttonsOf(msg) {
+    return msg.components.flatMap(row => row.toJSON().components);
+}
+
+function buttonId(msg, label) {
+    return buttonsOf(msg).find(button => button.label === label).custom_id;
+}
+
+function pageId(msg, action) {
+    return buttonsOf(msg).find(button => ComponentSession.parseCustomId(button.custom_id).action === action).custom_id;
+}
+
+describe("Paginator", () => {
+    test("lays out five navigation buttons and disables actions at the bounds", () => {
+        const row = (page, total) =>
+            Util.first(Paginator.createPaginationRow("sess1", page, total).render().components);
+        const first = row(1, 5).toJSON().components;
+        const middle = row(3, 5).toJSON().components;
+        const last = row(5, 5).toJSON().components;
+
+        expect(first.map(button => button.disabled)).toEqual([true, true, false, false, false]);
+        expect(first).toContainEqual(expect.objectContaining({ label: "1 / 5", custom_id: "page:jump:sess1" }));
+        expect(middle.every(button => !button.disabled)).toBe(true);
+        expect(last.map(button => button.disabled)).toEqual([false, false, false, true, true]);
+        expect(
+            row(1, 1)
+                .toJSON()
+                .components.every(button => button.disabled)
+        ).toBe(true);
+    });
+
+    test("reads declared arguments and treats export as an explicit option", () => {
+        const args = Paginator.getArguments({ pageName: "questPage", limitName: "pageSize", allName: "showAll" });
+        const [page, limit, all] = args;
+
+        expect(page.aliases).toEqual(["p", "quest-page"]);
+        expect(limit.aliases).toEqual(["l", "page-size"]);
+        expect(all.aliases).toEqual(["a", "show-all"]);
+        expect(Paginator.getOptions(context("--page 3 --limit 15 --all"))).toEqual({
+            page: 3,
+            limit: 15,
+            offset: 30,
+            all: true
+        });
+        expect(Paginator.getOptions(context().clone({ commandName: "install" })).all).toBe(false);
+    });
+
+    test("uses initial data, then clamps and refetches the last page after data shrinks", async () => {
+        let items = ["one", "two", "three"];
+        const fetch = vi.fn(({ offset, limit }) => ({
+            items: items.slice(offset, offset + limit),
+            totalCount: items.length
+        }));
+        const initialData = Object.freeze({ page: 3, items: ["three"], totalCount: 3 });
+        const paginator = new Paginator({ limit: 1, fetch, initialData, render: entries => entries.join(", ") });
+        const ctx = context("--page 3");
+
+        const sent = await paginator.send(ctx);
+        expect(sent.content).toBe("three");
+        expect(fetch).not.toHaveBeenCalled();
+
+        items = ["last valid item"];
+        const prev = createDiscordInteraction(pageId(sent, "prev"), { user: ctx.author, message: sent });
+        await expect(handler.execute(prev)).resolves.toBe(true);
+
+        expect(fetch.mock.calls.map(([request]) => request.page)).toEqual([2, 1]);
+        expect(paginator.page).toBe(1);
+        expect(paginator.totalCount).toBe(1);
+        expect(paginator.session.message.content).toBe("last valid item");
+        expect(paginator.session.message.components).toEqual([]);
+        expect(initialData.page).toBe(3);
+    });
+
+    test("rejects malformed fetch results before creating a session", async () => {
+        const paginator = new Paginator({ fetch: () => ({ items: ["one"], totalCount: 0 }), render: () => "list" });
+        await expect(paginator.send(context())).rejects.toThrow("Invalid pagination result");
+        expect(paginator.session).toBeNull();
+    });
+
+    test("releases the registration if an interactive reply fails to send", async () => {
+        const paginator = new Paginator({ items: ["one", "two"], limit: 1, render: items => Util.first(items) });
+        const broken = createDiscordMessage("", { reply: vi.fn().mockRejectedValue(new Error("Discord send failed")) });
+        const before = handler.tracker.size;
+
+        await expect(paginator.send(context("", broken))).rejects.toThrow("Discord send failed");
+        expect(paginator.session).toBeNull();
+        expect(handler.tracker.size).toBe(before);
+    });
+
+    test("uses the configured display budget for previews and exports", async () => {
+        const ctx = context();
+        const renderer = ctx.handler.renderer;
+        const previous = renderer.getLimits().embed;
+        renderer.setLimits({ embedCharLimit: 50 });
+
+        try {
+            const spec = {
+                items: ["item"],
+                render: () => ({ content: "Header", embeds: [new EmbedBuilder().setDescription("x".repeat(100))] }),
+                formatDump: (_, discord) => (discord ? "x".repeat(100) : "item"),
+                filename: "export.txt",
+                dumpHeader: "Results"
+            };
+
+            for (const out of [await new Paginator(spec).send(ctx), await Paginator.dumpAll(ctx, spec)]) {
+                const file = Util.first(out.files);
+                expect(file.name).toBe("export.txt");
+                expect(file.attachment.toString()).toBe("item");
+            }
+        } finally {
+            renderer.setLimits({ embedCharLimit: Util.first(previous) });
+        }
+    });
+});
+
+describe("ListDetail", () => {
+    test("forks the root including its picker, keeps the original author, and shares attachment bytes", async () => {
+        const bytes = Buffer.alloc(16 * Util.dataBytes.megabyte);
+        const attachment = new AttachmentComponent(bytes, "data.bin");
+        const list = new ListDetail({
+            items: ["alpha", "beta", "gamma"],
+            limit: 2,
+            render: entries => new ReplyView([new ContentComponent(entries.join(", ")), attachment]),
+            renderItem: entry => `Detail ${entry}`,
+            backLabel: "Results"
+        });
+        const ctx = context();
+        const sent = await list.send(ctx);
+        const publicSession = list.session;
+        const publicPick = buttonId(sent, "2");
+
+        const outsider = createDiscordUser({ id: "other-user" });
+        const next = createDiscordInteraction(pageId(sent, "next"), { user: outsider, message: sent });
+        await expect(handler.execute(next)).resolves.toBe(true);
+        expect(next.calls.map(([action]) => action)).toEqual(["deferReply", "editReply"]);
+        expect(next.calls[0][1]).toEqual({ ephemeral: true });
+
+        const privateMsg = await next.fetchReply();
+        const privatePick = buttonId(privateMsg, "1");
+        const privateSession = handler.getSession(ComponentSession.parseCustomId(privatePick).sessionId);
+
+        expect(privateSession).not.toBe(publicSession);
+        expect(privateSession.context.author).toBe(ctx.author);
+        expect(privateSession.ownerId).toBe(outsider.id);
+        expect(privateSession.message).toBe(privateMsg);
+        expect(list.page).toBe(1);
+        expect(privateSession.view.page).toBe(2);
+        expect(Util.first(sent.files).attachment).toBe(bytes);
+        expect(Util.first(privateMsg.files).attachment).toBe(bytes);
+
+        const pickPrivate = createDiscordInteraction(privatePick, { user: outsider, message: privateMsg });
+        await expect(handler.execute(pickPrivate)).resolves.toBe(true);
+        expect(privateSession.message.content).toBe("Detail gamma");
+        expect(buttonId(privateSession.message, "Results")).toContain(privateSession.id);
+
+        await privateSession.view.destroy();
+        const [kind, disabled] = pickPrivate.calls.at(-1);
+        expect(kind).toBe("editReply");
+        expect(disabled.components.flatMap(row => row.components).every(button => button.disabled)).toBe(true);
+
+        const pickPublic = createDiscordInteraction(publicPick, { user: ctx.author, message: sent });
+        await expect(handler.execute(pickPublic)).resolves.toBe(true);
+        expect(publicSession.message.content).toBe("Detail beta");
+    });
+
+    test("preserves displayed choices when a page update fails", async () => {
+        const list = new ListDetail({
+            items: ["first", "second"],
+            limit: 1,
+            render: entries => Util.first(entries),
+            renderItem: entry => `Detail ${entry}`
+        });
+        const ctx = context();
+        const sent = await list.send(ctx);
+        const failed = createDiscordInteraction(pageId(sent, "next"), { user: ctx.author, message: sent });
+        failed.update = vi.fn().mockRejectedValue(new Error("Discord edit failed"));
+
+        await expect(handler.execute(failed)).resolves.toBe(false);
+        expect(list.page).toBe(1);
+        expect(list.session.message).toBe(sent);
+
+        const pick = createDiscordInteraction(buttonId(sent, "1"), { user: ctx.author, message: sent });
+        await expect(handler.execute(pick)).resolves.toBe(true);
+        expect(list.session.message.content).toBe("Detail first");
+    });
+
+    test("expires the previous picker choices when refreshed results are empty", async () => {
+        let items = ["one", "two"];
+        const list = new ListDetail({
+            limit: 1,
+            fetch: ({ offset, limit }) => ({ items: items.slice(offset, offset + limit), totalCount: items.length }),
+            render: entries => Util.first(entries),
+            renderItem: item => `Detail ${item}`,
+            emptyMessage: "No results"
+        });
+        const ctx = context();
+        const sent = await list.send(ctx);
+        const staleId = buttonId(sent, "1");
+
+        items = [];
+        const next = createDiscordInteraction(pageId(sent, "next"), { user: ctx.author, message: sent });
+        await expect(handler.execute(next)).resolves.toBe(true);
+        expect(list.session.message.content).toBe("No results");
+
+        const stale = createDiscordInteraction(staleId, { user: ctx.author, message: sent });
+        await expect(handler.execute(stale)).resolves.toBe(false);
+        expect(stale.calls).toEqual([["deferUpdate"]]);
+    });
+
+    test("binds an acknowledged private fork to its own response webhook", async () => {
+        const { default: InteractionContext } =
+            await import("../../../src/structures/interaction/InteractionContext.js");
+        const list = new ListDetail({
+            items: ["first", "second"],
+            limit: 1,
+            render: items => Util.first(items),
+            renderItem: item => item
+        });
+        const ctx = context();
+        const sent = await list.send(ctx);
+        const customId = pageId(sent, "next");
+        const user = createDiscordUser({ id: "visitor" });
+        const interaction = createDiscordInteraction(customId, { user, message: sent });
+        const componentId = ComponentSession.parseCustomId(customId);
+        const interactionContext = new InteractionContext({ interaction, componentId, handler, session: list.session });
+        await interactionContext.deferUpdate();
+
+        const msg = await list.fork(ctx.clone({ interactionContext }), { page: 2 });
+        const sessionId = ComponentSession.parseCustomId(buttonId(msg, "1")).sessionId;
+        const fork = handler.getSession(sessionId);
+        expect(interaction.calls.map(([action]) => action)).toEqual(["deferUpdate", "followUp"]);
+        expect(msg.id).not.toBe(sent.id);
+        expect(fork.message).toBe(msg);
+        expect(fork.ownerId).toBe(user.id);
+
+        await fork.view.destroy();
+        const [kind, id, edited] = interaction.calls.at(-1);
+        expect(kind).toBe("webhook.editMessage");
+        expect(id).toBe(msg.id);
+        expect(edited.components.flatMap(row => row.components).every(button => button.disabled)).toBe(true);
+        expect(handler.getSession(sessionId)).toBeNull();
+    });
+});

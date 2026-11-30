@@ -1,6 +1,6 @@
 import { EmbedBuilder, bold, escapeMarkdown, inlineCode } from "discord.js";
 
-import ListDetail from "../../structures/interaction/components/ListDetail.js";
+import ListDetail from "../../structures/views/ListDetail.js";
 
 import { getConfig, getEmoji } from "../../LevertClient.js";
 

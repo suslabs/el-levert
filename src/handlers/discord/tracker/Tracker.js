@@ -39,7 +39,7 @@ class Tracker extends TimedStore {
             return false;
         }
 
-        item = this.constructor._createItem(item);
+        item = TypeTester.isObject(item) ? item : { id };
         return this.setItem(id, item, item.timeout ?? this.ttl, item.timestamp);
     }
 
@@ -123,18 +123,6 @@ class Tracker extends TimedStore {
     }
 
     static _ready = false;
-
-    static _createItem(item) {
-        if (TypeTester.isObject(item)) {
-            item.timestamp ??= Date.now();
-            return item;
-        }
-
-        return {
-            id: item,
-            timestamp: Date.now()
-        };
-    }
 
     static _createData(triggerId) {
         return {

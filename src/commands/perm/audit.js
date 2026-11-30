@@ -3,7 +3,7 @@ import { escapeMarkdown } from "discord.js";
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 

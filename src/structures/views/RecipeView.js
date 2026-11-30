@@ -2,8 +2,12 @@ import { AxiosError } from "axios";
 import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
 
 import NomiCodexClient from "../../sources/NomiCodexClient.js";
-import ListDetail from "../interaction/components/ListDetail.js";
-import Paginator from "../interaction/components/Paginator.js";
+import ListDetail from "./ListDetail.js";
+import Paginator from "./Paginator.js";
+import ReplyView from "./ReplyView.js";
+import AttachmentComponent from "../components/AttachmentComponent.js";
+import ContentComponent from "../components/ContentComponent.js";
+import EmbedComponent from "../components/EmbedComponent.js";
 
 import { OverclockingValues } from "../OverclockingValues.js";
 
@@ -54,7 +58,7 @@ class RecipeView {
     static packVersion = "NomiFactory CEu 1.7.7";
 
     static notice(description) {
-        return { embeds: [RecipeView._createEmbed().setDescription(description)] };
+        return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(description))]);
     }
 
     static help(command) {
@@ -118,7 +122,7 @@ class RecipeView {
 
         const count = entries.length;
 
-        const limits = ctx.handler != null ? ctx.handler.getLimits().embed : [DiscordUtil.embedCharLimit];
+        const limits = ctx.handler?.renderer.getLimits().embed ?? [DiscordUtil.embedCharLimit];
 
         const { all } = Paginator.getOptions(ctx);
 
@@ -237,21 +241,22 @@ class RecipeView {
         return `${prefix}${name}${suffix}`;
     }
 
-    _result(title, description, [total, totalLines]) {
+    _result(title, description, [total, totalLines], image = null) {
         const embed = RecipeView._createEmbed().setFooter({ text: this.footer });
 
-        const payload = {
-            content: bold(title),
-            embeds: [embed]
-        };
+        if (image !== null) {
+            embed.setImage(image);
+        }
 
-        if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description }, { total, totalLines })) {
-            Object.assign(payload, DiscordUtil.getFileAttach(description, "recipes.md"));
+        const parts = [new ContentComponent(bold(title)), new EmbedComponent(embed)];
+        const desc = DiscordUtil.escapeMassMentions(description);
+        if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description: desc }, { total, totalLines })) {
+            parts.push(AttachmentComponent.fromText(description, "recipes.md"));
         } else if (!Util.empty(description)) {
             embed.setDescription(description);
         }
 
-        return payload;
+        return new ReplyView(parts);
     }
 
     _formatLines(results) {
@@ -318,13 +323,7 @@ class RecipeView {
             description += `\n:link: ${link}`;
         }
 
-        const payload = this._result(title, description, limits);
-
-        if (url !== null) {
-            Util.first(payload.embeds).setImage(url);
-        }
-
-        return payload;
+        return this._result(title, description, limits, url);
     }
 }
 

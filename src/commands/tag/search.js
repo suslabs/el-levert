@@ -2,7 +2,7 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -113,7 +113,7 @@ class TagSearchCommand {
             count = Util.formatNumber(totalCount) + plus,
             header = `${getEmoji("info")} Found **${count}** similar tag${s}:`;
 
-        if (totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
+        if (paginationOpts.page === 1 && totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
             return `${header} **${results.join("**, **")}**`;
         }
 
@@ -126,7 +126,12 @@ class TagSearchCommand {
             limit: pageSize,
 
             fetch: async ({ page, limit, offset }) => {
-                return await getClient().tagManager.search(t_name, {}, { page, limit, offset });
+                const { results, totalCount } = await getClient().tagManager.search(
+                    t_name,
+                    {},
+                    { page, limit, offset }
+                );
+                return { items: results, totalCount };
             },
 
             render: items => ({

@@ -51,7 +51,7 @@ class PreviewHandler extends MessageHandler {
         let content = prevMsg.content,
             image;
 
-        content = Util.trimString(content, ...this.getLimits(true, true).outTrim);
+        content = Util.trimString(content, ...this.renderer.getLimits(true, true).outTrim);
 
         if (!Util.empty(prevMsg.attachments)) {
             let attach = prevMsg.attachments.first(),

@@ -61,6 +61,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
         maxTagNameLength: 32,
         tagNameRegex: "^[A-Za-z0-9\\-_]+$",
         reminderSendInterval: 10,
+        reminderMsgLimit: 512,
         memLimit: 16,
         timeLimit: 50,
         otherMemLimit: 16,
@@ -199,37 +200,12 @@ function buildDefaultManagers() {
             getLevels: () => ({ default: 0 }),
             allowed: () => false,
             maxLevel: async () => 0
-        },
-        interactionHandler: {
-            registerSession: () => {}
-        },
-        commandManager: {
-            searchCommands: () => ({
-                subcmds: new Map([
-                    [
-                        "snooze",
-                        {
-                            createContext: (data = {}) => ({
-                                ...data,
-                                clone: (overrides = {}) => ({
-                                    ...data,
-                                    ...overrides
-                                })
-                            })
-                        }
-                    ]
-                ])
-            })
         }
     };
 }
 
-async function importFresh(modulePath) {
-    return await import(modulePath);
-}
-
 async function loadRuntimeManagers(client, Managers, config, auth) {
-    const ModuleUtil = (await importFresh("../../src/util/misc/ModuleUtil.js")).default;
+    const { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
     await ModuleUtil.resolveBarrel(Managers);
 
     await client.loadComponents(
@@ -242,7 +218,6 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
             reminderManager: config.enableReminders,
             cliCommandManager: config.enableCliCommands,
             websocketCommandManager: config.enableWebsocket,
-            interactionManager: [],
             gatewayManager: {
                 enabled: config.enableWebsocket,
                 args: [true, config.serverHost, config.websocketPort]
@@ -318,13 +293,14 @@ async function createRuntime(options = {}) {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-test-"));
 
     vi.resetModules();
-    await importFresh("../../setupGlobals.js");
+    await import("../../setupGlobals.js");
 
-    const { LevertClient } = await importFresh("../../src/LevertClient.js"),
-        { default: Managers } = await importFresh("../../src/managers/index.js"),
-        Handlers = await importFresh("../../src/handlers/index.js"),
-        VMs = await importFresh("../../src/vm/index.js"),
-        ModuleUtil = (await importFresh("../../src/util/misc/ModuleUtil.js")).default;
+    const { LevertClient } = await import("../../src/LevertClient.js"),
+        { default: Managers } = await import("../../src/managers/index.js"),
+        Handlers = await import("../../src/handlers/index.js"),
+        VMs = await import("../../src/vm/index.js");
+
+    const { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
 
     const config = buildDefaultConfig(tempDir, options.config),
         reactions = buildDefaultReactions(options.reactions),
@@ -376,38 +352,27 @@ async function cleanupRuntime(runtime) {
 
     try {
         if (client.components.get("handler")?.loaded) {
-            client._unloadHandlers();
+            await client._unloadHandlers();
         }
-    } catch {}
 
-    try {
         if (client.components.get("VM")?.loaded) {
-            client._unloadVMs();
+            await client._unloadVMs();
         }
-    } catch {}
 
-    try {
         if (client.components.get("manager")?.loaded) {
             await client._unloadManagers();
         }
-    } catch {}
 
-    try {
-        if (client._eventLoader.loaded) {
+        if (client._eventLoader?.loaded) {
             client._unloadEvents();
         }
-    } catch {}
 
-    try {
-        client.client.destroy();
-    } catch {}
-
-    try {
+        await client.client?.destroy();
+    } finally {
         client.logger.end();
-    } catch {}
-
-    vi.restoreAllMocks();
-    await fs.rm(tempDir, { recursive: true, force: true });
+        vi.restoreAllMocks();
+        await fs.rm(tempDir, { recursive: true, force: true });
+    }
 }
 
 async function writeConfigFiles(runtime, configs = {}) {

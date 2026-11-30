@@ -2,7 +2,7 @@ import { EmbedBuilder } from "discord.js";
 
 import ReminderManager from "../../managers/database/ReminderManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -27,7 +27,8 @@ class ReminderListCommand {
 
     async handler(ctx) {
         const paginationOpts = Paginator.getOptions(ctx, {
-            defaultLimit: ReminderListCommand.defaultLimit
+            defaultLimit: ReminderListCommand.defaultLimit,
+            all: ReminderListCommand.info.aliases.includes(ctx.commandName) || undefined
         });
 
         if (paginationOpts.all) {
@@ -59,7 +60,7 @@ class ReminderListCommand {
                 dumpHeader: header,
                 formatDump: (items, discord = true) => formatReminders(items, 0, discord),
                 filename: "reminders.txt"
-            }).send(ctx);
+            }).send(ctx, { pageOptions: paginationOpts });
         }
 
         const initialRes = await getClient().reminderManager.list({ user: ctx.msg.author.id }, paginationOpts);

@@ -2,7 +2,7 @@ import { EmbedBuilder } from "discord.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 

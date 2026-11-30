@@ -1,23 +1,20 @@
-import {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    ModalBuilder,
-    TextInputBuilder,
-    TextInputStyle
-} from "discord.js";
+import { ActionRowBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 
-import InteractionComponent from "./InteractionComponent.js";
+import InteractiveView from "./InteractiveView.js";
+import ReplyView from "./ReplyView.js";
+import ButtonComponent from "../components/ButtonComponent.js";
+import ContentComponent from "../components/ContentComponent.js";
+import ControlRowComponent from "../components/ControlRowComponent.js";
 
-import InteractionModes from "../InteractionModes.js";
+import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getEmoji } from "../../../LevertClient.js";
+import { getClient, getEmoji } from "../../LevertClient.js";
 
-import Util from "../../../util/Util.js";
-import IntervalUtil from "../../../util/date/IntervalUtil.js";
-import ObjectUtil from "../../../util/ObjectUtil.js";
+import Util from "../../util/Util.js";
+import IntervalUtil from "../../util/date/IntervalUtil.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 
-class SnoozePrompt extends InteractionComponent {
+class SnoozePrompt extends InteractiveView {
     static customIdPrefix = "snooze";
     static customAction = "custom";
     static modalAction = "modal";
@@ -40,41 +37,15 @@ class SnoozePrompt extends InteractionComponent {
         this.user = user;
     }
 
-    renderRow() {
-        const buttons = Array.from(SnoozePrompt.presets.keys(), duration =>
-            this._createButton(duration, duration, ButtonStyle.Secondary)
-        );
-
-        const custom = this._createButton(SnoozePrompt.customAction, "Custom", ButtonStyle.Primary);
-        return new ActionRowBuilder().addComponents(...buttons, custom);
-    }
-
     async send(ctx, content) {
-        const session = this.createSession(ctx);
-
-        try {
-            const msg = await this.user.send({
-                content,
-                components: [this.renderRow()]
-            });
-
-            session.setMessage(msg);
-            return msg;
-        } catch (err) {
-            getClient().interactionHandler.unregisterSession(session.id);
-
-            if (this.session === session) {
-                this.session = null;
-            }
-
-            throw err;
-        }
+        const body = new ContentComponent(content);
+        return await this.publish(ctx, () => new ReplyView([body, this._renderRow()]), { recipient: this.user });
     }
 
     async handleInteraction(ctx) {
         const { componentId, interaction } = ctx.interactionContext;
 
-        if (componentId.prefix !== this.prefix) {
+        if (!Util.empty(componentId.args)) {
             return false;
         }
 
@@ -111,8 +82,21 @@ class SnoozePrompt extends InteractionComponent {
         return true;
     }
 
-    _createButton(action, label, style) {
-        return new ButtonBuilder().setCustomId(this.buildCustomId(action)).setLabel(label).setStyle(style);
+    _renderRow() {
+        const buttons = Array.from(
+            SnoozePrompt.presets.keys(),
+            duration => new ButtonComponent({ id: this.buildCustomId(duration), label: duration })
+        );
+
+        buttons.push(
+            new ButtonComponent({
+                id: this.buildCustomId(SnoozePrompt.customAction),
+                label: "Custom",
+                style: ButtonStyle.Primary
+            })
+        );
+
+        return new ControlRowComponent(buttons);
     }
 
     _createModal() {

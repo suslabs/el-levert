@@ -1,8 +1,8 @@
 import NomiCodexClient from "../../sources/NomiCodexClient.js";
 import Sources from "../../sources/Sources.js";
-import ListDetail from "../../structures/interaction/components/ListDetail.js";
-import Paginator from "../../structures/interaction/components/Paginator.js";
-import RecipeView from "../../structures/recipe/RecipeView.js";
+import ListDetail from "../../structures/views/ListDetail.js";
+import Paginator from "../../structures/views/Paginator.js";
+import RecipeView from "../../structures/views/RecipeView.js";
 
 import { getEmoji } from "../../LevertClient.js";
 

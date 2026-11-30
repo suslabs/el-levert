@@ -1,4 +1,5 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
+import ReplyResult from "../../structures/views/ReplyResult.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
@@ -256,13 +257,7 @@ class EvalCommand {
             return errorOut;
         }
 
-        return [
-            out,
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ];
+        return new ReplyResult(out, { useConfigLimits: true });
     }
 }
 

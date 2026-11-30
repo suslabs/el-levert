@@ -41,9 +41,7 @@ class TagDumpCommand {
         const full = d_type === "full",
             inline = d_type === "inline";
 
-        const commandName = ctx.commandName ?? "";
-
-        const all = Boolean(ctx.arg("all")) || commandName.endsWith("all") || commandName.endsWith("_all"),
+        const all = ctx.arg("all") || TagDumpCommand.info.aliases.includes(ctx.commandName),
             flags = all ? null : [false, "hidden"];
 
         let tags = await getClient().tagManager.dump(full, flags);

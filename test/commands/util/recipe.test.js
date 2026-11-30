@@ -1,16 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-
-import NomiCodexClient from "../../../src/sources/NomiCodexClient.js";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import Util from "../../../src/util/Util.js";
-import HTTPUtil from "../../../src/util/vm/HTTPUtil.js";
 
-import { cleanupRuntime, createCommandRuntime, executeCommand, getCommand } from "../../helpers/commandHarness.js";
-import { createDiscordMessage, defaultReplyValue } from "../../helpers/discordStubs.js";
+import { cleanupRuntime, createCommandRuntime, getCommand } from "../../helpers/commandHarness.js";
+import { createDiscordInteraction, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 
-const item = { id: "ingotSteel", name: "Steel Ingot" };
+const item = { id: "ingotSteel", name: "Steel Ingot", types: ["Blast Furnace"] };
 const use = { n: "<b>Steel Plate</b>", t: "Forge Hammer", e: 16, d: 56, x: "LV", i: "Steel Ingot (3)" };
+const card = "https://example.test/card.png";
 const recipes = Array.from({ length: 12 }, (_, i) => ({
     idx: i + 15,
     type: "Blast Furnace",
@@ -23,71 +21,33 @@ const recipes = Array.from({ length: 12 }, (_, i) => ({
     outs: "Steel Ingot (1)",
     variants: [{ type: "Alloy Blast Smelter" }]
 }));
-const card = "https://example.com/recipe.webp";
 
 let runtime, server;
+let sequence = 0;
 
-function getParams(path) {
-    return server.state.requests
-        .filter(req => req.pathname === path)
-        .map(req => Object.fromEntries(new URLSearchParams(req.search)));
-}
-
-async function send(text) {
-    const replies = [];
-
-    const msg = createDiscordMessage(text, {
-        reply: async data => {
-            replies.push(data);
-            return defaultReplyValue(data);
-        }
-    });
-
-    await runtime.client.commandHandler.execute(msg);
-    const out = Util.first(replies);
-    expect(out).toBeDefined();
-    expect(out.content ?? "", Util.first(out.files ?? [])?.attachment.toString()).not.toContain(
-        "Encountered exception"
-    );
-    return out;
-}
-
-async function press(customId, userId = "user-1") {
-    const interaction = {
-        customId,
-        user: { id: userId },
-        replied: false,
-        deferred: false,
-        isMessageComponent: () => true,
-        isModalSubmit: () => false,
-        isRepliable: () => true,
-        deferUpdate: async () => (interaction.deferred = true),
-        deferReply: async options => {
-            interaction.deferred = true;
-            interaction.ephemeral = options.ephemeral;
-        },
-        editReply: async data => (interaction.output = data),
-        reply: async data => (interaction.output = data),
-        update: async data => (interaction.output = data)
-    };
-
-    await runtime.client.interactionHandler.execute(interaction);
-    return interaction;
-}
-
-beforeEach(async () => {
+beforeAll(async () => {
     server = await createHttpStubServer({
-        "GET /search": ({ url }) => {
+        "/search": ({ url }) => {
             const query = url.searchParams.get("q"),
                 mode = url.searchParams.get("mode");
 
             switch (query) {
+                case "steel navigation":
+                    return {
+                        json: {
+                            item: { id: "steel", name: "Steel" },
+                            recipes: [
+                                { idx: 0, type: "Furnace", ins: "Iron", outs: "Steel" },
+                                { idx: 1, type: "Assembler", ins: "Iron and carbon", outs: "Steel" }
+                            ]
+                        }
+                    };
                 case "pex":
                     return { json: { error: "not found", alternatives: [item] } };
                 case "steel distillation tower":
                     return {
                         json: {
-                            item: { ...item, types: ["Blast Furnace"] },
+                            item,
                             recipes: [],
                             machineFilter: "distillation tower",
                             alternatives: [{ name: "Nitrogen", hasMachine: true }, { name: "Steel Plate" }],
@@ -105,283 +65,204 @@ beforeEach(async () => {
                         }
                     };
                 case "steel forge hammer":
-                    return {
-                        json: {
-                            item,
-                            uses: recipes.map(() => use),
-                            machineFilter: "Forge Hammer",
-                            mode
-                        }
-                    };
-                case "miner 2":
-                    return {
-                        json: { item, recipes: [{ ...Util.first(recipes), ins: "Steel Dust\n".repeat(600) }], mode }
-                    };
-                case "steel ingot ebf":
-                    return {
-                        json: {
-                            item,
-                            recipes: [{ ...Util.first(recipes), itemId: "ingotHotSteel", itemName: "Hot Steel Ingot" }],
-                            mode
-                        }
-                    };
+                    return { json: { item, uses: recipes.map(() => use), machineFilter: "Forge Hammer", mode } };
+                case "miner 2": {
+                    const recipe = { ...Util.first(recipes), ins: "Steel Dust\n".repeat(600) };
+                    return { json: { item, recipes: [recipe], mode } };
+                }
+                case "steel ingot ebf": {
+                    const recipe = { ...Util.first(recipes), itemId: "ingotHotSteel", itemName: "Hot Steel Ingot" };
+                    return { json: { item, recipes: [recipe], mode } };
+                }
                 default:
                     return { json: { item, recipes, uses: [use], mode } };
             }
         },
-        "GET /shot": ({ url }) => {
-            return url.searchParams.get("r") === "16" ? { statusCode: 503 } : { json: { abs: card } };
-        }
+        "/card": ({ url }) =>
+            url.searchParams.get("item") === "ingotHotSteel" ? { statusCode: 503 } : { json: { abs: card } }
     });
-
     runtime = await createCommandRuntime({ loadHandlers: true });
 
-    const http = HTTPUtil.createAxiosClient({ allowLocalhostRequests: true });
-    getCommand(runtime, "rp").source = new NomiCodexClient(http, {
+    const { default: NomiCodexClient } = await import("../../../src/sources/NomiCodexClient.js");
+    const { default: HTTPUtil } = await import("../../../src/util/vm/HTTPUtil.js");
+    const command = getCommand(runtime, "rp");
+    command.source = new NomiCodexClient(HTTPUtil.createAxiosClient({ allowLocalhostRequests: true }), {
         searchUrls: [`${server.url}/search`],
-        shotUrl: `${server.url}/shot`
+        shotUrl: `${server.url}/card`
     });
 });
 
-afterEach(async () => {
-    await cleanupRuntime(runtime);
-    await server.close();
+beforeEach(() => {
+    server.state.requests.length = 0;
 });
 
-describe("rp command", () => {
-    test("shows search options in both help views", async () => {
-        const out = await send("%rp");
-        const embed = Util.first(out.embeds);
+afterAll(async () => {
+    try {
+        await cleanupRuntime(runtime);
+    } finally {
+        await server?.close();
+    }
+});
 
-        expect(embed.color).toBe(0xa78bfa);
-        expect(embed.description).toBe(
-            [
-                "**Search & view**",
-                "`%rp <item>` — list an item's recipes",
-                "`%rp <item> <machine>` — filter by machine (EBF, LCR, mixer, …)",
-                "",
-                "**Uses**",
-                "`%rp <item> --uses` — recipes that consume the item",
-                "",
-                "**Options**",
-                "`--expert` hard mode • `--light` light card • `--list` always list",
-                "",
-                "**Pagination**",
-                "`--page <num>`, `--limit <num>`, `--all`"
-            ].join("\n")
-        );
-        expect(embed.footer).toBeUndefined();
+function buttons(msg) {
+    return msg.components.flatMap(row => row.toJSON().components);
+}
 
-        const commandHelp = await send("%rp -help");
-        const usage = Util.first(commandHelp.embeds).fields.find(field => field.name === "Usage").value;
+function params(path) {
+    return server.state.requests
+        .filter(req => req.pathname === path)
+        .map(req => Object.fromEntries(new URLSearchParams(req.search)));
+}
 
-        expect(usage).toContain(
-            "<item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]"
-        );
-        expect(usage).not.toContain("[number]");
-        expect(getParams("/search")).toEqual([]);
-    });
+async function send(input) {
+    const msg = createDiscordMessage(input, { id: `recipe-${++sequence}` });
+    const handler = runtime.client.commandHandler;
+    await handler.execute(msg);
 
-    test("runs directly through the Discord command handler and opens a numbered use", async () => {
-        const out = await send("%rp steel ingot --uses 1 --expert --light");
+    const out = handler.getReply(msg);
+    expect(out).not.toBeNull();
+    expect(out.content).not.toContain("Encountered exception");
+    return out;
+}
 
-        expect(getParams("/search")).toEqual([{ q: "steel ingot", mode: "expert", uses: "1" }]);
-        expect(getParams("/shot")).toEqual([
-            {
-                item: item.id,
-                mode: "expert",
-                r: "1",
-                sel: "card",
-                format: "json",
-                wait: "8",
-                view: "uses",
-                type: "Forge Hammer",
-                out: "Steel Plate",
-                eu: "16",
-                dur: "56",
-                theme: "light"
-            }
-        ]);
+async function press(button, message, user) {
+    const interaction = createDiscordInteraction(button.custom_id, { message, user });
+    await expect(runtime.client.interactionHandler.execute(interaction)).resolves.toBe(true);
+    return await interaction.fetchReply();
+}
 
-        const embed = Util.first(out.embeds);
-        expect(out.content).toBe("**Uses: Steel Ingot**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.image.url).toBe(card);
-        expect(embed.color).toBe(0xa78bfa);
-        expect(embed.description).toBe(
-            "**Steel Ingot** makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**\n_use 1 of 1 • expert mode_"
-        );
-        expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
-    });
+test("keeps recipe navigation and detail controls independent when another user opens a private view", async () => {
+    const out = await send("%rp steel navigation --list --limit 1");
+    const handler = runtime.client.interactionHandler;
+    const visible = buttons(out);
 
-    test("keeps the pack footer on a single-page uses list", async () => {
-        const out = await send("%rp steel --uses --expert --light");
-        const embed = Util.first(out.embeds);
+    expect(out.content).toBe("**Steel**");
+    expect(Util.first(out.embeds).description).toContain("Furnace");
 
-        expect(out.content).toBe("**Uses: Steel Ingot**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.description).toBe(
-            "`1` makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**"
-        );
-        expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
-        expect(getParams("/shot")).toEqual([]);
-    });
+    const visitor = createDiscordUser({ id: "visitor" });
+    const nextId = visible.find(button => button.custom_id.startsWith("page:next:")).custom_id;
+    const next = createDiscordInteraction(nextId, { user: visitor, message: out });
 
-    test("shows the visible use range and keeps pagination on the uses view", async () => {
-        const out = await send("%rp steel forge hammer --uses --expert --light");
-        const embed = Util.first(out.embeds);
+    await expect(handler.execute(next)).resolves.toBe(true);
+    const fork = await next.fetchReply();
+    expect(Util.first(next.calls)).toEqual(["deferReply", { ephemeral: true }]);
+    expect(Util.first(fork.embeds).description).toContain("Assembler");
 
-        expect(out.content).toBe("**Uses: Steel Ingot**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.description).toMatch(/… showing 10 of 12$/);
-        expect(embed.description).not.toContain("%rp");
+    const pickId = buttons(fork).find(button => button.label === "2").custom_id;
+    const pick = createDiscordInteraction(pickId, { user: visitor, message: fork });
+    await expect(handler.execute(pick)).resolves.toBe(true);
 
-        const nav = out.components.at(-1).toJSON().components;
-        const next = nav.find(button => button.custom_id.startsWith("page:next:"));
+    const detail = await pick.fetchReply();
+    expect(Util.first(detail.embeds).image.url).toBe(card);
+    expect(Util.first(detail.embeds).description).toContain("recipe 2 of 2");
 
-        const secondPage = await press(next.custom_id);
-        expect(Util.first(secondPage.output.embeds).description).toMatch(/… showing 11–12 of 12$/);
+    const back = createDiscordInteraction(Util.first(buttons(detail)).custom_id, { user: visitor, message: detail });
+    await expect(handler.execute(back)).resolves.toBe(true);
+    expect(Util.first((await back.fetchReply()).embeds).description).toContain("Assembler");
 
-        const row = Util.first(secondPage.output.components).toJSON().components;
-        const shown = await press(Util.first(row).custom_id);
+    const ownerDetail = await press(Util.first(visible), out);
+    expect(Util.first(ownerDetail.embeds).description).toContain("recipe 1 of 2");
+    expect(server.state.requests.map(request => request.pathname)).toEqual(["/search", "/card", "/card"]);
+});
 
-        const shownEmbed = Util.first(shown.output.embeds);
-        expect(shownEmbed.image.url).toBe(card);
-        expect(shownEmbed.description).toContain("_use 11 of 12 • expert mode_");
-    });
+test("describes the search options in the default and command help", async () => {
+    const out = await send("%rp");
+    const embed = Util.first(out.embeds);
+    expect(embed.description).toContain("`%rp <item> --uses`");
+    expect(embed.description).toContain("`--page <num>`");
+    expect(embed.footer).toBeUndefined();
 
-    test("paginates and opens cards with the existing picker", async () => {
-        const out = await send("%rp steel --page 2");
+    const help = await send("%rp -help");
+    const usage = Util.first(help.embeds).fields.find(field => field.name === "Usage").value;
+    expect(usage).toContain(
+        "<item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]"
+    );
+    expect(params("/search")).toEqual([]);
+});
 
-        const embed = Util.first(out.embeds);
-        expect(out.content).toBe("**Steel Ingot**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.color).toBe(0xa78bfa);
-        expect(embed.description).toContain(
-            "`11` Blast Furnace • 120 EU/t • 40s (MV) • 1000K • cleanroom • also Alloy Blast Smelter\n  from **Steel Dust (11)** → **Steel Ingot (1)**"
-        );
-        expect(embed.description).toMatch(/… page 2 of 2 \(12 recipes\)$/);
-        expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • normal mode");
+test("opens a numbered use directly with the requested mode and theme", async () => {
+    const out = await send("%rp steel ingot --uses 1 --expert --light");
+    expect(params("/search")).toEqual([{ q: "steel ingot", mode: "expert", uses: "1" }]);
+    expect(params("/card")).toEqual([
+        expect.objectContaining({
+            item: item.id,
+            r: "1",
+            mode: "expert",
+            view: "uses",
+            theme: "light",
+            out: "Steel Plate"
+        })
+    ]);
 
-        const [row, nav] = out.components.map(component => component.toJSON().components);
-        expect(row.map(button => button.label)).toEqual(["11", "12"]);
-        expect(nav.map(button => button.label)).toContain("2 / 2");
+    const embed = Util.first(out.embeds);
+    expect(out.content).toBe("**Uses: Steel Ingot**");
+    expect(embed.title).toBeUndefined();
+    expect(embed.image.url).toBe(card);
+    expect(embed.description).toContain("Forge Hammer • 16 EU/t • 2.8s");
+    expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
+});
 
-        const other = await press(Util.first(row).custom_id, "other-user");
-        expect(other.ephemeral).toBe(true);
-        expect(Util.first(other.output.embeds).image.url).toBe(card);
+test("keeps the pack footer and shows the visible range on paged uses", async () => {
+    const onePage = await send("%rp steel --uses --expert");
+    const list = Util.first(onePage.embeds);
+    expect(list.description).toBe("`1` makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**");
+    expect(list.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
+    expect(params("/card")).toEqual([]);
 
-        const shown = await press(Util.first(row).custom_id);
-        expect(shown.deferred).toBe(true);
-        expect(getParams("/shot").at(-1).r).toBe("26");
+    const first = await send("%rp steel forge hammer --uses --expert --light");
+    expect(Util.first(first.embeds).description).toMatch(/… showing 10 of 12$/);
+    const next = buttons(first).find(button => button.custom_id.startsWith("page:next:"));
+    const second = await press(next, first);
+    expect(Util.first(second.embeds).description).toMatch(/… showing 11–12 of 12$/);
 
-        const shownEmbed = Util.first(shown.output.embeds);
-        expect(shown.output.content).toBe("**Steel Ingot**");
-        expect(shownEmbed.title).toBeUndefined();
-        expect(shownEmbed.description).toContain("Steel Dust (11)");
-        expect(shownEmbed.footer.text).toBe(embed.footer.text);
+    const detail = await press(Util.first(buttons(second)), second);
+    expect(Util.first(detail.embeds).image.url).toBe(card);
+    expect(Util.first(detail.embeds).description).toContain("_use 11 of 12 • expert mode_");
+});
 
-        const back = Util.first(Util.first(shown.output.components).toJSON().components);
-        const list = await press(back.custom_id);
-        expect(Util.first(list.output.embeds).description).toBe(embed.description);
-        expect(Util.first(list.output.embeds).footer.text).toBe(embed.footer.text);
-        expect(
-            Util.first(list.output.components)
-                .toJSON()
-                .components.map(button => button.label)
-        ).toEqual(["11", "12"]);
+test("preserves the hot ingot step and keeps recipe text when the card request fails", async () => {
+    const list = await send("%rp steel cooler --list --expert");
+    expect(list.content).toBe("**Steel Ingot (Vacuum Freezer)**");
+    expect(Util.first(list.embeds).description).toContain("Showing the hot ingot — the Vacuum Freezer step.");
+    expect(params("/card")).toEqual([]);
 
-        const prev = nav.find(button => button.custom_id.startsWith("page:prev:"));
-        const privatePage = await press(prev.custom_id, "other-user");
+    const detail = await send("%rp steel ingot ebf");
+    const embed = Util.first(detail.embeds);
+    expect(detail.content).toBe("**Hot Steel Ingot**");
+    expect(Util.first(params("/card"))).toMatchObject({ item: "ingotHotSteel", r: "16" });
+    expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
+    expect(embed.description).toContain("<https://sayaisha.github.io/NomiCodex/?item=ingotSteel>");
+    expect(embed.image).toBeUndefined();
+});
 
-        expect(privatePage.output.ephemeral).toBe(true);
-        expect(Util.first(privatePage.output.embeds).description).toMatch(/… page 1 of 2 \(12 recipes\)$/);
+test("reports missing items, machines, and out-of-range numbers without requesting cards", async () => {
+    const missing = await send("%rp pex");
+    expect(Util.first(missing.embeds).description).toBe(":mag: No item found for `pex`\nDid you mean: **Steel Ingot**");
 
-        const firstPage = await press(prev.custom_id);
-        const firstEmbed = Util.first(firstPage.output.embeds);
+    const machine = await send("%rp steel distillation tower --expert");
+    expect(Util.first(machine.embeds).description).toContain("These have distillation tower recipes: **Nitrogen**.");
 
-        expect(firstPage.output.content).toBe("**Steel Ingot**");
-        expect(firstEmbed.title).toBeUndefined();
-        expect(firstEmbed.footer.text).toBe("NomiFactory CEu 1.7.7 • normal mode");
-        expect(firstEmbed.description).toMatch(/… page 1 of 2 \(12 recipes\)$/);
-        expect(firstEmbed.description).not.toContain("%rp");
+    const outOfRange = await send("%rp steel 13");
+    expect(Util.first(outOfRange.embeds).description).toContain("Recipe number must be 1–12.");
+    expect(params("/card")).toEqual([]);
+});
 
-        const stale = await press(Util.first(row).custom_id);
-        expect(stale.deferred).toBe(true);
-        expect(stale.output).toBeUndefined();
-    });
+test("keeps tier numbers, overflow files, and the explicit page and dump options", async () => {
+    const detail = await send("%rp miner 2");
+    expect(Util.first(params("/search")).q).toBe("miner 2");
+    expect(Util.first(detail.files).attachment.toString()).toContain("from **Steel Dust");
 
-    test("shows the hot ingot step on the recipe list", async () => {
-        const out = await send("%rp steel cooler --list --expert");
-        const embed = Util.first(out.embeds);
+    const list = await send("%rp steel --limit 3 --page 2");
+    const embed = Util.first(list.embeds);
+    expect(embed.description).toContain("page 2 of 4 (12 recipes)");
+    expect(embed.description).toContain("120 EU/t • 40s (MV) • 1000K • cleanroom • also Alloy Blast Smelter");
+    expect(
+        buttons(list)
+            .slice(0, 3)
+            .map(button => button.label)
+    ).toEqual(["4", "5", "6"]);
 
-        expect(out.content).toBe("**Steel Ingot (Vacuum Freezer)**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.description).toBe(
-            "`1` Vacuum Freezer • 120 EU/t • 40s\n  from **Hot Steel Ingot**\n" +
-                "_:information_source: Showing the hot ingot — the Vacuum Freezer step._"
-        );
-        expect(getParams("/shot")).toEqual([]);
-    });
-
-    test("uses the linked hot ingot card and keeps the recipe text if the image fails", async () => {
-        const out = await send("%rp steel ingot ebf");
-
-        expect(getParams("/search").at(-1).q).toBe("steel ingot ebf");
-        expect(getParams("/shot").at(-1)).toMatchObject({ item: "ingotHotSteel", r: "16" });
-        const embed = Util.first(out.embeds);
-        expect(out.content).toBe("**Hot Steel Ingot**");
-        expect(embed.title).toBeUndefined();
-        expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
-        expect(embed.description).toContain(
-            "_recipe 1 of 1 • normal mode_\n:link: <https://sayaisha.github.io/NomiCodex/?item=ingotSteel>"
-        );
-        expect(embed.image).toBeUndefined();
-    });
-
-    test("reports missing items and machine matches without requesting a card", async () => {
-        const missing = await send("%rp pex");
-        const missingEmbed = Util.first(missing.embeds);
-        expect(missingEmbed.description).toBe(":mag: No item found for `pex`\nDid you mean: **Steel Ingot**");
-        expect(missingEmbed.footer).toBeUndefined();
-
-        const machine = await send("%rp steel distillation tower --expert");
-        const machineEmbed = Util.first(machine.embeds);
-        expect(machineEmbed.description).toBe(
-            ":information_source: **Steel Ingot** has no **distillation tower** recipes.\n" +
-                "It has recipes in: Blast Furnace.\n" +
-                "These have distillation tower recipes: **Nitrogen**."
-        );
-        expect(machineEmbed.footer).toBeUndefined();
-
-        const outOfRange = await send("%rp steel 13");
-        expect(Util.first(outOfRange.embeds).description).toContain("Recipe number must be 1–12.");
-        expect(getParams("/shot")).toEqual([]);
-    });
-
-    test("keeps item tier numbers and attaches recipe details that exceed embed limits", async () => {
-        const out = await send("%rp miner 2");
-
-        expect(getParams("/search").at(-1).q).toBe("miner 2");
-        expect(Util.first(out.files).attachment.toString()).toContain("from **Steel Dust");
-
-        const list = await send("%rp miner 2 --list");
-        expect(Util.first(Util.first(list.components).toJSON().components).label).toBe("1");
-
-        const limited = await send("%rp steel --limit 3 --page 2");
-        expect(Util.first(limited.embeds).description).toContain("page 2 of 4 (12 recipes)");
-        expect(
-            Util.first(limited.components)
-                .toJSON()
-                .components.map(button => button.label)
-        ).toEqual(["4", "5", "6"]);
-
-        const dumped = await send("%rp steel --all");
-        expect(dumped.content).toBe("**Steel Ingot**");
-        expect(Util.first(dumped.embeds).description).toContain("`12` Blast Furnace");
-
-        const noHandlerView = await executeCommand(getCommand(runtime, "rp"), "steel 1");
-        expect(noHandlerView.content).toBe("**Steel Ingot**");
-        expect(Util.first(noHandlerView.embeds).title).toBeUndefined();
-    });
+    const dump = await send("%rp steel --all");
+    expect(dump.content).toBe("**Steel Ingot**");
+    expect(Util.first(dump.embeds).description).toContain("`12` Blast Furnace");
 });

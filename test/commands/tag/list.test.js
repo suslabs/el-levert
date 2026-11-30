@@ -39,7 +39,7 @@ describe("tag list command", () => {
     test("paginates user tags when multiple pages exist", async () => {
         await addTag(runtime, "beta", "two", msg.author.id);
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "list --limit 1", { msg });
+        const out = await executeCommand(command, "list --limit 1", { msg, handler: runtime.client.commandHandler });
 
         expect(out.content).toContain("You have the following tags");
         expect(out.embeds).toHaveLength(1);

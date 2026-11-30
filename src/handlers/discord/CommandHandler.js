@@ -3,12 +3,12 @@ import { bold } from "discord.js";
 import MessageHandler from "./MessageHandler.js";
 
 import CommandContext from "../../structures/command/context/CommandContext.js";
+import ReplyResult from "../../structures/views/ReplyResult.js";
 import CommandParser from "../../parsers/command/CommandParser.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
@@ -297,19 +297,9 @@ class CommandHandler extends MessageHandler {
             return;
         }
 
-        let output = res,
-            options;
-
-        if (Array.isArray(output) && !Util.empty(output)) {
-            const obj = Util.last(output);
-
-            if (TypeTester.isObject(obj) && obj.type === "options") {
-                options = output.pop();
-            }
-        }
-
-        CommandHandler._logCommandOutput(cmd, output);
-        await this.contextReply(context, output, options);
+        const { data, options } = ReplyResult.from(res);
+        CommandHandler._logCommandOutput(cmd, data);
+        await this.contextReply(context, data, options);
     }
 
     async _runCommandWithTimeout(cmd, context, timeoutError) {

@@ -45,7 +45,7 @@ describe("eval command", () => {
             const command = getCommand(runtime, "eval");
             const result = await executeCommand(command, url, { msg: createCommandMessage(`%eval ${url}`) });
 
-            expect(result).toEqual(["3", { type: "options", useConfigLimits: true }]);
+            expect(result).toEqual({ data: "3", options: { useConfigLimits: true } });
         } finally {
             vi.restoreAllMocks();
             await server.close();
@@ -69,13 +69,7 @@ describe("eval command", () => {
             msg: createCommandMessage("%eval ```js\\n1 + 1\\n```")
         });
 
-        expect(out).toEqual([
-            "2",
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ]);
+        expect(out).toEqual({ data: "2", options: { useConfigLimits: true } });
     });
 
     test("is absent when eval is disabled", async () => {
@@ -205,13 +199,7 @@ describe("Merged Branch Coverage", () => {
                         }
                     })
                 })
-            ).resolves.toEqual([
-                "from file",
-                {
-                    type: "options",
-                    useConfigLimits: true
-                }
-            ]);
+            ).resolves.toEqual({ data: "from file", options: { useConfigLimits: true } });
 
             await expect(
                 executeCommand(command, filePath, {
@@ -222,13 +210,7 @@ describe("Merged Branch Coverage", () => {
                         }
                     })
                 })
-            ).resolves.toEqual([
-                filePath,
-                {
-                    type: "options",
-                    useConfigLimits: true
-                }
-            ]);
+            ).resolves.toEqual({ data: filePath, options: { useConfigLimits: true } });
 
             await expect(
                 executeCommand(command, "script.js", {
@@ -239,13 +221,7 @@ describe("Merged Branch Coverage", () => {
                         }
                     })
                 })
-            ).resolves.toEqual([
-                "script.js",
-                {
-                    type: "options",
-                    useConfigLimits: true
-                }
-            ]);
+            ).resolves.toEqual({ data: "script.js", options: { useConfigLimits: true } });
         });
 
         test("uses the explicit debug prefix in user inspector mode and edits the attach reply", async () => {

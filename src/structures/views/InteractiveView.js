@@ -1,0 +1,131 @@
+import ReplyView from "./ReplyView.js";
+import RawReplyComponent from "../components/RawReplyComponent.js";
+import ComponentSession from "../interaction/ComponentSession.js";
+
+import InteractionModes from "../interaction/InteractionModes.js";
+
+import { getClient } from "../../LevertClient.js";
+
+import ObjectUtil from "../../util/ObjectUtil.js";
+
+import HandlerError from "../../errors/HandlerError.js";
+
+class InteractiveView extends ReplyView {
+    static customIdPrefix = "";
+    static routePrefixes = null;
+
+    constructor(options) {
+        super();
+        options = ObjectUtil.guaranteeObject(options);
+
+        if (typeof this.handleInteraction !== "function") {
+            throw new HandlerError("An interactive view must handle its actions");
+        }
+
+        this._childHandleInteraction = this.handleInteraction;
+        this.handleInteraction = this._handleInteraction.bind(this);
+
+        this.prefix = options.prefix ?? this.constructor.customIdPrefix;
+        this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
+        this.timeout = options.timeout ?? null;
+        this.session = null;
+    }
+
+    buildCustomId(action, ...args) {
+        return ComponentSession.createCustomId(this.prefix, action, this.session.id, ...args);
+    }
+
+    createSession(ctx, overrides) {
+        overrides = ObjectUtil.guaranteeObject(overrides);
+
+        if (this.session !== null) {
+            throw new HandlerError("This view already has a session");
+        }
+
+        this.session = new ComponentSession(ctx, {
+            view: this,
+            interactionMode: ctx.ephemeral ? InteractionModes.authorOnly : this.interactionMode,
+            timeout: this.timeout,
+            ...overrides
+        });
+        return this.session;
+    }
+
+    async publish(ctx, build, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const { sessionOptions, recipient, replyOptions } = options;
+        const session = this.createSession(ctx, sessionOptions);
+
+        try {
+            const payload = await build();
+            const delivery = { ...replyOptions, session, fetchMessage: true };
+
+            const reply =
+                recipient == null
+                    ? await ctx.reply(payload, delivery)
+                    : await getClient().interactionHandler.sendTo(recipient, payload, delivery);
+
+            if (reply == null) {
+                this.closeSession();
+            } else {
+                session.setMessage(reply);
+            }
+
+            return reply;
+        } catch (err) {
+            this.closeSession();
+            throw err;
+        }
+    }
+
+    async fork(ctx, state) {
+        if (typeof this._cloneView !== "function") {
+            throw new HandlerError("This view does not support private forks");
+        }
+
+        const { interaction, user, deferredUpdate } = ctx.interactionContext;
+        const clone = this._cloneView(ObjectUtil.guaranteeObject(state));
+
+        if (!interaction.deferred && !interaction.replied) {
+            await ctx.deferReply({ ephemeral: true });
+        }
+
+        return await clone.send(ctx, {
+            sessionOptions: { ownerId: user.id, interactionMode: InteractionModes.authorOnly, message: null },
+            replyOptions: { ephemeral: true, followUp: deferredUpdate }
+        });
+    }
+
+    async update(ctx, data, ...controls) {
+        const clear = new RawReplyComponent({ content: "", embeds: [], attachments: [], components: [] }),
+            view = ReplyView.compose(data, ...controls);
+
+        return await ctx.update(new ReplyView([clear, ...view.parts]), { fetchMessage: true, session: this.session });
+    }
+
+    closeSession() {
+        if (this.session !== null) {
+            getClient().interactionHandler.unregisterSession(this.session.id);
+            this.session = null;
+        }
+    }
+
+    async destroy(disableComponents = true) {
+        if (this.session !== null) {
+            const { session } = this;
+            this.closeSession();
+            await session.destroy(disableComponents);
+        }
+    }
+
+    _handleInteraction(ctx) {
+        const { prefix } = ctx.interactionContext.componentId;
+        const routes = this.constructor.routePrefixes;
+        const matches = routes === null ? prefix === this.prefix : routes.has(prefix);
+
+        return matches ? this._childHandleInteraction.call(this, ctx) : false;
+    }
+}
+
+export default InteractiveView;

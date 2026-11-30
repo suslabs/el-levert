@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import InteractionModes from "./InteractionModes.js";
 
-import { getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -15,100 +15,82 @@ class ComponentSession {
 
         if (parts.some(part => part.includes(ComponentSession._customIdSeparator))) {
             throw new HandlerError("Component ID segments cannot contain colons.");
+        } else if (parts.some(part => Util.empty(part))) {
+            throw new HandlerError("Component ID segments cannot be empty.");
         }
 
-        return parts.join(ComponentSession._customIdSeparator);
+        const id = parts.join(ComponentSession._customIdSeparator);
+        if (id.length > ComponentSession._maxCustomIdLength) {
+            throw new HandlerError("Component ID exceeds the transport length limit.");
+        }
+
+        return id;
     }
 
     static parseCustomId(customId) {
         const parts = customId.split(ComponentSession._customIdSeparator);
 
-        if (parts.length < 3 || parts.some(part => Util.empty(part))) {
+        if (
+            customId.length > ComponentSession._maxCustomIdLength ||
+            parts.length < 3 ||
+            parts.some(part => Util.empty(part))
+        ) {
             return null;
         }
 
-        const [prefix, action] = parts,
-            args = parts.slice(2, -1),
-            sessionId = Util.last(parts);
+        const [prefix, action] = parts;
+        const args = parts.slice(2, -1);
+        const sessionId = Util.last(parts);
 
         return { prefix, action, args, sessionId };
     }
 
-    constructor(ctx, options = {}) {
+    constructor(ctx, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const id = options.id ?? randomUUID().slice(0, 8),
-            interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers,
-            timeout = options.timeout ?? getConfig()?.interactionTimeout ?? ComponentSession._defaultTimeout,
-            message = options.message ?? null,
-            onDestroy = options.onDestroy ?? null,
-            component = options.component ?? null,
-            spec = options.spec ?? null;
-
-        this.id = id;
+        this.id = options.id ?? randomUUID();
+        this.ownerId = options.ownerId ?? ctx.author.id;
         this.context = ctx;
-        this.command = ctx.command ?? null;
-        this.authorId = ctx.author.id;
+        this.view = options.view;
 
-        this.interactionMode = interactionMode;
-        this.timeout = timeout;
-        this.onDestroy = onDestroy;
-        this.component = component;
+        this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
+        this.timeout = options.timeout ?? getConfig().interactionTimeout;
+        this.onDestroy = options.onDestroy ?? null;
 
-        if (message !== null) {
-            this.message = message;
+        if (Object.hasOwn(options, "message")) {
+            this.message = options.message ?? null;
         } else if (typeof ctx.getReply === "function") {
-            this.message = ctx.getReply();
+            this.message = ctx.getReply() ?? null;
         } else {
             this.message = null;
         }
 
-        this.spec = spec;
         this.active = true;
-
-        this.setTimestamp();
+        this._editor = null;
     }
 
-    get timestamp() {
-        return this._timestamp;
+    setMessage(message, editor) {
+        this.message = message;
+
+        if (this._editor !== null && typeof editor === "function") {
+            this._editor = editor;
+        }
     }
 
-    setMessage(message) {
-        this.message = message ?? null;
+    setEditor(editor) {
+        this._editor = editor;
     }
 
-    setTimestamp(timestamp = Date.now()) {
-        this._timestamp = timestamp;
-    }
-
-    async handleInteraction(commandContext) {
-        if (!this.active) {
-            return false;
+    async edit(data) {
+        if (this._editor === null) {
+            return await this.message.edit(data);
         }
 
-        const interactionContext = commandContext.interactionContext,
-            interaction = interactionContext.interaction;
+        return await this._editor(this.message, data);
+    }
 
-        this.message ??= interaction.message ?? null;
-
-        if (!commandContext.isAuthor && this.interactionMode === InteractionModes.authorOnly) {
-            const warnMsg = `${getEmoji("warn")} Only the command caller can interact with this message.`;
-
-            await interactionContext.reply(warnMsg, { ephemeral: true });
-            return true;
-        }
-
-        let res;
-
-        if (this.component !== null) {
-            res = await this.component.handleInteraction(commandContext);
-        } else {
-            const command = this.command ?? commandContext.command;
-            res = await command.executeInteraction(commandContext, interactionContext);
-        }
-
-        this.setTimestamp();
-        return res;
+    allows(userId) {
+        return this.interactionMode !== InteractionModes.authorOnly || this.ownerId === userId;
     }
 
     async destroy(disableComponents = true) {
@@ -132,7 +114,7 @@ class ComponentSession {
     }
 
     static _customIdSeparator = ":";
-    static _defaultTimeout = (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
+    static _maxCustomIdLength = 100;
 
     async _disableMessageComponents() {
         if (Util.empty(this.message.components)) {
@@ -140,15 +122,17 @@ class ComponentSession {
         }
 
         const disabledRows = this.message.components.map(row => {
-            const rawRow = typeof row.toJSON === "function" ? row.toJSON() : row;
-
+            const rawRow = row.toJSON();
             return {
                 ...rawRow,
-                components: rawRow.components.map(comp => ({ ...comp, disabled: true }))
+                components: rawRow.components.map(comp => {
+                    const route = comp.custom_id == null ? null : ComponentSession.parseCustomId(comp.custom_id);
+                    return route?.sessionId === this.id ? { ...comp, disabled: true } : comp;
+                })
             };
         });
 
-        await this.message.edit({ components: disabledRows });
+        await getClient().interactionHandler.editMessage(this, { components: disabledRows });
     }
 }
 

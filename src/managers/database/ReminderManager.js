@@ -3,7 +3,7 @@ import ReminderDatabase from "../../database/ReminderDatabase.js";
 
 import Reminder from "../../structures/Reminder.js";
 import CommandContext from "../../structures/command/context/CommandContext.js";
-import SnoozePrompt from "../../structures/interaction/components/SnoozePrompt.js";
+import SnoozePrompt from "../../structures/views/SnoozePrompt.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 

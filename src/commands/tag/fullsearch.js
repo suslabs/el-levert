@@ -1,6 +1,6 @@
 import { EmbedBuilder } from "discord.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/views/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -264,18 +264,17 @@ class TagFullSearchCommand {
         const initialSlice = createuFuzzySearch.slice(sorted, initialOffset, initialCount),
             initialRanges = initialSlice.ranges;
 
-        let currentWindow = {
+        const currentWindow = {
             startPage: initialStartPage,
             endPage: initialEndPage,
             items: initialSlice.results.map((result, i) => ({ result, range: initialRanges[i] ?? [] }))
         };
 
         return await new Paginator({
-            defaultLimit: limit,
+            page: clampedPage,
+            limit,
             window: currentWindow,
-            fetch: ({ page, limit: pageSize, paginator }) => {
-                const activeWindow = paginator.window ?? currentWindow;
-
+            fetch: ({ page, limit: pageSize, window: activeWindow }) => {
                 if (page >= activeWindow.startPage && page <= activeWindow.endPage) {
                     const offsetInWindow = (page - activeWindow.startPage) * pageSize;
 
@@ -299,13 +298,10 @@ class TagFullSearchCommand {
                     items: newSlice.results.map((result, i) => ({ result, range: newRanges[i] ?? [] }))
                 };
 
-                paginator.window = newWindow;
-
-                const offsetInWindow = (page - newWindow.startPage) * pageSize;
-
                 return {
-                    items: newWindow.items.slice(offsetInWindow, offsetInWindow + pageSize),
-                    totalCount: sorted.total
+                    items: newWindow.items.slice(0, pageSize),
+                    totalCount: sorted.total,
+                    window: newWindow
                 };
             },
 

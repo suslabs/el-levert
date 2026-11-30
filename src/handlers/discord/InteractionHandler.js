@@ -2,7 +2,7 @@ import MessageHandler from "./MessageHandler.js";
 import InteractionTracker from "./tracker/InteractionTracker.js";
 import ComponentSession from "../../structures/interaction/ComponentSession.js";
 
-import InteractionContext from "../../structures/command/context/InteractionContext.js";
+import InteractionContext from "../../structures/interaction/InteractionContext.js";
 
 import { getEmoji, getLogger } from "../../LevertClient.js";
 
@@ -65,27 +65,28 @@ class InteractionHandler extends MessageHandler {
             return false;
         }
 
-        const isAuthor = interaction.user.id === session.authorId;
+        if (!session.allows(interaction.user.id)) {
+            const warning = `${getEmoji("warn")} Only the owner can interact with this message.`;
+            await this.interactionReply(interaction, warning, { ephemeral: true });
+            return true;
+        }
 
         const interactionContext = new InteractionContext({
             interaction,
             componentId,
-            action: componentId.action,
             handler: this,
-            session,
-            isAuthor
+            session
         });
 
-        const contextOverrides = {
-            interactionContext,
-            interaction,
-            isAuthor
-        };
-
-        const commandContext = session.context.clone(contextOverrides);
+        const commandContext = session.context.clone({ interactionContext });
 
         try {
-            return await session.handleInteraction(commandContext);
+            const handled = await session.view.handleInteraction(commandContext);
+            if (handled) {
+                this.tracker.touch(session.id, session.timeout);
+            }
+
+            return handled;
         } catch (err) {
             getLogger().error("Error while handling interaction:", err);
 
