@@ -87,6 +87,14 @@ describe("loadConfig", () => {
         ["a missing server list", { title: "Pack" }],
         ["an unknown mode", { title: "Pack", guilds: [], modes: ["hard"] }],
         ["a recipe source without search urls", { title: "Pack", guilds: [], recipes: { shotUrl: "x", siteUrl: "y" } }],
+        [
+            "a card timeout that isn't positive",
+            {
+                title: "Pack",
+                guilds: [],
+                recipes: { searchUrls: ["x"], shotUrl: "x", siteUrl: "y", cardTimeout: 0 }
+            }
+        ],
         ["a questbook without a normal mode", { title: "Pack", guilds: [], questbook: { expert: "x" } }],
         [
             "a questbook folder without a lang file",

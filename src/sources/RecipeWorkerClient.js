@@ -1,3 +1,4 @@
+import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import HTMLUtil from "../util/misc/HTMLUtil.js";
 import { isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
@@ -7,6 +8,7 @@ import ModpackError from "../errors/ModpackError.js";
 
 class RecipeWorkerClient {
     static renderWait = 8;
+    static cardTimeout = 11;
 
     static notFoundError = "not found";
 
@@ -18,6 +20,8 @@ class RecipeWorkerClient {
         this.searchUrls = options.searchUrls;
         this.shotUrl = options.shotUrl;
         this.siteUrl = options.siteUrl;
+
+        this.cardTimeout = (options.cardTimeout ?? RecipeWorkerClient.cardTimeout) / Util.durationSeconds.milli;
     }
 
     async search(query, mode, options) {
@@ -51,7 +55,7 @@ class RecipeWorkerClient {
             theme = options.theme ?? null,
             use = options.use ?? null;
 
-        const timeout = options.timeout ?? 0;
+        const timeout = options.timeout ?? this.cardTimeout;
 
         const params = {
             item: itemId,

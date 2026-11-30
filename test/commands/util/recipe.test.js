@@ -152,8 +152,16 @@ beforeEach(async () => {
                     return { json: { item, recipes, uses: [use], mode } };
             }
         },
-        "GET /shot": ({ url }) => {
-            return url.searchParams.get("r") === "16" ? { statusCode: 503 } : { json: { abs: card } };
+        "GET /shot": async ({ url }) => {
+            switch (url.searchParams.get("r")) {
+                case "16":
+                    return { statusCode: 503 };
+                case "18":
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    return { json: { abs: card } };
+                default:
+                    return { json: { abs: card } };
+            }
         }
     });
 
@@ -226,7 +234,7 @@ describe("rp command", () => {
         expect(embed.image.url).toBe(card);
         expect(embed.color).toBe(0xa78bfa);
         expect(embed.description).toBe(
-            "**Steel Ingot** makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**\n_use 1 of 1 • expert mode_"
+            "**Steel Ingot** makes **Steel Plate** — Forge Hammer • 16 EU/t • 2.8s from **Steel Ingot (3)**\n_use 1 of 1_"
         );
         expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
     });
@@ -262,7 +270,7 @@ describe("rp command", () => {
 
         const shownEmbed = Util.first(shown.output.embeds);
         expect(shownEmbed.image.url).toBe(card);
-        expect(shownEmbed.description).toContain("_use 11 of 12 • expert mode_");
+        expect(shownEmbed.description).toContain("_use 11 of 12_");
     });
 
     test("paginates and opens cards with the existing picker", async () => {
@@ -346,9 +354,29 @@ describe("rp command", () => {
         expect(embed.title).toBe("Hot Steel Ingot");
         expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
         expect(embed.description).toContain(
-            "_recipe 1 of 1 • normal mode_\n:link: <https://sayaisha.github.io/NomiCodex/?item=ingotSteel>"
+            "_recipe 1 of 1_\n:link: <https://sayaisha.github.io/NomiCodex/?item=ingotSteel>"
         );
         expect(embed.image).toBeUndefined();
+    });
+
+    test("waits as long as the pack's card timeout for a slow card", async () => {
+        const recipes = {
+            searchUrls: [`${server.url}/search`],
+            shotUrl: `${server.url}/shot`,
+            siteUrl: "https://sayaisha.github.io/NomiCodex"
+        };
+
+        await reloadRuntime({ recipes: { ...recipes, cardTimeout: 0.1 } });
+
+        const early = Util.first((await send("%rp steel 3")).embeds);
+        expect(early.image).toBeUndefined();
+        expect(early.description).toContain(":link: <https://sayaisha.github.io/NomiCodex/?item=ingotSteel>");
+
+        await reloadRuntime({ recipes: { ...recipes, cardTimeout: 2 } });
+
+        const waited = Util.first((await send("%rp steel 3")).embeds);
+        expect(waited.image.url).toBe(card);
+        expect(waited.description).not.toContain(":link:");
     });
 
     test("reports missing items and machine matches without requesting a card", async () => {
@@ -413,7 +441,7 @@ describe("rp command", () => {
         );
 
         const expert = await send("%rp steel --expert");
-        expect(Util.first(expert.embeds).footer.text).toBe("NomiFactory CEu 1.7.7 • normal mode");
+        expect(Util.first(expert.embeds).footer.text).toBe("NomiFactory CEu 1.7.7");
         expect(getParams("/search")).toEqual([{ q: "steel", mode: "normal" }]);
     });
 

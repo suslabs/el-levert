@@ -49,7 +49,6 @@ function formatVariants(recipe, limit) {
 }
 
 class RecipeView {
-    static cardTimeout = 11 / Util.durationSeconds.milli;
     static color = 0xa78bfa;
 
     static notice(description) {
@@ -103,7 +102,7 @@ class RecipeView {
         this.theme = light ? "light" : null;
 
         this.label = this.uses ? "Use" : "Recipe";
-        this.footer = `${pack.label} • ${this.mode} mode`;
+        this.footer = pack.hasMode(PackModes.expert) ? `${pack.label} • ${this.mode} mode` : pack.label;
     }
 
     async reply(ctx) {
@@ -289,8 +288,7 @@ class RecipeView {
             return await this.pack.recipes.renderCard(entry.itemId ?? itemId, idx, this.mode, {
                 theme: this.theme,
                 machine: entry.idx == null ? this.data.machineFilter : null,
-                use: this.uses ? entry : null,
-                timeout: RecipeView.cardTimeout
+                use: this.uses ? entry : null
             });
         } catch (err) {
             if (err instanceof ModpackError || err instanceof AxiosError) {
@@ -308,9 +306,7 @@ class RecipeView {
 
         const name = bold(formatText(item.name, 200)),
             separator = this.uses ? " " : " — ",
-            position = italic(
-                `${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()} • ${this.mode} mode`
-            );
+            position = italic(`${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()}`);
 
         const url = await this._getCardUrl(entry, item.id, number);
 

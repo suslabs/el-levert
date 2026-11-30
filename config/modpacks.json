@@ -23,7 +23,8 @@
         "recipes": {
             "searchUrls": ["https://susy-recipes.vercel.app/api/search"],
             "shotUrl": "https://susy-recipes.vercel.app/api/shot",
-            "siteUrl": "https://susy-recipes.vercel.app"
+            "siteUrl": "https://susy-recipes.vercel.app",
+            "cardTimeout": 30
         },
         "questbook": {
             "repo": "SymmetricDevs/Supersymmetry",

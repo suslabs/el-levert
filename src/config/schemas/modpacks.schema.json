@@ -50,6 +50,10 @@
                     "siteUrl": {
                         "type": "string",
                         "minLength": 1
+                    },
+                    "cardTimeout": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                     }
                 },
                 "required": ["searchUrls", "shotUrl", "siteUrl"],

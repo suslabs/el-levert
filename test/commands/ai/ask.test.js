@@ -1345,8 +1345,8 @@ describe("a command", () => {
                 .join("\n");
 
         expect(script).toEqual([]);
-        expect(notes(Util.first(bodies))).not.toContain("Don't answer from memory");
-        expect(notes(bodies[1])).toContain("Don't answer from memory");
+        expect(notes(Util.first(bodies))).not.toContain("Don't present guessed");
+        expect(notes(bodies[1])).toContain("Don't present guessed");
     });
 
     test("doesn't look anything up when triage finds no outside subject", async () => {
@@ -2078,7 +2078,7 @@ describe("a command", () => {
         expect(Util.first(classifier).text).toContain(
             "rp, %rp, recipe browser, recipe data: search_recipes and show_recipe"
         );
-        expect(Util.first(instructions).text).toContain("`rp` is the built-in Discord recipe command");
+        expect(Util.first(instructions).text).toContain("`rp` (`%rp`) is the bot's recipe command");
         expect(
             Util.first(bodies)
                 .body.tools[0].functionDeclarations.map(tool => tool.name)

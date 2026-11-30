@@ -11,7 +11,7 @@ class AIPrompt {
     static finalNote = "Tools are no longer available. Answer now with what you already have.";
     static expertNote = "The pack mode is expert (hard mode). Use expert recipes and quests from now on.";
     static nothingFoundNote =
-        "Nothing your tools returned so far answers this: every search came back empty or failed. Don't answer from memory and don't guess names, dates or facts. Try another tool if one fits; otherwise say plainly that you couldn't find it, and mention any search that failed.";
+        "Nothing your tools returned so far answers this: every search came back empty or failed. Try another spelling, a broader name or another tool that fits. If that still finds nothing, say plainly what you couldn't confirm and mention any search that failed. Don't present guessed names, dates, numbers or recipes as facts; general knowledge you're sure of is fine if you say it isn't from a lookup.";
 
     static formatModpack(modpack) {
         return modpack === null
