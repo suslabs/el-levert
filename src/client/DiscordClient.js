@@ -352,12 +352,12 @@ class DiscordClient {
         }
     }
 
-    logout(kill = false) {
+    async logout(kill = false) {
         if (typeof this.onLogout === "function") {
-            this.onLogout();
+            await this.onLogout();
         }
 
-        this.client.destroy();
+        await this.client.destroy();
         this.client = null;
 
         this.loggedIn = false;

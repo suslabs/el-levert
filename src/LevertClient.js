@@ -551,8 +551,8 @@ class LevertClient extends DiscordClient {
         this.logger.info("Unloaded InteractionDispatcher.");
     }
 
-    _loadHandlers() {
-        this.loadComponents(
+    async _loadHandlers() {
+        await this.loadComponents(
             "handlers",
             Handlers,
 
@@ -575,8 +575,8 @@ class LevertClient extends DiscordClient {
         this._loadInteractionDispatcher();
     }
 
-    _unloadHandlers() {
-        this.unloadComponents("handlers", {
+    async _unloadHandlers() {
+        await this.unloadComponents("handlers", {
             showUnloadingMessages: false
         });
 
@@ -628,13 +628,13 @@ class LevertClient extends DiscordClient {
             externalVM: this.config.enableOtherLangs ? [] : false
         };
 
-        this.loadComponents("VMs", VMs, vmArgs, {
+        return this.loadComponents("VMs", VMs, vmArgs, {
             showLoadingMessages: false
         });
     }
 
     _unloadVMs() {
-        this.unloadComponents("VMs", {
+        return this.unloadComponents("VMs", {
             showUnloadingMessages: false
         });
     }
@@ -797,12 +797,12 @@ class LevertClient extends DiscordClient {
 
         await ModuleUtil.resolveBarrel(Managers);
         await this._loadManagers();
-        this._loadHandlers();
+        await this._loadHandlers();
 
         await this._loadEvents();
 
         await ModuleUtil.resolveBarrel(VMs);
-        this._loadVMs();
+        await this._loadVMs();
 
         await this.login(token, true);
 
@@ -842,12 +842,12 @@ class LevertClient extends DiscordClient {
 
         this._unloadEvents();
 
-        this._unloadHandlers();
+        await this._unloadHandlers();
         await this._unloadManagers();
 
-        this._unloadVMs();
+        await this._unloadVMs();
 
-        this.logout(kill);
+        await this.logout(kill);
         this._setStopped();
 
         return this._logStoppedTime();

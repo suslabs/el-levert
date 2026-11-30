@@ -142,7 +142,7 @@ describe("DiscordClient", () => {
         await expect(client.login("token", true)).resolves.toBe(false);
         expect(client.killProcess).toHaveBeenCalledTimes(1);
 
-        client.logout(true);
+        await client.logout(true);
         expect(client.onLogout).toHaveBeenCalledTimes(1);
         expect(client.client).toBeNull();
         expect(client.loggedIn).toBe(false);
