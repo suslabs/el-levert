@@ -21,7 +21,10 @@ beforeEach(async () => {
     ({ default: AIReplyView } = await import("../../../src/structures/views/AIReplyView.js"));
 
     view = new AIReplyView(null, runtime.client.interactionHandler.renderer);
-    view.createSession(new CommandContext({ msg: createDiscordMessage("%ask query") }), { id: "cancel-1", timeout: 0 });
+    view.createSession(new CommandContext({ message: createDiscordMessage("%ask query") }), {
+        id: "cancel-1",
+        timeout: 0
+    });
 });
 
 afterEach(async () => {

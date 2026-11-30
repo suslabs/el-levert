@@ -35,19 +35,12 @@ class CommandContext extends TextCommandContext {
     ];
 
     constructor(data) {
-        data = ObjectUtil.guaranteeObject(data);
+        super(data);
 
-        // eslint-disable-next-line no-unused-vars, unused-imports/no-unused-vars
-        const { interaction, isInteraction, msg, ...rest } = data;
+        this.author ??= this.message?.author;
+        this.channel ??= this.message?.channel;
 
-        super(rest);
-        this.data = data;
-
-        this.message = this.message ?? data.msg ?? null;
-        this.author = this.author ?? this.message?.author;
-        this.channel = this.channel ?? this.message?.channel;
-
-        this._processingAborter = data._processingAborter ?? new AbortController();
+        this._processingAborter = this.data._processingAborter ?? new AbortController();
     }
 
     get msg() {
@@ -122,8 +115,8 @@ class CommandContext extends TextCommandContext {
     async reply(data, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (this.ephemeral) {
-            options.ephemeral ??= true;
+        if (this.ephemeral && options.ephemeral == null) {
+            options = { ...options, ephemeral: true };
         }
 
         this.markReplied();

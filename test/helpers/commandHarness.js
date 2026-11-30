@@ -49,7 +49,7 @@ function createDiscordCommandContext(command, argsText = "", options = {}) {
         commandName: command.name,
         raw: msg.content,
         argsText,
-        msg,
+        message: msg,
         replyMsg: options.replyMsg ?? msg.replyMsg ?? null,
         author: options.author ?? msg.author,
         channel: options.channel ?? msg.channel,

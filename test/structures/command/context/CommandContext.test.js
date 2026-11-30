@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import BaseCommandContext from "../../../../src/structures/command/context/BaseCommandContext.js";
 import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
+import InteractionContext from "../../../../src/structures/interaction/InteractionContext.js";
 
 describe("BaseCommandContext vs CommandContext separation", () => {
     test("BaseCommandContext does not define Discord-specific fields", () => {
@@ -86,12 +87,12 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(cloned.processingReplySent).toBeUndefined();
     });
 
-    test("CommandContext handles getters and filters getter keys from data without throwing", () => {
+    test("keeps the invocation message and author when attaching a live interaction", () => {
         const mockMsg = { id: "msg-123", author: { id: "u-1" }, channel: { id: "c-1" } };
-        const mockInteraction = { id: "int-123" };
-        const mockInteractionCtx = { interaction: mockInteraction };
+        const interaction = { id: "int-123", user: { id: "u-2" } };
+        const interactionContext = new InteractionContext({ interaction });
 
-        const ctxWithMsg = new CommandContext({ msg: mockMsg });
+        const ctxWithMsg = new CommandContext({ message: mockMsg });
         expect(ctxWithMsg.message).toBe(mockMsg);
         expect(ctxWithMsg.msg).toBe(mockMsg);
         expect(ctxWithMsg.author).toBe(mockMsg.author);
@@ -99,20 +100,27 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(ctxWithMsg.interaction).toBeNull();
         expect(ctxWithMsg.isInteraction).toBe(false);
 
-        const ctxWithInteraction = new CommandContext({
-            interactionContext: mockInteractionCtx,
-            interaction: mockInteraction
-        });
-        expect(ctxWithInteraction.isInteraction).toBe(true);
-        expect(ctxWithInteraction.interaction).toBe(mockInteraction);
-
-        const cloned = ctxWithMsg.clone({
-            interactionContext: mockInteractionCtx,
-            interaction: mockInteraction
-        });
+        const cloned = ctxWithMsg.clone({ interactionContext });
         expect(cloned.isInteraction).toBe(true);
-        expect(cloned.interaction).toBe(mockInteraction);
+        expect(cloned.interaction).toBe(interaction);
         expect(cloned.author).toBe(mockMsg.author);
+        expect(cloned.interactionContext.user).toBe(interaction.user);
+    });
+
+    test("defaults reply visibility without modifying caller options", async () => {
+        const message = { id: "msg-123" };
+        const handler = { contextReply: vi.fn() };
+        const ctx = new CommandContext({ message, handler, ephemeral: true });
+
+        const options = Object.freeze({ fetchMessage: true });
+        await ctx.reply("private", options);
+        await ctx.reply("public", { ephemeral: false });
+
+        expect(handler.contextReply).toHaveBeenNthCalledWith(1, ctx, "private", {
+            fetchMessage: true,
+            ephemeral: true
+        });
+        expect(handler.contextReply).toHaveBeenNthCalledWith(2, ctx, "public", { ephemeral: false });
     });
 
     test("preserves replyMsg in constructor and clone without mutating message", () => {
