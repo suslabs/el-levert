@@ -248,47 +248,6 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
     );
 }
 
-async function loadRuntimeVMs(client, VMs, ModuleUtil, config) {
-    await ModuleUtil.resolveBarrel(VMs.default ?? VMs);
-
-    await client.loadComponents(
-        "VMs",
-        VMs.default ?? VMs,
-        {
-            tagVM: [config.enableEval],
-            tagVM2: [config.enableVM2],
-            externalVM: config.enableOtherLangs ? [] : false
-        },
-        {
-            showLogMessages: false,
-            showLoadingMessages: false
-        }
-    );
-}
-
-async function loadRuntimeHandlers(client, Handlers, config, reactions) {
-    await client.loadComponents(
-        "handlers",
-        Handlers.default ?? Handlers,
-        {
-            commandHandler: [],
-            previewHandler: [config.enablePreviews],
-            reactionHandler: reactions.enableReacts,
-            sedHandler: config.enableSed,
-            interactionHandler: [],
-            cliCommandHandler: config.enableCliCommands,
-            websocketCommandHandler: config.enableWebsocket
-        },
-        {
-            showLogMessages: false,
-            showLoadingMessages: false
-        }
-    );
-
-    client._loadMessageDispatcher();
-    client._loadInteractionDispatcher();
-}
-
 async function createRuntime(options = {}) {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-test-"));
 
@@ -297,10 +256,8 @@ async function createRuntime(options = {}) {
 
     const { LevertClient } = await import("../../src/LevertClient.js"),
         { default: Managers } = await import("../../src/managers/index.js"),
-        Handlers = await import("../../src/handlers/index.js"),
-        VMs = await import("../../src/vm/index.js");
-
-    const { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
+        { default: VMs } = await import("../../src/vm/index.js"),
+        { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
 
     const config = buildDefaultConfig(tempDir, options.config),
         reactions = buildDefaultReactions(options.reactions),
@@ -325,11 +282,12 @@ async function createRuntime(options = {}) {
     }
 
     if (options.loadVMs ?? (config.enableEval || config.enableVM2 || config.enableOtherLangs)) {
-        await loadRuntimeVMs(client, VMs, ModuleUtil, config);
+        await ModuleUtil.resolveBarrel(VMs);
+        client._loadVMs();
     }
 
     if (options.loadHandlers) {
-        await loadRuntimeHandlers(client, Handlers, config, reactions);
+        client._loadHandlers();
     }
 
     if (options.loadEvents) {
