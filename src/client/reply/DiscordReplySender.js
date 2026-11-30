@@ -5,7 +5,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
-class DiscordReplyDelivery {
+class DiscordReplySender {
     constructor(limits) {
         this.renderer = new DiscordReplyRenderer(limits);
     }
@@ -124,4 +124,4 @@ class DiscordReplyDelivery {
     }
 }
 
-export default DiscordReplyDelivery;
+export default DiscordReplySender;

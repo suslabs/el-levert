@@ -85,6 +85,11 @@ async function executeCommand(command, argsText = "", options = {}) {
     return await command.execute(createDiscordCommandContext(command, argsText, options), options.executeOptions);
 }
 
+async function renderCommandReply(runtime, command, argsText, options) {
+    const reply = await executeCommand(command, argsText, options);
+    return runtime.client.replyDelivery.renderer.render(reply);
+}
+
 async function executeCliCommand(command, argsText = "", options = {}) {
     return await command.execute(createCliCommandContext(command, argsText, options), options.executeOptions);
 }
@@ -125,5 +130,6 @@ export {
     executeCommand,
     createInputDirectory,
     getCliCommand,
-    getCommand
+    getCommand,
+    renderCommandReply
 };

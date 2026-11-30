@@ -2,6 +2,7 @@ import { EmbedBuilder } from "discord.js";
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -320,10 +321,7 @@ class TagFullSearchCommand {
                         startIndex
                     );
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(desc)]
-                };
+                return ReplyView.withEmbed(header, { description: desc });
             },
 
             dumpHeader: header,

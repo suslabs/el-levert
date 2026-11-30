@@ -1,9 +1,8 @@
-import { EmbedBuilder } from "discord.js";
-
 import TagManager from "../../managers/database/TagManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -130,10 +129,7 @@ class TagListCommand {
                 const startIndex = (page - 1) * pageSize,
                     desc = formatTagList(items, startIndex);
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(desc).setFooter({ text: footer })]
-                };
+                return ReplyView.withEmbed(header, { description: desc, footer: { text: footer } });
             },
 
             dumpHeader: header,
@@ -142,7 +138,7 @@ class TagListCommand {
                 return formatFullTags(allTags.items);
             },
             filename: "tags.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 

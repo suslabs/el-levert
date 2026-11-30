@@ -164,7 +164,7 @@ describe("Merged Branch Coverage", () => {
             const unknownCheck = await run("check ghost");
             expect(unknownCheck).toContain("User `ghost` has **no** permissions");
 
-            const listed = await run("list");
+            const listed = runtime.client.replyDelivery.renderer.render(await run("list"));
             expect(listed.content).toContain("Registered permissions");
             expect(listed.embeds).toHaveLength(1);
 

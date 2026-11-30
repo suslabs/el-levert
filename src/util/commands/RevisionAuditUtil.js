@@ -129,9 +129,10 @@ const RevisionAuditUtil = Object.freeze({
             discord: true
         });
 
-        return new EmbedBuilder()
-            .setDescription(description)
-            .setFooter({ text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` });
+        return {
+            description,
+            footer: { text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` }
+        };
     },
 
     parseRevisionId: value => {

@@ -1,9 +1,11 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
-
 import TagManager from "../../managers/database/TagManager.js";
 
+import ContentComponent from "../../structures/components/ContentComponent.js";
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
+
+import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -125,6 +127,7 @@ class TagSearchCommand {
                 page: paginationOpts.page
             },
             limit: pageSize,
+            maxLimit: TagSearchCommand.maxResultLimit,
 
             fetch: async ({ page, limit, offset }) => {
                 const { results, totalCount } = await getClient().tagManager.search(
@@ -135,9 +138,7 @@ class TagSearchCommand {
                 return { items: results, totalCount };
             },
 
-            render: items => ({
-                content: `${header} **${items.join("**, **")}**`
-            }),
+            render: items => new ReplyView([new ContentComponent(`${header} **${items.join("**, **")}**`)]),
 
             dumpHeader: header,
             formatDump: async () => {

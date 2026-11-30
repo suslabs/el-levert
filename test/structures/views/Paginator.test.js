@@ -14,12 +14,13 @@ import {
 } from "../../helpers/commandHarness.js";
 
 let runtime, handler, command;
-let AttachmentComponent, ContentComponent, ListDetail, PageView, Paginator, ReplyView;
+let AttachmentComponent, ContentComponent, EmbedComponent, ListDetail, PageView, Paginator, ReplyView;
 
 beforeAll(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true, config: { maxFileSize: 32 * Util.dataBytes.megabyte } });
     ({ default: AttachmentComponent } = await import("../../../src/structures/components/AttachmentComponent.js"));
     ({ default: ContentComponent } = await import("../../../src/structures/components/ContentComponent.js"));
+    ({ default: EmbedComponent } = await import("../../../src/structures/components/EmbedComponent.js"));
     ({ default: ListDetail } = await import("../../../src/structures/views/ListDetail.js"));
     ({ default: PageView } = await import("../../../src/structures/views/PageView.js"));
     ({ default: Paginator } = await import("../../../src/structures/components/Paginator.js"));
@@ -140,11 +141,27 @@ describe("Paginator", () => {
                 dumpHeader: "Results"
             };
 
-            for (const out of [await new PageView(spec).send(ctx), await Paginator.dumpAll(ctx, spec)]) {
+            const typed = {
+                ...spec,
+                render: () =>
+                    new ReplyView([
+                        new ContentComponent("Typed header"),
+                        new EmbedComponent({ description: "x".repeat(100) })
+                    ])
+            };
+
+            const rawPage = await new PageView(spec).send(ctx);
+            const typedPage = await new PageView(typed).send(ctx);
+            const exportView = await Paginator.dumpAll(ctx, spec);
+
+            for (const view of [rawPage, typedPage, exportView]) {
+                const out = renderer.render(view);
                 const file = Util.first(out.files);
                 expect(file.name).toBe("export.txt");
                 expect(file.attachment.toString()).toBe("item");
             }
+
+            expect(renderer.render(typedPage).content).toBe("Typed header");
         } finally {
             renderer.setLimits({ embedCharLimit: Util.first(previous) });
         }

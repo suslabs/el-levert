@@ -1,5 +1,5 @@
 import DiscordClient from "./client/DiscordClient.js";
-import DiscordReplyDelivery from "./client/reply/DiscordReplyDelivery.js";
+import DiscordReplySender from "./client/reply/DiscordReplySender.js";
 
 import version from "../version.js";
 
@@ -101,7 +101,7 @@ class LevertClient extends DiscordClient {
         this.config = config;
         this.reactions = reactions;
         this.questbooks = questbooks;
-        this.replyDelivery = new DiscordReplyDelivery(config);
+        this.replyDelivery = new DiscordReplySender(config);
 
         this.setOptions({
             wrapEvents: this.config.wrapEvents,

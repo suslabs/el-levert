@@ -122,8 +122,6 @@ class RecipeView {
 
         const count = entries.length;
 
-        const limits = getClient().replyDelivery.renderer.getLimits().embed;
-
         const { all } = Paginator.getOptions(ctx);
 
         if (!this.list && this.number !== null) {
@@ -133,18 +131,18 @@ class RecipeView {
                 return RecipeView.notice(`${getEmoji("warn")} ${this.label} number must be 1–${count}.`);
             }
 
-            return await this._renderItem(item, { entry, number: this.number }, count, limits);
+            return await this._renderItem(item, { entry, number: this.number }, count);
         } else if (!this.list && !all && !this.uses && Util.single(entries)) {
-            return await this._renderItem(item, { entry: Util.first(entries), number: 1 }, count, limits);
+            return await this._renderItem(item, { entry: Util.first(entries), number: 1 }, count);
         }
 
         const items = entries.map((entry, i) => ({ entry, number: i + 1 }));
 
         return await new ListDetail({
             items,
-            renderItem: result => this._renderItem(item, result, count, limits),
+            renderItem: result => this._renderItem(item, result, count),
             getLabel: result => result.number,
-            render: (results, info) => this._renderList(item, results, info, limits),
+            render: (results, info) => this._renderList(item, results, info),
 
             dumpHeader: bold(this._title(item.name, true)),
             formatDump: allItems => this._formatLines(allItems).join("\n"),
@@ -241,7 +239,7 @@ class RecipeView {
         return `${prefix}${name}${suffix}`;
     }
 
-    _result(title, description, [total, totalLines], image = null) {
+    _result(title, description, image = null) {
         const embed = RecipeView._createEmbed().setFooter({ text: this.footer });
 
         if (image !== null) {
@@ -250,9 +248,9 @@ class RecipeView {
 
         const parts = [new ContentComponent(bold(title)), new EmbedComponent(embed)];
 
-        const desc = DiscordUtil.escapeMassMentions(description);
+        const preview = { ...embed.data, description };
 
-        if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description: desc }, { total, totalLines })) {
+        if (getClient().replyDelivery.renderer.inspectEmbeds({ embeds: [preview] }).oversized) {
             parts.push(AttachmentComponent.fromText(description, "recipes.md"));
         } else if (!Util.empty(description)) {
             embed.setDescription(description);
@@ -265,7 +263,7 @@ class RecipeView {
         return results.map(({ entry, number }) => `${inlineCode(number)} ${this._describeEntry(entry, 100)}`);
     }
 
-    _renderList(item, results, info, limits) {
+    _renderList(item, results, info) {
         const { page, totalPages, totalCount } = info;
 
         const lines = this._formatLines(results);
@@ -284,7 +282,7 @@ class RecipeView {
             lines.push(italic(`${getEmoji("info")} Showing the hot ingot — the ${machine} step.`));
         }
 
-        return this._result(this._title(item.name, true), lines.join("\n"), limits);
+        return this._result(this._title(item.name, true), lines.join("\n"));
     }
 
     async _getCardUrl(entry, itemId, number) {
@@ -305,7 +303,7 @@ class RecipeView {
         }
     }
 
-    async _renderItem(item, result, count, limits) {
+    async _renderItem(item, result, count) {
         const { entry, number } = result;
 
         const title = this._title(entry.itemName ?? item.name);
@@ -325,7 +323,7 @@ class RecipeView {
             description += `\n:link: ${link}`;
         }
 
-        return this._result(title, description, limits, url);
+        return this._result(title, description, url);
     }
 }
 

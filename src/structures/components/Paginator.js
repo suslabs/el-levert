@@ -1,6 +1,8 @@
-import { ActionRowBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 
+import AttachmentComponent from "./AttachmentComponent.js";
 import ButtonComponent from "./ButtonComponent.js";
+import ContentComponent from "./ContentComponent.js";
 import ControlRowComponent from "./ControlRowComponent.js";
 import ReplyView from "../views/ReplyView.js";
 import ComponentSession from "../interaction/ComponentSession.js";
@@ -11,9 +13,7 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
-import TypeTester from "../../util/TypeTester.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
@@ -103,7 +103,7 @@ class Paginator {
         }
 
         const rendered = await render(items, info, ctx);
-        return await Paginator._handleRenderOverflow(rendered, items, spec, ctx);
+        return await Paginator._exportIfOversized(rendered, items, spec, ctx);
     }
 
     static async dumpAll(ctx, spec) {
@@ -121,29 +121,14 @@ class Paginator {
 
         const header = spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Full export:`;
 
-        let dump = await spec.formatDump(items, true, ctx);
+        const dump = await spec.formatDump(items, true, ctx);
 
         if (typeof dump !== "string") {
             return dump;
         }
 
-        const embedLimits = getClient().replyDelivery.renderer.getLimits().embed,
-            isOversized = Util.overSizeLimits(dump, ...embedLimits);
-
-        if (!isOversized) {
-            return {
-                content: header,
-                embeds: [new EmbedBuilder().setDescription(dump)]
-            };
-        }
-
-        dump = await spec.formatDump(items, false, ctx);
-        const filename = spec.filename ?? "dump.txt";
-
-        return {
-            content: header,
-            ...DiscordUtil.getFileAttach(dump, filename)
-        };
+        const view = ReplyView.withEmbed(header, { description: dump });
+        return await Paginator._exportIfOversized(view, items, spec, ctx, "dump.txt");
     }
 
     static createPaginationRow(sessionId, page, totalPages, disabled = false) {
@@ -286,33 +271,23 @@ class Paginator {
         }
     }
 
-    static async _handleRenderOverflow(rendered, items, spec, ctx) {
-        if (!TypeTester.isObject(rendered)) {
+    static async _exportIfOversized(rendered, items, spec, ctx, defaultFilename = "page.txt") {
+        if (typeof spec.formatDump !== "function") {
             return rendered;
         }
 
-        const embeds = rendered.embeds;
+        const { content, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(rendered);
 
-        if (Util.empty(embeds) || typeof spec.formatDump !== "function") {
-            return rendered;
-        }
-
-        const embedLimits = getClient().replyDelivery.renderer.getLimits().embed,
-            isOversized = embeds.some(embed => DiscordUtil.embedOverSizeLimit(embed, ...embedLimits));
-
-        if (!isOversized) {
+        if (!oversized) {
             return rendered;
         }
 
         const dump = await spec.formatDump(items, false, ctx),
-            filename = spec.filename ?? "page.txt";
+            filename = spec.filename ?? defaultFilename;
 
-        const header = rendered.content ?? spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Results:`;
+        const header = content ?? spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Results:`;
 
-        return {
-            content: header,
-            ...DiscordUtil.getFileAttach(dump, filename)
-        };
+        return new ReplyView([new ContentComponent(header), AttachmentComponent.fromText(dump, filename)]);
     }
 
     static _resolveTargetPage(action, currentPage, totalPages) {

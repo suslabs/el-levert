@@ -1,9 +1,8 @@
-import { EmbedBuilder } from "discord.js";
-
 import ReminderManager from "../../managers/database/ReminderManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -44,24 +43,12 @@ class ReminderListCommand {
 
             const header = `${getEmoji("info")} Your reminders:`;
 
-            return await new PageView({
+            return await Paginator.dumpAll(ctx, {
                 items: allReminders,
-                defaultLimit: ReminderListCommand.defaultLimit,
-
-                render: (items, { page, pageSize }) => {
-                    const startIndex = (page - 1) * pageSize,
-                        format = formatReminders(items, startIndex, true);
-
-                    return {
-                        content: header,
-                        embeds: [new EmbedBuilder().setDescription(format)]
-                    };
-                },
-
                 dumpHeader: header,
                 formatDump: (items, discord = true) => formatReminders(items, 0, discord),
                 filename: "reminders.txt"
-            }).send(ctx, { pageOptions: paginationOpts });
+            });
         }
 
         const initialRes = await getClient().reminderManager.list({ user: ctx.msg.author.id }, paginationOpts);
@@ -88,10 +75,7 @@ class ReminderListCommand {
                 const startIndex = (page - 1) * pageSize,
                     format = formatReminders(items, startIndex, true);
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(format)]
-                };
+                return ReplyView.withEmbed(header, { description: format });
             },
 
             dumpHeader: header,
@@ -103,7 +87,7 @@ class ReminderListCommand {
                 return formatReminders(allReminders, 0, discord);
             },
             filename: "reminders.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 

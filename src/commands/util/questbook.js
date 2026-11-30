@@ -1,12 +1,19 @@
+import { inlineCode } from "discord.js";
+
+import QuestbookView from "../../structures/views/QuestbookView.js";
 import Paginator from "../../structures/components/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import QuestSearchUtil from "../../util/commands/QuestSearchUtil.js";
-import QuestbookUtil from "../../util/commands/QuestbookUtil.js";
+
+function formatNames(manager) {
+    return manager.names.map(name => `${inlineCode(name)} (${manager.get(name).title})`).join(", ");
+}
 
 class QuestbookCommand {
+    static maxResults = 50;
+
     static info = {
         name: "questbook",
         aliases: ["qb"],
@@ -49,26 +56,30 @@ class QuestbookCommand {
             query = (ctx.arg("query") ?? "").trim();
 
         if (Util.empty(name) || Util.empty(query)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}\nQuestbooks: ${QuestbookUtil.formatNames(manager)}`;
+            return `${getEmoji("info")} ${this.getArgsHelp()}\nQuestbooks: ${formatNames(manager)}`;
         }
 
         try {
             const book = manager.get(name),
                 mode = book.getMode(ctx.arg("expert") ?? false);
 
-            const quest = QuestbookUtil.findQuest(book, mode, query);
+            const quest = book.get(query, mode) ?? book.findByTitle(query, mode);
+
+            const view = new QuestbookView(book, mode);
 
             if (quest !== null) {
-                return QuestbookUtil.formatQuest(book, mode, quest);
+                return view.renderDetail(quest);
             }
 
-            return await QuestSearchUtil.reply(ctx, book, mode, query);
+            const results = book.searchTitles(query, mode, QuestbookCommand.maxResults);
+
+            return await view.reply(ctx, results, query, `${this.prefix}${Util.first(this.aliases)}`);
         } catch (err) {
             if (err.name !== "QuestbookError") {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}. Questbooks: ${QuestbookUtil.formatNames(manager)}`;
+            return `${getEmoji("warn")} ${err.message}. Questbooks: ${formatNames(manager)}`;
         }
     }
 }

@@ -72,19 +72,23 @@ describe("questbook command", () => {
 
     test("shows a quest by exact name or id with requirements in a field", async () => {
         const command = await setup();
+        const { renderer } = runtime.client.replyDelivery;
 
-        const out = await executeCommand(command, "NFU steel age");
+        const out = renderer.render(await executeCommand(command, "NFU steel age"));
         expect(out.content).toBeUndefined();
 
-        expect(out.embeds[0].toJSON()).toEqual({
+        expect(Util.first(out.embeds)).toEqual({
             author: { name: "Steel Age (The Beginning)" },
             description: "Make **steel** in the EBF.",
             fields: [{ name: "Requires (AND)", value: "- **0**: Iron Age" }],
             footer: { text: "Test Pack questbook · v13" }
         });
 
-        const byId = await executeCommand(command, "nfu 1");
-        expect(byId.embeds[0].toJSON().author.name).toBe("Steel Age (The Beginning)");
+        const byId = renderer.render(await executeCommand(command, "nfu 1"));
+        expect(Util.first(byId.embeds).author.name).toBe("Steel Age (The Beginning)");
+
+        const bySingleMatch = renderer.render(await executeCommand(command, "nfu stainless"));
+        expect(Util.first(bySingleMatch.embeds).author.name).toBe("Stainless Steel (The Beginning)");
     });
 
     test("lists matches with bullets and buttons that open each quest", async () => {
@@ -212,12 +216,31 @@ describe("questbook command", () => {
     test("sends quests too long for an embed as a file with the title outside", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "nfu huge quest");
+        const view = await executeCommand(command, "nfu huge quest");
+        const out = runtime.client.replyDelivery.renderer.render(view);
 
         expect(out.content).toBe("**Huge Quest (The Beginning)**\nTest Pack questbook · v13");
         expect(out.embeds).toBeUndefined();
         expect(out.files.map(file => file.name)).toEqual(["quest.md"]);
         expect(out.files[0].attachment.toString()).toMatch(/^# Huge Quest \(The Beginning\)\n\n\*\*Long\*\* text\./);
+    });
+
+    test("uses the same quest export for typed page overflow and bulk output", async () => {
+        const command = await setup();
+        const { renderer } = runtime.client.replyDelivery;
+        renderer.setLimits({ embedCharLimit: 50 });
+
+        const page = await executeCommand(command, "nfu steel", { handler: runtime.client.commandHandler });
+        const dump = renderer.render(await executeCommand(command, "nfu steel --all"));
+
+        for (const out of [page, dump]) {
+            const file = Util.first(out.files);
+            expect(file.name).toBe("quests.txt");
+            expect(file.attachment.toString()).toContain("- **2**: Stainless Steel");
+        }
+
+        expect(page.components.flatMap(row => row.toJSON().components)).toHaveLength(2);
+        expect(dump.components).toBeUndefined();
     });
 
     test("reports unknown questbooks and missing modes", async () => {

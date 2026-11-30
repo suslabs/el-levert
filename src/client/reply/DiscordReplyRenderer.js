@@ -39,6 +39,25 @@ class DiscordReplyRenderer {
         return this._prepareUpload(out, options);
     }
 
+    inspectEmbeds(data, useConfig = true) {
+        const assembled = this._assemble(DiscordReplyRenderer._asView(data)),
+            { content, embeds } = DiscordReplyRenderer._formatOutput(assembled);
+
+        if (Util.empty(embeds)) {
+            return { content, oversized: false };
+        }
+
+        const [, error] = this._applyEmbedLimits(
+            embeds,
+            null,
+            this.getLimits(useConfig),
+            MessageLimitTypes.error,
+            0,
+            false
+        );
+        return { content, oversized: error !== null };
+    }
+
     setLimits(limits = {}) {
         limits = ObjectUtil.guaranteeObject(limits);
 
@@ -154,6 +173,10 @@ class DiscordReplyRenderer {
         }
 
         return embed;
+    }
+
+    static _asView(data) {
+        return data instanceof ReplyView ? data : new RawReplyView(data);
     }
 
     static _formatOutput(data) {
@@ -275,8 +298,7 @@ class DiscordReplyRenderer {
     }
 
     _renderView(data, options) {
-        const view = data instanceof ReplyView ? data : new RawReplyView(data),
-            assembled = this._assemble(view);
+        const assembled = this._assemble(DiscordReplyRenderer._asView(data));
 
         const session = options.session ?? null;
 

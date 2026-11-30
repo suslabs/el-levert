@@ -4,7 +4,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -25,7 +26,7 @@ afterEach(async () => {
 describe("reminder list command", () => {
     test("lists reminders from the real database", async () => {
         const command = getCommand(runtime, "reminder");
-        const out = await executeCommand(command, "list", { msg });
+        const out = await renderCommandReply(runtime, command, "list", { msg });
 
         expect(out.content).toContain("Your reminders");
         expect(out.embeds).toHaveLength(1);
@@ -58,12 +59,12 @@ describe("Merged Branch Coverage", () => {
             await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "first reminder", false);
             await runtime.client.reminderManager.add(msg.author.id, Date.now() + 120_000, "second reminder", false);
 
-            const out = await executeCommand(command, "list", { msg });
+            const out = await renderCommandReply(runtime, command, "list", { msg });
 
             expect(out.content).toBe(":information_source: Your reminders:");
             expect(out.embeds).toHaveLength(1);
-            expect(out.embeds[0].data.description).toContain("1. On ");
-            expect(out.embeds[0].data.description).toContain("2. On ");
+            expect(out.embeds[0].description).toContain("1. On ");
+            expect(out.embeds[0].description).toContain("2. On ");
         });
     });
 });

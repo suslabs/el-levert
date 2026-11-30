@@ -4,12 +4,17 @@ import TagRevisionManager from "../../managers/database/revision/TagRevisionMana
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
+
+function getLabel(revision) {
+    return revision.key.name ?? "unknown";
+}
 
 async function getDetail(revisionId, tagName) {
     let detail;
@@ -156,36 +161,16 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                 return `${getEmoji("info")} Found **no** tag revisions.`;
             }
 
-            return await new PageView({
+            return await Paginator.dumpAll(ctx, {
                 items: allRevisions,
-                defaultLimit: TagAuditCommand.defaultLimit,
-                maxLimit: TagAuditCommand.maxLimit,
-
-                render: async (items, { page }) => {
-                    const header = `${getEmoji("info")} Tag audit page **${page}**${scopeLabel}:`,
-                        embed = await RevisionAuditUtil.createListEmbed(
-                            items,
-                            page,
-                            revision => revision.key.name ?? "unknown",
-                            {
-                                perSubject: isPerSubject
-                            }
-                        );
-
-                    return {
-                        content: header,
-                        embeds: [embed]
-                    };
-                },
-
                 dumpHeader: `${getEmoji("info")} Tag audit${scopeLabel}:`,
                 formatDump: (items, discord = true) =>
-                    RevisionAuditUtil.formatRevisionList(items, revision => revision.key.name ?? "unknown", {
+                    RevisionAuditUtil.formatRevisionList(items, getLabel, {
                         perSubject: isPerSubject,
                         discord
                     }),
                 filename: "tag_audit.txt"
-            }).send(ctx);
+            });
         }
 
         const initialRes = await getClient().tagManager.audit(filterOpts, paginationOpts);
@@ -208,32 +193,25 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             },
 
             render: async (items, { page }) => {
-                const header = `${getEmoji("info")} Tag audit page **${page}**${scopeLabel}:`,
-                    embed = await RevisionAuditUtil.createListEmbed(
-                        items,
-                        page,
-                        revision => revision.key.name ?? "unknown",
-                        {
-                            perSubject: isPerSubject
-                        }
-                    );
+                const header = `${getEmoji("info")} Tag audit page **${page}**${scopeLabel}:`;
 
-                return {
-                    content: header,
-                    embeds: [embed]
-                };
+                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
+                    perSubject: isPerSubject
+                });
+
+                return ReplyView.withEmbed(header, embed);
             },
 
             dumpHeader: `${getEmoji("info")} Tag audit${scopeLabel}:`,
             formatDump: async (items, discord = true) => {
                 const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
-                return RevisionAuditUtil.formatRevisionList(allRevisions, revision => revision.key.name ?? "unknown", {
+                return RevisionAuditUtil.formatRevisionList(allRevisions, getLabel, {
                     perSubject: isPerSubject,
                     discord
                 });
             },
             filename: "tag_audit.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 

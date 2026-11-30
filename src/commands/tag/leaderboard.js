@@ -1,10 +1,9 @@
-import { EmbedBuilder } from "discord.js";
-
 import TagManager from "../../managers/database/TagManager.js";
 
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
@@ -217,10 +216,7 @@ class TagLeaderboardCommand {
                         const startIndex = (page - 1) * pageSize,
                             desc = formatUserTags(items, startIndex, true);
 
-                        return {
-                            content: header,
-                            embeds: [new EmbedBuilder().setDescription(desc)]
-                        };
+                        return ReplyView.withEmbed(header, { description: desc });
                     },
 
                     dumpHeader: header,
@@ -229,7 +225,7 @@ class TagLeaderboardCommand {
                         return formatUserTags(allStats.items, 0, discord);
                     },
                     filename: `usage_${user.username}.txt`
-                }).send(ctx);
+                }).send(ctx, { pageOptions: paginationOpts });
             }
 
             const stats = await getClient().tagManager.userLeaderboard({ user: user.id }, { limit: 0 });
@@ -315,10 +311,7 @@ class TagLeaderboardCommand {
                 const startIndex = (page - 1) * pageSize,
                     desc = formatLeaderboard(items, l_type, startIndex, true);
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(desc)]
-                };
+                return ReplyView.withEmbed(header, { description: desc });
             },
 
             dumpHeader: header,

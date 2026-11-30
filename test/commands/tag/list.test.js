@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -28,12 +29,12 @@ afterEach(async () => {
 describe("tag list command", () => {
     test("lists user tags through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "list", { msg });
+        const out = await renderCommandReply(runtime, command, "list", { msg });
 
         expect(out.content).toContain("You have the following tags");
         expect(out.embeds).toHaveLength(1);
-        expect(out.embeds[0].data.description).toContain("alpha");
-        expect(out.embeds[0].data.description).not.toContain("secret");
+        expect(out.embeds[0].description).toContain("alpha");
+        expect(out.embeds[0].description).not.toContain("secret");
     });
 
     test("paginates user tags when multiple pages exist", async () => {
@@ -48,11 +49,11 @@ describe("tag list command", () => {
 
     test("dumps all user tags via --all including hidden tags", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "list --all", { msg });
+        const out = await renderCommandReply(runtime, command, "list --all", { msg });
 
         expect(out.content).toContain("You have the following tags");
         expect(out.embeds).toHaveLength(1);
-        expect(out.embeds[0].data.description).toContain("alpha");
-        expect(out.embeds[0].data.description).toContain("secret (hidden)");
+        expect(out.embeds[0].description).toContain("alpha");
+        expect(out.embeds[0].description).toContain("secret (hidden)");
     });
 });

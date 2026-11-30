@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -36,7 +36,7 @@ afterEach(async () => {
 describe("perm list command", () => {
     test("lists registered permissions from the real database", async () => {
         const command = getCommand(runtime, "perm");
-        const out = await executeCommand(command, "list", { msg: adminMsg });
+        const out = await renderCommandReply(runtime, command, "list", { msg: adminMsg });
 
         expect(out.content).toContain("Registered permissions");
         expect(out.embeds).toHaveLength(1);

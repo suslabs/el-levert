@@ -5,6 +5,7 @@ import PermissionRevisionManager from "../../managers/database/revision/Permissi
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
@@ -178,23 +179,8 @@ class PermAuditCommand {
                 return `${getEmoji("info")} Found **no** permission revisions.`;
             }
 
-            return await new PageView({
+            return await Paginator.dumpAll(ctx, {
                 items: allRevisions,
-                defaultLimit: PermAuditCommand.defaultLimit,
-                maxLimit: PermAuditCommand.maxLimit,
-
-                render: async (items, { page }) => {
-                    const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`,
-                        embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                            perSubject: isPerSubject
-                        });
-
-                    return {
-                        content: header,
-                        embeds: [embed]
-                    };
-                },
-
                 dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
                 formatDump: (items, discord = true) =>
                     RevisionAuditUtil.formatRevisionList(items, getLabel, {
@@ -202,7 +188,7 @@ class PermAuditCommand {
                         discord
                     }),
                 filename: "permission_audit.txt"
-            }).send(ctx);
+            });
         }
 
         const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
@@ -225,15 +211,13 @@ class PermAuditCommand {
             },
 
             render: async (items, { page }) => {
-                const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`,
-                    embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                        perSubject: isPerSubject
-                    });
+                const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`;
 
-                return {
-                    content: header,
-                    embeds: [embed]
-                };
+                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
+                    perSubject: isPerSubject
+                });
+
+                return ReplyView.withEmbed(header, embed);
             },
 
             dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
@@ -245,7 +229,7 @@ class PermAuditCommand {
                 });
             },
             filename: "permission_audit.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 
