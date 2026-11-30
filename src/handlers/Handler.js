@@ -45,8 +45,6 @@ class Handler {
         this.resubmit = this._resubmit.bind(this);
     }
 
-    reply(data) {}
-
     _execute(...args) {
         if (!this.enabled) {
             return false;

@@ -1038,12 +1038,17 @@ class DiscordClient {
     }
 
     async formatUser(user, discord = false, options) {
+        const identity = await this.resolveUserIdentity(user);
+        return DiscordUtil.formatUser(identity, null, discord, options);
+    }
+
+    async resolveUserIdentity(user) {
         if (Util.empty(user) || user === "0") {
-            return "invalid";
+            return null;
         }
 
         if (TypeTester.isObject(user) && Util.nonemptyString(user.username)) {
-            return DiscordUtil.formatUser(user, null, discord, options);
+            return user;
         }
 
         const userId = typeof user === "string" ? user : user?.id;
@@ -1053,8 +1058,7 @@ class DiscordClient {
             fetched = await this.findUserById(userId);
         } catch {}
 
-        const username = fetched?.username ?? null;
-        return DiscordUtil.formatUser(username, userId, discord, options);
+        return { id: userId, username: fetched?.username ?? null };
     }
 
     async findUsers(query, options, fetchOptions) {

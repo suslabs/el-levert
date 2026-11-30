@@ -64,7 +64,11 @@ class TextCommand extends BaseCommand {
     }
 
     get hasHelp() {
-        return !Util.empty(this.description) || !Util.empty(this.usage) || (!this.subcommand && !Util.empty(this.getSubcmds()));
+        return (
+            !Util.empty(this.description) ||
+            !Util.empty(this.usage) ||
+            (!this.subcommand && !Util.empty(this.getSubcmds()))
+        );
     }
 
     matches(name, checkAliases = true) {

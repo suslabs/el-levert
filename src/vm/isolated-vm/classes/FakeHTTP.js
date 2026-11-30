@@ -1,8 +1,8 @@
 import ivm from "isolated-vm";
-const { ExternalCopy } = ivm;
 
 import { getLogger } from "../../../LevertClient.js";
 
+import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
@@ -12,6 +12,8 @@ import RateLimiter from "../../../util/misc/RateLimiter.js";
 
 import VMError from "../../../errors/VMError.js";
 
+const { ExternalCopy } = ivm;
+
 let fakeAxios = null,
     rateLimiter = null;
 
@@ -20,7 +22,9 @@ function initFakeAxios(options) {
         options = ObjectUtil.guaranteeObject(options);
 
         fakeAxios = HTTPUtil.createAxiosClient(options, VMError);
-        rateLimiter = new RateLimiter(options.maxRequests ?? -1, options.rateLimitWindow ?? 1000);
+        const limit = options.maxRequests ?? -1,
+            window = options.rateLimitWindow ?? Util.durationSeconds.second / Util.durationSeconds.milli;
+        rateLimiter = new RateLimiter(limit, window);
     }
 
     return fakeAxios;

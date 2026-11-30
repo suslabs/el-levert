@@ -3,6 +3,7 @@ import { describe, expect, test, vi, afterEach } from "vitest";
 import BaseDiscordTransport from "../../../src/logger/discord/BaseDiscordTransport.js";
 
 import Util from "../../../src/util/Util.js";
+import DiscordUtil from "../../../src/util/DiscordUtil.js";
 
 class TestTransport extends BaseDiscordTransport {
     static $name = "discord.test";
@@ -54,6 +55,8 @@ describe("BaseDiscordTransport", () => {
         await transport._sendLogs();
         expect(transport.sent).toHaveLength(1);
         expect(transport.sent[0].embeds[0].data.description).toContain("hello");
+        expect(transport.sent[0].content).toBe("**Info** | <t:0:R>");
+        expect(transport.sent[0].embeds[0].data.title).toBeUndefined();
 
         await transport.close();
     });
@@ -191,10 +194,18 @@ describe("Merged Branch Coverage", () => {
                 service: "tests"
             });
 
-            expect(formatted.content).toBe("");
-            expect(formatted.embeds[0].data.title).toBe("Error");
+            expect(formatted.content).toBe("**Error**");
+            expect(formatted.embeds[0].data.title).toBeUndefined();
             expect(formatted.files).toHaveLength(1);
             expect(formatted.files[0].attachment.toString()).toContain("y".repeat(2500));
+
+            const nearLimit = transport._formatLog({
+                level: "info",
+                message: "hello",
+                stack: "x".repeat(DiscordUtil.msgCharLimit - 10)
+            });
+            expect(nearLimit.content).toBe("**Info**");
+            expect(nearLimit.files).toHaveLength(1);
 
             const closeSpy = vi.spyOn(transport, "close");
             transport._handleDiscordError(new Error("plain failure"));

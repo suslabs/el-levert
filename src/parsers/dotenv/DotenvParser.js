@@ -1,3 +1,4 @@
+import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 const lineRegex =
@@ -18,7 +19,7 @@ const DotenvParser = Object.freeze({
 
             let value = (match[2] ?? "").trim();
 
-            const first = value[0];
+            const first = Util.first(value);
             value = value.replace(/^(['"`])([\s\S]*)\1$/gm, "$2");
 
             if (first === '"') {

@@ -12,15 +12,9 @@ async function createHandler(reactions) {
     runtime = await createRuntime({
         loadManagers: false,
         loadVMs: false,
-        reactions,
-        clientOverrides: {
-            client: {
-                user: {
-                    id: "bot"
-                }
-            }
-        }
+        reactions
     });
+    runtime.client.client.user = { id: "bot" };
 
     ({ default: ReactionHandler } = await import("../../../src/handlers/discord/ReactionHandler.js"));
 
@@ -56,6 +50,7 @@ function createReactingMessage(content, reacts = []) {
 
 afterEach(async () => {
     vi.restoreAllMocks();
+    await handler?.unload();
     await cleanupRuntime(runtime);
 
     runtime = null;

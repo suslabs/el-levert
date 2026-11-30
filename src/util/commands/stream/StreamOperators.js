@@ -53,44 +53,27 @@ function stringifyEmbeds(embeds, options) {
         .join("\n\n");
 }
 
-function getEmbedsFromMessage(msg) {
-    if (msg == null || !Array.isArray(msg.embeds)) {
-        return [];
+async function fetchDiscordMessage(channelId, messageId) {
+    const client = getClient();
+    if (client === null || !Util.nonemptyString(channelId)) {
+        return null;
     }
 
-    return msg.embeds;
+    try {
+        return await client.fetchMessage(channelId, messageId);
+    } catch {
+        return null;
+    }
 }
 
 async function resolveReferencedMessage(msg) {
-    const refId = msg?.reference?.messageId;
-
+    const refId = msg.reference?.messageId;
     if (!Util.nonemptyString(refId)) {
         return null;
     }
 
     const cached = msg.channel?.messages.cache.get(refId);
-
-    if (typeof cached !== "undefined") {
-        return cached;
-    }
-
-    const client = getClient();
-
-    if (client === null) {
-        return null;
-    }
-
-    const channelId = msg.channel?.id ?? msg.channelId;
-
-    if (!Util.nonemptyString(channelId)) {
-        return null;
-    }
-
-    try {
-        return await client.fetchMessage(channelId, refId);
-    } catch {
-        return null;
-    }
+    return cached ?? (await fetchDiscordMessage(msg.channelId, refId));
 }
 
 async function resolveMessageFromUrl(text) {
@@ -98,81 +81,36 @@ async function resolveMessageFromUrl(text) {
         return null;
     }
 
-    const urls = DiscordUtil.findMessageUrls(text);
-
-    if (Util.empty(urls)) {
-        return null;
-    }
-
-    const client = getClient();
-
-    if (client === null) {
-        return null;
-    }
-
-    const url = Util.first(urls);
-
-    if (!Util.nonemptyString(url.ch_id) || !Util.nonemptyString(url.msg_id)) {
-        return null;
-    }
-
-    try {
-        return await client.fetchMessage(url.ch_id, url.msg_id);
-    } catch {
-        return null;
-    }
+    const match = Util.first(DiscordUtil.findMessageUrls(text));
+    return typeof match === "undefined" ? null : await fetchDiscordMessage(match.ch_id, match.msg_id);
 }
 
 async function unembed(input, args, msg, options) {
-    const embedOptions = {
-        urls: false,
-        ...options?.embedOptions
-    };
-
-    const target = ObjectUtil.parseJson(input, input);
-
-    let embeds = extractEmbeds(target);
-
-    if (!Util.empty(embeds)) {
-        const result = stringifyEmbeds(embeds, embedOptions);
-
-        if (!Util.empty(result)) {
-            return result;
-        }
+    const embedOptions = options?.embedOptions;
+    const embedded = stringifyEmbeds(extractEmbeds(ObjectUtil.parseJson(input, input)), embedOptions);
+    if (!Util.empty(embedded)) {
+        return embedded;
     }
 
     const urlText = Util.nonemptyString(args) ? args : typeof input === "string" ? input : "",
         urlMsg = await resolveMessageFromUrl(urlText);
 
-    if (urlMsg !== null) {
-        embeds = getEmbedsFromMessage(urlMsg);
-
-        if (!Util.empty(embeds)) {
-            const result = stringifyEmbeds(embeds, embedOptions);
-
-            if (!Util.empty(result)) {
-                return result;
-            }
-        }
+    const linked = stringifyEmbeds(urlMsg?.embeds, embedOptions);
+    if (!Util.empty(linked)) {
+        return linked;
     }
 
     if (msg != null) {
-        embeds = getEmbedsFromMessage(msg);
+        let embeds = msg.embeds;
 
         if (Util.empty(embeds)) {
             const refMsg = await resolveReferencedMessage(msg);
-
-            if (refMsg !== null) {
-                embeds = getEmbedsFromMessage(refMsg);
-            }
+            embeds = refMsg?.embeds;
         }
 
-        if (!Util.empty(embeds)) {
-            const result = stringifyEmbeds(embeds, embedOptions);
-
-            if (!Util.empty(result)) {
-                return result;
-            }
+        const result = stringifyEmbeds(embeds, embedOptions);
+        if (!Util.empty(result)) {
+            return result;
         }
     }
 

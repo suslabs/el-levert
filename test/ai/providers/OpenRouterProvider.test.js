@@ -169,7 +169,11 @@ describe("OpenRouterProvider", () => {
             )
         ).toBe("openrouter:free#0");
         expect(
-            provider.getQuotaKey({ status: 429, data: { error: { message: "Provider overloaded" } } }, "google/gemma:free", 0)
+            provider.getQuotaKey(
+                { status: 429, data: { error: { message: "Provider overloaded" } } },
+                "google/gemma:free",
+                0
+            )
         ).toBe("openrouter:google/gemma:free#0");
     });
 });
