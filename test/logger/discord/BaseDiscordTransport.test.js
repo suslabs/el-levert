@@ -71,7 +71,7 @@ describe("BaseDiscordTransport", () => {
     });
 
     test("serializes buffered sends and waits for an active send on close", async () => {
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
 
         let release;
         const pending = new Promise(resolve => {

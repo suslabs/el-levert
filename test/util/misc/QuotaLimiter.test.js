@@ -4,7 +4,7 @@ import QuotaLimiter from "../../../src/util/misc/QuotaLimiter.js";
 
 import Util from "../../../src/util/Util.js";
 
-const second = 1 / Util.durationSeconds.milli;
+const second = Util.durationMillis.second;
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -18,7 +18,7 @@ describe("QuotaLimiter", () => {
     test("supports default configuration and options objects", () => {
         const defaults = new QuotaLimiter();
         expect(defaults.fallbackDelay).toBe(second);
-        expect(defaults.maxFallbackDelay).toBe(Util.durationSeconds.minute / Util.durationSeconds.milli);
+        expect(defaults.maxFallbackDelay).toBe(Util.durationMillis.minute);
         expect(defaults.sweepInterval).toBe(0);
 
         const configured = new QuotaLimiter({ fallbackDelay: 250, maxFallbackDelay: 2000 });

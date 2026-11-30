@@ -59,7 +59,7 @@ describe("Reminder", () => {
         expect(reminder.format(false)).not.toContain("with the message:");
         expect(reminder.format(false)).not.toContain("hello");
 
-        const dayMs = Util.durationSeconds.day / Util.durationSeconds.milli,
+        const dayMs = Util.durationMillis.day,
             recurring = new Reminder({
                 user: "42",
                 start: 1_000,
@@ -94,7 +94,7 @@ describe("Reminder", () => {
         expect(reminder.getOccurrence(reminder.getOccurrenceIndex(march, true))).toBe(march);
         expect(reminder.start).toBe(start);
 
-        const day = Util.durationSeconds.day / Util.durationSeconds.milli;
+        const day = Util.durationMillis.day;
         const mixed = new Reminder({ start, interval: "1M1D" });
         expect(mixed.getOccurrence(1)).toBe(feb + day);
         expect(mixed.getOccurrenceIndex(march + day * 2)).toBe(2);
@@ -112,9 +112,7 @@ describe("Reminder", () => {
             const reminder = new Reminder({ start, interval: "1D" });
             expect(reminder.getOccurrence(1)).toBe(next);
             expect(reminder.getOccurrenceIndex(next)).toBe(1);
-            expect(next - start).toBe(
-                (Util.durationSeconds.day - Util.durationSeconds.hour) / Util.durationSeconds.milli
-            );
+            expect(next - start).toBe(Util.durationMillis.day - Util.durationMillis.hour);
         } finally {
             if (typeof zone === "undefined") {
                 delete process.env.TZ;

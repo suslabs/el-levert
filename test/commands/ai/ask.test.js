@@ -281,7 +281,7 @@ describe("a command", () => {
             runtime = await createCommandRuntime({});
             expect(runtime.client.commandManager.searchCommands("a")).toBeFalsy();
         },
-        30 / Util.durationSeconds.milli
+        30 * Util.durationMillis.second
     );
 
     test("shows usage for an empty question", async () => {
@@ -867,8 +867,8 @@ describe("a command", () => {
         await setup([answer(["First."]), answer(["Second."])], {
             models: ["test-model", "busy-model", "fallback-model"],
             ai: {
-                modelCooldown: Util.durationSeconds.minute / Util.durationSeconds.milli,
-                maxModelCooldown: (10 * Util.durationSeconds.minute) / Util.durationSeconds.milli
+                modelCooldown: Util.durationMillis.minute,
+                maxModelCooldown: 10 * Util.durationMillis.minute
             },
             routes: {
                 [`POST ${streamPath("test-model")}`]: limited,
@@ -1179,7 +1179,7 @@ describe("a command", () => {
         const partial = sse(chunk([{ text: "Stalled partial answer." }]));
 
         const bodies = await setup([answer(["From the fallback."])], {
-            ai: { requestTimeout: 1 / Util.durationSeconds.milli },
+            ai: { requestTimeout: Util.durationMillis.second },
             models: ["test-model", "fallback-model"],
             routes: {
                 [`POST ${streamPath("test-model")}`]: async ({ res }) => {
@@ -1217,18 +1217,18 @@ describe("a command", () => {
         const partial = sse(chunk([{ text: "One " }]));
 
         await setup([], {
-            ai: { requestTimeout: 0.5 / Util.durationSeconds.milli },
+            ai: { requestTimeout: 0.5 * Util.durationMillis.second },
             routes: {
                 [`POST ${streamPath("test-model")}`]: async ({ res }) => {
                     res.writeHead(200, partial.headers);
                     res.write(partial.body);
 
                     for (const piece of ["two ", "three."]) {
-                        await Util.delay(0.25 / Util.durationSeconds.milli);
+                        await Util.delay(0.25 * Util.durationMillis.second);
                         res.write(sse(chunk([{ text: piece }])).body);
                     }
 
-                    await Util.delay(0.25 / Util.durationSeconds.milli);
+                    await Util.delay(0.25 * Util.durationMillis.second);
                     return sse(chunk([], { finishReason: "STOP" })).body;
                 }
             }

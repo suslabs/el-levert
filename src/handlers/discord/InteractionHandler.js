@@ -106,7 +106,7 @@ class InteractionHandler extends Handler {
     }
 
     load() {
-        const sweepInterval = this.options.sweepInterval ?? 30 / Util.durationSeconds.milli;
+        const sweepInterval = this.options.sweepInterval ?? 30 * Util.durationMillis.second;
         this.tracker = new InteractionTracker(sweepInterval);
     }
 

@@ -76,8 +76,8 @@ describe("ReminderDatabase", () => {
 
     test("fetches by id, updates the static schedule, and interval", async () => {
         const db = await track(createReminderDb()),
-            minuteMs = Util.durationSeconds.minute / Util.durationSeconds.milli,
-            twoMinutesMs = (2 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
+            minuteMs = Util.durationMillis.minute,
+            twoMinutesMs = 2 * Util.durationMillis.minute;
 
         await db.add(new Reminder({ user: "42", start: 1000, msg: "repeat", interval: minuteMs }));
         const list = await db.fetch("42");
@@ -108,7 +108,7 @@ describe("ReminderDatabase", () => {
     test("sorts by the next occurrence before applying pagination", async () => {
         const db = await track(createReminderDb());
         const now = Date.now();
-        const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const minute = Util.durationMillis.minute;
 
         await db.add(new Reminder({ user: "42", start: now - minute, msg: "recurring", interval: minute }));
         await db.add(new Reminder({ user: "42", start: now + minute / 2, msg: "first" }));
@@ -169,12 +169,12 @@ describe("ReminderDatabase", () => {
             user: "user1",
             start: 10000,
             msg: "recurring msg",
-            interval: (60 * Util.durationSeconds.minute) / Util.durationSeconds.milli
+            interval: Util.durationMillis.hour
         });
         await rawDb.add(newReminder);
 
         const fetchedAll = await rawDb.fetch("user1");
         expect(fetchedAll).toHaveLength(2);
-        expect(fetchedAll[1].interval).toBe((60 * Util.durationSeconds.minute) / Util.durationSeconds.milli);
+        expect(fetchedAll[1].interval).toBe(Util.durationMillis.hour);
     });
 });

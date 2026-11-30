@@ -12,7 +12,7 @@ class ChannelTransport extends BaseDiscordTransport {
         options = ObjectUtil.guaranteeObject(options);
 
         super({
-            sendInterval: 2 / Util.durationSeconds.milli,
+            sendInterval: 2 * Util.durationMillis.second,
             ...options
         });
 

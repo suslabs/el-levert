@@ -9,7 +9,7 @@ import DateUtil from "../util/date/DateUtil.js";
 
 import LoggerError from "../errors/LoggerError.js";
 
-const dayLength = Util.durationSeconds.day / Util.durationSeconds.milli;
+const dayLength = Util.durationMillis.day;
 
 function getSuffix(name, ext, level) {
     return level == null ? `-${name}${ext}` : `-${name}-${level}${ext}`;

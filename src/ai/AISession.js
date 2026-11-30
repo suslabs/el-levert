@@ -21,7 +21,7 @@ import AIUtil from "../util/ai/AIUtil.js";
 import AIError from "../errors/AIError.js";
 
 class AISession {
-    static minCallTime = 2 / Util.durationSeconds.milli;
+    static minCallTime = 2 * Util.durationMillis.second;
 
     static maxImages = 4;
 

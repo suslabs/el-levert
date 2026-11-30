@@ -11,6 +11,15 @@ afterEach(async () => {
 });
 
 describe("Util", () => {
+    test("exposes the same duration units in milliseconds", () => {
+        expect(Object.keys(Util.durationMillis)).toEqual(Object.keys(Util.durationSeconds));
+        expect(Util.durationMillis.milli).toBe(1);
+        expect(Util.durationMillis.second).toBe(1000);
+        expect(Util.durationMillis.minute).toBe(60000);
+        expect(Util.durationMillis.year).toBe(31536000000);
+        expect(Object.isFrozen(Util.durationMillis)).toBe(true);
+    });
+
     test("parses numbers and booleans with defaults", () => {
         expect(Util.parseInt(" ff ", 16)).toBe(255);
         expect(Util.parseInt("1,234", 10)).toBe(1234);

@@ -27,8 +27,8 @@ class WebSearcher {
         httpStatusCodes.SERVICE_UNAVAILABLE
     ]);
 
-    static cooldownDelay = (30 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static maxCooldownDelay = (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
+    static cooldownDelay = 30 * Util.durationMillis.second;
+    static maxCooldownDelay = 5 * Util.durationMillis.minute;
 
     static readCount = 3;
     static readLength = 1500;

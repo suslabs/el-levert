@@ -1,8 +1,8 @@
 import Util from "../util/Util.js";
 
 class MessageDispatcher {
-    static maxEditAge = (2 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
-    static maxEditDelay = (10 * Util.durationSeconds.second) / Util.durationSeconds.milli;
+    static maxEditAge = 2 * Util.durationMillis.minute;
+    static maxEditDelay = 10 * Util.durationMillis.second;
 
     constructor(client) {
         this.client = client;

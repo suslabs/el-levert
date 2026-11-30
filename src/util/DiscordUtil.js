@@ -295,7 +295,7 @@ let DiscordUtil = {
         return DiscordUtil.attachUrlRegex.test(str);
     },
 
-    attachExpiryBufferMs: (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli,
+    attachExpiryBufferMs: 5 * Util.durationMillis.minute,
     attachSignatureKeys: Object.freeze(["ex", "is", "hm"]),
 
     _hasAttachSignature: info => {
@@ -341,7 +341,7 @@ let DiscordUtil = {
             return true;
         }
 
-        const expiresAt = Number.parseInt(info.ex, 16) / Util.durationSeconds.milli;
+        const expiresAt = Number.parseInt(info.ex, 16) * Util.durationMillis.second;
         return !Number.isFinite(expiresAt) || expiresAt <= now + bufferMs;
     },
 

@@ -101,7 +101,7 @@ class SqlitePool extends EventEmitter {
         this.min = config.min ?? this.min ?? 1;
         this.max = config.max ?? this.max ?? 4;
 
-        this.acquireTimeout = config.acquireTimeout ?? this.acquireTimeout ?? 5 / Util.durationSeconds.milli;
+        this.acquireTimeout = config.acquireTimeout ?? this.acquireTimeout ?? 5 * Util.durationMillis.second;
         this.busyTimeout = config.busyTimeout ?? this.busyTimeout ?? null;
         this.delayRelease = config.delayRelease ?? this.delayRelease ?? false;
 

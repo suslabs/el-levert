@@ -16,17 +16,17 @@ import ClientError from "../src/errors/ClientError.js";
 class GatewayClient extends EventEmitter {
     static maxConnections = Infinity;
     static maxReconnectAttempts = 5;
-    static reconnectDelay = Util.durationSeconds.second / Util.durationSeconds.milli;
-    static defaultJitter = Util.durationSeconds.second / Util.durationSeconds.milli;
-    static rateLimitBackoff = (2 * Util.durationSeconds.second) / Util.durationSeconds.milli;
+    static reconnectDelay = Util.durationMillis.second;
+    static defaultJitter = Util.durationMillis.second;
+    static rateLimitBackoff = 2 * Util.durationMillis.second;
 
     static maxRPS = Infinity;
     static maxRetryCount = 5;
-    static retryDelay = Util.durationSeconds.second / Util.durationSeconds.milli;
+    static retryDelay = Util.durationMillis.second;
 
-    static connectTimeout = (5 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static pingInterval = (5 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static pongTimeout = (3 * Util.durationSeconds.second) / Util.durationSeconds.milli;
+    static connectTimeout = 5 * Util.durationMillis.second;
+    static pingInterval = 5 * Util.durationMillis.second;
+    static pongTimeout = 3 * Util.durationMillis.second;
 
     static delay(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
@@ -424,11 +424,9 @@ class GatewayClient extends EventEmitter {
             return;
         }
 
-        const msPerSecond = Util.durationSeconds.second / Util.durationSeconds.milli;
-
         for (;;) {
             const now = Date.now(),
-                elapsed = (now - this._lastRefillTime) / msPerSecond;
+                elapsed = (now - this._lastRefillTime) / Util.durationMillis.second;
 
             const toAdd = Math.floor(elapsed * this.maxRPS);
 
@@ -441,7 +439,7 @@ class GatewayClient extends EventEmitter {
                 this._tokens--;
                 return;
             } else {
-                const refillDelay = msPerSecond / this.maxRPS;
+                const refillDelay = Util.durationMillis.second / this.maxRPS;
                 await this.constructor.delay(refillDelay);
             }
         }

@@ -53,13 +53,13 @@ const IntervalUtil = Object.freeze({
                 }
             }
 
-            const seconds =
-                unit === "quarter" ? monthsPerQuarter * Util.durationSeconds.month : Util.durationSeconds[unit];
+            const unitMs =
+                unit === "quarter" ? monthsPerQuarter * Util.durationMillis.month : Util.durationMillis[unit];
 
-            ms += (count * seconds) / Util.durationSeconds.milli;
+            ms += count * unitMs;
         }
 
-        ms = Math.round(ms + ((days % 1) * Util.durationSeconds.day) / Util.durationSeconds.milli);
+        ms = Math.round(ms + (days % 1) * Util.durationMillis.day);
         days = Math.floor(days);
 
         if (![months, days, ms].every(Number.isFinite)) {
@@ -170,7 +170,7 @@ const IntervalUtil = Object.freeze({
             const year = Math.floor(months / IntervalUtil._monthsPerYear),
                 month = months % IntervalUtil._monthsPerYear;
 
-            const dayMs = (days * Util.durationSeconds.day) / Util.durationSeconds.milli;
+            const dayMs = days * Util.durationMillis.day;
 
             parts = {
                 ...(year > 0 ? { year } : {}),

@@ -7,8 +7,8 @@ function releaseUnrestricted() {}
 
 class QuotaLimiter extends BaseLimiter {
     static defaultValues = {
-        fallbackDelay: 1 / Util.durationSeconds.milli,
-        maxFallbackDelay: Util.durationSeconds.minute / Util.durationSeconds.milli,
+        fallbackDelay: Util.durationMillis.second,
+        maxFallbackDelay: Util.durationMillis.minute,
         sweepInterval: 0
     };
 

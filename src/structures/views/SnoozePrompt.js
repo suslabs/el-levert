@@ -21,9 +21,9 @@ class SnoozePrompt extends InteractiveView {
     static durationField = "duration";
 
     static presets = new Map([
-        ["5m", (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli],
-        ["15m", (15 * Util.durationSeconds.minute) / Util.durationSeconds.milli],
-        ["1h", Util.durationSeconds.hour / Util.durationSeconds.milli]
+        ["5m", 5 * Util.durationMillis.minute],
+        ["15m", 15 * Util.durationMillis.minute],
+        ["1h", Util.durationMillis.hour]
     ]);
 
     constructor(reminder, user, options) {

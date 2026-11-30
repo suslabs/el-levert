@@ -12,7 +12,7 @@ import {
     executeCommand
 } from "../../helpers/commandHarness.js";
 
-const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+const minute = Util.durationMillis.minute;
 
 let runtime;
 let msg;

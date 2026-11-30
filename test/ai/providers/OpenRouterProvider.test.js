@@ -135,17 +135,17 @@ describe("OpenRouterProvider", () => {
         expect(out.error).toEqual({ message: "x" });
 
         expect(provider.getUnblockDelay({ status: 503, headers: { "retry-after": "30" } })).toBe(
-            30 / Util.durationSeconds.milli
+            30 * Util.durationMillis.second
         );
         expect(provider.getUnblockDelay({ headers: {} })).toBeNull();
 
-        const futureMs = Date.now() + 45 / Util.durationSeconds.milli;
+        const futureMs = Date.now() + 45 * Util.durationMillis.second;
         expect(
             provider.getUnblockDelay({
                 status: 429,
                 data: { error: { metadata: { headers: { "X-RateLimit-Reset": String(futureMs) } } } }
             })
-        ).toBeGreaterThan(40 / Util.durationSeconds.milli);
+        ).toBeGreaterThan(40 * Util.durationMillis.second);
 
         const futureSec = Math.floor(Date.now() * Util.durationSeconds.milli) + 25;
         expect(
@@ -153,7 +153,7 @@ describe("OpenRouterProvider", () => {
                 status: 429,
                 headers: { "x-ratelimit-reset": String(futureSec) }
             })
-        ).toBeGreaterThan(20 / Util.durationSeconds.milli);
+        ).toBeGreaterThan(20 * Util.durationMillis.second);
 
         expect(provider.getQuotaKeys("google/gemma:free", 0)).toEqual([
             "openrouter#0",

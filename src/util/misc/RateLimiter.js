@@ -5,7 +5,7 @@ import Util from "../Util.js";
 class RateLimiter extends BaseLimiter {
     static defaultValues = {
         maxRequests: Infinity,
-        window: 1 / Util.durationSeconds.milli,
+        window: Util.durationMillis.second,
         sweepInterval: 0
     };
 

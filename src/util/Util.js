@@ -101,7 +101,7 @@ let Util = {
         return new Promise(resolve => setTimeout(resolve, ms));
     },
 
-    runWithTimeout: (callback, timeoutError, timeout = 10 / Util.durationSeconds.milli, options) => {
+    runWithTimeout: (callback, timeoutError, timeout = 10 * Util.durationMillis.second, options) => {
         if (typeof callback !== "function") {
             throw new UtilError("Callback function required");
         }
@@ -964,7 +964,6 @@ let Util = {
         const amount = (Number.isFinite(delta) ? Math.max(0, delta) : 0) * Util.durationSeconds.milli;
 
         const durations = Util._resolveUnitDurations(amount, Util.durationSeconds, options, ["milli"], "second");
-
         return Util.formatUnitDurations(durations, Util.durationNames, options);
     },
 
@@ -1008,7 +1007,6 @@ let Util = {
         const amount = Number.isFinite(size) ? Math.max(0, size) : 0;
 
         const durations = Util._resolveUnitDurations(amount, Util.dataBytes, options, [], "byte");
-
         return Util.formatUnitDurations(durations, Util._byteNames, options);
     },
 
@@ -1066,6 +1064,12 @@ let Util = {
 };
 
 {
+    Util.durationMillis = Object.freeze(
+        Object.fromEntries(
+            Object.entries(Util.durationSeconds).map(([unit, seconds]) => [unit, seconds / Util.durationSeconds.milli])
+        )
+    );
+
     Util.alphabetUpper = Util.alphabet.toUpperCase();
     Util.alphanumericUpper = Util.numbers + Util.alphabetUpper;
     Util.alphanumeric = Util.numbers + Util.alphabet + Util.alphabetUpper;

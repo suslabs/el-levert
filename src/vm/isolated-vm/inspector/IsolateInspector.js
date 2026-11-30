@@ -19,7 +19,7 @@ class IsolateInspector {
             this.sendReply = options.sendReply;
         }
 
-        this.connectTimeout = options.connectTimeout ?? 60 / Util.durationSeconds.milli;
+        this.connectTimeout = options.connectTimeout ?? Util.durationMillis.minute;
 
         this.connected = false;
 

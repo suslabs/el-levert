@@ -7,7 +7,7 @@ import Util from "../../../../src/util/Util.js";
 
 describe("TimedTracker sweep loop", () => {
     test("stops the tracker synchronously while an expiration callback finishes", async () => {
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
 
         let release;
         const pending = new Promise(resolve => {

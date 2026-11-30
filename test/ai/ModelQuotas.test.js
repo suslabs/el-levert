@@ -4,7 +4,7 @@ import ModelQuotas from "../../src/ai/ModelQuotas.js";
 
 import Util from "../../src/util/Util.js";
 
-const second = 1 / Util.durationSeconds.milli;
+const second = Util.durationMillis.second;
 
 beforeEach(() => {
     vi.useFakeTimers();

@@ -58,7 +58,7 @@ describe("ReminderManager", () => {
     test("uses the real sqlite database for reminder lifecycle operations", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const second = Util.durationSeconds.second / Util.durationSeconds.milli;
+        const second = Util.durationMillis.second;
 
         expect(manager.checkIndex(0)).toBe(0);
         expect(manager.checkMessage(null)).toBeNull();
@@ -184,7 +184,7 @@ describe("ReminderManager", () => {
     test("keeps the recurrence anchor static when an occurrence is due", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.minute;
 
         const recurring = await manager.add("u1", now - 100, "recurring", false, interval);
         expect(recurring.isRecurring).toBe(true);
@@ -203,7 +203,7 @@ describe("ReminderManager", () => {
     test("sends each recurring occurrence once while leaving the schedule unchanged", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.minute;
         const send = vi.fn(defaultReplyValue);
 
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
@@ -235,7 +235,7 @@ describe("ReminderManager", () => {
     test("sends the final recurrence and removes the completed reminder", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.minute;
         const send = vi.fn(defaultReplyValue);
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
@@ -271,7 +271,7 @@ describe("ReminderManager", () => {
         const sending = manager._sendReminders();
         await started;
 
-        const next = Date.now() + Util.durationSeconds.hour / Util.durationSeconds.milli;
+        const next = Date.now() + Util.durationMillis.hour;
         await manager.edit("u1", 0, next);
         release();
         await sending;
@@ -284,8 +284,8 @@ describe("ReminderManager", () => {
     test("snoozes one recurring occurrence without changing its schedule", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const day = Util.durationSeconds.day / Util.durationSeconds.milli,
-            minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const day = Util.durationMillis.day,
+            minute = Util.durationMillis.minute;
 
         const reminder = await manager.add("u1", now + day, "recurring", false, "1D");
         const snoozed = await manager.snooze("u1", reminder, minute);
@@ -316,7 +316,7 @@ describe("ReminderManager", () => {
     test("snoozes active and delivered reminders seamlessly", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const minute = Util.durationSeconds.minute / Util.durationSeconds.milli,
+        const minute = Util.durationMillis.minute,
             step = minute / 6;
 
         await expect(manager.snooze("u1", 0, -step)).rejects.toThrow("Invalid snooze duration");
@@ -339,7 +339,7 @@ describe("ReminderManager", () => {
 
     test("combines concurrent snoozes of the same one-time reminder and checks ownership", async () => {
         const manager = await createManager();
-        const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const minute = Util.durationMillis.minute;
         const reminder = await manager.add("u1", Date.now() + minute, "snooze twice");
 
         const edits = await Promise.all([manager.snooze("u1", reminder, minute), manager.snooze("u1", 0, minute)]);
@@ -355,7 +355,7 @@ describe("ReminderManager", () => {
 
     test("keeps omitted schedule fields across simultaneous updates", async () => {
         const manager = await createManager();
-        const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const minute = Util.durationMillis.minute;
         const start = Date.now() + minute;
         const end = start + 5 * minute;
         const reminder = await manager.add("u1", start, "recurring", true, minute, end);

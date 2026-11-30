@@ -23,12 +23,12 @@ import RateLimiter from "../../util/misc/RateLimiter.js";
 class GatewayManager extends Manager {
     static $name = "gatewayManager";
 
-    static heartbeatInterval = 5 / Util.durationSeconds.milli;
-    static identifyTimeout = 5 / Util.durationSeconds.milli;
-    static heartbeatGracePeriod = 2 / Util.durationSeconds.milli;
+    static heartbeatInterval = 5 * Util.durationMillis.second;
+    static identifyTimeout = 5 * Util.durationMillis.second;
+    static heartbeatGracePeriod = 2 * Util.durationMillis.second;
 
     static packetLimit = 100;
-    static rateLimitWindow = Util.durationSeconds.second / Util.durationSeconds.milli;
+    static rateLimitWindow = Util.durationMillis.second;
 
     constructor(enabled, host, port, options) {
         options = ObjectUtil.guaranteeObject(options);

@@ -10,7 +10,7 @@ describe("IntervalLoop", () => {
 
         try {
             const callback = vi.fn();
-            const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+            const interval = Util.durationMillis.milli;
             const loop = new IntervalLoop(callback, interval);
 
             loop.start();
@@ -30,7 +30,7 @@ describe("IntervalLoop", () => {
         vi.useFakeTimers();
 
         try {
-            const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+            const interval = Util.durationMillis.milli;
             let calls = 0;
 
             const loop = new IntervalLoop(() => {
@@ -56,7 +56,7 @@ describe("IntervalLoop", () => {
         vi.useFakeTimers();
 
         try {
-            const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+            const interval = Util.durationMillis.milli;
             let release;
             const pending = new Promise(resolve => {
                 release = resolve;
@@ -87,7 +87,7 @@ describe("IntervalLoop", () => {
     });
 
     test("waits for the current callback on stop and never overlaps callbacks", async () => {
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
 
         let release;
         const pending = new Promise(resolve => {
@@ -123,7 +123,7 @@ describe("IntervalLoop", () => {
     });
 
     test("reports a callback failure and continues with the next run", async () => {
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
         const failure = new UtilError("callback failed");
         let complete;
         const completed = new Promise(resolve => {

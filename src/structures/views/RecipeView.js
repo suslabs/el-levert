@@ -52,7 +52,7 @@ function formatVariants(recipe, limit) {
 }
 
 class RecipeView {
-    static cardTimeout = 11 / Util.durationSeconds.milli;
+    static cardTimeout = 11 * Util.durationMillis.second;
     static color = 0xa78bfa;
     static siteUrl = "https://sayaisha.github.io/NomiCodex";
     static packVersion = "NomiFactory CEu 1.7.7";

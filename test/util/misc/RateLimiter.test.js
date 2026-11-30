@@ -182,7 +182,7 @@ describe("RateLimiter", () => {
     test("periodic sweep interval cleans up items and destroy stops the loop", () => {
         vi.useFakeTimers();
 
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
         const limiter = new RateLimiter(5, 5 * interval, { sweepInterval: interval });
 
         limiter.check("key1", Date.now());

@@ -9,7 +9,7 @@ import OpenRouterProvider from "../../src/ai/providers/OpenRouterProvider.js";
 
 import Util from "../../src/util/Util.js";
 
-const second = 1 / Util.durationSeconds.milli;
+const second = Util.durationMillis.second;
 
 describe("ModelRouter", () => {
     test("skips remaining free models when an OpenRouter key hits an account free-tier limit", async () => {
@@ -26,9 +26,7 @@ describe("ModelRouter", () => {
                             metadata: {
                                 limit_source: "openrouter_free_tier_per_day",
                                 headers: {
-                                    "X-RateLimit-Reset": String(
-                                        Date.now() + Util.durationSeconds.minute / Util.durationSeconds.milli
-                                    )
+                                    "X-RateLimit-Reset": String(Date.now() + Util.durationMillis.minute)
                                 }
                             }
                         }

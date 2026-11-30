@@ -9,7 +9,7 @@ class InteractionTracker extends TimedTracker {
         this._init();
     }
 
-    constructor(sweepInterval = 30 / Util.durationSeconds.milli) {
+    constructor(sweepInterval = 30 * Util.durationMillis.second) {
         super(sweepInterval);
     }
 }

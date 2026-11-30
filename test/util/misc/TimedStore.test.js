@@ -5,7 +5,7 @@ import TimedStore from "../../../src/util/misc/TimedStore.js";
 
 import Util from "../../../src/util/Util.js";
 
-const second = Util.durationSeconds.second / Util.durationSeconds.milli;
+const second = Util.durationMillis.second;
 
 beforeEach(() => {
     vi.useFakeTimers();

@@ -33,7 +33,7 @@ class AIManager extends Manager {
     static promptNames = ["system", "triage", "inspectImage"];
 
     static defaultProvider = "gemini";
-    static conversationSweepInterval = 30 / Util.durationSeconds.milli;
+    static conversationSweepInterval = 30 * Util.durationMillis.second;
 
     static getKeys(auth) {
         auth = ObjectUtil.guaranteeObject(auth);

@@ -18,7 +18,7 @@ class Benchmark {
     static data = Object.create(null);
     static counts = Object.create(null);
 
-    static maxTimepointAge = (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
+    static maxTimepointAge = 5 * Util.durationMillis.minute;
 
     static get timepoints() {
         return this._getCurrentStore().timepoints;
@@ -392,7 +392,7 @@ class Benchmark {
         timepoints: new Map()
     };
 
-    static _timepointSweepInterval = 30 / Util.durationSeconds.milli;
+    static _timepointSweepInterval = 30 * Util.durationMillis.second;
     static _timepointSweepLoop = new IntervalLoop(() => this._sweepTimepoints(), this._timepointSweepInterval);
 
     static _formatTimeKey(key) {

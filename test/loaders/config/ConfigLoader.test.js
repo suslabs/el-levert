@@ -77,7 +77,7 @@ describe("ConfigLoader", () => {
 
     test("converts the configured interaction timeout while preserving zero", () => {
         const loader = new ConfigLoader(null);
-        const second = Util.durationSeconds.second / Util.durationSeconds.milli;
+        const second = Util.durationMillis.second;
 
         loader.data = { interactionTimeout: config.interactionTimeout };
         loader._modify();

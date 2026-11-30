@@ -202,7 +202,7 @@ class OpenRouterProvider extends AIProvider {
             return null;
         }
 
-        const resetAt = ts < OpenRouterProvider._minEpochMs ? ts / Util.durationSeconds.milli : ts,
+        const resetAt = ts < OpenRouterProvider._minEpochMs ? ts * Util.durationMillis.second : ts,
             resetIn = resetAt - Date.now();
 
         return resetIn > 0 ? resetIn : null;

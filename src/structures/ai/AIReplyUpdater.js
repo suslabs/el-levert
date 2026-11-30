@@ -3,7 +3,7 @@ import { getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 
 class AIReplyUpdater {
-    static minInterval = 1.5 / Util.durationSeconds.milli;
+    static minInterval = 1.5 * Util.durationMillis.second;
 
     constructor(ctx, replace = false) {
         this.ctx = ctx;

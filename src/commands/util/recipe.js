@@ -47,7 +47,7 @@ function parseQuery(parts) {
 }
 
 class RecipeCommand {
-    static searchTimeout = 8 / Util.durationSeconds.milli;
+    static searchTimeout = 8 * Util.durationMillis.second;
 
     static info = {
         name: "rp",

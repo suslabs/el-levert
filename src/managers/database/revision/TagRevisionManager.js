@@ -21,7 +21,7 @@ class TagRevisionManager {
     static target = "tag";
     static defaultListLimit = 10;
 
-    static revertAgeLimit = Util.durationSeconds.hour / Util.durationSeconds.milli;
+    static revertAgeLimit = Util.durationMillis.hour;
 
     static encodeValue(field, value) {
         switch (field) {

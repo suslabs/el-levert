@@ -120,7 +120,7 @@ class DiscordClient {
 
     static defaultSearchOptions = {
         checkAccess: false,
-        maxIndexWaitMs: (3 * Util.durationSeconds.second) / Util.durationSeconds.milli
+        maxIndexWaitMs: 3 * Util.durationMillis.second
     };
 
     static defaultSearchFetchOptions = {
@@ -271,7 +271,7 @@ class DiscordClient {
         this.intents = intents ?? DiscordClient.defaultIntents;
         this.partials = partials ?? DiscordClient.defaultPartials;
 
-        this.timeout = 60 / Util.durationSeconds.milli;
+        this.timeout = Util.durationMillis.minute;
         this.mentionUsers = false;
         this.pingReply = true;
 
@@ -849,7 +849,7 @@ class DiscordClient {
         let data = await this.client.rest.get(route, { query: params });
 
         if (DiscordClient._isSearchIndexPending(data)) {
-            const retryAfterMs = (data.retry_after ?? 0) / Util.durationSeconds.milli,
+            const retryAfterMs = (data.retry_after ?? 0) * Util.durationMillis.second,
                 defaultMaxWait = this.constructor.defaultSearchOptions.maxIndexWaitMs,
                 maxWait = Math.min(options.maxIndexWaitMs, defaultMaxWait);
 
