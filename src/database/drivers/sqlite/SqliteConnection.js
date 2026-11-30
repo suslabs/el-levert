@@ -71,21 +71,34 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this.eventName = `${this.eventPrefix}:${this._eventId}`;
     }
 
-    open() {
-        return new Promise((resolve, reject) => {
+    async open() {
+        const db = await new Promise((resolve, reject) => {
             if (!this._checkOpenAsync(resolve, reject, false, "Cannot open connection. The database is already open")) {
                 return;
             }
 
-            const db = new sqlite.Database(this.filename, this.mode, err => {
+            const handle = new sqlite.Database(this.filename, this.mode, err => {
                 if (this._throwErrorAsync(resolve, reject, err)) {
                     return;
                 }
 
-                this._setDatabase(db);
-                resolve(this);
+                resolve(handle);
             });
-        }).then(_ => this._bootstrap());
+        });
+
+        if (typeof db === "undefined") {
+            return;
+        }
+
+        this._setDatabase(db);
+
+        try {
+            return await this._bootstrap();
+        } catch (err) {
+            // Close reports its own error through the connection events.
+            await this.close().catch(() => {});
+            throw err;
+        }
     }
 
     close() {
@@ -609,7 +622,7 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             await this.loadExtension(extensionPath);
         }
 
-        for (const { name, callback, argc, deterministic } of this._customFunctions) {
+        for (const { name, callback, argc, deterministic } of this._customFunctions.values()) {
             this.createFunction(name, callback, argc, deterministic);
         }
 
@@ -634,6 +647,7 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this.db.configure = _ => {};
         DatabaseUtil.removeEvents(this.db, this, ConnectionEvents);
 
+        this._registeredFunctions.clear();
         this.db = null;
         this.inTransaction = false;
     }
