@@ -27,13 +27,13 @@ test("keeps the actor and clicked message live while access follows the session 
 });
 
 test("delivers the live interaction and keeps options intact", async () => {
-    const handler = { interactionReply: vi.fn(), interactionUpdate: vi.fn() };
+    const delivery = { replyToInteraction: vi.fn(), updateInteraction: vi.fn() };
     const interaction = createDiscordInteraction("page:next:session");
-    const ctx = new InteractionContext({ interaction, handler });
+    const ctx = new InteractionContext({ interaction, delivery });
 
     await ctx.reply("private", { ephemeral: true });
     await ctx.update("updated", { fetchMessage: true });
 
-    expect(handler.interactionReply).toHaveBeenCalledWith(interaction, "private", { ephemeral: true });
-    expect(handler.interactionUpdate).toHaveBeenCalledWith(interaction, "updated", { fetchMessage: true });
+    expect(delivery.replyToInteraction).toHaveBeenCalledWith(interaction, "private", { ephemeral: true });
+    expect(delivery.updateInteraction).toHaveBeenCalledWith(interaction, "updated", { fetchMessage: true });
 });

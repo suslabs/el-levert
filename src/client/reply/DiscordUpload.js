@@ -20,8 +20,8 @@ class DiscordUpload {
             return { files, size: 0 };
         }
 
-        const uploads = files.map(file => DiscordUpload._describe(file));
-        const size = uploads.reduce((total, file) => total + (file.attachment.byteLength ?? 0), 0);
+        const uploads = files.map(file => DiscordUpload._describe(file)),
+            size = uploads.reduce((total, file) => total + (file.attachment.byteLength ?? 0), 0);
 
         if (uploads.every(file => Buffer.isBuffer(file.attachment))) {
             return { files: uploads, size };
@@ -49,8 +49,9 @@ class DiscordUpload {
 
     static _name(source) {
         if (typeof source === "string") {
-            const path = DiscordUpload._isLink(source) ? new URL(source).pathname : source;
-            const name = basename(path);
+            const path = DiscordUpload._isLink(source) ? new URL(source).pathname : source,
+                name = basename(path);
+
             return Util.empty(name) ? "attachment" : name;
         }
 
@@ -66,12 +67,13 @@ class DiscordUpload {
 
         for (const file of files) {
             const source = file.attachment;
+
             if (Buffer.isBuffer(source)) {
                 continue;
             }
 
-            const remaining = cap - size;
-            const { stream, length } = await this._open(source, remaining, signal);
+            const remaining = cap - size,
+                { stream, length } = await this._open(source, remaining, signal);
 
             if (length > remaining) {
                 return { files: null, size: size + length };
@@ -98,8 +100,9 @@ class DiscordUpload {
 
             return { stream: source, length: 0 };
         } else if (!DiscordUpload._isLink(source)) {
-            const { size } = await stat(source);
-            const stream = size <= remaining ? createReadStream(source, { signal }) : null;
+            const { size } = await stat(source),
+                stream = size <= remaining ? createReadStream(source, { signal }) : null;
+
             return { stream, length: size };
         }
 
@@ -126,14 +129,16 @@ class DiscordUpload {
             return { data: Buffer.alloc(0), size: 0 };
         }
 
-        const buffer = length > 0 ? Buffer.allocUnsafe(length) : null;
-        const chunks = [];
+        const buffer = length > 0 ? Buffer.allocUnsafe(length) : null,
+            chunks = [];
+
         let size = 0;
 
         for await (const chunk of stream) {
             signal?.throwIfAborted();
-            const bytes = ArrayUtil.toBuffer(chunk);
-            const nextSize = size + bytes.byteLength;
+
+            const bytes = ArrayUtil.toBuffer(chunk),
+                nextSize = size + bytes.byteLength;
 
             if (nextSize > remaining) {
                 return { size: nextSize };

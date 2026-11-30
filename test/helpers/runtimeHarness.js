@@ -352,11 +352,11 @@ async function cleanupRuntime(runtime) {
 
     try {
         if (client.components.get("handler")?.loaded) {
-            await client._unloadHandlers();
+            client._unloadHandlers();
         }
 
         if (client.components.get("VM")?.loaded) {
-            await client._unloadVMs();
+            client._unloadVMs();
         }
 
         if (client.components.get("manager")?.loaded) {

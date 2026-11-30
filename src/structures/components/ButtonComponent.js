@@ -9,6 +9,7 @@ class ButtonComponent {
         options = ObjectUtil.guaranteeObject(options);
 
         const { id, url, label, emoji } = options;
+
         if ((id == null) === (url == null)) {
             throw new HandlerError("A button requires an action ID or a URL");
         }

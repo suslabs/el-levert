@@ -1,4 +1,5 @@
 import DiscordClient from "./client/DiscordClient.js";
+import DiscordReplyDelivery from "./client/reply/DiscordReplyDelivery.js";
 
 import version from "../version.js";
 
@@ -101,6 +102,7 @@ class LevertClient extends DiscordClient {
         this.config = config;
         this.reactions = reactions;
         this.questbooks = questbooks;
+        this.replyDelivery = new DiscordReplyDelivery(config);
 
         this.setOptions({
             wrapEvents: this.config.wrapEvents,
@@ -551,8 +553,8 @@ class LevertClient extends DiscordClient {
         this.logger.info("Unloaded InteractionDispatcher.");
     }
 
-    async _loadHandlers() {
-        await this.loadComponents(
+    _loadHandlers() {
+        this.loadComponents(
             "handlers",
             Handlers,
 
@@ -575,8 +577,8 @@ class LevertClient extends DiscordClient {
         this._loadInteractionDispatcher();
     }
 
-    async _unloadHandlers() {
-        await this.unloadComponents("handlers", {
+    _unloadHandlers() {
+        this.unloadComponents("handlers", {
             showUnloadingMessages: false
         });
 
@@ -628,13 +630,13 @@ class LevertClient extends DiscordClient {
             externalVM: this.config.enableOtherLangs ? [] : false
         };
 
-        return this.loadComponents("VMs", VMs, vmArgs, {
+        this.loadComponents("VMs", VMs, vmArgs, {
             showLoadingMessages: false
         });
     }
 
     _unloadVMs() {
-        return this.unloadComponents("VMs", {
+        this.unloadComponents("VMs", {
             showUnloadingMessages: false
         });
     }
@@ -797,12 +799,12 @@ class LevertClient extends DiscordClient {
 
         await ModuleUtil.resolveBarrel(Managers);
         await this._loadManagers();
-        await this._loadHandlers();
+        this._loadHandlers();
 
         await this._loadEvents();
 
         await ModuleUtil.resolveBarrel(VMs);
-        await this._loadVMs();
+        this._loadVMs();
 
         await this.login(token, true);
 
@@ -842,10 +844,10 @@ class LevertClient extends DiscordClient {
 
         this._unloadEvents();
 
-        await this._unloadHandlers();
+        this._unloadHandlers();
         await this._unloadManagers();
 
-        await this._unloadVMs();
+        this._unloadVMs();
 
         await this.logout(kill);
         this._setStopped();

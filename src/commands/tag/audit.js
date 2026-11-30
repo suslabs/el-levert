@@ -2,7 +2,8 @@ import { escapeMarkdown } from "discord.js";
 
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
@@ -155,7 +156,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                 return `${getEmoji("info")} Found **no** tag revisions.`;
             }
 
-            return await new Paginator({
+            return await new PageView({
                 items: allRevisions,
                 defaultLimit: TagAuditCommand.defaultLimit,
                 maxLimit: TagAuditCommand.maxLimit,
@@ -193,7 +194,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             return `${getEmoji("info")} Found **no** tag revisions.`;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,

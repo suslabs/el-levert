@@ -14,12 +14,11 @@ import {
 import { createDiscordInteraction, createDiscordUser } from "../../helpers/discordStubs.js";
 
 let runtime, handler, ctx;
-let MessageHandler, Paginator;
+let PageView;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
-    ({ default: MessageHandler } = await import("../../../src/handlers/discord/MessageHandler.js"));
-    ({ default: Paginator } = await import("../../../src/structures/views/Paginator.js"));
+    ({ default: PageView } = await import("../../../src/structures/views/PageView.js"));
     handler = runtime.client.interactionHandler;
 
     const command = getCommand(runtime, "tag").getSubcmd("list");
@@ -32,7 +31,7 @@ afterEach(async () => {
 });
 
 function createPager(timeout) {
-    return new Paginator({
+    return new PageView({
         items: ["one", "two"],
         limit: 1,
         render: items => Util.first(items),
@@ -42,12 +41,14 @@ function createPager(timeout) {
 }
 
 describe("InteractionHandler", () => {
-    test("awaits parent unload and stops the tracker", async () => {
-        const parentUnload = vi.spyOn(MessageHandler.prototype, "unload");
-        await handler.unload();
+    test("unloads interaction tracking synchronously without changing message reply tracking", async () => {
+        const view = createPager(0);
+        await view.send(ctx);
+        expect(handler.getSession(view.session.id)).toBe(view.session);
 
-        expect(parentUnload).toHaveBeenCalledOnce();
-        expect(handler.tracker._sweepLoop.running).toBe(false);
+        expect(handler.unload()).toBeUndefined();
+        expect(handler.getSession(view.session.id)).toBeNull();
+        expect(runtime.client.commandHandler.getReply(ctx.msg)).toBe(view.session.message);
     });
 
     test("ignores other interaction types and warns privately about expired sessions", async () => {
@@ -79,7 +80,7 @@ describe("InteractionHandler", () => {
         });
 
         await expect(handler.execute(submit)).resolves.toBe(true);
-        expect(paginator.page).toBe(2);
+        expect(paginator.paginator.page).toBe(2);
         expect(paginator.session.message).toBe(await submit.fetchReply());
         expect(paginator.session.message.content).toBe("two");
         expect(handler.getSession(paginator.session.id)).toBe(paginator.session);

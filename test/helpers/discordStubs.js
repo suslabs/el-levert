@@ -154,6 +154,7 @@ function createDiscordInteraction(customId, options = {}) {
         calls,
         replied: false,
         deferred: false,
+        ephemeral: null,
         isMessageComponent: () => fields === null,
         isModalSubmit: () => fields !== null,
         isRepliable: () => true,
@@ -169,11 +170,13 @@ function createDiscordInteraction(customId, options = {}) {
             calls.push(["reply", data]);
             response = await defaultReplyValue(data, options.replyId ?? "interaction-reply");
             interaction.replied = true;
+            interaction.ephemeral = data.ephemeral ?? false;
             return data.withResponse ? { resource: { message: response } } : { interaction };
         },
         async deferReply(data) {
             calls.push(["deferReply", data]);
             interaction.deferred = true;
+            interaction.ephemeral = data?.ephemeral ?? false;
         },
         async deferUpdate() {
             calls.push(["deferUpdate"]);

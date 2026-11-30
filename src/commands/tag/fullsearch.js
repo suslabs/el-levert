@@ -1,6 +1,7 @@
 import { EmbedBuilder } from "discord.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -270,7 +271,7 @@ class TagFullSearchCommand {
             items: initialSlice.results.map((result, i) => ({ result, range: initialRanges[i] ?? [] }))
         };
 
-        return await new Paginator({
+        return await new PageView({
             page: clampedPage,
             limit,
             window: currentWindow,

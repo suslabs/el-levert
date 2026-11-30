@@ -33,32 +33,21 @@ describe("LevertClient", () => {
         expect(client._restartBot).not.toHaveBeenCalled();
     });
 
-    test("waits for asynchronous handler loading before building dispatchers", async () => {
-        let release;
-        const ready = new Promise(resolve => {
-            release = resolve;
-        });
-
+    test("loads the handler group and builds both dispatchers synchronously", () => {
+        const order = [];
         const client = Object.assign(Object.create(LevertClient.prototype), {
             config: {},
             reactions: {},
-            loadComponents: vi.fn(() => ready),
-            _loadMessageDispatcher: vi.fn(),
-            _loadInteractionDispatcher: vi.fn()
+            loadComponents: () => order.push("handlers"),
+            _loadMessageDispatcher: () => order.push("message"),
+            _loadInteractionDispatcher: () => order.push("interaction")
         });
 
-        const loading = client._loadHandlers();
-        expect(client.loadComponents).toHaveBeenCalledOnce();
-        expect(client._loadMessageDispatcher).not.toHaveBeenCalled();
-        expect(client._loadInteractionDispatcher).not.toHaveBeenCalled();
-
-        release();
-        await loading;
-        expect(client._loadMessageDispatcher).toHaveBeenCalledOnce();
-        expect(client._loadInteractionDispatcher).toHaveBeenCalledOnce();
+        expect(client._loadHandlers()).toBeUndefined();
+        expect(order).toEqual(["handlers", "message", "interaction"]);
     });
 
-    test("waits for handler and VM unload before logging out and marking the bot stopped", async () => {
+    test("awaits managers between synchronous handler and VM teardown", async () => {
         let release;
         const drained = new Promise(resolve => {
             release = resolve;
@@ -77,10 +66,10 @@ describe("LevertClient", () => {
             },
             _unloadManagers: () => {
                 order.push("managers");
+                return drained;
             },
             unloadComponents: type => {
                 order.push(type);
-                return drained;
             },
             logout: () => {
                 order.push("logout");
@@ -89,7 +78,7 @@ describe("LevertClient", () => {
         });
 
         const stopped = client._stopBot();
-        await vi.waitFor(() => expect(order).toEqual(["handlers", "managers", "VMs"]));
+        expect(order).toEqual(["handlers", "managers"]);
         expect(client.started).toBe(true);
 
         release();

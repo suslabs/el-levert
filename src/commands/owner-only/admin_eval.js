@@ -1,4 +1,4 @@
-import ReplyResult from "../../structures/views/ReplyResult.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
 
 import { getClient } from "../../LevertClient.js";
 

@@ -104,6 +104,7 @@ class AIReplyView extends InteractiveView {
             needsAttachment ? fullAnswer : null,
             this.renderer.getLimits().upload
         );
+
         const rows = this.controls.renderFollowUpRow(result.followUps);
         return this._createPayload(AIReplyView._addImages(embed, result.images), [...attachments, ...rows]);
     }
@@ -311,6 +312,7 @@ class AIReplyView extends InteractiveView {
 
     _createPayload(embeds, parts = []) {
         const meta = { components: [], attachments: [] };
+
         const content = this.pingUser === null ? "" : userMention(this.pingUser);
 
         if (this.pingUser !== null) {

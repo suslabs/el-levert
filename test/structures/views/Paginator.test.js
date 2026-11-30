@@ -14,14 +14,15 @@ import {
 } from "../../helpers/commandHarness.js";
 
 let runtime, handler, command;
-let AttachmentComponent, ContentComponent, ListDetail, Paginator, ReplyView;
+let AttachmentComponent, ContentComponent, ListDetail, PageView, Paginator, ReplyView;
 
 beforeAll(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true, config: { maxFileSize: 32 * Util.dataBytes.megabyte } });
     ({ default: AttachmentComponent } = await import("../../../src/structures/components/AttachmentComponent.js"));
     ({ default: ContentComponent } = await import("../../../src/structures/components/ContentComponent.js"));
     ({ default: ListDetail } = await import("../../../src/structures/views/ListDetail.js"));
-    ({ default: Paginator } = await import("../../../src/structures/views/Paginator.js"));
+    ({ default: PageView } = await import("../../../src/structures/views/PageView.js"));
+    ({ default: Paginator } = await import("../../../src/structures/components/Paginator.js"));
     ({ default: ReplyView } = await import("../../../src/structures/views/ReplyView.js"));
     handler = runtime.client.interactionHandler;
     command = getCommand(runtime, "tag").getSubcmd("list");
@@ -89,10 +90,10 @@ describe("Paginator", () => {
             totalCount: items.length
         }));
         const initialData = Object.freeze({ page: 3, items: ["three"], totalCount: 3 });
-        const paginator = new Paginator({ limit: 1, fetch, initialData, render: entries => entries.join(", ") });
+        const view = new PageView({ limit: 1, fetch, initialData, render: entries => entries.join(", ") });
         const ctx = context("--page 3");
 
-        const sent = await paginator.send(ctx);
+        const sent = await view.send(ctx);
         expect(sent.content).toBe("three");
         expect(fetch).not.toHaveBeenCalled();
 
@@ -101,32 +102,32 @@ describe("Paginator", () => {
         await expect(handler.execute(prev)).resolves.toBe(true);
 
         expect(fetch.mock.calls.map(([request]) => request.page)).toEqual([2, 1]);
-        expect(paginator.page).toBe(1);
-        expect(paginator.totalCount).toBe(1);
-        expect(paginator.session.message.content).toBe("last valid item");
-        expect(paginator.session.message.components).toEqual([]);
+        expect(view.paginator.page).toBe(1);
+        expect(view.paginator.totalCount).toBe(1);
+        expect(view.session.message.content).toBe("last valid item");
+        expect(view.session.message.components).toEqual([]);
         expect(initialData.page).toBe(3);
     });
 
     test("rejects malformed fetch results before creating a session", async () => {
-        const paginator = new Paginator({ fetch: () => ({ items: ["one"], totalCount: 0 }), render: () => "list" });
-        await expect(paginator.send(context())).rejects.toThrow("Invalid pagination result");
-        expect(paginator.session).toBeNull();
+        const view = new PageView({ fetch: () => ({ items: ["one"], totalCount: 0 }), render: () => "list" });
+        await expect(view.send(context())).rejects.toThrow("Invalid pagination result");
+        expect(view.session).toBeNull();
     });
 
     test("releases the registration if an interactive reply fails to send", async () => {
-        const paginator = new Paginator({ items: ["one", "two"], limit: 1, render: items => Util.first(items) });
+        const view = new PageView({ items: ["one", "two"], limit: 1, render: items => Util.first(items) });
         const broken = createDiscordMessage("", { reply: vi.fn().mockRejectedValue(new Error("Discord send failed")) });
         const before = handler.tracker.size;
 
-        await expect(paginator.send(context("", broken))).rejects.toThrow("Discord send failed");
-        expect(paginator.session).toBeNull();
+        await expect(view.send(context("", broken))).rejects.toThrow("Discord send failed");
+        expect(view.session).toBeNull();
         expect(handler.tracker.size).toBe(before);
     });
 
     test("uses the configured display budget for previews and exports", async () => {
         const ctx = context();
-        const renderer = ctx.handler.renderer;
+        const { renderer } = runtime.client.replyDelivery;
         const previous = renderer.getLimits().embed;
         renderer.setLimits({ embedCharLimit: 50 });
 
@@ -139,7 +140,7 @@ describe("Paginator", () => {
                 dumpHeader: "Results"
             };
 
-            for (const out of [await new Paginator(spec).send(ctx), await Paginator.dumpAll(ctx, spec)]) {
+            for (const out of [await new PageView(spec).send(ctx), await Paginator.dumpAll(ctx, spec)]) {
                 const file = Util.first(out.files);
                 expect(file.name).toBe("export.txt");
                 expect(file.attachment.toString()).toBe("item");
@@ -180,8 +181,8 @@ describe("ListDetail", () => {
         expect(privateSession.context.author).toBe(ctx.author);
         expect(privateSession.ownerId).toBe(outsider.id);
         expect(privateSession.message).toBe(privateMsg);
-        expect(list.page).toBe(1);
-        expect(privateSession.view.page).toBe(2);
+        expect(list.paginator.page).toBe(1);
+        expect(privateSession.view.paginator.page).toBe(2);
         expect(Util.first(sent.files).attachment).toBe(bytes);
         expect(Util.first(privateMsg.files).attachment).toBe(bytes);
 
@@ -213,7 +214,7 @@ describe("ListDetail", () => {
         failed.update = vi.fn().mockRejectedValue(new Error("Discord edit failed"));
 
         await expect(handler.execute(failed)).resolves.toBe(false);
-        expect(list.page).toBe(1);
+        expect(list.paginator.page).toBe(1);
         expect(list.session.message).toBe(sent);
 
         const pick = createDiscordInteraction(buttonId(sent, "1"), { user: ctx.author, message: sent });
@@ -259,7 +260,12 @@ describe("ListDetail", () => {
         const user = createDiscordUser({ id: "visitor" });
         const interaction = createDiscordInteraction(customId, { user, message: sent });
         const componentId = ComponentSession.parseCustomId(customId);
-        const interactionContext = new InteractionContext({ interaction, componentId, handler, session: list.session });
+        const interactionContext = new InteractionContext({
+            interaction,
+            componentId,
+            delivery: runtime.client.replyDelivery,
+            session: list.session
+        });
         await interactionContext.deferUpdate();
 
         const msg = await list.fork(ctx.clone({ interactionContext }), { page: 2 });

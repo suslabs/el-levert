@@ -3,7 +3,7 @@ import { bold } from "discord.js";
 import MessageHandler from "./MessageHandler.js";
 
 import CommandContext from "../../structures/command/context/CommandContext.js";
-import ReplyResult from "../../structures/views/ReplyResult.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
 import CommandParser from "../../parsers/command/CommandParser.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";

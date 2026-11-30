@@ -3,7 +3,8 @@ import { escapeMarkdown } from "discord.js";
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
@@ -177,7 +178,7 @@ class PermAuditCommand {
                 return `${getEmoji("info")} Found **no** permission revisions.`;
             }
 
-            return await new Paginator({
+            return await new PageView({
                 items: allRevisions,
                 defaultLimit: PermAuditCommand.defaultLimit,
                 maxLimit: PermAuditCommand.maxLimit,
@@ -210,7 +211,7 @@ class PermAuditCommand {
             return `${getEmoji("info")} Found **no** permission revisions.`;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,

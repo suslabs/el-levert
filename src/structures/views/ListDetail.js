@@ -1,9 +1,10 @@
 import { ButtonStyle } from "discord.js";
 
-import Paginator from "./Paginator.js";
+import InteractiveView from "./InteractiveView.js";
 import ReplyView from "./ReplyView.js";
 import ButtonComponent from "../components/ButtonComponent.js";
 import ControlRowComponent from "../components/ControlRowComponent.js";
+import Paginator from "../components/Paginator.js";
 import Picker from "../components/Picker.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
@@ -11,7 +12,7 @@ import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 
-class ListDetail extends Paginator {
+class ListDetail extends InteractiveView {
     static customIdPrefix = "list";
     static backAction = "back";
     static defaultBackLabel = "Back";
@@ -20,18 +21,21 @@ class ListDetail extends Paginator {
 
     constructor(spec) {
         spec = ObjectUtil.guaranteeObject(spec);
-        super({ ...spec, maxLimit: Math.min(spec.maxLimit ?? ListDetail.maxLimit, ListDetail.maxLimit) });
+        super(spec);
 
         this.renderItem = spec.renderItem;
         this.backLabel = spec.backLabel ?? ListDetail.defaultBackLabel;
         this.detail = null;
 
         this.picker = new Picker((ctx, item) => this.showItem(ctx, item), { getLabel: spec.getLabel });
+
+        const maxLimit = Math.min(spec.maxLimit ?? ListDetail.maxLimit, ListDetail.maxLimit);
+        this.paginator = new Paginator({ ...spec, maxLimit }, this.picker);
     }
 
     async send(ctx, options) {
         if (this.detail === null) {
-            return await super.send(ctx, options);
+            return await this.paginator.send(this, ctx, options);
         }
 
         return await this.publish(
@@ -51,6 +55,7 @@ class ListDetail extends Paginator {
         }
 
         let body = this.renderItem(item);
+
         if (TypeTester.isPromise(body)) {
             [body] = await Promise.all([body, ctx.deferUpdate()]);
         }
@@ -68,23 +73,21 @@ class ListDetail extends Paginator {
                 return await this.picker.handleInteraction(ctx);
             case ListDetail.customIdPrefix:
                 if (componentId.action === ListDetail.backAction && Util.empty(componentId.args)) {
-                    return await this.refresh(ctx);
+                    return await this.paginator.refresh(this, ctx);
                 }
 
                 return false;
+            case Paginator.customIdPrefix:
+                return await this.paginator.handleInteraction(this, ctx);
             default:
-                return await super.handleInteraction(ctx);
+                return false;
         }
     }
 
-    _cloneView(state) {
-        const clone = super._cloneView(state);
-        clone.detail = state.item ?? null;
+    _cloneView({ page, item }) {
+        const clone = new ListDetail(this.paginator.forkSpec(page));
+        clone.detail = item ?? null;
         return clone;
-    }
-
-    _prepareExtraControls(items) {
-        return this.picker.prepareRows(this.session, items);
     }
 
     _backRow() {

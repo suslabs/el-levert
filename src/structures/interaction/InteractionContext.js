@@ -3,10 +3,10 @@ import InteractionModes from "./InteractionModes.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class InteractionContext {
-    constructor({ interaction, componentId, handler, session }) {
+    constructor({ interaction, componentId, delivery, session }) {
         this.interaction = interaction;
         this.componentId = componentId;
-        this.handler = handler;
+        this.delivery = delivery;
         this.session = session;
         this.deferredUpdate = false;
     }
@@ -28,11 +28,11 @@ class InteractionContext {
     }
 
     async reply(data, options) {
-        return await this.handler.interactionReply(this.interaction, data, options);
+        return await this.delivery.replyToInteraction(this.interaction, data, options);
     }
 
     async update(data, options) {
-        return await this.handler.interactionUpdate(this.interaction, data, options);
+        return await this.delivery.updateInteraction(this.interaction, data, options);
     }
 
     async deferReply(options) {

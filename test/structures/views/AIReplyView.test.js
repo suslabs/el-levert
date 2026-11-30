@@ -20,7 +20,7 @@ beforeEach(async () => {
     const { default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js");
     ({ default: AIReplyView } = await import("../../../src/structures/views/AIReplyView.js"));
 
-    view = new AIReplyView(null, runtime.client.interactionHandler.renderer);
+    view = new AIReplyView(null, runtime.client.replyDelivery.renderer);
     view.createSession(new CommandContext({ message: createDiscordMessage("%ask query") }), {
         id: "cancel-1",
         timeout: 0
@@ -32,7 +32,7 @@ afterEach(async () => {
     runtime = null;
 });
 
-const render = reply => runtime.client.interactionHandler.renderer.render(reply);
+const render = reply => runtime.client.replyDelivery.renderer.render(reply);
 const embedOf = reply => render(reply).embeds[0];
 
 const session = (steps, text = "", finishing = false) => ({

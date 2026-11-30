@@ -56,9 +56,8 @@ class AIReply {
 
         this.replace = ctx.isInteraction && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
 
-        const { renderer } = ctx.isInteraction ? ctx.interactionContext.handler : ctx.handler;
         const pingUser = ctx.isInteraction && !this.replace ? this.request.author.id : null;
-        this.view = new AIReplyView(this, renderer, pingUser);
+        this.view = new AIReplyView(this, getClient().replyDelivery.renderer, pingUser);
         this.updater = new AIReplyUpdater(ctx, this.replace);
 
         this.controller = new AbortController();
@@ -121,10 +120,10 @@ class AIReply {
     async _run(question, history, timeLimit) {
         const aiManager = getClient().aiManager;
 
-        const ownerId = this.request.author.id;
-        const msgStart = await this.updater.start(() =>
-            this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions: { ownerId } })
-        );
+        const ownerId = this.request.author.id,
+            msgStart = await this.updater.start(() =>
+                this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions: { ownerId } })
+            );
 
         if (msgStart == null) {
             return null;

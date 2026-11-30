@@ -2,7 +2,8 @@ import { EmbedBuilder } from "discord.js";
 
 import ReminderManager from "../../managers/database/ReminderManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -43,7 +44,7 @@ class ReminderListCommand {
 
             const header = `${getEmoji("info")} Your reminders:`;
 
-            return await new Paginator({
+            return await new PageView({
                 items: allReminders,
                 defaultLimit: ReminderListCommand.defaultLimit,
 
@@ -71,7 +72,7 @@ class ReminderListCommand {
 
         const header = `${getEmoji("info")} Your reminders:`;
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,

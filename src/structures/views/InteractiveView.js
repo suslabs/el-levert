@@ -54,17 +54,22 @@ class InteractiveView extends ReplyView {
     async publish(ctx, build, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const { sessionOptions, recipient, replyOptions } = options;
-        const session = this.createSession(ctx, sessionOptions);
+        const { sessionOptions, recipient, replyOptions } = options,
+            session = this.createSession(ctx, sessionOptions);
 
         try {
-            const payload = await build();
-            const delivery = { ...replyOptions, session, fetchMessage: true };
+            const view = await build(),
+                sendOptions = {
+                    ...replyOptions,
+                    session,
+                    fetchMessage: true,
+                    beforeSend: () => getClient().interactionHandler.registerSession(session)
+                };
 
             const reply =
                 recipient == null
-                    ? await ctx.reply(payload, delivery)
-                    : await getClient().interactionHandler.sendTo(recipient, payload, delivery);
+                    ? await ctx.reply(view, sendOptions)
+                    : await getClient().replyDelivery.sendTo(recipient, view, sendOptions);
 
             if (reply == null) {
                 this.closeSession();
@@ -85,6 +90,7 @@ class InteractiveView extends ReplyView {
         }
 
         const { interaction, user, deferredUpdate } = ctx.interactionContext;
+
         const clone = this._cloneView(ObjectUtil.guaranteeObject(state));
 
         if (!interaction.deferred && !interaction.replied) {
@@ -120,9 +126,9 @@ class InteractiveView extends ReplyView {
     }
 
     _handleInteraction(ctx) {
-        const { prefix } = ctx.interactionContext.componentId;
-        const routes = this.constructor.routePrefixes;
-        const matches = routes === null ? prefix === this.prefix : routes.has(prefix);
+        const { prefix } = ctx.interactionContext.componentId,
+            routes = this.constructor.routePrefixes,
+            matches = routes === null ? prefix === this.prefix : routes.has(prefix);
 
         return matches ? this._childHandleInteraction.call(this, ctx) : false;
     }

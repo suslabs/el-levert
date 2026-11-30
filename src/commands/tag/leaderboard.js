@@ -3,7 +3,8 @@ import { EmbedBuilder } from "discord.js";
 import TagManager from "../../managers/database/TagManager.js";
 
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
@@ -198,7 +199,7 @@ class TagLeaderboardCommand {
                     return `${getEmoji("info")} ${userSubject} **no** tags with usage.`;
                 }
 
-                return await new Paginator({
+                return await new PageView({
                     initialData: {
                         items: initialRes.items,
                         totalCount: initialRes.totalCount,
@@ -297,7 +298,7 @@ class TagLeaderboardCommand {
             return emptyMsg;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items,
                 totalCount,

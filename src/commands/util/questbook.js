@@ -1,4 +1,4 @@
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 

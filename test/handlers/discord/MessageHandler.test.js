@@ -4,13 +4,31 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import DiscordUtil from "../../../src/util/DiscordUtil.js";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
-import { createDiscordInteraction, defaultReplyValue } from "../../helpers/discordStubs.js";
+import {
+    createDiscordChannel,
+    createDiscordInteraction,
+    createDiscordMessage,
+    defaultReplyValue
+} from "../../helpers/discordStubs.js";
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 
 let runtime;
 let MessageHandler;
 let MessageLimitTypes;
 let getEmoji;
+
+function getRenderer() {
+    const { renderer } = runtime.client.replyDelivery;
+    renderer.useConfigLimits = true;
+    renderer.setLimits({
+        outCharLimit: 5,
+        outLineLimit: 2,
+        embedCharLimit: 20,
+        embedLineLimit: 2
+    });
+
+    return renderer;
+}
 
 function createHandler() {
     class TestHandler extends MessageHandler {
@@ -19,15 +37,7 @@ function createHandler() {
         execute() {}
     }
 
-    const handler = new TestHandler(true, false, false, { useConfigLimits: true });
-    handler.renderer.setLimits({
-        outCharLimit: 5,
-        outLineLimit: 2,
-        embedCharLimit: 20,
-        embedLineLimit: 2
-    });
-
-    return handler;
+    return new TestHandler(true, false, false);
 }
 
 beforeEach(async () => {
@@ -43,7 +53,7 @@ beforeEach(async () => {
     });
 
     ({ default: MessageHandler } = await import("../../../src/handlers/discord/MessageHandler.js"));
-    ({ default: MessageLimitTypes } = await import("../../../src/handlers/discord/MessageLimitTypes.js"));
+    ({ default: MessageLimitTypes } = await import("../../../src/client/reply/MessageLimitTypes.js"));
     ({ getEmoji } = await import("../../../src/LevertClient.js"));
 });
 
@@ -55,9 +65,9 @@ afterEach(async () => {
 
 describe("MessageHandler", () => {
     test("applies explicit user pings without enabling other mentions", () => {
-        const handler = createHandler();
+        const renderer = getRenderer();
 
-        const out = handler.renderer.render(
+        const out = renderer.render(
             { content: "<@123> @everyone", pings: ["123"] },
             { limitType: MessageLimitTypes.none }
         );
@@ -66,12 +76,12 @@ describe("MessageHandler", () => {
         expect(out.allowedMentions).toEqual({ repliedUser: true, parse: [], users: ["123"] });
         expect(out).not.toHaveProperty("pings");
 
-        const plain = handler.renderer.render({ content: "<@123>" }, { limitType: MessageLimitTypes.none });
+        const plain = renderer.render({ content: "<@123>" }, { limitType: MessageLimitTypes.none });
         expect(plain).not.toHaveProperty("allowedMentions");
 
         runtime.client.setOptions({ mentionUsers: true, pingReply: false });
 
-        const restricted = handler.renderer.render(
+        const restricted = renderer.render(
             { content: "<@123> <@456>", pings: ["123"] },
             { limitType: MessageLimitTypes.none }
         );
@@ -80,16 +90,16 @@ describe("MessageHandler", () => {
     });
 
     test("escapes pings, formats embeds, and applies trim, file, and error limits", () => {
-        const handler = createHandler();
+        const renderer = getRenderer();
 
         expect(DiscordUtil.escapeMassMentions("@everyone `@here`")).toBe("\\@everyone `@here`");
         expect(DiscordUtil.escapeMassMentions(null)).toBeNull();
         expect(getEmoji("missing")).toBe("");
-        expect(handler.renderer.render({ content: "  trimmed  " }, { limitType: MessageLimitTypes.none }).content).toBe(
+        expect(renderer.render({ content: "  trimmed  " }, { limitType: MessageLimitTypes.none }).content).toBe(
             "trimmed"
         );
 
-        const out = handler.renderer.render(
+        const out = renderer.render(
             {
                 content: "@here hello world",
                 embeds: [
@@ -120,7 +130,7 @@ describe("MessageHandler", () => {
         expect(out.embeds[0].title).toContain("\\@everyone");
         expect(out.embeds[0].footer.text).toContain("\\@here");
 
-        const fileOut = handler.renderer.render(
+        const fileOut = renderer.render(
             {
                 content: "1234567890"
             },
@@ -132,7 +142,7 @@ describe("MessageHandler", () => {
         expect(fileOut.files).toHaveLength(1);
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     content: "a\nb\nc"
                 },
@@ -145,7 +155,7 @@ describe("MessageHandler", () => {
         });
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     content: "ok",
                     embeds: [
@@ -163,7 +173,7 @@ describe("MessageHandler", () => {
         });
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     embeds: [
                         {
@@ -180,7 +190,7 @@ describe("MessageHandler", () => {
         });
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     embeds: [
                         {
@@ -197,7 +207,7 @@ describe("MessageHandler", () => {
         });
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     embeds: [
                         {
@@ -213,13 +223,13 @@ describe("MessageHandler", () => {
             content: ":warning: Embed has too many fields. (26 / 25)"
         });
 
-        expect(handler.renderer.getLimits(true, true)).toMatchObject({
+        expect(renderer.getLimits(true, true)).toMatchObject({
             outTrim: [5, 2],
             embedTrim: [20, 2]
         });
 
         expect(
-            handler.renderer.render(
+            renderer.render(
                 {
                     content: "plain"
                 },
@@ -235,46 +245,30 @@ describe("MessageHandler", () => {
     test("routes replies across reply and send helpers while tracking arrays", async () => {
         const handler = createHandler();
         handler.hasReplyTracker = true;
-        handler.replyTracker = {
-            addReply: vi.fn()
-        };
-        handler._reply = vi.fn().mockResolvedValueOnce("first").mockResolvedValueOnce("second");
+        handler.load();
 
-        const msg = {
-            reply: vi.fn(),
-            channel: {
-                send: vi.fn()
-            }
-        };
+        const reply = vi.fn(data => defaultReplyValue(data, "direct")),
+            send = vi.fn(data => defaultReplyValue(data, "followup"));
 
-        await handler.reply(msg, ["one", "two"]);
+        const msg = createDiscordMessage("", { reply, channel: createDiscordChannel({ send }) });
 
-        expect(handler._reply).toHaveBeenNthCalledWith(
-            1,
+        const replied = await handler.reply(msg, ["one", "two"]);
+        expect(reply).toHaveBeenCalledExactlyOnceWith({ content: "one" });
+        expect(send).toHaveBeenCalledExactlyOnceWith({ content: "two" });
+        expect(handler.getReply(msg, null)).toEqual(replied);
+
+        const errors = await handler.replyWithError(
             msg,
-            expect.any(Function),
-            {
-                content: "one"
-            },
-            0,
-            {}
+            [new Error("one"), new Error("two")],
+            ["reply", "send"],
+            ["one", "two"]
         );
-        expect(handler._reply).toHaveBeenNthCalledWith(
-            2,
-            msg,
-            expect.any(Function),
-            {
-                content: "two"
-            },
-            1,
-            {}
-        );
-        expect(handler.replyTracker.addReply).toHaveBeenCalledWith(msg, ["first", "second"]);
-
-        handler._replyWithExecError = vi.fn().mockResolvedValueOnce("error-one").mockResolvedValueOnce("error-two");
-        await handler.replyWithError(msg, [new Error("one"), new Error("two")], ["reply", "send"], ["one", "two"]);
-
-        expect(handler._replyWithExecError).toHaveBeenCalledTimes(2);
+        expect(errors.map(out => out.content)).toEqual([
+            expect.stringContaining("Encountered exception"),
+            expect.stringContaining("Encountered exception")
+        ]);
+        expect(errors.every(out => out.files.some(file => file.name === "error.js"))).toBe(true);
+        handler.unload();
     });
 
     test("loads and unloads trackers and deletes tracked replies", async () => {
@@ -365,24 +359,14 @@ describe("MessageHandler", () => {
 
     test("wraps reply failures into error attachments and handles empty-message branches", async () => {
         const handler = createHandler();
-        handler.hasReplyTracker = false;
-
-        expect(await handler._reply({}, null, "text", null)).toBeNull();
 
         const emptyReply = vi.fn().mockResolvedValueOnce("empty");
-        await expect(handler._reply({}, emptyReply, "", null)).resolves.toBe("empty");
+        const empty = createDiscordMessage("", { reply: emptyReply });
+        await expect(handler.reply(empty, "")).resolves.toBe("empty");
 
         const emptyObjectReply = vi.fn().mockResolvedValueOnce("empty-object");
-        await expect(
-            handler._reply(
-                {},
-                emptyObjectReply,
-                {
-                    content: ""
-                },
-                null
-            )
-        ).resolves.toBe("empty-object");
+        const emptyObject = createDiscordMessage("", { reply: emptyObjectReply });
+        await expect(handler.reply(emptyObject, { content: "" })).resolves.toBe("empty-object");
 
         const replyFunc = vi
             .fn()
@@ -391,15 +375,18 @@ describe("MessageHandler", () => {
             })
             .mockResolvedValueOnce("fallback");
 
-        await expect(handler._reply({}, replyFunc, "payload", null)).resolves.toBe("fallback");
+        const fallback = createDiscordMessage("", { reply: replyFunc });
+        await expect(handler.reply(fallback, "ok")).resolves.toBe("fallback");
 
         const directReply = vi.fn().mockResolvedValueOnce("direct-reply");
-        await expect(handler._reply({}, directReply, "  payload  ", null)).resolves.toBe("direct-reply");
-        expect(directReply).toHaveBeenCalledWith("  payload  ");
+        const direct = createDiscordMessage("", { reply: directReply });
+        await expect(handler.reply(direct, "  ok  ")).resolves.toBe("direct-reply");
+        expect(directReply).toHaveBeenCalledWith({ content: "ok" });
 
         const directEdit = vi.fn().mockResolvedValueOnce("direct-edit");
-        await expect(handler._edit({}, directEdit, "  payload  ", null)).resolves.toBe("direct-edit");
-        expect(directEdit).toHaveBeenCalledWith("  payload  ");
+        handler.getReply = vi.fn().mockReturnValue({ edit: directEdit });
+        await expect(handler.editReply(direct, "  ok  ")).resolves.toBe("direct-edit");
+        expect(directEdit).toHaveBeenCalledWith({ content: "ok" });
 
         const loggerSpy = vi.spyOn(runtime.client.logger, "error");
         const errorReply = vi.fn().mockResolvedValue("sent");
@@ -409,11 +396,10 @@ describe("MessageHandler", () => {
 
         handler._replyWithExecError = vi.fn().mockResolvedValueOnce("reported");
         const genericReply = vi.fn().mockRejectedValueOnce(new Error("explode"));
-        await expect(handler._reply({}, genericReply, "payload", null)).resolves.toBe("reported");
+        const broken = createDiscordMessage("", { reply: genericReply });
+        await expect(handler.reply(broken, "ok")).resolves.toBe("reported");
 
         const directHandler = createHandler();
-        expect(await directHandler._replyWithExecError(new Error("boom"), null, "reply", "sending reply")).toBeNull();
-
         const failingErrorReply = vi.fn().mockRejectedValueOnce(new Error("report failed"));
         await expect(
             directHandler._replyWithExecError(new Error("boom"), failingErrorReply, "reply", "sending reply")
@@ -437,8 +423,8 @@ describe("MessageHandler", () => {
             }
         };
 
-        const handler = createHandler();
-        const out = handler.renderer.render(
+        const renderer = getRenderer();
+        const out = renderer.render(
             { content: "@everyone", embeds: [getterOnlyEmbed] },
             { limitType: MessageLimitTypes.none }
         );
@@ -547,10 +533,10 @@ describe("MessageHandler", () => {
     });
 
     test("enforces maxFileSize on intended files and overflow files without excess allocation", () => {
-        const handler = createHandler();
-        handler.renderer.setLimits({ maxFileSize: 20 });
+        const renderer = getRenderer();
+        renderer.setLimits({ maxFileSize: 20 });
 
-        const oversizedIntended = handler.renderer.render(
+        const oversizedIntended = renderer.render(
             {
                 content: "small",
                 files: [{ attachment: Buffer.alloc(25) }]
@@ -563,7 +549,7 @@ describe("MessageHandler", () => {
         expect(oversizedIntended.content).toContain("Cannot send response over **20 B**. (25 B / 20 B)");
         expect(oversizedIntended.files).toBeUndefined();
 
-        const validIntended = handler.renderer.render(
+        const validIntended = renderer.render(
             {
                 content: "small",
                 files: [{ attachment: Buffer.alloc(10) }]
@@ -575,7 +561,7 @@ describe("MessageHandler", () => {
 
         expect(validIntended.files).toHaveLength(1);
 
-        const oversizedOverflow = handler.renderer.render(
+        const oversizedOverflow = renderer.render(
             {
                 content: "a".repeat(30)
             },
@@ -587,7 +573,7 @@ describe("MessageHandler", () => {
         expect(oversizedOverflow.content).toContain("Cannot send response over **20 B**. (30 B / 20 B)");
         expect(oversizedOverflow.files).toBeUndefined();
 
-        const validOverflow = handler.renderer.render(
+        const validOverflow = renderer.render(
             {
                 content: "a".repeat(10)
             },
@@ -598,7 +584,7 @@ describe("MessageHandler", () => {
 
         expect(validOverflow.files).toHaveLength(1);
 
-        const oversizedEmbed = handler.renderer.render(
+        const oversizedEmbed = renderer.render(
             {
                 embeds: [
                     {
@@ -616,27 +602,26 @@ describe("MessageHandler", () => {
     });
 
     test("setLimits reads from limits first, then config, and retains existing values", () => {
-        const handler = createHandler();
+        const renderer = getRenderer();
 
-        handler.renderer.setLimits({
+        renderer.setLimits({
             outCharLimit: 123,
             maxFileSize: 456
         });
 
-        expect(handler.renderer.getLimits().out[0]).toBe(123);
-        expect(handler.renderer.render({ files: [Buffer.alloc(457)] }).content).toContain("456 B");
-        expect(handler.renderer.getLimits().out[1]).toBe(2);
+        expect(renderer.getLimits().out).toEqual([123, 2]);
+        expect(renderer.render({ files: [Buffer.alloc(457)] }).content).toContain("456 B");
     });
 
     test("appends the overflow file without mutating or copying caller attachments", () => {
-        const handler = createHandler();
-        handler.renderer.setLimits({ maxFileSize: 32 });
+        const renderer = getRenderer();
+        renderer.setLimits({ maxFileSize: 32 });
 
         const bytes = Buffer.from("existing");
         const files = Object.freeze([{ name: "existing.txt", attachment: bytes }]);
         const input = Object.freeze({ content: "overflow text", files });
 
-        const out = handler.renderer.render(input, { limitType: MessageLimitTypes.file });
+        const out = renderer.render(input, { limitType: MessageLimitTypes.file });
 
         expect(out.files.map(file => file.name)).toEqual(["existing.txt", "message.txt"]);
         expect(out.files[0].attachment).toBe(bytes);
@@ -647,26 +632,23 @@ describe("MessageHandler", () => {
     test("enforces aggregate embed size after assembling a typed view", async () => {
         const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
         const { default: EmbedComponent } = await import("../../../src/structures/components/EmbedComponent.js");
-        const handler = createHandler();
+        const renderer = getRenderer();
 
         const embeds = Array.from({ length: 3 }, () => Object.freeze({ description: "x".repeat(2100) }));
         const view = new ReplyView(embeds.map(embed => new EmbedComponent(embed)));
         const options = { limitType: MessageLimitTypes.none };
 
-        const result = handler.renderer.render(view, options);
-        expect(result).toEqual(handler.renderer.render({ embeds }, options));
+        const result = renderer.render(view, options);
+        expect(result).toEqual(renderer.render({ embeds }, options));
         expect(result.content).toContain("6300 / 6000");
     });
 
     test("trims fields to Discord limits even when they fit the configured body budget", () => {
-        const handler = createHandler();
-        handler.renderer.setLimits({ embedCharLimit: DiscordUtil.embedCharLimit, embedLineLimit: 6 });
+        const renderer = getRenderer();
+        renderer.setLimits({ embedCharLimit: DiscordUtil.embedCharLimit, embedLineLimit: 6 });
 
         const field = Object.freeze({ name: "Detail", value: "x".repeat(1200) });
-        const result = handler.renderer.render(
-            { embeds: [{ fields: [field] }] },
-            { limitType: MessageLimitTypes.trim }
-        );
+        const result = renderer.render({ embeds: [{ fields: [field] }] }, { limitType: MessageLimitTypes.trim });
 
         const [embed] = result.embeds;
         expect(DiscordUtil.embedComponentsOverSizeLimit(embed)).toBe(false);
@@ -680,13 +662,13 @@ describe("MessageHandler", () => {
         const { default: ButtonComponent } = await import("../../../src/structures/components/ButtonComponent.js");
         const { default: ControlRowComponent } =
             await import("../../../src/structures/components/ControlRowComponent.js");
-        const handler = createHandler();
+        const { renderer } = runtime.client.replyDelivery;
 
         const button = new ButtonComponent({ id: "page:next:owned", label: "Next" });
         const row = new ControlRowComponent([button]);
 
-        expect(() => handler.renderer.render(new ReplyView([row, row]))).toThrow("more than once");
-        expect(() => handler.renderer.render(new ReplyView([row]), { session: { id: "other" } })).toThrow(
+        expect(() => renderer.render(new ReplyView([row, row]))).toThrow("more than once");
+        expect(() => renderer.render(new ReplyView([row]), { session: { id: "other" } })).toThrow(
             "belong to its view session"
         );
     });
@@ -705,8 +687,8 @@ describe("MessageHandler", () => {
             const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
             const { default: AttachmentComponent } =
                 await import("../../../src/structures/components/AttachmentComponent.js");
-            const handler = createHandler();
-            handler.renderer.setLimits({ maxFileSize: 10 });
+            const delivery = runtime.client.replyDelivery;
+            delivery.renderer.setLimits({ maxFileSize: 10 });
 
             const backing = new Uint8Array([0, 7, 8, 0]);
             const range = backing.subarray(1, 3);
@@ -715,7 +697,7 @@ describe("MessageHandler", () => {
             const link = new AttachmentComponent(new URL("/small.bin", server.url), "download.bin");
             expect(() => new AttachmentComponent("https://", "invalid.bin")).toThrow("HTTP link");
             const view = new ReplyView([binary, link]);
-            const prepared = handler.renderer.render(view);
+            const prepared = delivery.renderer.render(view);
             const [local, pending] = prepared.files;
 
             expect(local.attachment.buffer).toBe(backing.buffer);
@@ -724,14 +706,14 @@ describe("MessageHandler", () => {
             expect(server.state.requests).toEqual([]);
 
             const recipient = { send: vi.fn(defaultReplyValue) };
-            const delivered = await handler.sendTo(recipient, view);
+            const delivered = await delivery.sendTo(recipient, view);
             const [uploaded, downloaded] = delivered.files;
             expect(uploaded.attachment).toBe(local.attachment);
             expect(downloaded.attachment).toEqual(Buffer.from([1, 2, 3]));
 
             for (const path of ["/declared.bin", "/chunked.bin"]) {
                 const oversized = new AttachmentComponent(new URL(path, server.url), "big.bin");
-                const warning = await handler.sendTo(recipient, new ReplyView([binary, oversized]));
+                const warning = await delivery.sendTo(recipient, new ReplyView([binary, oversized]));
                 expect(warning.content).toContain("Cannot send response over **10 B**");
                 expect(warning.files).toEqual([]);
             }
@@ -747,23 +729,23 @@ describe("MessageHandler", () => {
     });
 
     test("returns actual interaction messages and sends a batch in order after deferral", async () => {
-        const handler = createHandler();
+        const delivery = runtime.client.replyDelivery;
         const interaction = createDiscordInteraction("page:next:batch");
         await interaction.deferReply({ ephemeral: true });
 
-        const messages = await handler.interactionReply(interaction, ["one", "two"], { ephemeral: true });
+        const messages = await delivery.replyToInteraction(interaction, ["one", "two"], { ephemeral: true });
         expect(messages.map(msg => msg.content)).toEqual(["one", "two"]);
         expect(interaction.calls.map(([type]) => type)).toEqual(["deferReply", "editReply", "followUp"]);
         expect(interaction.calls[2][1].ephemeral).toBe(true);
-        await expect(handler.interactionUpdate(interaction, ["a", "b"])).rejects.toThrow("accepts one message");
+        await expect(delivery.updateInteraction(interaction, ["a", "b"])).rejects.toThrow("accepts one message");
 
         const immediate = createDiscordInteraction("page:next:initial");
-        const reply = await handler.interactionReply(immediate, "bound", { fetchMessage: true });
+        const reply = await delivery.replyToInteraction(immediate, "bound", { fetchMessage: true });
         expect(reply).toBe(await immediate.fetchReply());
         expect(reply.content).toBe("bound");
 
         const fresh = createDiscordInteraction("page:next:fresh");
-        const batch = await handler.interactionReply(fresh, ["first", "last"]);
+        const batch = await delivery.replyToInteraction(fresh, ["first", "last"]);
         expect(batch[0]).toBe(await fresh.fetchReply());
         expect(batch.map(msg => msg.content)).toEqual(["first", "last"]);
     });

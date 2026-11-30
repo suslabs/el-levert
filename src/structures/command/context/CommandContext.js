@@ -128,8 +128,8 @@ class CommandContext extends TextCommandContext {
                 this.command?.continueOnReply &&
                 this.handler.hasReplyTracker;
 
-            const replyOptions = track ? { ...options, fetchMessage: true } : options;
-            const reply = await this.interactionContext.reply(data, replyOptions);
+            const replyOptions = track ? { ...options, fetchMessage: true } : options,
+                reply = await this.interactionContext.reply(data, replyOptions);
 
             if (track) {
                 for (const message of ArrayUtil.guaranteeArray(reply)) {

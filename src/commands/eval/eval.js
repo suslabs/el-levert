@@ -1,5 +1,5 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
-import ReplyResult from "../../structures/views/ReplyResult.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 

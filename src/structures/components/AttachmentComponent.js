@@ -19,6 +19,7 @@ class AttachmentComponent extends ReplyComponent {
         }
 
         const isLink = typeof source === "string" && /^https?:\/\//i.test(source) && URL.canParse(source);
+
         if (!Buffer.isBuffer(source) && !isLink) {
             throw new HandlerError("An attachment requires binary data or an HTTP link");
         }

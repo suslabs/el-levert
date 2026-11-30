@@ -3,15 +3,15 @@ import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic }
 
 import NomiCodexClient from "../../sources/NomiCodexClient.js";
 import ListDetail from "./ListDetail.js";
-import Paginator from "./Paginator.js";
 import ReplyView from "./ReplyView.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
 import ContentComponent from "../components/ContentComponent.js";
 import EmbedComponent from "../components/EmbedComponent.js";
+import Paginator from "../components/Paginator.js";
 
 import { OverclockingValues } from "../OverclockingValues.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -122,7 +122,7 @@ class RecipeView {
 
         const count = entries.length;
 
-        const limits = ctx.handler?.renderer.getLimits().embed ?? [DiscordUtil.embedCharLimit];
+        const limits = getClient().replyDelivery.renderer.getLimits().embed;
 
         const { all } = Paginator.getOptions(ctx);
 
@@ -249,7 +249,9 @@ class RecipeView {
         }
 
         const parts = [new ContentComponent(bold(title)), new EmbedComponent(embed)];
+
         const desc = DiscordUtil.escapeMassMentions(description);
+
         if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description: desc }, { total, totalLines })) {
             parts.push(AttachmentComponent.fromText(description, "recipes.md"));
         } else if (!Util.empty(description)) {

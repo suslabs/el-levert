@@ -1,12 +1,12 @@
 import { bold, embedLength } from "discord.js";
 
 import DiscordUpload from "./DiscordUpload.js";
-import ReplyView from "./ReplyView.js";
-import RawReplyView from "./RawReplyView.js";
-import ControlRowComponent from "../components/ControlRowComponent.js";
-import ComponentSession from "../interaction/ComponentSession.js";
+import ReplyView from "../../structures/views/ReplyView.js";
+import RawReplyView from "../../structures/views/RawReplyView.js";
+import ControlRowComponent from "../../structures/components/ControlRowComponent.js";
+import ComponentSession from "../../structures/interaction/ComponentSession.js";
 
-import MessageLimitTypes from "../../handlers/discord/MessageLimitTypes.js";
+import MessageLimitTypes from "./MessageLimitTypes.js";
 import EmbedCountAreas from "../../util/EmbedCountAreas.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
@@ -32,26 +32,11 @@ class DiscordReplyRenderer {
         return this._renderView(data, options);
     }
 
-    prepareUpload(out, options) {
-        if (Util.empty(out.files)) {
-            return out;
-        }
+    prepare(data, options) {
+        options = ObjectUtil.guaranteeObject(options);
 
-        return Util.maybeAsyncThen(
-            this._upload.prepare(out.files, this._maxFileSize, options?.signal),
-            ({ files, size }) => {
-                if (files !== null) {
-                    return { ...out, files };
-                }
-
-                const warning = DiscordReplyRenderer._formatFileSizeOversized(size, this._maxFileSize);
-                if (options?.session != null) {
-                    throw new HandlerError(warning);
-                }
-
-                return { content: warning };
-            }
-        );
+        const out = this._renderView(data, options);
+        return this._prepareUpload(out, options);
     }
 
     setLimits(limits = {}) {
@@ -173,8 +158,9 @@ class DiscordReplyRenderer {
 
     static _formatOutput(data) {
         const { content: rawContent, embeds: rawEmbeds, ...out } = data;
-        const content = VMUtil.formatOutput(rawContent)?.trim();
-        const embeds = rawEmbeds?.filter(Boolean).map(DiscordReplyRenderer._escapeEmbed);
+
+        const content = VMUtil.formatOutput(rawContent)?.trim(),
+            embeds = rawEmbeds?.filter(Boolean).map(DiscordReplyRenderer._escapeEmbed);
 
         return { out, content, embeds };
     }
@@ -243,6 +229,7 @@ class DiscordReplyRenderer {
         }
 
         const ids = new Set();
+
         for (const row of rows) {
             if (!Array.isArray(row.components)) {
                 continue;
@@ -264,12 +251,37 @@ class DiscordReplyRenderer {
         }
     }
 
+    _prepareUpload(out, options) {
+        if (Util.empty(out.files)) {
+            return out;
+        }
+
+        const signal = options.signal,
+            session = options.session ?? null;
+
+        return Util.maybeAsyncThen(this._upload.prepare(out.files, this._maxFileSize, signal), ({ files, size }) => {
+            if (files !== null) {
+                return { ...out, files };
+            }
+
+            const warning = DiscordReplyRenderer._formatFileSizeOversized(size, this._maxFileSize);
+
+            if (session !== null) {
+                throw new HandlerError(warning);
+            }
+
+            return { content: warning };
+        });
+    }
+
     _renderView(data, options) {
-        const view = data instanceof ReplyView ? data : new RawReplyView(data);
-        const assembled = this._assemble(view);
+        const view = data instanceof ReplyView ? data : new RawReplyView(data),
+            assembled = this._assemble(view);
 
         const session = options.session ?? null;
+
         DiscordReplyRenderer._validateControls(assembled.components, session);
+
         const out = this._applyLimits(assembled, options);
 
         if (session !== null && Array.isArray(assembled.components) && typeof out.components === "undefined") {
@@ -322,6 +334,7 @@ class DiscordReplyRenderer {
         }
 
         const size = filesSize + Util.getByteLength(data);
+
         if (this._maxFileSize > 0 && size > this._maxFileSize) {
             return [
                 filesSize,
@@ -339,6 +352,7 @@ class DiscordReplyRenderer {
 
     _applyContentLimits(content, out, limits, limitType, filesSize) {
         const raw = content;
+
         let oversized = Util.overSizeLimits(content, ...limits.out);
 
         if (!oversized) {
@@ -396,10 +410,12 @@ class DiscordReplyRenderer {
         const countAreas = useTrim ? EmbedCountAreas.body : EmbedCountAreas.all;
 
         const newEmbeds = [];
+
         let total = 0;
 
         for (const [i, embed] of embeds.entries()) {
             const n = Util.single(embeds) ? "" : ` ${i + 1}`;
+
             const oversized = DiscordUtil.embedComponentsOverSizeLimit(
                 embed,
                 {
@@ -413,16 +429,16 @@ class DiscordReplyRenderer {
 
             const prepared = useTrim ? DiscordUtil.trimEmbed(embed, ...limits.embedTrim) : embed;
 
-            const nextTotal = total + embedLength(prepared);
-            const overCount = newEmbeds.length >= DiscordUtil.msgEmbedLimit,
+            const nextTotal = total + embedLength(prepared),
+                overCount = newEmbeds.length >= DiscordUtil.msgEmbedLimit,
                 overTotal = nextTotal > DiscordUtil.embedLimits.total;
 
             if ((!oversized || useTrim) && !overCount && !overTotal) {
                 newEmbeds.push(prepared);
                 total = nextTotal;
             } else if (limitType === MessageLimitTypes.file) {
-                const dump = DiscordUtil.stringifyEmbed(embed);
-                const [newSize, err] = this._attachOverflowFile(out, dump, `embed${n}.txt`, filesSize);
+                const dump = DiscordUtil.stringifyEmbed(embed),
+                    [newSize, err] = this._attachOverflowFile(out, dump, `embed${n}.txt`, filesSize);
 
                 if (err !== null) {
                     return [null, err, filesSize];
@@ -448,8 +464,6 @@ class DiscordReplyRenderer {
     }
 
     _applyLimits(data, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
         const useConfig = options.useConfigLimits ?? this.useConfigLimits,
             defaultContent = options.defaultContent ?? null;
 
@@ -485,8 +499,8 @@ class DiscordReplyRenderer {
                 return out;
             }
 
-            const hardLimits = { embed: [DiscordUtil.embedLimits.total, null] };
-            const [prepared, error] = this._applyEmbedLimits(embeds, out, hardLimits, limitType, filesSize, false);
+            const hardLimits = { embed: [DiscordUtil.embedLimits.total, null] },
+                [prepared, error] = this._applyEmbedLimits(embeds, out, hardLimits, limitType, filesSize, false);
 
             if (error !== null) {
                 return error;

@@ -37,6 +37,7 @@ class Picker {
         });
 
         const rows = [];
+
         for (let i = 0; i < buttons.length; i += Picker.rowSize) {
             rows.push(new ControlRowComponent(buttons.slice(i, i + Picker.rowSize)));
         }

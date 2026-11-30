@@ -2,7 +2,8 @@ import { EmbedBuilder } from "discord.js";
 
 import PermissionManager from "../../managers/database/PermissionManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -48,7 +49,7 @@ class PermListCommand {
 
             const header = `${getEmoji("info")} Registered permissions:`;
 
-            return await new Paginator({
+            return await new PageView({
                 items: allGroups,
                 defaultLimit: PermListCommand.defaultLimit,
 
@@ -76,7 +77,7 @@ class PermListCommand {
 
         const header = `${getEmoji("info")} Registered permissions:`;
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,

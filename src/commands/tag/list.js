@@ -2,7 +2,8 @@ import { EmbedBuilder } from "discord.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -110,7 +111,7 @@ class TagListCommand {
         const s = totalCount === 1 ? "" : "s",
             footer = `${totalCount} total tag${s}`;
 
-        return await new Paginator({
+        return await new PageView({
             defaultLimit: TagListCommand.defaultLimit,
             initialData: {
                 items,

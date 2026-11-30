@@ -2,7 +2,8 @@ import { getClient, getEmoji } from "../../LevertClient.js";
 
 import TagManager from "../../managers/database/TagManager.js";
 
-import Paginator from "../../structures/views/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -117,7 +118,7 @@ class TagSearchCommand {
             return `${header} **${results.join("**, **")}**`;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: results,
                 totalCount,

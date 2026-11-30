@@ -20,6 +20,7 @@ class ComponentSession {
         }
 
         const id = parts.join(ComponentSession._customIdSeparator);
+
         if (id.length > ComponentSession._maxCustomIdLength) {
             throw new HandlerError("Component ID exceeds the transport length limit.");
         }
@@ -38,9 +39,9 @@ class ComponentSession {
             return null;
         }
 
-        const [prefix, action] = parts;
-        const args = parts.slice(2, -1);
-        const sessionId = Util.last(parts);
+        const [prefix, action] = parts,
+            args = parts.slice(2, -1),
+            sessionId = Util.last(parts);
 
         return { prefix, action, args, sessionId };
     }
@@ -132,7 +133,7 @@ class ComponentSession {
             };
         });
 
-        await getClient().interactionHandler.editMessage(this, { components: disabledRows });
+        await getClient().replyDelivery.editMessage(this, { components: disabledRows });
     }
 }
 

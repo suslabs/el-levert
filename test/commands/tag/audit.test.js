@@ -213,7 +213,7 @@ describe("tag audit command", () => {
         expect(dumpRes.content).toContain("Tag audit:");
         expect(dumpRes.embeds).toHaveLength(1);
 
-        runtime.client.commandHandler.renderer.setLimits({ embedCharLimit: 10 });
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 10 });
         const fileRes = await run("audit --all");
         expect(fileRes.content).toContain("Tag audit:");
         expect(fileRes.files).toHaveLength(1);

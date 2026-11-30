@@ -34,8 +34,8 @@ class AIReplyControls {
     }
 
     renderCancelRow() {
-        const id = this.view.buildCustomId(AIReplyControls.cancelAction);
-        const button = new ButtonComponent({ id, label: "Cancel", style: ButtonStyle.Danger });
+        const id = this.view.buildCustomId(AIReplyControls.cancelAction),
+            button = new ButtonComponent({ id, label: "Cancel", style: ButtonStyle.Danger });
 
         return new ControlRowComponent([button]);
     }
@@ -106,14 +106,14 @@ class AIReplyControls {
 
     async _hideButtonsWhile(callback) {
         const { session } = this.view;
-        const handler = getClient().interactionHandler;
+        const delivery = getClient().replyDelivery;
 
-        await handler.editMessage(session, { components: [] });
+        await delivery.editMessage(session, { components: [] });
 
         try {
             return await callback();
         } finally {
-            await handler.editMessage(session, new ReplyView(this.renderFollowUpRow()));
+            await delivery.editMessage(session, new ReplyView(this.renderFollowUpRow()));
         }
     }
 }

@@ -1,7 +1,7 @@
 import { ChannelType, EmbedBuilder, hyperlink } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
-import MessageLimitTypes from "./MessageLimitTypes.js";
+import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
 
@@ -51,7 +51,7 @@ class PreviewHandler extends MessageHandler {
         let content = prevMsg.content,
             image;
 
-        content = Util.trimString(content, ...this.renderer.getLimits(true, true).outTrim);
+        content = Util.trimString(content, ...this.delivery.renderer.getLimits(true, true).outTrim);
 
         if (!Util.empty(prevMsg.attachments)) {
             let attach = prevMsg.attachments.first(),

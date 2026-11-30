@@ -1,9 +1,9 @@
 import { escapeMarkdown } from "discord.js";
 
-import MessageLimitTypes from "../../handlers/discord/MessageLimitTypes.js";
-
 import Tag from "../../structures/tag/Tag.js";
-import ReplyResult from "../../structures/views/ReplyResult.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
+
+import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
 import FakeTagRegistry from "../../managers/database/FakeTagRegistry.js";

@@ -1,14 +1,13 @@
 import { ActionRowBuilder, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 
-import InteractiveView from "./InteractiveView.js";
-import ReplyView from "./ReplyView.js";
-import ButtonComponent from "../components/ButtonComponent.js";
-import ControlRowComponent from "../components/ControlRowComponent.js";
+import ButtonComponent from "./ButtonComponent.js";
+import ControlRowComponent from "./ControlRowComponent.js";
+import ReplyView from "../views/ReplyView.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
 import CommandReaderKinds from "../../parsers/command/reader/CommandReaderKinds.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -19,7 +18,7 @@ import CaseUtil from "../../util/misc/CaseUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
-class Paginator extends InteractiveView {
+class Paginator {
     static customIdPrefix = "page";
     static defaultLimit = 10;
 
@@ -128,7 +127,7 @@ class Paginator extends InteractiveView {
             return dump;
         }
 
-        const embedLimits = ctx.handler?.renderer.getLimits().embed ?? [DiscordUtil.embedCharLimit],
+        const embedLimits = getClient().replyDelivery.renderer.getLimits().embed,
             isOversized = Util.overSizeLimits(dump, ...embedLimits);
 
         if (!isOversized) {
@@ -168,10 +167,8 @@ class Paginator extends InteractiveView {
         );
     }
 
-    constructor(spec) {
+    constructor(spec, picker = null) {
         spec = ObjectUtil.guaranteeObject(spec);
-
-        super({ ...spec, prefix: Paginator.customIdPrefix });
 
         if (Array.isArray(spec.items) === (typeof spec.fetch === "function")) {
             throw new UtilError("Pagination requires exactly one source of items.");
@@ -184,6 +181,7 @@ class Paginator extends InteractiveView {
         }
 
         this.spec = spec;
+        this.picker = picker;
         this.page = spec.page ?? 1;
         this.pageSize = spec.limit ?? spec.defaultLimit ?? Paginator.defaultLimit;
         this.totalPages = 1;
@@ -191,7 +189,7 @@ class Paginator extends InteractiveView {
         this.window = spec.window ?? null;
     }
 
-    async send(ctx, options) {
+    async send(view, ctx, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const pageOptions = options.pageOptions ?? Paginator.getOptions(ctx, this.spec);
@@ -200,19 +198,20 @@ class Paginator extends InteractiveView {
             return await Paginator.dumpAll(ctx, this.spec);
         }
 
-        const { page, limit, offset } = pageOptions;
-        const frame = await this._loadPage(ctx, page, limit, offset, this.spec.initialData);
+        const { page, limit, offset } = pageOptions,
+            frame = await this._loadPage(ctx, page, limit, offset, this.spec.initialData);
 
-        if (Util.empty(frame.items) || (frame.info.totalPages <= 1 && !this._hasExtraControls())) {
+        if (Util.empty(frame.items) || (frame.info.totalPages <= 1 && this.picker === null)) {
             this._commitPage(frame);
             return ctx.isInteraction ? await ctx.reply(frame.body, options.replyOptions) : frame.body;
         }
 
         let prepared;
-        const sent = await this.publish(
+
+        const sent = await view.publish(
             ctx,
             () => {
-                prepared = this._prepareControls(frame);
+                prepared = this._prepareControls(view.session, frame);
                 return ReplyView.compose(frame.body, ...prepared.rows);
             },
             options
@@ -225,11 +224,11 @@ class Paginator extends InteractiveView {
         return sent;
     }
 
-    async refresh(ctx) {
-        return await this._updatePage(ctx, this.page);
+    async refresh(view, ctx) {
+        return await this._updatePage(view, ctx, this.page);
     }
 
-    async handleInteraction(ctx) {
+    async handleInteraction(view, ctx) {
         const { componentId, interaction, canUpdateView } = ctx.interactionContext;
 
         if (!Util.empty(componentId.args)) {
@@ -239,7 +238,7 @@ class Paginator extends InteractiveView {
         const { action } = componentId;
 
         if (action === "jump" && !interaction.isModalSubmit()) {
-            await ctx.showModal(this._createJumpModal());
+            await ctx.showModal(this._createJumpModal(view.session));
             return true;
         }
 
@@ -251,11 +250,15 @@ class Paginator extends InteractiveView {
             await ctx.deferUpdate();
             return true;
         } else if (!canUpdateView) {
-            await this.fork(ctx, { page: targetPage });
+            await view.fork(ctx, { page: targetPage });
             return true;
         }
 
-        return await this._updatePage(ctx, targetPage);
+        return await this._updatePage(view, ctx, targetPage);
+    }
+
+    forkSpec(page = this.page) {
+        return { ...this.spec, initialData: null, page, limit: this.pageSize, window: this.window };
     }
 
     static _makeArg(name, options) {
@@ -294,7 +297,7 @@ class Paginator extends InteractiveView {
             return rendered;
         }
 
-        const embedLimits = ctx.handler?.renderer.getLimits().embed ?? [DiscordUtil.embedCharLimit],
+        const embedLimits = getClient().replyDelivery.renderer.getLimits().embed,
             isOversized = embeds.some(embed => DiscordUtil.embedOverSizeLimit(embed, ...embedLimits));
 
         if (!isOversized) {
@@ -346,23 +349,19 @@ class Paginator extends InteractiveView {
         return Paginator._resolveTargetPage(action, currentPage, totalPages);
     }
 
-    _hasExtraControls() {
-        return typeof this._prepareExtraControls === "function";
-    }
-
-    _prepareControls(frame) {
+    _prepareControls(session, frame) {
         const { items, info } = frame;
-        const extra = this._hasExtraControls() ? this._prepareExtraControls(items) : null;
-        const rows = extra?.rows ?? [];
+
+        const { rows, activate } = this.picker?.prepareRows(session, items) ?? { rows: [], activate: null };
 
         if (info.totalPages > 1 && !Util.empty(items)) {
-            rows.push(Paginator.createPaginationRow(this.session.id, info.page, info.totalPages));
+            rows.push(Paginator.createPaginationRow(session.id, info.page, info.totalPages));
         }
 
-        return { rows, activate: extra?.activate ?? null };
+        return { rows, activate };
     }
 
-    _createJumpModal() {
+    _createJumpModal(session) {
         const pageInput = new TextInputBuilder()
             .setCustomId("page_number")
             .setLabel(`Page Number (1-${this.totalPages})`)
@@ -372,20 +371,11 @@ class Paginator extends InteractiveView {
             .setMinLength(1)
             .setMaxLength(String(this.totalPages).length);
 
+        const id = ComponentSession.createCustomId(Paginator.customIdPrefix, "modal", session.id);
         return new ModalBuilder()
-            .setCustomId(this.buildCustomId("modal"))
+            .setCustomId(id)
             .setTitle("Jump to Page")
             .addComponents(new ActionRowBuilder().addComponents(pageInput));
-    }
-
-    _cloneView({ page = this.page }) {
-        return new this.constructor({
-            ...this.spec,
-            initialData: null,
-            page,
-            limit: this.pageSize,
-            window: this.window
-        });
     }
 
     async _loadPage(ctx, page, limit, offset = (page - 1) * limit, initial = null) {
@@ -403,8 +393,8 @@ class Paginator extends InteractiveView {
             totalPages = Math.max(1, Math.ceil(data.totalCount / limit));
         }
 
-        const { items, totalCount, window } = data;
-        const info = { page: Math.min(page, totalPages), limit, pageSize: limit, totalPages, totalCount };
+        const { items, totalCount, window } = data,
+            info = { page: Math.min(page, totalPages), limit, pageSize: limit, totalPages, totalCount };
 
         const body = Util.empty(items)
             ? (this.spec.emptyMessage ?? `${getEmoji("info")} Found no results.`)
@@ -420,14 +410,16 @@ class Paginator extends InteractiveView {
         this.totalCount = totalCount;
         this.totalPages = totalPages;
         this.window = frame.window ?? this.window;
-        activate?.();
+        if (typeof activate === "function") {
+            activate();
+        }
     }
 
-    async _updatePage(ctx, targetPage) {
-        const frame = await this._loadPage(ctx, targetPage, this.pageSize);
-        const { rows, activate } = this._prepareControls(frame);
+    async _updatePage(view, ctx, targetPage) {
+        const frame = await this._loadPage(ctx, targetPage, this.pageSize),
+            { rows, activate } = this._prepareControls(view.session, frame);
 
-        await this.update(ctx, frame.body, ...rows);
+        await view.update(ctx, frame.body, ...rows);
         this._commitPage(frame, activate);
         return true;
     }

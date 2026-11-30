@@ -130,7 +130,7 @@ class TagInfoCommand {
 
             const embed = new EmbedBuilder().setDescription(desc);
 
-            const embedLimits = ctx.handler?.renderer.getLimits().embed ?? [DiscordUtil.embedCharLimit];
+            const embedLimits = getClient().replyDelivery.renderer.getLimits().embed;
 
             if (DiscordUtil.embedOverSizeLimit(embed, ...embedLimits)) {
                 const plainText = formatInfo(tag, info, false);
