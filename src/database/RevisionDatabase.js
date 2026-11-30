@@ -234,7 +234,7 @@ class RevisionDatabase extends SqlDatabase {
             options.from == null &&
             options.to == null;
 
-        if (isFullClear && typeof this.revisionQueries.resetSequence?.run === "function") {
+        if (isFullClear) {
             await this.revisionQueries.resetSequence.run();
         }
 
