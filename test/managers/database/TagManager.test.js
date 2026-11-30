@@ -94,12 +94,12 @@ describe("TagManager", () => {
         await manager.edit(await manager.fetch("plain"), "alpha gamma", { type: "text" }, true);
         await manager.updateProps(
             "plain",
-            new Tag({
+            {
                 name: "plain_renamed",
                 body: "moved body",
                 owner: "u9",
                 meta: { type: "text" }
-            }),
+            },
             true
         );
 
@@ -148,6 +148,73 @@ describe("TagManager", () => {
         expect(await manager.exists("missing")).toBe(false);
         expect(await manager.exists(["alpha", "missing", "beta"])).toEqual([true, false, true]);
         await expect(manager.exists(["alpha", "bad name"], true)).rejects.toThrow("must consist");
+    });
+
+    test("accounts concurrent edits from the current stored row and records each actual before-image", async () => {
+        const manager = await createManager();
+        const stale = await manager.add("editable", "a", "u1", { type: "text" });
+        const [first, second] = await Promise.all([
+            manager.edit(stale, "123456789ab", { type: "text" }, true),
+            manager.edit(stale, "12345", { type: "text" }, true)
+        ]);
+
+        const saved = await manager.fetch(stale.name);
+        expect(saved.body).toBe(second.body);
+        expect(await manager.getQuota("u1")).toMatchObject({ count: 1, quota: saved.getSize() });
+        expect(stale.body).toBe("a");
+
+        const subject = await manager.revisions.findSubject(stale.name);
+        const latest = await manager.revisions.fetchLatest(subject);
+        const previous = await manager.revisions.fetchPrevious(latest);
+        expect(latest.snapshot.body).toBe(second.body);
+        expect(previous.snapshot.body).toBe(first.body);
+        expect(latest.changed).toEqual(["body"]);
+    });
+
+    test("preserves the current owner and body across partial mutations and rolls back alias renames", async () => {
+        const manager = await createManager();
+        const stale = await manager.add("editable", "old", "u1", { type: "text" });
+        const [alias] = await manager.alias(null, stale, "", { name: "shortcut", owner: "u1" });
+        await manager.chown(stale, "u2", true);
+        await manager.edit(stale, "current contents", { type: "text" }, true);
+        const updated = await manager.updateProps(stale.name, { meta: { version: "old" } });
+
+        expect(updated.owner).toBe("u2");
+        expect(updated.body).toBe("current contents");
+        expect(updated.getVersion()).toBe("old");
+        expect(await manager.getQuota("u2")).toMatchObject({ count: 1, quota: updated.getSize() });
+        expect(await manager.getQuota("u1")).toMatchObject({ count: 1, quota: alias.getSize() });
+
+        const warmed = (await manager.search("editable")).results;
+        const fail = vi.spyOn(manager.revisions, "recordUpdate").mockRejectedValueOnce(new TagError("Revision failed"));
+        await expect(manager.rename(stale, "renamed", true)).rejects.toThrow("Revision failed");
+        fail.mockRestore();
+
+        expect((await manager.search("editable")).results).toEqual(warmed);
+        expect(await manager.fetch("renamed")).toBeNull();
+        expect((await manager.fetch(alias.name)).aliasName).toBe(stale.name);
+
+        await manager.rename(stale, "renamed", true);
+        expect((await manager.fetch(alias.name)).aliasName).toBe("renamed");
+        const subject = await manager.revisions.findSubject(alias.name);
+        const latest = await manager.revisions.fetchLatest(subject);
+        expect(latest.snapshot.aliasName).toBe("renamed");
+        expect(latest.changed).toEqual(["aliasName"]);
+        expect((await manager.search("editable")).results).not.toContain(stale.name);
+    });
+
+    test("retains historical usage when a tag is renamed to a previously used name", async () => {
+        const manager = await createManager();
+        const previous = await manager.add("target", "old", "u1", { type: "text" });
+        const next = await manager.add("source", "body", "u1", { type: "text" });
+
+        await manager.execute(previous, "");
+        await manager.delete(previous);
+        await manager.execute(next, "");
+        await manager.rename(next, previous.name, true);
+
+        expect(await manager.tag_db.usageFetch(next.name)).toBeNull();
+        expect(await manager.tag_db.usageFetch(previous.name)).toBe(2);
     });
 
     test("treats uncertain public string inputs as absent instead of using generic length semantics", async () => {

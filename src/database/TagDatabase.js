@@ -54,7 +54,7 @@ class TagDatabase extends RevisionDatabase {
         }
 
         const res = await this.tagQueries.add.run({
-            ...tag.getData("$", true, ["aliasName", "name", "body", "bin", "owner", "args", "registered", "type"])
+            ...tag.getData("$", true, this.constructor.tagDataProps)
         });
 
         if (res.changes > 0) {
@@ -62,15 +62,6 @@ class TagDatabase extends RevisionDatabase {
         }
 
         return res;
-    }
-
-    async edit(tag) {
-        tag.setNew();
-        tag.setLastEdited();
-
-        return await this.tagQueries.edit.run({
-            ...tag.getData("$", true, ["aliasName", "name", "body", "bin", "args", "lastEdited", "type"])
-        });
     }
 
     async updateProps(name, tag) {
@@ -86,41 +77,13 @@ class TagDatabase extends RevisionDatabase {
         return res;
     }
 
-    async chown(tag, newOwner) {
-        tag.setNew();
-        tag.setLastEdited();
-
-        tag.setOwner(newOwner);
-
-        return await this.tagQueries.chown.run({
-            ...tag.getData("$", true, ["name", "owner", "lastEdited", "type"])
-        });
-    }
-
-    async rename(tag, newName) {
-        tag.setNew();
-        tag.setLastEdited();
-
-        const oldName = tag.name;
-        tag.setName(newName);
-
-        const res = await this.tagQueries.rename.run({
-            $oldName: oldName,
-            ...tag.getData("$", true, ["aliasName", "name", "lastEdited", "type"])
-        });
-
-        if (res.changes > 0) {
-            await this.usageRename(oldName, newName);
-        }
-
-        return res;
-    }
-
     async updateAliases(name, newName) {
-        return await this.tagQueries.updateAliases.run({
+        const rows = await this.tagQueries.updateAliases.all({
             $name: name,
             $newName: newName
         });
+
+        return DatabaseUtil.rowEntity(rows, Tag);
     }
 
     async fetchAliases(name, targetExists = false) {
@@ -358,10 +321,11 @@ class TagDatabase extends RevisionDatabase {
     }
 
     async usageRename(oldName, newName) {
-        return await this.usageQueries.rename.run({
+        await this.usageQueries.rename.run({
             $oldName: oldName,
             $newName: newName
         });
+        await this.usageDelete(oldName);
     }
 
     async usageLeaderboard(options = {}) {

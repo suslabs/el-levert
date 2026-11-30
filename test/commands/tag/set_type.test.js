@@ -73,7 +73,9 @@ describe("Merged Branch Coverage", () => {
             await expect(executeCommand(command, "set_type missing version old", { msg })).resolves.toContain(
                 "doesn't exist"
             );
-            await expect(executeCommand(command, "set_type alpha nonsense", { msg })).rejects.toThrow("Unknown type");
+            await expect(executeCommand(command, "set_type alpha nonsense", { msg })).resolves.toContain(
+                "Unknown type"
+            );
 
             const originalUpdateProps = runtime.client.tagManager.updateProps.bind(runtime.client.tagManager);
             runtime.client.tagManager.updateProps = async () => {
@@ -96,7 +98,7 @@ describe("Merged Branch Coverage", () => {
             expect((await runtime.client.tagManager.fetch("alpha")).getScriptType()).toBe("ivm");
             expect((await runtime.client.tagManager.fetch("alpha")).getScriptLanguage()).toBe("ts");
 
-            await expect(executeCommand(command, "set_type alpha ts", { msg })).rejects.toThrow("Unknown type");
+            await expect(executeCommand(command, "set_type alpha ts", { msg })).resolves.toContain("Unknown type");
         });
     });
 });

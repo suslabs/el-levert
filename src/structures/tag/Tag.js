@@ -274,9 +274,10 @@ class Tag extends BaseStructure {
     }
 
     getScriptType() {
-        return TagTypes.types.entries.find(([, type]) =>
+        const entry = TagTypes.types.entries.find(([, type]) =>
             type.flags.every(([flag, value]) => this.type.hasFlag(flag) === value)
-        )?.[0];
+        );
+        return Util.first(entry);
     }
 
     setScriptType(type) {

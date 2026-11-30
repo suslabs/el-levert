@@ -304,506 +304,207 @@ class TagManager extends DBManager {
 
     async add(name, body, owner, meta, validate, options) {
         meta = Tag.normalizeMeta(meta);
-        options = ObjectUtil.guaranteeObject(options);
-
-        const isBinary = meta.type === "binary";
-
-        validate = ObjectUtil.getBooleanOptions(
-            validate,
-            {
-                validateNew: false,
-                checkExisting: true
-            },
-            {
-                validateNew: true,
-                checkExisting: true
-            }
-        );
+        validate = ObjectUtil.getBooleanOptions(validate, false, { validateNew: true });
 
         if (validate.validateNew) {
             name = this.checkName(name);
-            body = this.checkBody(body, true, isBinary);
-        }
-
-        if (validate.checkExisting) {
-            if (FakeTagRegistry.has(name)) {
-                throw new TagError("Cannot manipulate command", name);
-            }
-
-            const existingTag = await this.fetch(name);
-
-            if (existingTag !== null) {
-                throw new TagError("Tag already exists", existingTag);
-            }
+            body = this.checkBody(body, true, meta.type === "binary");
         }
 
         const tag = new Tag({ name, body, owner, meta });
+        this._checkTagSize(tag);
+        await this._mutateTag(null, () => tag, options);
 
-        await this.tag_db.transactionImmediate(async tx => {
-            await this._addPrepared(tag, tx, this._getRevisionOptions(options, owner));
-        });
-
+        const sample = Util.trimString(tag.body, 300, null, { showDiff: true });
+        getLogger().info(
+            `Added tag: "${tag.name}" with type: ${tag.type.toNumber()}, body:${LoggerUtil.formatLog(sample)}`
+        );
         return tag;
     }
 
     async edit(tag, body, meta, validate, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
-
         validate = ObjectUtil.getBooleanOptions(validate, false, {
             validateProvided: false,
             validateNew: true,
             checkExisting: true
         });
 
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot edit tag", tag.name);
-        } else if (validate.validateProvided) {
-            this.checkName(tag.name);
-        }
-
+        const name = this._resolveTagName(tag, validate.validateProvided);
         meta = Tag.normalizeMeta(meta);
 
-        const isBinary = meta.type === "binary";
-
         if (validate.validateNew) {
-            body = this.checkBody(body, true, isBinary);
+            body = this.checkBody(body, true, meta.type === "binary");
         }
 
-        const newTag = new Tag({
-            name: tag.name,
-            owner: tag.owner,
-            body,
-            meta
-        });
-
-        const newSize = this._checkTagSize(newTag);
-
-        if (validate.checkExisting && tag.equivalent(newTag)) {
-            throw new TagError("Can't update tag with the same body", tag);
-        }
-
-        await this.tag_db.transactionImmediate(async tx => {
-            const res = await tx.edit(newTag),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(
-                    `Edited tag: "${tag.name}" with type: ${newTag.getScriptType()}, body:${LoggerUtil.formatLog(body)}`
-                );
-            } else if (validate.validateProvided) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-
-            if (updated) {
-                const sizeDiff = newSize - tag.getSize();
-                await this._updateQuota(tag.owner, sizeDiff, 0, tx);
-                await this.revisions.recordUpdate(tag, newTag, tx, this._getRevisionOptions(options, tag.owner));
-            }
-        });
-
-        return newTag;
-    }
-
-    async updateProps(name, tag, validate, options) {
-        name = TypeTester.isObject(name) ? Tag.from(name) : name;
-        tag = Tag.from(tag);
-        options = ObjectUtil.guaranteeObject(options);
-
-        validate = ObjectUtil.getBooleanOptions(validate, false, {
-            validateProvided: false,
-            validateNew: true,
-            checkExisting: true
-        });
-
-        let oldTag = null;
-
-        if (name instanceof Tag) {
-            oldTag = name;
-            name = oldTag.name;
-
-            if (validate.validateProvided) {
-                this.checkName(name);
-            }
-        } else {
-            if (validate.validateProvided) {
-                this.checkName(name);
-            }
-
-            oldTag = await this.fetch(name);
-
-            if (oldTag === null) {
-                throw new TagError("Tag doesn't exist", name);
-            }
-        }
-
-        if (validate.validateNew) {
-            this.checkName(tag.name);
-            this.checkBody(tag.body, true, tag.isBinary);
-        }
-
-        const newSize = this._checkTagSize(tag);
-
-        if (validate.checkExisting && name !== tag.name) {
-            const existingTag = await this.fetch(tag.name);
-
-            if (existingTag !== null) {
-                throw new TagError("Tag already exists", existingTag);
-            }
-        }
-
-        await this.tag_db.transactionImmediate(async tx => {
-            if (oldTag.owner !== tag.owner) {
-                await this._updateQuota(tag.owner, 0, 0, tx);
-            }
-
-            const res = await tx.updateProps(name, tag),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(`Updated tag: "${oldTag.name}" with data:${LoggerUtil.formatLog(tag.getData())}`);
-            } else if (validate.validateProvided) {
-                throw new TagError("Tag doesn't exist", name);
-            }
-
-            if (updated && (!validate.validateNew || !oldTag.sameBody(tag) || oldTag.owner !== tag.owner)) {
-                const oldSize = oldTag.getSize();
-
-                if (oldTag.owner === tag.owner) {
-                    await this._updateQuota(tag.owner, newSize - oldSize, 0, tx);
-                } else {
-                    await this._updateQuota(oldTag.owner, -oldSize, -1, tx);
-                    await this._updateQuota(tag.owner, newSize, 1, tx);
+        const edited = await this._mutateTag(
+            name,
+            current => {
+                const next = new Tag({ ...current.getData(), body, bin: null, aliasName: "", args: "", meta });
+                if (validate.checkExisting && current.equivalent(next)) {
+                    throw new TagError("Can't update tag with the same body", current);
                 }
-            }
 
-            if (updated) {
-                await this.revisions.recordUpdate(oldTag, tag, tx, this._getRevisionOptions(options, oldTag.owner));
-            }
-        });
+                this._checkTagSize(next);
+                next.setNew();
+                return next;
+            },
+            options
+        );
 
-        return tag;
+        getLogger().info(`Edited tag: "${edited.name}" with type: ${edited.getScriptType()}`);
+        return edited;
     }
 
-    async alias(tag, aliasTag, args, createOptions, validate, options) {
-        tag = Tag.from(tag, true);
-        aliasTag = Tag.from(aliasTag, true);
-        createOptions ??= null;
-        options = ObjectUtil.guaranteeObject(options);
-
+    async updateProps(tag, changes, validate, options) {
+        changes = ObjectUtil.guaranteeObject(changes);
         validate = ObjectUtil.getBooleanOptions(validate, false, {
             validateProvided: false,
-            validateNew: true,
-            checkExisting: false
+            validateNew: true
         });
 
-        if (aliasTag === null) {
+        const name = this._resolveTagName(tag, validate.validateProvided);
+
+        const updated = await this._mutateTag(
+            name,
+            current => {
+                const data = { ...current.getData(), ...changes };
+                if (Object.hasOwn(changes, "body") && !Object.hasOwn(changes, "bin")) {
+                    data.bin = null;
+                }
+
+                if (changes.meta != null) {
+                    data.meta = { ...current.getMeta(), ...changes.meta };
+                }
+
+                const next = new Tag(data);
+                if (validate.validateNew) {
+                    next.setName(this.checkName(next.name));
+                    this.checkBody(next.body, true, next.isBinary);
+                }
+
+                this._checkTagSize(next);
+                return next;
+            },
+            options
+        );
+
+        getLogger().info(`Updated properties of tag: "${updated.name}"`);
+        return updated;
+    }
+
+    async alias(tag, target, args, createOptions, validate, options) {
+        validate = ObjectUtil.getBooleanOptions(validate, false, {
+            validateProvided: false,
+            validateNew: true
+        });
+
+        target = Tag.from(target, true);
+        if (target === null) {
             throw new TagError("Alias target doesn't exist");
-        } else if (validate.validateProvided) {
-            this.checkName(aliasTag.name);
         }
 
-        let validateAliasName = false;
-
-        let create, name, owner;
-
-        if (tag === null) {
-            if (!TypeTester.isObject(createOptions)) {
-                throw new TagError("No info for creating the tag provided");
-            }
-
-            validateAliasName = validate.validateNew;
-
-            ({ name, owner } = createOptions);
-            create = true;
-        } else {
-            validateAliasName = validate.validateProvided;
-
-            ({ name, owner } = tag);
-            create = false;
+        if (validate.validateProvided) {
+            this.checkName(target.name);
         }
 
-        if (validateAliasName) {
-            this.checkName(name);
+        const create = tag === null;
+        if (create && !TypeTester.isObject(createOptions)) {
+            throw new TagError("No info for creating the tag provided");
         }
 
-        const newTag = new Tag({ name, owner });
-        newTag.aliasTo(aliasTag, args?.trim?.());
+        const name = create ? null : this._resolveTagName(tag, validate.validateProvided);
+        args = args?.trim();
 
-        let sizeDiff = newTag.getSize();
-
-        await this.tag_db.transactionImmediate(async tx => {
-            if (create) {
-                if (validate.checkExisting) {
-                    const existingTag = await tx.fetch(newTag.name);
-
-                    if (existingTag !== null) {
-                        throw new TagError("Tag already exists", existingTag);
-                    }
+        const aliased = await this._mutateTag(
+            name,
+            async (current, tx) => {
+                const destination = target.isFake ? target : await tx.fetch(target.name);
+                if (destination === null) {
+                    throw new TagError("Alias target doesn't exist", target.name);
                 }
 
-                await this._updateQuota(newTag.owner, 0, 0, tx);
-                await tx.add(newTag);
-                await this.revisions.recordCreate(newTag, tx, this._getRevisionOptions(options, newTag.owner));
-                getLogger().info(`Created tag: "${newTag.name}" and aliased to: "${aliasTag.name}".`);
-            } else {
-                if (tag.equals(newTag)) {
+                let next;
+                if (current === null) {
+                    const name = validate.validateNew ? this.checkName(createOptions.name) : createOptions.name;
+                    next = new Tag({ name, owner: createOptions.owner });
+                } else {
+                    next = current.clone();
+                }
+
+                next.aliasTo(destination, args);
+
+                if (current !== null && current.equals(next)) {
                     throw new TagError("Can't alias tag with the same target and args");
                 }
 
-                sizeDiff -= tag.getSize();
+                this._checkTagSize(next);
+                next.setNew();
+                return next;
+            },
+            options
+        );
 
-                const res = await tx.edit(newTag),
-                    updated = res.changes > 0;
-
-                if (updated) {
-                    getLogger().info(`Aliased tag: "${newTag.name}" to: "${aliasTag.name}".`);
-                } else if (validate.validateProvided) {
-                    throw new TagError("Tag doesn't exist", tag.name);
-                }
-
-                if (updated) {
-                    await this.revisions.recordUpdate(tag, newTag, tx, this._getRevisionOptions(options, tag.owner));
-                }
-            }
-
-            await this._updateQuota(newTag.owner, sizeDiff, create ? 1 : 0, tx);
-        });
-
-        return [newTag, create];
+        getLogger().info(`Aliased tag: "${aliased.name}" to: "${target.name}".`);
+        return [aliased, create];
     }
 
     async chown(tag, newOwner, validate = false, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
+        const name = this._resolveTagName(tag, validate);
 
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot transfer ownership of tag", tag.name);
-        } else if (validate) {
-            this.checkName(tag.name);
-        }
+        const transferred = await this._mutateTag(
+            name,
+            current => {
+                const next = current.clone({ owner: newOwner });
+                next.setNew();
+                return next;
+            },
+            options
+        );
 
-        const oldTag = tag.clone({}, { keepBody: true }),
-            oldOwner = tag.owner,
-            tagSize = tag.getSize();
-
-        await this.tag_db.transactionImmediate(async tx => {
-            if (oldOwner !== newOwner) {
-                await this._updateQuota(newOwner, 0, 0, tx);
-            }
-
-            const res = await tx.chown(tag, newOwner),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(`Transferred tag: "${tag.name}" to: ${newOwner}`);
-            } else if (validate) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-
-            if (updated && oldOwner !== newOwner) {
-                await this._updateQuota(oldOwner, -tagSize, -1, tx);
-                await this._updateQuota(newOwner, tagSize, 1, tx);
-            }
-
-            if (updated) {
-                await this.revisions.recordUpdate(oldTag, tag, tx, this._getRevisionOptions(options, oldOwner));
-            }
-        });
-
-        return tag;
+        getLogger().info(`Transferred tag: "${name}" to: ${transferred.owner}`);
+        return transferred;
     }
 
     async rename(tag, newName, validate, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
+        validate = ObjectUtil.getBooleanOptions(validate, false, { validateProvided: false, validateNew: true });
 
-        validate = ObjectUtil.getBooleanOptions(validate, false, {
-            validateProvided: false,
-            validateNew: true,
-            checkExisting: true
-        });
-
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot rename tag", tag.name);
-        }
-
-        const oldName = tag.name;
-
-        if (validate.validateProvided) {
-            this.checkName(oldName);
-        }
-
+        const name = this._resolveTagName(tag, validate.validateProvided);
         if (validate.validateNew) {
-            this.checkName(newName);
+            newName = this.checkName(newName);
         }
 
-        if (validate.checkExisting && oldName === newName) {
-            throw new TagError("Can't update tag with the same name", tag);
+        if (name === newName) {
+            throw new TagError("Can't update tag with the same name", name);
         }
 
-        if (validate.checkExisting) {
-            const existingTag = await this.fetch(newName);
+        const renamed = await this._mutateTag(
+            name,
+            current => {
+                const next = current.clone({ name: newName });
+                next.setNew();
+                return next;
+            },
+            options
+        );
 
-            if (existingTag !== null) {
-                throw new TagError("Tag already exists", existingTag);
-            }
-        }
-
-        await this.tag_db.transactionImmediate(async tx => {
-            const oldTag = tag.clone({}, { keepBody: true }),
-                aliasesBefore = await tx.fetchAliases(oldName);
-
-            const res = await tx.rename(tag, newName),
-                updated = res.changes > 0;
-
-            if (updated) {
-                await tx.updateAliases(oldName, newName);
-
-                const aliasesAfter = (await tx.fetchAliases(newName)) ?? [],
-                    aliasesByName = this.constructor.getNameMap(aliasesBefore),
-                    revisionOptions = this._getRevisionOptions(options, oldTag.owner);
-
-                await this.revisions.recordUpdate(oldTag, tag, tx, revisionOptions);
-
-                for (const aliasAfter of aliasesAfter) {
-                    const aliasBefore = aliasesByName.get(aliasAfter.name);
-
-                    if (aliasBefore != null) {
-                        await this.revisions.recordUpdate(aliasBefore, aliasAfter, tx, revisionOptions);
-                    }
-                }
-
-                getLogger().info(`Renamed tag: "${oldName}" to: "${newName}"`);
-                this._renameTagInNameCache(oldName, newName);
-            } else if (validate.validateProvided) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-        });
-
-        return tag;
+        getLogger().info(`Renamed tag: "${name}" to: "${renamed.name}"`);
+        return renamed;
     }
 
     async delete(tag, validate = false, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
+        const name = this._resolveTagName(tag, validate);
+        const deleted = await this._mutateTag(name, () => null, options);
 
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot delete tag", tag.name);
-        } else if (validate) {
-            this.checkName(tag.name);
-        }
-
-        const tagSize = tag.getSize();
-
-        await this.tag_db.transactionImmediate(async tx => {
-            const res = await tx.delete(tag),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(`Deleted tag: "${tag.name}".`);
-            } else if (validate) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-
-            if (updated) {
-                await this._updateQuota(tag.owner, -tagSize, -1, tx);
-                await this.revisions.recordDelete(tag, tx, this._getRevisionOptions(options, tag.owner));
-                this._removeTagFromNameCache(tag.name);
-            }
-        });
-
-        return tag;
+        getLogger().info(`Deleted tag: "${name}".`);
+        return deleted;
     }
 
     async hide(tag, validate = false, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
-
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot edit tag", tag.name);
-        } else if (validate) {
-            this.checkName(tag.name);
-        }
-
-        if (tag.isHidden) {
-            throw new TagError("Tag is already hidden", tag.name);
-        }
-
-        const oldTag = tag.clone({}, { keepBody: true });
-        tag.setHidden();
-        tag.setLastEdited();
-
-        await this.tag_db.transactionImmediate(async tx => {
-            const res = await tx.edit(tag),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(`Hid tag: "${tag.name}".`);
-            } else if (validate) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-
-            if (updated) {
-                await this.revisions.recordUpdate(oldTag, tag, tx, this._getRevisionOptions(options, tag.owner));
-                this._removeTagFromNameCache(tag.name);
-            }
-        });
-
-        return tag;
+        return await this._setTagVisibility(tag, true, validate, options);
     }
 
     async unhide(tag, validate = false, options) {
-        tag = Tag.from(tag, true);
-        options = ObjectUtil.guaranteeObject(options);
-
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (tag.isFake) {
-            throw new TagError("Cannot edit tag", tag.name);
-        } else if (validate) {
-            this.checkName(tag.name);
-        }
-
-        if (tag.isBinary) {
-            throw new TagError("Binary tags cannot be unhidden", tag.name);
-        }
-
-        if (!tag.isHidden) {
-            throw new TagError("Tag is not hidden", tag.name);
-        }
-
-        const oldTag = tag.clone({}, { keepBody: true });
-        tag.unsetHidden();
-        tag.setLastEdited();
-
-        await this.tag_db.transactionImmediate(async tx => {
-            const res = await tx.edit(tag),
-                updated = res.changes > 0;
-
-            if (updated) {
-                getLogger().info(`Unhid tag: "${tag.name}".`);
-            } else if (validate) {
-                throw new TagError("Tag doesn't exist", tag.name);
-            }
-
-            if (updated) {
-                await this.revisions.recordUpdate(oldTag, tag, tx, this._getRevisionOptions(options, tag.owner));
-                this._addTagToNameCache(tag.name);
-            }
-        });
-
-        return tag;
+        return await this._setTagVisibility(tag, false, validate, options);
     }
 
     async audit(options = {}, pagination = {}) {
@@ -835,7 +536,7 @@ class TagManager extends DBManager {
 
         name = this.checkName(name);
 
-        return await this.tag_db.transactionImmediate(async tx => {
+        const result = await this.tag_db.transactionImmediate(async tx => {
             const subject = await this.revisions.findSubject(name, tx);
 
             if (subject === null) {
@@ -867,7 +568,7 @@ class TagManager extends DBManager {
             }
 
             const previous = revisionId == null ? await this.revisions.fetchPrevious(target, tx) : target,
-                restored = this._getRevertedTag(subject, target, previous, tx),
+                restored = this._getRevertedTag(subject, target, previous),
                 reverted = await this.revisions.countRevertsOf(target, tx);
 
             if (!mod) {
@@ -878,10 +579,10 @@ class TagManager extends DBManager {
                 this.revisions.validateUserRevert(actor, subject, latest, previous, restored);
             }
 
-            const current = await tx.fetch(subject.key.name),
-                applied = await this._applyRevert(current, restored, tx);
+            const current = await tx.fetch(subject.key.name);
+            const changed = this.revisions.getChanges(current, restored, tx);
 
-            if (Util.empty(applied.changed)) {
+            if (Util.empty(changed)) {
                 throw new TagError("Tag is already in the requested state", name);
             }
 
@@ -894,11 +595,13 @@ class TagManager extends DBManager {
                 actor
             );
 
-            await this.revisions.recordRevert(subject, restored, applied.changed, tx, revisionOptions);
-
-            for (const aliasUpdate of applied.aliasUpdates) {
-                await this.revisions.recordUpdate(aliasUpdate.before, aliasUpdate.after, tx, revisionOptions);
+            if (restored !== null && current === null) {
+                restored.setLastEdited();
             }
+
+            const aliases = await this._writeTag(current, restored, tx, false);
+            await this.revisions.recordRevert(subject, restored, changed, tx, revisionOptions);
+            await this._recordAliasUpdates(aliases, current?.name, tx, revisionOptions);
 
             if (restored !== null) {
                 restored._targetRevision = target;
@@ -906,11 +609,13 @@ class TagManager extends DBManager {
                 restored._previousRevision = previous;
             }
 
-            getLogger().info(
-                `Reverted tag: "${name}" to revision: ${previous?.subjectIndex ?? target.subjectIndex ?? target.id}`
-            );
-            return restored;
+            const revision = previous?.subjectIndex ?? target.subjectIndex ?? target.id;
+            return { current, restored, revision };
         });
+
+        this._publishTagNames(result.current, result.restored);
+        getLogger().info(`Reverted tag: "${name}" to revision: ${result.revision}`);
+        return result.restored;
     }
 
     async dump(full = false, flags = [false, "hidden"]) {
@@ -1345,14 +1050,21 @@ class TagManager extends DBManager {
         const newQuota = userQuota.quota + sizeDiff,
             newCount = userQuota.count + countDiff;
 
-        if (this.maxQuota !== -1 && newQuota > this.maxQuota) {
+        if (newQuota < 0 || newCount < 0) {
+            throw new TagError("Stored tag quota is inconsistent", user);
+        } else if (sizeDiff > 0 && this.maxQuota !== -1 && newQuota > this.maxQuota) {
             throw new TagError(`Maximum quota of ${this.maxQuota} kb has been exceeded`, {
                 quota: newQuota,
                 maxQuota: this.maxQuota
             });
         }
 
-        if (this.maxTagCount !== -1 && typeof this.maxTagCount === "number" && newCount > this.maxTagCount) {
+        if (
+            countDiff > 0 &&
+            this.maxTagCount !== -1 &&
+            typeof this.maxTagCount === "number" &&
+            newCount > this.maxTagCount
+        ) {
             throw new TagError(`Maximum tag count quota of ${this.maxTagCount} has been exceeded`, {
                 count: newCount,
                 maxTagCount: this.maxTagCount
@@ -1361,30 +1073,6 @@ class TagManager extends DBManager {
 
         await tx.quotaSet(user, newQuota, newCount);
         getLogger().debug(`Updated quota for: ${user} size diff: ${sizeDiff} count diff: ${countDiff}`);
-    }
-
-    async _addPrepared(tag, tx, revisionOptions) {
-        tag = Tag.from(tag);
-
-        await this._updateQuota(tag.owner, 0, 0, tx);
-        await tx.add(tag);
-        await this.revisions.recordCreate(tag, tx, revisionOptions);
-
-        const bodyLogText = LoggerUtil.formatLog(
-            Util.trimString(tag.body, 300, null, {
-                showDiff: true
-            })
-        );
-
-        getLogger().info(`Added tag: "${tag.name}" with type: ${tag.type.toNumber()}, body:${bodyLogText}`);
-
-        const tagSize = this._checkTagSize(tag);
-
-        await this._updateQuota(tag.owner, tagSize, 1, tx);
-
-        if (!tag.isHidden) {
-            this._addTagToNameCache(tag.name);
-        }
     }
 
     _getRevisionOptions(options, fallbackActor) {
@@ -1398,7 +1086,7 @@ class TagManager extends DBManager {
         });
     }
 
-    _getRevertedTag(subject, target, previous, tx) {
+    _getRevertedTag(subject, target, previous) {
         if (target.operation === RevisionOperationTypes.create && previous === null) {
             return null;
         }
@@ -1406,170 +1094,143 @@ class TagManager extends DBManager {
         return this.revisions.makeTag(subject, previous ?? target);
     }
 
-    async _updateTagWithQuota(current, restored, tx) {
-        if (current.name !== restored.name) {
-            const existing = await tx.fetch(restored.name);
+    _resolveTagName(tag, validate) {
+        const name = typeof tag === "string" ? tag : (Tag.from(tag, true)?.name ?? null);
+        if (name === null) {
+            throw new TagError("Tag doesn't exist");
+        } else if (FakeTagRegistry.has(name)) {
+            throw new TagError("Cannot manipulate command", name);
+        }
 
+        return validate ? this.checkName(name) : name;
+    }
+
+    async _setTagVisibility(tag, hidden, validate, options) {
+        const name = this._resolveTagName(tag, validate);
+
+        const updated = await this._mutateTag(
+            name,
+            current => {
+                if (!hidden && current.isBinary) {
+                    throw new TagError("Binary tags cannot be unhidden", name);
+                } else if (hidden === current.isHidden) {
+                    throw new TagError(hidden ? "Tag is already hidden" : "Tag is not hidden", name);
+                }
+
+                const next = current.clone();
+                if (hidden) {
+                    next.setHidden();
+                } else {
+                    next.unsetHidden();
+                }
+
+                next.setNew();
+                return next;
+            },
+            options
+        );
+
+        getLogger().info(hidden ? `Hid tag: "${name}".` : `Unhid tag: "${name}".`);
+        return updated;
+    }
+
+    async _mutateTag(name, change, options) {
+        const result = await this.tag_db.transactionImmediate(async tx => {
+            const before = name === null ? null : await tx.fetch(name);
+            if (name !== null && before === null) {
+                throw new TagError("Tag doesn't exist", name);
+            }
+
+            const after = await change(before, tx);
+            const aliases = await this._writeTag(before, after, tx);
+            const revision = this._getRevisionOptions(options, (before ?? after).owner);
+
+            if (before === null) {
+                await this.revisions.recordCreate(after, tx, revision);
+            } else if (after === null) {
+                await this.revisions.recordDelete(before, tx, revision);
+            } else {
+                await this.revisions.recordUpdate(before, after, tx, revision);
+            }
+
+            await this._recordAliasUpdates(aliases, before?.name, tx, revision);
+            return { before, after };
+        });
+
+        this._publishTagNames(result.before, result.after);
+        return result.after ?? result.before;
+    }
+
+    async _writeTag(before, after, tx, setRegistered = true) {
+        if (after === null) {
+            await tx.delete(before);
+            await this._updateQuota(before.owner, -before.getSize(), -1, tx);
+            return [];
+        }
+
+        const renamed = before !== null && before.name !== after.name;
+        if (before === null || renamed) {
+            if (FakeTagRegistry.has(after.name)) {
+                throw new TagError("Cannot manipulate command", after.name);
+            }
+
+            const existing = await tx.fetch(after.name);
             if (existing !== null) {
                 throw new TagError("Tag already exists", existing);
             }
+
+            if (renamed && after.aliasName === before.name) {
+                after.aliasTo(after, after.args);
+            }
         }
 
-        const oldSize = current.getSize(),
-            newSize = restored.getSize();
-
-        restored.setLastEdited();
-
-        if (current.owner !== restored.owner) {
-            await this._updateQuota(restored.owner, 0, 0, tx);
-        }
-
-        const res = await tx.updateProps(current.name, restored);
-
-        if (res.changes < 1) {
-            throw new TagError("Tag doesn't exist", current.name);
-        }
-
-        if (current.owner === restored.owner) {
-            await this._updateQuota(restored.owner, newSize - oldSize, 0, tx);
+        const size = after.getSize();
+        if (before === null) {
+            await this._updateQuota(after.owner, size, 1, tx);
+            await tx.add(after, { setRegistered });
         } else {
-            await this._updateQuota(current.owner, -oldSize, -1, tx);
-            await this._updateQuota(restored.owner, newSize, 1, tx);
-        }
-
-        if (current.name !== restored.name) {
-            this._renameTagInNameCache(current.name, restored.name);
-        }
-
-        if (current.isHidden !== restored.isHidden) {
-            if (restored.isHidden) {
-                this._removeTagFromNameCache(restored.name);
+            const beforeSize = before.getSize();
+            if (before.owner === after.owner) {
+                await this._updateQuota(after.owner, size - beforeSize, 0, tx);
             } else {
-                this._addTagToNameCache(restored.name);
+                await this._updateQuota(after.owner, size, 1, tx);
+                await this._updateQuota(before.owner, -beforeSize, -1, tx);
             }
+
+            after.setLastEdited();
+            await tx.updateProps(before.name, after);
         }
 
-        const aliasUpdates = [];
-
-        if (current.name !== restored.name) {
-            const aliasesBefore = await tx.fetchAliases(current.name);
-
-            await tx.updateAliases(current.name, restored.name);
-
-            const aliasesAfter = (await tx.fetchAliases(restored.name)) ?? [],
-                aliasesByName = this.constructor.getNameMap(aliasesBefore);
-
-            for (const aliasAfter of aliasesAfter) {
-                const aliasBefore = aliasesByName.get(aliasAfter.name);
-
-                if (aliasBefore != null) {
-                    aliasUpdates.push({
-                        before: aliasBefore,
-                        after: aliasAfter
-                    });
-                }
-            }
-        }
-
-        return aliasUpdates;
+        return renamed ? await tx.updateAliases(before.name, after.name) : [];
     }
 
-    async _createRevertedTag(restored, tx) {
-        const existing = await tx.fetch(restored.name);
-
-        if (existing !== null) {
-            throw new TagError("Tag already exists", existing);
-        }
-
-        restored.setLastEdited();
-        await this._updateQuota(restored.owner, 0, 0, tx);
-        await tx.add(restored, {
-            setRegistered: false
-        });
-        await this._updateQuota(restored.owner, restored.getSize(), 1, tx);
-
-        if (!restored.isHidden) {
-            this._addTagToNameCache(restored.name);
+    async _recordAliasUpdates(aliases, oldName, tx, options) {
+        for (const alias of aliases) {
+            const before = alias.clone({ aliasName: oldName });
+            await this.revisions.recordUpdate(before, alias, tx, options);
         }
     }
 
-    async _deleteRevertedTag(current, tx) {
-        if (current === null) {
-            return;
+    _publishTagNames(before, after) {
+        const oldName = before !== null && !before.isHidden ? before.name : null,
+            newName = after !== null && !after.isHidden ? after.name : null;
+
+        if (oldName !== newName) {
+            this._tagNames = null;
         }
-
-        const res = await tx.delete(current);
-
-        if (res.changes < 1) {
-            throw new TagError("Tag doesn't exist", current.name);
-        }
-
-        await this._updateQuota(current.owner, -current.getSize(), -1, tx);
-        this._removeTagFromNameCache(current.name);
-    }
-
-    async _applyRevert(current, restored, tx) {
-        if (restored === null) {
-            await this._deleteRevertedTag(current, tx);
-            return {
-                changed: current === null ? [] : Object.keys(this.revisions.spec.getSnapshot(current.getData())),
-                aliasUpdates: []
-            };
-        }
-
-        if (current === null) {
-            await this._createRevertedTag(restored, tx);
-            return {
-                changed: Object.keys(this.revisions.spec.getSnapshot(restored.getData())),
-                aliasUpdates: []
-            };
-        }
-
-        const before = this.revisions.spec.getSnapshot(current.getData()),
-            after = this.revisions.spec.getSnapshot(restored.getData()),
-            changed = Object.keys(this.revisions._manager(tx).diff(before, after));
-
-        const aliasUpdates = await this._updateTagWithQuota(current, restored, tx);
-
-        return {
-            changed,
-            aliasUpdates
-        };
     }
 
     async _getTagNames() {
-        if (this._tagNames === null) {
-            this._tagNames = await this.dump(false, [false, "hidden"]);
-        }
+        const pending = (this._tagNames ??= this.dump(false, [false, "hidden"]));
 
-        return this._tagNames;
-    }
-
-    _addTagToNameCache(name) {
-        if (this._tagNames !== null && !this._tagNames.includes(name)) {
-            this._tagNames.push(name);
-        }
-    }
-
-    _removeTagFromNameCache(name) {
-        if (this._tagNames !== null) {
-            const idx = this._tagNames.indexOf(name);
-
-            if (idx !== -1) {
-                this._tagNames.splice(idx, 1);
+        try {
+            return await pending;
+        } catch (err) {
+            if (this._tagNames === pending) {
+                this._tagNames = null;
             }
-        }
-    }
 
-    _renameTagInNameCache(oldName, newName) {
-        if (this._tagNames !== null) {
-            const idx = this._tagNames.indexOf(oldName);
-
-            if (idx !== -1) {
-                this._tagNames[idx] = newName;
-            } else {
-                this._tagNames.push(newName);
-            }
+            throw err;
         }
     }
 }

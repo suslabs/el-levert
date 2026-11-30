@@ -258,7 +258,7 @@ class DBImporter {
                                 owner: String(row.owner ?? ""),
                                 name: String(row.name ?? ""),
                                 body: isAlias && !row.aliasName ? "" : String(row.body ?? ""),
-                                aliasName: String(row.aliasName ?? (isAlias ? row.body ?? "" : ""))
+                                aliasName: String(row.aliasName ?? (isAlias ? (row.body ?? "") : ""))
                             };
                         });
 
@@ -373,7 +373,7 @@ class DBImporter {
 
             if (!currTag.equals(importTag)) {
                 await this.tagManager
-                    .updateProps(currTag, importTag, false, { actor: this.constructor.actor })
+                    .updateProps(currTag.name, importTag.getData(), false, { actor: this.constructor.actor })
                     .then(() => count++)
                     .catch(err => {
                         this.tracker?.clear();

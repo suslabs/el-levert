@@ -75,10 +75,10 @@ describe("tag stream command and fake tag system", () => {
         expect(pipeTag.name).toBe("pipe");
         expect(pipeTag.isFake).toBe(true);
 
-        await expect(tagManager.delete(streamTag)).rejects.toThrow("Cannot delete tag");
-        await expect(tagManager.edit(streamTag, "new body")).rejects.toThrow("Cannot edit tag");
-        await expect(tagManager.chown(streamTag, "12345")).rejects.toThrow("Cannot transfer ownership of tag");
-        await expect(tagManager.rename(streamTag, "new_name")).rejects.toThrow("Cannot rename tag");
+        await expect(tagManager.delete(streamTag)).rejects.toThrow("Cannot manipulate command");
+        await expect(tagManager.edit(streamTag, "new body")).rejects.toThrow("Cannot manipulate command");
+        await expect(tagManager.chown(streamTag, "12345")).rejects.toThrow("Cannot manipulate command");
+        await expect(tagManager.rename(streamTag, "new_name")).rejects.toThrow("Cannot manipulate command");
     });
 
     test("returns help message when called with empty arguments", async () => {

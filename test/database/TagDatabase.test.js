@@ -77,7 +77,7 @@ describe("TagDatabase", () => {
         expect(await db.fetch("missing")).toBeNull();
         expect(await db.fetch("plain")).toMatchObject({ body: "body", owner: "u1" });
 
-        await db.edit(new Tag({ name: "plain", body: "updated", owner: "u1", meta: { type: "text" } }));
+        await db.updateProps(plain.name, plain.clone({ body: "updated" }));
         expect(await db.fetch("plain")).toMatchObject({ body: "updated" });
 
         await db.updateProps(
@@ -96,17 +96,20 @@ describe("TagDatabase", () => {
         expect(await db.usageFetch("plain2")).toBe(2);
 
         const fetchedOldie = await db.fetch("oldie");
-        await db.chown(fetchedOldie, "u2");
+        const transferred = fetchedOldie.clone({ owner: "u2" }).setNew();
+        await db.updateProps(fetchedOldie.name, transferred);
         expect(await db.fetch("oldie")).toMatchObject({ owner: "u2" });
 
         const fetchedAlias = await db.fetch("alias");
-        await db.rename(fetchedAlias, "alias2");
+        await db.updateProps(fetchedAlias.name, fetchedAlias.clone({ name: "alias2" }));
         expect(await db.fetch("alias")).toBeNull();
         expect(await db.fetch("alias2")).toMatchObject({ aliasName: "plain" });
         expect(await db.usageFetch("alias")).toBeNull();
         expect(await db.usageFetch("alias2")).toBe(0);
 
-        await db.updateAliases("plain", "plain2");
+        expect(await db.updateAliases("plain", "plain2")).toEqual([
+            expect.objectContaining({ name: "alias2", aliasName: "plain2" })
+        ]);
         expect(await db.fetch("alias2")).toMatchObject({ aliasName: "plain2" });
 
         expect(await db.dump()).toEqual(["alias2", "oldie", "plain2", "script1"]);

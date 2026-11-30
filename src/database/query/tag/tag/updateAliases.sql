@@ -1,1 +1,1 @@
-UPDATE Tags SET aliasName = $newName WHERE aliasName = $name;
+UPDATE Tags SET aliasName = $newName WHERE aliasName = $name RETURNING *;
