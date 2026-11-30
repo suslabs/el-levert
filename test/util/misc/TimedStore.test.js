@@ -3,20 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import BaseLimiter from "../../../src/util/misc/BaseLimiter.js";
 import TimedStore from "../../../src/util/misc/TimedStore.js";
 
-class TestStore extends TimedStore {
-    constructor(options) {
-        super(options);
-        this.expired = [];
-    }
+import Util from "../../../src/util/Util.js";
 
-    _isExpired(id, entry, now) {
-        return entry.value.expired || super._isExpired(id, entry, now);
-    }
-
-    _onExpire(item, id) {
-        this.expired.push(id);
-    }
-}
+const second = Util.durationSeconds.second / Util.durationSeconds.milli;
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -26,85 +15,89 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe("TimedStore & BaseLimiter", () => {
-    test("stores items by raw or object id and supports TTL, touch, clear, and sweep lifecycle", () => {
-        const store = new TestStore({ ttl: 100, sweepInterval: 50 });
+describe("TimedStore", () => {
+    test("uses map keys and values without domain normalization", () => {
+        const store = new TimedStore();
+        const key = { id: "key" };
 
+        expect(store.set(key, null).set("key", undefined)).toBe(store);
+        expect(store.get(key)).toBeNull();
+        expect(store.get("key")).toBeUndefined();
+        expect(store.has("key")).toBe(true);
+        expect(store.has({ id: "key" })).toBe(false);
+        expect(store.set(null, false).set("zero", 0).size).toBe(4);
+        expect([...store.keys()]).toEqual([key, "key", null, "zero"]);
+        expect([...store.values()]).toEqual([null, undefined, false, 0]);
+        expect([...store]).toEqual([
+            [key, null],
+            ["key", undefined],
+            [null, false],
+            ["zero", 0]
+        ]);
+        expect(store.delete(key)).toBe(true);
+        expect(store.delete(key)).toBe(false);
+
+        store.clear();
         expect(store.size).toBe(0);
-        expect(store.findItem(null)).toBeNull();
-        expect(store.setItem(null, {})).toBe(false);
-        expect(store.setItem("null", null)).toBe(false);
-        expect(store.setItem("undefined", undefined)).toBe(false);
-        expect(store.size).toBe(0);
-        expect(store.touch("missing")).toBe(false);
-        expect(store.has("a")).toBe(false);
+    });
 
-        const entry = { id: "a", expired: true };
-        store.setItem("a", entry);
-        expect(store.has(entry)).toBe(false);
-        expect(store.expired).toEqual(["a"]);
+    test("refreshes deadlines and expires entries on lookup and automatic sweep", () => {
+        const onExpire = vi.fn();
+        const store = new TimedStore({ ttl: 2 * second, sweepInterval: second, onExpire });
+        store
+            .set("lookup", false, second / 2)
+            .set("idle", 0)
+            .set("keep", "permanent", 0);
 
-        const active = { id: "ttl", expired: false };
-        store.setItem(active, active);
-        expect(store.has(active)).toBe(true);
-        expect(store.findItem(active)).toBe(active);
-        expect(store.size).toBe(1);
+        vi.advanceTimersByTime(second / 2);
+        expect(store.get("lookup")).toBeUndefined();
+        expect(onExpire).toHaveBeenCalledWith(false, "lookup");
+        expect(store.touch("idle")).toBe(true);
+        expect(store.touch("lookup")).toBe(false);
 
-        vi.advanceTimersByTime(60);
-        expect(store.touch(active)).toBe(true);
-        vi.advanceTimersByTime(60);
-        expect(store.findItem(active)).toBe(active);
-        vi.advanceTimersByTime(60);
-        expect(store.has("ttl")).toBe(false);
+        vi.advanceTimersByTime(2 * second);
+        expect(store.get("idle")).toBeUndefined();
+        expect(onExpire).toHaveBeenCalledWith(0, "idle");
+        expect(store.get("keep")).toBe("permanent");
+        expect(onExpire).toHaveBeenCalledTimes(2);
 
-        store.setItem("b", { id: "b", expired: false }, 0);
-        expect(Array.from(store.entries())).toEqual([["b", { id: "b", expired: false }]]);
-        expect(Array.from(store.keys())).toEqual(["b"]);
-        expect(Array.from(store.values())).toEqual([{ id: "b", expired: false }]);
-        expect(store.removeItem({ id: "b" })).toEqual({ id: "b", expired: false });
-        expect(store.removeItem("b")).toBeNull();
-
-        store.setItem("c", { id: "c", expired: false });
-        expect(store.clear()).toBe(true);
-        expect(store.size).toBe(0);
-
-        store.setItem("d", { id: "d", expired: false }, 25);
-        vi.advanceTimersByTime(50);
-        expect(store.has("d")).toBe(false);
+        store.set("auto", 1);
+        vi.advanceTimersByTime(3 * second);
+        expect(onExpire).toHaveBeenCalledWith(1, "auto");
 
         expect(store.destroy()).toBeUndefined();
-        expect(store._sweepLoop.running).toBe(false);
+        expect(store.size).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
-    test("stores false and zero without confusing them with a missing value", () => {
-        const store = new TimedStore();
+    test("allows manual sweeps and respects a consumer's expiration policy", async () => {
+        const onExpire = vi.fn().mockResolvedValue(undefined);
+        const store = new TimedStore({
+            sweepInterval: second,
+            enableSweep: false,
+            onExpire,
+            canExpire: item => !item.busy
+        });
+        const value = { busy: true };
+        store.set("held", value, second);
 
-        expect(store.setItem("false", false)).toBe(true);
-        expect(store.setItem("zero", 0)).toBe(true);
-        expect(store.has("false")).toBe(true);
-        expect(store.findItem("zero")).toBe(0);
+        vi.advanceTimersByTime(2 * second);
+        await store.sweepItems();
+        expect(store.has("held")).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+
+        value.busy = false;
+        await store.sweepItems();
+        expect(store.size).toBe(0);
+        expect(onExpire).toHaveBeenCalledExactlyOnceWith(value, "held");
     });
+});
 
-    test("supports static from on TimedStore subclasses and BaseLimiter call guards", () => {
-        const store = TimedStore.from({ sweepInterval: 0 });
-        expect(store).toBeInstanceOf(TimedStore);
-        expect(TimedStore.from(store)).toBe(store);
-        expect(TimedStore.from(null, true)).toBeNull();
+test("BaseLimiter validates call arguments and only exposes its limiter operations", () => {
+    const base = new BaseLimiter();
 
-        const base = new BaseLimiter();
-        expect(base.enableSweep).toBe(false);
-        expect(base._sweepLoop).toBeNull();
-        expect(() => base.execute("bad")).toThrow("Function must be provided to execute");
-        expect(() => base.wrap("bad")).toThrow("Function must be provided to wrap");
-        expect(base.execute(() => "blocked")).toBe(false);
-        expect(base.reset()).toBe(true);
-
-        const disabledSweep = new TestStore({ sweepInterval: 50, enableSweep: false });
-        expect(disabledSweep.enableSweep).toBe(false);
-        expect(disabledSweep._sweepLoop).toBeNull();
-        disabledSweep.setItem("x", { id: "x", expired: true }, 0);
-        disabledSweep.sweepItems();
-        vi.advanceTimersByTime(100);
-        expect(disabledSweep.has({ id: "never-expires" })).toBe(false);
-    });
+    expect(() => base.execute("bad")).toThrow("Function must be provided to execute");
+    expect(() => base.wrap("bad")).toThrow("Function must be provided to wrap");
+    expect(base.execute(() => "blocked")).toBe(false);
+    expect(base.reset()).toBe(true);
 });

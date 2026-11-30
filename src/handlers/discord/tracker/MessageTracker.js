@@ -8,7 +8,7 @@ class MessageTracker extends Tracker {
     static listNames = {};
 
     constructor(trackLimit = 50) {
-        super(trackLimit > 0, { trackLimit });
+        super(trackLimit > 0);
 
         this.trackLimit = trackLimit;
     }
@@ -66,7 +66,7 @@ class MessageTracker extends Tracker {
         data = this.constructor._createData(triggerId);
 
         this._pruneOldData();
-        this.setItem(triggerId, data);
+        this._storeItem(triggerId, data);
 
         return data;
     }

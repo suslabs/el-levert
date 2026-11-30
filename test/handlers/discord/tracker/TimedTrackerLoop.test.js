@@ -6,7 +6,7 @@ import InteractionTracker from "../../../../src/handlers/discord/tracker/Interac
 import Util from "../../../../src/util/Util.js";
 
 describe("TimedTracker sweep loop", () => {
-    test("waits for an active expiration before destroying the tracker", async () => {
+    test("stops the tracker synchronously while an expiration callback finishes", async () => {
         const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
 
         let release;
@@ -30,11 +30,12 @@ describe("TimedTracker sweep loop", () => {
         await Util.delay(5 * interval);
         expect(destroy).toHaveBeenCalledTimes(1);
 
-        const closing = tracker.destroy();
-        release();
-        await closing;
-
+        expect(tracker.destroy()).toBeUndefined();
         expect(tracker.getSession("session")).toBeNull();
+
+        release();
+        await Util.delay(5 * interval);
+
         expect(destroy).toHaveBeenCalledTimes(1);
     });
 });

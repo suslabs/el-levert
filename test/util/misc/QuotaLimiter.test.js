@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("QuotaLimiter", () => {
-    test("supports default configuration, options objects, and static from", () => {
+    test("supports default configuration and options objects", () => {
         const defaults = new QuotaLimiter();
         expect(defaults.fallbackDelay).toBe(second);
         expect(defaults.maxFallbackDelay).toBe(Util.durationSeconds.minute / Util.durationSeconds.milli);
@@ -24,10 +24,6 @@ describe("QuotaLimiter", () => {
         const configured = new QuotaLimiter({ fallbackDelay: 250, maxFallbackDelay: 2000 });
         expect(configured.fallbackDelay).toBe(250);
         expect(configured.maxFallbackDelay).toBe(2000);
-
-        expect(QuotaLimiter.from(configured)).toBe(configured);
-        expect(QuotaLimiter.from({ fallbackDelay: 500 }).fallbackDelay).toBe(500);
-        expect(QuotaLimiter.from(null, true)).toBeNull();
     });
 
     test("tracks active cooldowns, remaining time, and metadata per key", () => {
@@ -41,7 +37,7 @@ describe("QuotaLimiter", () => {
         expect(limiter.limit(target, 10 * second, { reason: "quota" })).toBe(10 * second);
 
         expect(limiter.size).toBe(1);
-        expect(limiter.has("k1")).toBe(true);
+        expect(limiter.isLimited("k1")).toBe(true);
         expect(limiter.isLimited("k1")).toBe(true);
         expect(limiter.canRequest("k1")).toBe(false);
         expect(limiter.getActive("k1")).toMatchObject({ reason: "quota", hits: 1, until: Date.now() + 10 * second });
@@ -73,7 +69,7 @@ describe("QuotaLimiter", () => {
 
         const disabled = new QuotaLimiter(0, 0);
         expect(disabled.limit("k")).toBe(0);
-        expect(disabled.has("k")).toBe(false);
+        expect(disabled.size).toBe(0);
         expect(disabled.limit("k", 3 * second)).toBe(3 * second);
     });
 
@@ -101,7 +97,7 @@ describe("QuotaLimiter", () => {
         const recovery = limiter.acquire("key");
         recovery(true);
 
-        expect(limiter.has("key")).toBe(false);
+        expect(limiter.size).toBe(0);
         expect(limiter.limit("key")).toBe(second);
     });
 
@@ -120,7 +116,7 @@ describe("QuotaLimiter", () => {
 
         vi.advanceTimersByTime(2 * second);
         await expect(wrapped(5)).resolves.toBe(10);
-        expect(limiter.has("k")).toBe(false);
+        expect(limiter.size).toBe(0);
 
         limiter.limit("k", 2 * second);
         vi.advanceTimersByTime(2 * second);
@@ -134,7 +130,7 @@ describe("QuotaLimiter", () => {
         expect(limiter.limit("k")).toBe(4 * second);
     });
 
-    test("supports prune, reset, removeItem, clear, and periodic sweep cleanup", () => {
+    test("prunes and resets limits, expires retained state, and acquires groups together", () => {
         const limiter = new QuotaLimiter({
             fallbackDelay: second,
             maxFallbackDelay: 2 * second,
@@ -146,11 +142,11 @@ describe("QuotaLimiter", () => {
 
         vi.advanceTimersByTime(second);
         limiter.prune("a");
-        expect(limiter.has("a")).toBe(false);
-        expect(limiter.has("b")).toBe(true);
+        expect(limiter.size).toBe(1);
+        expect(limiter.getActive("b")).toMatchObject({ hits: 1 });
 
-        expect(limiter.removeItem("b")).toMatchObject({ hits: 1 });
-        expect(limiter.removeItem("missing")).toBeNull();
+        expect(limiter.reset("b")).toBe(true);
+        expect(limiter.reset("missing")).toBe(false);
 
         limiter.limit("c", second);
         expect(limiter.reset("c")).toBe(true);
@@ -160,7 +156,7 @@ describe("QuotaLimiter", () => {
 
         limiter.limit("swept", second);
         vi.advanceTimersByTime(4 * second);
-        expect(limiter.has("swept")).toBe(false);
+        expect(limiter.size).toBe(0);
 
         limiter.limit("account", 2 * second);
         limiter.limit("model", 5 * second);
@@ -169,14 +165,13 @@ describe("QuotaLimiter", () => {
 
         vi.advanceTimersByTime(2 * second);
         expect(limiter.acquireAll(["account", "model"])).toBeNull();
-        expect(limiter.findItem("account").probing).toBe(false);
+        expect(limiter.canRequest("account")).toBe(true);
 
         vi.advanceTimersByTime(3 * second);
         const releaseAll = limiter.acquireAll(["account", "model"]);
         expect(typeof releaseAll).toBe("function");
         releaseAll(true);
-        expect(limiter.has("account")).toBe(false);
-        expect(limiter.has("model")).toBe(false);
+        expect(limiter.size).toBe(0);
 
         limiter.destroy();
     });

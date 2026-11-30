@@ -145,7 +145,7 @@ class AIManager extends Manager {
             return null;
         }
 
-        return this.conversations.findItem(msgId);
+        return this.conversations.get(msgId) ?? null;
     }
 
     saveConversation(msgId, conversation) {
@@ -153,7 +153,8 @@ class AIManager extends Manager {
             return false;
         }
 
-        return this.conversations.setItem(msgId, conversation);
+        this.conversations.set(msgId, conversation);
+        return true;
     }
 
     async ask(question, request, options) {

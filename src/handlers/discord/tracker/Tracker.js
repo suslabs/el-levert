@@ -2,32 +2,44 @@ import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import TimedStore from "../../../util/misc/TimedStore.js";
 
 import HandlerError from "../../../errors/HandlerError.js";
 
-class Tracker extends TimedStore {
+class Tracker {
     static itemName = "";
     static listNames = {};
 
-    constructor(enabled = true, options) {
-        options = ObjectUtil.guaranteeObject(options);
-        super(options);
-
+    constructor(enabled = true, store = new Map()) {
         if (!this.constructor._ready) {
-            this.destroy();
             throw new HandlerError("Tracker static initializer hasn't been run");
         }
 
         this.enableTracking = enabled;
+        this._store = store;
     }
 
-    findItem(id) {
+    get size() {
+        return this._store.size;
+    }
+
+    entries() {
+        return this._store.entries();
+    }
+
+    keys() {
+        return this._store.keys();
+    }
+
+    has(item) {
+        return this.enableTracking && this._store.has(this.constructor._getId(item));
+    }
+
+    findItem(item) {
         if (!this.enableTracking) {
             return null;
         }
 
-        return super.findItem(id);
+        return this._store.get(this.constructor._getId(item)) ?? null;
     }
 
     addItem(item) {
@@ -38,7 +50,23 @@ class Tracker extends TimedStore {
         }
 
         item = TypeTester.isObject(item) ? item : { id };
-        return this.setItem(id, item, item.timeout ?? this.ttl, item.timestamp);
+        this._storeItem(id, item);
+        return true;
+    }
+
+    removeItem(item) {
+        if (!this.enableTracking) {
+            return null;
+        }
+
+        const id = this.constructor._getId(item),
+            stored = this._store.get(id);
+
+        if (typeof stored === "undefined") {
+            return null;
+        }
+
+        return this._store.delete(id) ? stored : null;
     }
 
     clear() {
@@ -46,7 +74,8 @@ class Tracker extends TimedStore {
             return false;
         }
 
-        return super.clear();
+        this._store.clear();
+        return true;
     }
 
     withItem(id, callback) {
@@ -121,6 +150,10 @@ class Tracker extends TimedStore {
     }
 
     static _ready = false;
+
+    static _getId(item) {
+        return TypeTester.isObject(item) ? (item.id ?? item) : item;
+    }
 
     static _createData(triggerId) {
         return {
@@ -350,6 +383,10 @@ class Tracker extends TimedStore {
         return null;
     }
 
+    _storeItem(id, item) {
+        this._store.set(id, item);
+    }
+
     _getOrCreate(triggerId) {
         let data = this._getData(triggerId);
 
@@ -358,7 +395,7 @@ class Tracker extends TimedStore {
         }
 
         data = this.constructor._createData(triggerId);
-        this.setItem(triggerId, data);
+        this._storeItem(triggerId, data);
 
         return data;
     }

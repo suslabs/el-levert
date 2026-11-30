@@ -83,7 +83,7 @@ class InteractionHandler extends MessageHandler {
         try {
             const handled = await session.view.handleInteraction(commandContext);
             if (handled) {
-                this.tracker.touch(session.id, session.timeout);
+                this.tracker.refreshItem(session);
             }
 
             return handled;
