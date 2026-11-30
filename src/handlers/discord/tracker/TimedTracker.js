@@ -11,27 +11,6 @@ class TimedTracker extends Tracker {
         super(true, { ...options, ttl: options.ttl ?? sweepInterval, sweepInterval });
     }
 
-    static _sweepFunc(itemName) {
-        const cap = Util.capitalize(itemName);
-
-        const func = function sweepItems() {
-            return this.sweepItems();
-        };
-
-        return {
-            propName: `_sweep${cap}s`,
-            desc: { value: func }
-        };
-    }
-
-    static _registerItemFuncs() {
-        super._registerItemFuncs();
-
-        if (Util.nonemptyString(this.itemName)) {
-            this._registerFunc(this._sweepFunc, this.itemName);
-        }
-    }
-
     _onSweepError(err) {
         getLogger().error(`Error while sweeping ${this.constructor.itemName}s:`, err);
     }

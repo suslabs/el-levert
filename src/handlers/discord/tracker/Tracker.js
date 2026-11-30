@@ -19,9 +19,7 @@ class Tracker extends TimedStore {
             throw new HandlerError("Tracker static initializer hasn't been run");
         }
 
-        this.enabled = enabled;
         this.enableTracking = enabled;
-        this.options = options;
     }
 
     findItem(id) {
