@@ -201,12 +201,9 @@ describe("AISession tool requests", () => {
         loadQuest();
 
         const command = getCommand(runtime, "a");
-        const reply = { id: "answer-1" };
-        const handler = {
-            contextReply: vi.fn().mockResolvedValue(reply),
-            editFromContext: vi.fn().mockResolvedValue(reply)
-        };
-        const ctx = createDiscordCommandContext(command, "What's next after iron?", { handler });
+        const ctx = createDiscordCommandContext(command, "What's next after iron?", {
+            handler: runtime.client.commandHandler
+        });
         await command.handler(ctx);
 
         expect(requests[1].toolConfig.functionCallingConfig).toEqual({ mode: "AUTO" });
@@ -214,8 +211,9 @@ describe("AISession tool requests", () => {
         expect(requests[2].contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
             expect.objectContaining({ id: "1", title: "Steel Age" })
         ]);
-        const [_, payload] = handler.editFromContext.mock.lastCall;
-        expect(payload.embeds[0].toJSON().description).toContain("Steel Age asks for steel.");
+        expect(ctx.getReply().embeds).toContainEqual(
+            expect.objectContaining({ description: expect.stringContaining("Steel Age asks for steel.") })
+        );
     });
 
     test("answers a normal quick question without forcing tools", async () => {

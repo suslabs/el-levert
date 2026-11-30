@@ -70,7 +70,7 @@ describe("ModelQuotas", () => {
         const streamProbe = quotas.acquire("model");
         streamProbe(true, true);
 
-        expect(quotas.has("model")).toBe(false);
+        expect(quotas.getActive("model")).toBeNull();
         expect(quotas.limit("model", null, 503, true)).toBe(second);
     });
 });
