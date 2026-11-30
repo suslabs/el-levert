@@ -379,7 +379,7 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel),
+            const current = await this._requireStoredGroup(tx, group.name),
                 res = await tx.add(current, user);
 
             if (res.changes > 0) {
@@ -406,7 +406,7 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel),
+            const current = await this._requireStoredGroup(tx, group.name),
                 res = await tx.remove(current, user),
                 removed = res.changes > 0;
 
@@ -504,7 +504,7 @@ class PermissionManager extends DBManager {
         }
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel);
+            const current = await this._requireStoredGroup(tx, group.name);
 
             const revisions = this._revisionOptions(options);
 
@@ -559,7 +559,7 @@ class PermissionManager extends DBManager {
         }
 
         const updated = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel);
+            const current = await this._requireStoredGroup(tx, group.name);
 
             if (newName !== null && newName === current.name) {
                 throw new PermissionError("Can't update group with the same name", current.name);
@@ -785,16 +785,14 @@ class PermissionManager extends DBManager {
         });
     }
 
-    async _findWritableGroup(tx, group, actorLevel) {
-        const current = await tx.fetchGroup(group.name);
+    async _requireStoredGroup(tx, name) {
+        const group = await tx.fetchGroup(name);
 
-        if (current === null) {
-            throw new PermissionError("Group doesn't exist", group.name);
-        } else if (actorLevel != null && !this.canManageLevel(actorLevel, current.level)) {
-            throw new PermissionError("Group level is higher than or equal to your own", current.level);
+        if (group === null) {
+            throw new PermissionError("Group doesn't exist", name);
         }
 
-        return current;
+        return group;
     }
 
     async _writeGroup(before, after, tx, options) {

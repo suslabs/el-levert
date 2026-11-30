@@ -142,7 +142,6 @@ describe("PermissionManager", () => {
         await manager.updateGroup(stale, null, 4, true);
         await manager.add(stale, "123", true);
 
-        await expect(manager.remove(stale, "123", false, { actorLevel: 4 })).rejects.toThrow("higher than or equal");
         await expect(manager.updateGroup(stale, null, 4, true)).rejects.toThrow("same level");
 
         const renamed = await manager.updateGroup(stale, "guides", null, true);
