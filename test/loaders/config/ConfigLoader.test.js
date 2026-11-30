@@ -9,6 +9,17 @@ import config from "../../../config/config.json" assert { type: "json" };
 import configSchema from "../../../src/config/schemas/config.schema.json" assert { type: "json" };
 
 describe("ConfigLoader", () => {
+    test("enables the shipped shared bridge format when a bot is configured", () => {
+        const loader = new ConfigLoader(null);
+        const data = structuredClone(config);
+        data.bridgeBotIds = ["bridge"];
+        loader.data = data;
+        loader._modify();
+
+        expect(data.useBridgeBot).toBe(true);
+        expect(data.bridgeBotExp.source).toContain("content1");
+    });
+
     test("clamps message limits and normalizes millisecond durations", () => {
         const loader = new ConfigLoader(null);
 
@@ -62,6 +73,19 @@ describe("ConfigLoader", () => {
         expect(config.otherTimeLimit).toBe(1200000);
         expect(config.reminderSendInterval).toBe(3000000);
         expect(config.maxFileSize).toBe(15 * Util.dataBytes.megabyte);
+    });
+
+    test("converts the configured interaction timeout while preserving zero", () => {
+        const loader = new ConfigLoader(null);
+        const second = Util.durationSeconds.second / Util.durationSeconds.milli;
+
+        loader.data = { interactionTimeout: config.interactionTimeout };
+        loader._modify();
+        expect(loader.data.interactionTimeout).toBe(config.interactionTimeout * second);
+
+        loader.data = { interactionTimeout: 0 };
+        loader._modify();
+        expect(loader.data.interactionTimeout).toBe(0);
     });
 
     test("clamps tag size, quota, and count limits while preserving -1 as unlimited", () => {
@@ -215,6 +239,8 @@ describe("ConfigLoader", () => {
             data => (data.maxTagSize.binary = 0),
             data => (data.maxQuota = 0),
             data => (data.maxTagCount = 0),
+            data => (data.reminderMsgLimit = 0),
+            data => (data.reminderMsgLimit = 3.5),
             data => (data.memLimit = 0),
             data => (data.ai.maxSteps = 0)
         ];

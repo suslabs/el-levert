@@ -84,7 +84,7 @@
         "clock": ":clock3:"
     },
     "bridgeBotIds": [],
-    "bridgeBotMessageFormat": "\\*{2}.+?:\\*{2}\\s",
+    "bridgeBotMessageFormat": "\\*{2}.+?:\\*{2}\\s(?<content>)",
     "vmHttp": {
         "maxUploadSize": 50,
         "maxDownloadSize": 50,

@@ -24,7 +24,6 @@ const DefaultConfig = Object.freeze({
         max: DiscordUtil.embedCharLimit
     },
     maxFileSize: {
-        base: 0,
         limit: true,
         round: true,
         mult: Util.dataBytes.megabyte
@@ -52,13 +51,11 @@ const DefaultConfig = Object.freeze({
         mult: 1 / Util.durationSeconds.milli
     },
     commandWaitTime: {
-        base: 0,
         limit: true,
         round: true,
         mult: 1 / Util.durationSeconds.milli
     },
     interactionTimeout: {
-        base: 1,
         min: 0,
         round: true,
         mult: 1 / Util.durationSeconds.milli
@@ -66,19 +63,16 @@ const DefaultConfig = Object.freeze({
 
     vmInspector: {
         connectTimeout: {
-            base: 0,
             limit: true,
             round: true,
             mult: 1 / Util.durationSeconds.milli
         },
         userConnectTimeout: {
-            base: 0,
             limit: true,
             round: true,
             mult: 1 / Util.durationSeconds.milli
         },
         userActionTimeout: {
-            base: 0,
             limit: true,
             round: true,
             mult: 1 / Util.durationSeconds.milli
@@ -87,24 +81,20 @@ const DefaultConfig = Object.freeze({
 
     vmHttp: {
         maxUploadSize: {
-            base: 0,
             limit: true,
             round: true,
             mult: Util.dataBytes.megabyte
         },
         maxDownloadSize: {
-            base: 0,
             limit: true,
             round: true,
             mult: Util.dataBytes.megabyte
         },
         maxRequests: {
-            base: 0,
             limit: true,
             round: true
         },
         rateLimitWindow: {
-            base: 0,
             limit: true,
             round: true,
             mult: 1 / Util.durationSeconds.milli

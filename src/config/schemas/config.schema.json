@@ -87,7 +87,8 @@
             "type": "number"
         },
         "reminderMsgLimit": {
-            "type": "number"
+            "type": "integer",
+            "minimum": 1
         },
         "reminderSendInterval": {
             "type": "number"
