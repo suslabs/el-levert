@@ -79,9 +79,7 @@ class TagChownCommand {
         }
 
         try {
-            await getClient().tagManager.chown(tag, find.user.id, false, {
-                actor: ctx.msg.author.id
-            });
+            await getClient().tagManager.chown(tag, find.user.id, false, this.parentCmd.getMutationOptions(ctx));
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;

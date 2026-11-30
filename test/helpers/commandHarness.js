@@ -98,7 +98,7 @@ async function addAdmin(runtime, userId = "admin-user", groupName = "admins", le
 }
 
 function addTag(runtime, name, body, owner = "user-1", meta = { type: "text" }, options = undefined) {
-    return runtime.client.tagManager.add(name, body, owner, meta, options);
+    return runtime.client.tagManager.add(name, body, owner, meta, false, options);
 }
 
 async function createInputDirectory(runtime, dirName, files) {

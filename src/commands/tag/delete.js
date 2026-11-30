@@ -59,9 +59,7 @@ class TagDeleteCommand {
         }
 
         try {
-            await getClient().tagManager.delete(tag, false, {
-                actor: ctx.msg.author.id
-            });
+            await getClient().tagManager.delete(tag, false, this.parentCmd.getMutationOptions(ctx));
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;

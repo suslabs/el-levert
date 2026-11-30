@@ -1135,10 +1135,17 @@ class TagManager extends DBManager {
     }
 
     async _mutateTag(name, change, options) {
+        options = ObjectUtil.guaranteeObject(options);
+        const requiredOwner = options.requiredOwner ?? null;
+
         const result = await this.tag_db.transactionImmediate(async tx => {
             const before = name === null ? null : await tx.fetch(name);
             if (name !== null && before === null) {
                 throw new TagError("Tag doesn't exist", name);
+            }
+
+            if (before !== null && requiredOwner !== null && before.owner !== requiredOwner) {
+                throw new TagError("Tag ownership changed before the update", name);
             }
 
             const after = await change(before, tx);

@@ -270,6 +270,13 @@ class TagCommand {
         return null;
     }
 
+    getMutationOptions(ctx) {
+        const actor = ctx.msg.author.id,
+            requiredOwner = getClient().permManager.allowed(ctx.perm, "mod") ? null : actor;
+
+        return { actor, requiredOwner };
+    }
+
     async handler(ctx) {
         if (Util.empty(ctx.argsText)) {
             return `${getEmoji("info")} ${this.getSubcmdHelp()} **tag_name** \`[tag_args]\``;
