@@ -379,10 +379,11 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         await this.perm_db.transactionImmediate(async tx => {
-            const res = await tx.add(group, user);
+            const current = await this._findWritableGroup(tx, group, options.actorLevel);
+            const res = await tx.add(current, user);
 
             if (res.changes > 0) {
-                await this.revisions.recordUserCreate(group, user, tx, this._revisionOptions(options));
+                await this.revisions.recordUserCreate(current, user, tx, this._revisionOptions(options));
             }
         });
 
@@ -405,11 +406,12 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const res = await tx.remove(group, user),
+            const current = await this._findWritableGroup(tx, group, options.actorLevel);
+            const res = await tx.remove(current, user),
                 removed = res.changes > 0;
 
             if (removed) {
-                await this.revisions.recordUserDelete(group, user, tx, this._revisionOptions(options));
+                await this.revisions.recordUserDelete(current, user, tx, this._revisionOptions(options));
             }
 
             return removed;
@@ -463,17 +465,21 @@ class PermissionManager extends DBManager {
             level = this.checkLevel(level, true, false);
         }
 
-        if (validate.checkExisting) {
-            const existingGroup = await getClient().permManager.fetchGroup(name);
-
-            if (existingGroup !== null) {
-                throw new PermissionError("Group already exists", existingGroup);
-            }
+        if (name === OwnerGroup.name) {
+            throw new PermissionError("The group name can't be the same as the owner group's", name);
         }
 
         const group = new Group({ name, level });
 
         await this.perm_db.transactionImmediate(async tx => {
+            if (validate.checkExisting) {
+                const existing = await tx.fetchGroup(group.name);
+
+                if (existing !== null) {
+                    throw new PermissionError("Group already exists", existing);
+                }
+            }
+
             const res = await tx.addGroup(group);
 
             if (res.changes > 0) {
@@ -497,26 +503,17 @@ class PermissionManager extends DBManager {
             this.checkName(group.name);
         }
 
-        await this.perm_db.transactionImmediate(async tx => {
-            const users = await tx.fetchUsersByGroup(group.name),
-                res = await tx.removeGroup(group),
-                removed = res.changes > 0;
+        const removed = await this.perm_db.transactionImmediate(async tx => {
+            const current = await this._findWritableGroup(tx, group, options.actorLevel);
+            const revisions = this._revisionOptions(options);
 
-            if (validate && !removed) {
-                throw new PermissionError("Group doesn't exist", group.name);
-            }
-
-            if (removed) {
-                for (const user of users) {
-                    await this.revisions.recordUserDelete(group, user, tx, this._revisionOptions(options));
-                }
-
-                await this.revisions.recordGroupDelete(group, tx, this._revisionOptions(options));
-            }
+            await this._writeGroup(current, null, tx, revisions);
+            await this.revisions.recordGroupDelete(current, tx, revisions);
+            return current;
         });
 
-        getLogger().info(`Removed group: "${group.name}"`);
-        return group;
+        getLogger().info(`Removed group: "${removed.name}"`);
+        return removed;
     }
 
     async updateGroup(group, newName, newLevel, validate, options) {
@@ -525,6 +522,8 @@ class PermissionManager extends DBManager {
 
         if (group === null) {
             throw new PermissionError("Group doesn't exist");
+        } else if (group.name === OwnerGroup.name) {
+            throw new PermissionError(`Can't update the "${OwnerGroup.name}" group`, group.name);
         }
 
         validate = ObjectUtil.getBooleanOptions(validate, false, {
@@ -537,64 +536,52 @@ class PermissionManager extends DBManager {
             this.checkName(group.name);
         }
 
-        if (newName !== null && group.name === newName) {
-            throw new PermissionError("Can't update group with the same name", group.name);
-        } else if (newLevel !== null && group.level === newLevel) {
-            throw new PermissionError("Can't update group with the same level", group.level);
+        newName ??= null;
+        newLevel ??= null;
+
+        if (newName === null && newLevel === null) {
+            throw new PermissionError("No group changes provided");
         }
 
-        let newGroup = new Group(group);
-
-        if (newName != null) {
-            if (validate.validateNew) {
+        if (validate.validateNew) {
+            if (newName !== null) {
                 newName = this.checkName(newName, true, false);
             }
 
-            if (validate.checkExisting) {
-                const existingGroup = await this.fetchGroup(newName);
-
-                if (existingGroup !== null) {
-                    throw new PermissionError("Group already exists", existingGroup);
-                }
-            }
-
-            newGroup.setName(newName);
-        }
-
-        if (newLevel != null) {
-            if (validate.validateNew) {
+            if (newLevel !== null) {
                 newLevel = this.checkLevel(newLevel, true, false);
             }
-
-            newGroup.setLevel(newLevel);
         }
 
-        await this.perm_db.transactionImmediate(async tx => {
-            const users = newName === null ? [] : await tx.fetchUsersByGroup(group.name),
-                res = await tx.updateGroup(group, newGroup),
-                updated = res.changes > 0;
+        if (newName === OwnerGroup.name) {
+            throw new PermissionError("The group name can't be the same as the owner group's", newName);
+        }
 
-            if (updated) {
-                getLogger().info(`Updated group: "${group.name}" with name: "${newName}", level: ${newLevel}`);
+        const updated = await this.perm_db.transactionImmediate(async tx => {
+            const current = await this._findWritableGroup(tx, group, options.actorLevel);
 
-                await this.revisions.recordGroupUpdate(group, newGroup, tx, this._revisionOptions(options));
-
-                if (newName !== null) {
-                    for (const user of users) {
-                        const renamedUser = new User({
-                            ...user.getData(),
-                            group: newName
-                        });
-
-                        await this.revisions.recordUserUpdate(user, renamedUser, tx, this._revisionOptions(options));
-                    }
-                }
-            } else if (validate.validateProvided) {
-                throw new PermissionError("Group doesn't exist", group.name);
+            if (newName === current.name) {
+                throw new PermissionError("Can't update group with the same name", current.name);
+            } else if (newLevel === current.level) {
+                throw new PermissionError("Can't update group with the same level", current.level);
             }
+
+            if (newName !== null && validate.checkExisting) {
+                const existing = await tx.fetchGroup(newName);
+                if (existing !== null) {
+                    throw new PermissionError("Group already exists", existing);
+                }
+            }
+
+            const next = new Group({ name: newName ?? current.name, level: newLevel ?? current.level });
+            const revisions = this._revisionOptions(options);
+            await this._writeGroup(current, next, tx, revisions);
+            await this.revisions.recordGroupUpdate(current, next, tx, revisions);
+            return next;
         });
 
-        return newGroup;
+        getLogger().info(`Updated group: "${group.name}" with name: "${updated.name}", level: ${updated.level}`);
+        return updated;
     }
 
     async listUsers(fetchUsernames = false) {
@@ -794,6 +781,47 @@ class PermissionManager extends DBManager {
         });
     }
 
+    async _findWritableGroup(tx, group, actorLevel) {
+        const current = await tx.fetchGroup(group.name);
+
+        if (current === null) {
+            throw new PermissionError("Group doesn't exist", group.name);
+        } else if (actorLevel != null && !this.canManageLevel(actorLevel, current.level)) {
+            throw new PermissionError("Group level is higher than or equal to your own", current.level);
+        }
+
+        return current;
+    }
+
+    async _writeGroup(before, after, tx, options) {
+        if (before === null) {
+            if (after !== null) {
+                await tx.addGroup(after);
+            }
+
+            return;
+        }
+
+        if (after === null) {
+            const users = await tx.fetchUsersByGroup(before.name);
+            await tx.removeGroup(before);
+
+            for (const user of users) {
+                await this.revisions.recordUserDelete(before, user, tx, options);
+            }
+        } else if (before.name !== after.name) {
+            const users = await tx.fetchUsersByGroup(before.name);
+            await tx.updateGroup(before, after);
+
+            for (const user of users) {
+                const renamed = new User({ ...user.getData(), group: after.name });
+                await this.revisions.recordUserUpdate(user, renamed, tx, options);
+            }
+        } else {
+            await tx.updateGroup(before, after);
+        }
+    }
+
     _getRevertedEntity(subject, target, previous, tx) {
         if (target.operation === RevisionOperationTypes.create && previous === null) {
             return null;
@@ -810,51 +838,11 @@ class PermissionManager extends DBManager {
 
     async _revertGroup(subject, restored, tx, options) {
         const current = await tx.fetchGroup(subject.key.name);
-
-        if (restored === null) {
-            if (current !== null) {
-                const users = await tx.fetchUsersByGroup(current.name),
-                    res = await tx.removeGroup(current);
-
-                if (res.changes > 0) {
-                    for (const user of users) {
-                        await this.revisions.recordUserDelete(current, user, tx, options);
-                    }
-                }
-            }
-
-            return {
-                before: current?.getData() ?? null,
-                after: null
-            };
-        }
-
-        if (current === null) {
-            await tx.addGroup(restored);
-
-            return {
-                before: null,
-                after: restored.getData()
-            };
-        }
-
-        const users = restored.name === current.name ? [] : await tx.fetchUsersByGroup(current.name);
-        await tx.updateGroup(current, restored);
-
-        if (restored.name !== current.name) {
-            for (const user of users) {
-                const renamedUser = new User({
-                    ...user.getData(),
-                    group: restored.name
-                });
-
-                await this.revisions.recordUserUpdate(user, renamedUser, tx, options);
-            }
-        }
+        await this._writeGroup(current, restored, tx, options);
 
         return {
-            before: current.getData(),
-            after: restored.getData()
+            before: current?.getData() ?? null,
+            after: restored?.getData() ?? null
         };
     }
 

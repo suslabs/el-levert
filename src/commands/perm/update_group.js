@@ -129,7 +129,8 @@ class PermUpdateGroupCommand {
                     validateNew: false
                 },
                 {
-                    actor: ctx.msg.author.id
+                    actor: ctx.msg.author.id,
+                    actorLevel: ctx.perm
                 }
             );
         } catch (err) {

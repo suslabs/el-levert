@@ -73,7 +73,8 @@ class PermAddCommand {
 
         try {
             await getClient().permManager.add(group, find.user.id, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.msg.author.id,
+                actorLevel: ctx.perm
             });
         } catch (err) {
             if (err.name !== "PermissionError") {

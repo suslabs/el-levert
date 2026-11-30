@@ -54,7 +54,8 @@ class PermRemoveGroupCommand {
 
         try {
             await getClient().permManager.removeGroup(group, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.msg.author.id,
+                actorLevel: ctx.perm
             });
         } catch (err) {
             if (err.name !== "PermissionError") {
