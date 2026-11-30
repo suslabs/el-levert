@@ -560,9 +560,9 @@ class PermissionManager extends DBManager {
         const updated = await this.perm_db.transactionImmediate(async tx => {
             const current = await this._findWritableGroup(tx, group, options.actorLevel);
 
-            if (newName === current.name) {
+            if (newName !== null && newName === current.name) {
                 throw new PermissionError("Can't update group with the same name", current.name);
-            } else if (newLevel === current.level) {
+            } else if (newLevel !== null && newLevel === current.level) {
                 throw new PermissionError("Can't update group with the same level", current.level);
             }
 
