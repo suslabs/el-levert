@@ -14,7 +14,6 @@ import Handlers from "./handlers/index.js";
 import VMs from "./vm/index.js";
 
 import wrapEvent from "./client/wrapEvent.js";
-import executeAllHandlers from "./client/executeAllHandlers.js";
 import { registerGlobalErrorHandler, removeGlobalErrorHandler } from "./client/GlobalErrorHandler.js";
 
 import MessageDispatcher from "./client/MessageDispatcher.js";
@@ -528,14 +527,12 @@ class LevertClient extends DiscordClient {
     }
 
     _loadMessageDispatcher() {
-        this._executeAllHandlers = executeAllHandlers.bind(undefined, this);
         this.messageDispatcher = new MessageDispatcher(this);
 
         this.logger.info("Loaded MessageDispatcher.");
     }
 
     _unloadMessageDispatcher() {
-        delete this._executeAllHandlers;
         delete this.messageDispatcher;
 
         this.logger.info("Unloaded MessageDispatcher.");
