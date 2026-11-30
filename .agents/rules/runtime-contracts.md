@@ -13,5 +13,7 @@ version: 1.0.0
 - Use the repository's specific error classes; do not throw generic `Error`. Avoid silent fallbacks that hide invalid state. `Command.prototype.executeInteraction` must throw `CommandError` when no interaction handler is defined.
 - In Discord commands, assume Discord runtime; do not check `isDiscord`. In command files (`src/commands/**`), normal inclusion/exclusion rules do not apply: only things which need to be used from the outside or from child classes belong on the class (e.g. shared parent-command behavior reused via `this.parentCmd`), and all other helpers belong outside at module scope (or in utility modules for general reuse).
 - Validate external input where it enters the system. Pass the validated representation to downstream handlers. Keep domain-specific checks with the code that interprets that input.
+- Normalize optional argument objects at entry and apply defaults once. Subsequent code reads the guaranteed options object directly. Reserve optional chaining for actual optional values inside it. Reuse the established owner for repeated preparation, dispatch, and response resolution.
+- Keep permission decisions at their policy boundary. Pass audit attribution to persistence separately from authorization. Preserve the distinction between invoking author, interaction actor, and session owner.
 - Call `getLogger()` where logging occurs. Do not store its result in a local variable or field.
 - Do not set embed titles. Message `content` is the header; follow existing title-free embed patterns.

@@ -7,6 +7,9 @@ version: 1.0.0
 
 # Architecture
 
+- Walk the affected class and call trees before designing. Follow base types, subclasses, composed dependencies, registries, generated methods, lifecycle hooks, entry points, and consumers. Inspect the actual construction and dispatch sites. Establish what owns each state transition and why each layer exists before moving or deleting anything.
+- Inherit for a real subtype with the same contract and lifecycle. Compose storage, transport, rendering, and child components as capabilities. A `TimedStore` is a collection, standard trackers use a `Map`, and timed trackers and limiters own a `TimedStore`. Identity normalization and domain policy stay with their owners. The interaction handler is a handler, shared Discord delivery is a service, and detail views compose pagination and pickers.
+- Preserve established template methods, subclass hooks, generated domain operations, and genuinely distinct state. Review a generated operation in its family and lifecycle before calling it dead. Keep synchronous lifecycle stages synchronous where the concrete stages are synchronous.
 - Fix root causes. Do not add workarounds, duplicate logic, dead code, compatibility layers, or aliases. Keep one source of truth for each concept; do not create parallel state, calculations, validation, or behavior. When changing an API or pattern, update every caller and remove obsolete paths.
 - Do not stop at the smallest patch when the affected design is flawed. Replace the affected path with a coherent design, migrate its callers and persisted representation, and remove the obsolete implementation. Keep the scope centered on that subsystem, but complete the required refactor instead of treating broken existing code as legacy to preserve.
 - Never move helpers, classes, or abstractions mechanically. Judge every function and utility by actual semantic ownership and coupling before relocating or merging it.
