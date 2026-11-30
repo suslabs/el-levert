@@ -13,12 +13,18 @@ class AIPrompt {
     static nothingFoundNote =
         "Nothing your tools returned so far answers this: every search came back empty or failed. Don't answer from memory and don't guess names, dates or facts. Try another tool if one fits; otherwise say plainly that you couldn't find it, and mention any search that failed.";
 
+    static formatModpack(modpack) {
+        return modpack === null
+            ? "none set up for this server"
+            : `${modpack.label} (modes: ${modpack.modes.join(", ")})`;
+    }
+
     constructor(instructions) {
         this.instructions = instructions;
     }
 
-    build(request, toolNames, effort) {
-        const lines = AIPrompt._runtimeLines(request, toolNames, effort);
+    build(request, modpack, toolNames, effort) {
+        const lines = AIPrompt._runtimeLines(request, modpack, toolNames, effort);
         return `${this.instructions}\n\n## RUNTIME CONTEXT\n${lines.join("\n")}`;
     }
 
@@ -79,36 +85,19 @@ class AIPrompt {
         return notes.join("\n");
     }
 
-    static _formatQuestbooks() {
-        const manager = getClient().questbookManager;
-
-        if (typeof manager === "undefined") {
-            return "";
-        }
-
-        return manager.names.map(name => `${name} (${manager.get(name).title})`).join(", ");
-    }
-
-    static _runtimeLines(request, toolNames, effort) {
+    static _runtimeLines(request, modpack, toolNames, effort) {
         const author = request.author;
 
-        const lines = [
+        return [
             `- Current date/time (UTC): ${new Date().toISOString()}`,
             `- Available tools: ${toolNames.join(", ")}`,
             request.guild === null ? "- Location: direct messages" : "- Location: a Discord server",
             `- Channel: ${channelMention(request.channel.id)}`,
             `- Asking user mention: ${userMention(author.id)}`,
             `- Command prefix: ${getConfig().cmdPrefix}`,
-            `- Effort: ${effort}`
+            `- Effort: ${effort}`,
+            `- Modpack: ${AIPrompt.formatModpack(modpack)}`
         ];
-
-        const questbooks = AIPrompt._formatQuestbooks();
-
-        if (!Util.empty(questbooks)) {
-            lines.push(`- Questbooks: ${questbooks}`);
-        }
-
-        return lines;
     }
 
     static _formatAttachments(items, urls) {

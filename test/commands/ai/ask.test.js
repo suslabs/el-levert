@@ -12,6 +12,8 @@ import {
     getCommand
 } from "../../helpers/commandHarness.js";
 
+import AIRequest from "../../../src/structures/ai/AIRequest.js";
+
 import Util from "../../../src/util/Util.js";
 
 const streamPath = model => `/v1beta/models/${model}:streamGenerateContent`,
@@ -136,20 +138,14 @@ async function setup(script, options = {}) {
     return bodies;
 }
 
-async function loadSources(definitions) {
-    const { default: AISourceRegistry } = await import("../../../src/ai/sources/AISourceRegistry.js");
+async function loadModpack(pack) {
+    const { default: ModpackManager } = await import("../../../src/managers/misc/ModpackManager.js");
 
-    const manager = runtime.client.aiManager;
+    runtime.client.modpackManager = new ModpackManager(true, {
+        nfu: { title: "Test Pack", guilds: ["guild-1"], modes: ["normal", "expert"], ...pack }
+    });
 
-    manager.sources = new AISourceRegistry(manager.http, manager.requestTimeout);
-    await manager.sources.load(definitions);
-}
-
-async function loadQuestbooks(configs) {
-    const { default: QuestbookManager } = await import("../../../src/managers/misc/QuestbookManager.js");
-
-    runtime.client.questbookManager = new QuestbookManager(true, configs);
-    await runtime.client.questbookManager.load();
+    await runtime.client.modpackManager.load();
 }
 
 function createSentMessage(id) {
@@ -1724,12 +1720,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         const history = [
             { role: "user", text: "make the stabilized miner" },
@@ -1737,20 +1728,9 @@ describe("a command", () => {
         ];
 
         const ctx = createAskContext("does it differ in normal mode?", createRecorder()),
-            request = {
-                author: ctx.author,
-                member: null,
-                channel: ctx.channel,
-                guild: null,
-                msg: null,
-                replyMsg: null
-            };
+            request = new AIRequest({ author: ctx.author, channel: ctx.channel, guild: ctx.guild });
 
-        await runtime.client.aiManager.ask(
-            "does it differ in normal mode?",
-            { ...request, scriptValues: {} },
-            { history }
-        );
+        await runtime.client.aiManager.ask("does it differ in normal mode?", request, { history });
 
         expect(script).toEqual([]);
         expect(searches).toEqual(["normal", "expert"]);
@@ -1776,12 +1756,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         await getCommand(runtime, "a").handler(createAskContext("loop please", createRecorder()));
 
@@ -1854,12 +1829,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot`, mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot` } });
 
         await getCommand(runtime, "a").handler(createAskContext("signalum ebf recipe", createRecorder()));
 
@@ -1907,9 +1877,7 @@ describe("a command", () => {
                 }
             }
         });
-        await loadSources({
-            codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`], mode: "normal" } }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("how do i craft pex and crack lex", recorder));
@@ -1964,7 +1932,7 @@ describe("a command", () => {
                 }
             }
         });
-        await loadSources({ codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`] } } });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext(question, recorder));
@@ -2029,9 +1997,7 @@ describe("a command", () => {
                 }
             }
         );
-        await loadSources({
-            codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`], mode: "normal" } }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(
@@ -2097,12 +2063,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         await getCommand(runtime, "a").handler(
             createAskContext(
@@ -2186,12 +2147,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot`, mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot` } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("how do I make stabilized micro miners", recorder));
@@ -2268,14 +2224,10 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: {
-                    searchUrls: [`${server.url}/down`, `${server.url}/api/search`],
-                    shotUrl: `${server.url}/api/shot`,
-                    mode: "normal"
-                }
+        await loadModpack({
+            recipes: {
+                searchUrls: [`${server.url}/down`, `${server.url}/api/search`],
+                shotUrl: `${server.url}/api/shot`
             }
         });
 
@@ -2341,14 +2293,14 @@ describe("a command", () => {
 
         const script = [
             calls([call("search_quests", { query: "steel" })]),
-            calls([call("read_quest", { ids: ["1", "9"] })]),
+            calls([call("read_quest", { ids: ["2", "9"] })]),
             answer(["Do **Steel Age** next."]),
             extras([], ['Quest "Steel Age"'])
         ];
 
         const bodies = await setup(script, { routes: { "GET /quests.json": () => ({ json: questbook }) } });
 
-        await loadQuestbooks({ nfu: { title: "Test Pack", urls: { normal: `${server.url}/quests.json` } } });
+        await loadModpack({ questbook: { normal: `${server.url}/quests.json` } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("what's next after iron?", recorder));
@@ -2357,20 +2309,22 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(responseOf(1).questbook).toBe("Test Pack");
-        expect(bodies[0].body.systemInstruction.parts[0].text).toContain("- Questbooks: nfu (Test Pack)");
+        expect(bodies[0].body.systemInstruction.parts[0].text).toContain(
+            "- Modpack: Test Pack (modes: normal, expert)"
+        );
         expect(responseOf(1).quests.map(quest => [quest.id, quest.title, quest.chapter])).toEqual([
-            ["1", "Steel Age", "The Beginning"]
+            ["2", "Steel Age", "The Beginning"]
         ]);
 
         expect(responseOf(2).quests).toEqual([
             {
                 source: 'Quest "Steel Age"',
-                id: "1",
+                id: "2",
                 title: "Steel Age",
                 chapter: "The Beginning",
                 text: "Make steel in the EBF.",
                 tasks: ["retrieval: 16x gregtech:steel_ingot"],
-                prereqs: [{ id: "0", title: "Iron Age" }]
+                prereqs: [{ id: "1", title: "Iron Age" }]
             },
             { id: "9", error: "No quest with this ID." }
         ]);

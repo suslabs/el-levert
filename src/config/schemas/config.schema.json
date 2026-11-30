@@ -306,11 +306,6 @@
                     "type": "string",
                     "minLength": 1
                 },
-                "packName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
-                },
                 "promptsPath": {
                     "type": "string",
                     "minLength": 1
@@ -399,7 +394,6 @@
             "required": [
                 "name",
                 "icon",
-                "packName",
                 "promptsPath",
                 "endpoints",
                 "models",

@@ -69,7 +69,24 @@ const QuestbookParser = Object.freeze({
             .join("");
     },
 
-    parse: raw => {
+    _langLineRegex: /^([^#=\s][^=]*)=(.*)$/,
+    _langNewlineRegex: /%n/g,
+    _lineBreakRegex: /\r?\n/,
+    parseLang: text => {
+        const lang = new Map();
+
+        for (const line of String(text).split(QuestbookParser._lineBreakRegex)) {
+            const match = line.match(QuestbookParser._langLineRegex);
+
+            if (match !== null) {
+                lang.set(match[1].trim(), match[2].replace(QuestbookParser._langNewlineRegex, "\n"));
+            }
+        }
+
+        return lang;
+    },
+
+    parse: (raw, lang = null) => {
         const data = QuestbookParser._normalize(raw);
 
         if (!TypeTester.isObject(data) || !Array.isArray(data.questDatabase)) {
@@ -79,8 +96,8 @@ const QuestbookParser = Object.freeze({
         return {
             packName: data.questSettings?.betterquesting?.pack_name ?? null,
             packVersion: data.questSettings?.betterquesting?.pack_version ?? null,
-            quests: data.questDatabase.map(QuestbookParser._parseQuest),
-            lines: (data.questLines ?? []).map(QuestbookParser._parseLine)
+            quests: data.questDatabase.map(quest => QuestbookParser._parseQuest(quest, lang)),
+            lines: (data.questLines ?? []).map(line => QuestbookParser._parseLine(line, lang))
         };
     },
 
@@ -172,13 +189,17 @@ const QuestbookParser = Object.freeze({
         }));
     },
 
-    _parseQuest: quest => {
+    _translate: (value, lang) => {
+        return lang?.get(value) ?? value;
+    },
+
+    _parseQuest: (quest, lang) => {
         const props = QuestbookParser._getProps(quest);
 
         return {
             id: String(quest.questID),
-            name: QuestbookParser.stripFormatting(props.name),
-            desc: String(props.desc ?? ""),
+            name: QuestbookParser.stripFormatting(QuestbookParser._translate(props.name, lang)),
+            desc: String(QuestbookParser._translate(props.desc, lang) ?? ""),
             logic: props.questlogic ?? null,
             icon: TypeTester.isObject(props.icon) ? QuestbookParser._parseItem(props.icon) : null,
             main: props.ismain === 1,
@@ -189,13 +210,13 @@ const QuestbookParser = Object.freeze({
         };
     },
 
-    _parseLine: line => {
+    _parseLine: (line, lang) => {
         const props = QuestbookParser._getProps(line);
 
         return {
             id: String(line.lineID),
-            name: QuestbookParser.stripFormatting(props.name),
-            desc: QuestbookParser.stripFormatting(props.desc),
+            name: QuestbookParser.stripFormatting(QuestbookParser._translate(props.name, lang)),
+            desc: QuestbookParser.stripFormatting(QuestbookParser._translate(props.desc, lang)),
             order: line.order ?? 0,
             quests: (line.quests ?? []).map(entry => String(entry.id))
         };

@@ -1,22 +1,8 @@
 import { fileURLToPath } from "node:url";
 
 import AISourceTypes from "../structures/ai/AISourceTypes.js";
-import PackModes from "../structures/PackModes.js";
 
 const Sources = Object.freeze({
-    nomiCodex: {
-        type: AISourceTypes.recipes,
-        priority: 3,
-        options: {
-            searchUrls: [
-                "https://nomi-codex.vercel.app/api/search",
-                "https://nomicodex-search.cloudrender70.workers.dev/search"
-            ],
-            shotUrl: "https://nomi-codex.vercel.app/api/shot",
-            mode: PackModes.normal
-        }
-    },
-
     wikipedia: {
         type: AISourceTypes.wiki,
         priority: 1,

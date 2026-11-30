@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import NomiCodexClient from "../../../src/sources/NomiCodexClient.js";
-
 import Util from "../../../src/util/Util.js";
-import HTTPUtil from "../../../src/util/vm/HTTPUtil.js";
 
 import { cleanupRuntime, createCommandRuntime, getCommand } from "../../helpers/commandHarness.js";
 import { createDiscordMessage, defaultReplyValue } from "../../helpers/discordStubs.js";
@@ -33,10 +30,36 @@ function getParams(path) {
         .map(req => Object.fromEntries(new URLSearchParams(req.search)));
 }
 
-async function send(text) {
+function createRecipeRuntime(pack = {}) {
+    return createCommandRuntime({
+        loadHandlers: true,
+        modpacks: {
+            nfu: {
+                title: "NomiFactory CEu",
+                version: "1.7.7",
+                guilds: ["guild-1"],
+                modes: ["normal", "expert"],
+                recipes: {
+                    searchUrls: [`${server.url}/search`],
+                    shotUrl: `${server.url}/shot`,
+                    siteUrl: "https://sayaisha.github.io/NomiCodex"
+                },
+                ...pack
+            }
+        }
+    });
+}
+
+async function reloadRuntime(pack) {
+    await cleanupRuntime(runtime);
+    runtime = await createRecipeRuntime(pack);
+}
+
+async function send(text, guildId = "guild-1") {
     const replies = [];
 
     const msg = createDiscordMessage(text, {
+        guildId,
         reply: async data => {
             replies.push(data);
             return defaultReplyValue(data);
@@ -134,13 +157,7 @@ beforeEach(async () => {
         }
     });
 
-    runtime = await createCommandRuntime({ loadHandlers: true });
-
-    const http = HTTPUtil.createAxiosClient({ allowLocalhostRequests: true });
-    getCommand(runtime, "rp").source = new NomiCodexClient(http, {
-        searchUrls: [`${server.url}/search`],
-        shotUrl: `${server.url}/shot`
-    });
+    runtime = await createRecipeRuntime();
 });
 
 afterEach(async () => {
@@ -374,5 +391,36 @@ describe("rp command", () => {
         const dumped = await send("%rp steel --all");
         expect(dumped.content).toBe("**Steel Ingot**");
         expect(Util.first(dumped.embeds).description).toContain("`12` Blast Furnace");
+    });
+
+    test("only answers in servers set up for a modpack with recipes", async () => {
+        for (const guildId of ["guild-2", null]) {
+            const out = await send("%rp steel", guildId);
+            expect(Util.first(out.embeds).description).toBe(
+                ":information_source: Recipes aren't set up for this server."
+            );
+        }
+
+        expect(getParams("/search")).toEqual([]);
+    });
+
+    test("leaves expert mode out of packs that don't have it", async () => {
+        await reloadRuntime({ modes: ["normal"] });
+
+        const help = await send("%rp");
+        expect(Util.first(help.embeds).description).toContain(
+            "**Options**\n`--light` light card • `--list` always list"
+        );
+
+        const expert = await send("%rp steel --expert");
+        expect(Util.first(expert.embeds).footer.text).toBe("NomiFactory CEu 1.7.7 • normal mode");
+        expect(getParams("/search")).toEqual([{ q: "steel", mode: "normal" }]);
+    });
+
+    test("isn't loaded when no modpack has recipes", async () => {
+        await cleanupRuntime(runtime);
+        runtime = await createCommandRuntime({ modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } } });
+
+        expect(() => getCommand(runtime, "rp")).toThrow();
     });
 });

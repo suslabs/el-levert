@@ -151,6 +151,47 @@ If reactions are enabled, the file defines the bracket reactions and the word-tr
 }
 ```
 
+## Modpacks config
+
+`config/modpacks.json` sets up the modpacks the bot knows. Each pack lists the servers that use it, and in those servers `%rp` searches that pack's recipes and `%qb` searches its questbook. The AI assistant uses the same pack for recipe and quest lookups. Servers that aren't listed get neither command's data.
+
+```json
+{
+    "nfu": {
+        "title": "Nomifactory CEu",
+        "version": "1.7.7",
+        "guilds": ["123456789012345678"],
+        "modes": ["normal", "expert"],
+        "recipes": {
+            "searchUrls": ["https://nomi-codex.vercel.app/api/search"],
+            "shotUrl": "https://nomi-codex.vercel.app/api/shot",
+            "siteUrl": "https://sayaisha.github.io/NomiCodex"
+        },
+        "questbook": {
+            "normal": "https://example.com/normal/DefaultQuests.json",
+            "expert": "https://example.com/expert/DefaultQuests.json"
+        }
+    },
+    "susy": {
+        "title": "Supersymmetry",
+        "guilds": ["234567890123456789"],
+        "questbook": {
+            "repo": "SymmetricDevs/Supersymmetry",
+            "branch": "master-ceu",
+            "folder": "config/betterquesting/DefaultQuests",
+            "lang": "config/betterquesting/resources/supersymmetry/lang/en_us.lang"
+        }
+    }
+}
+```
+
+- `title` and `version` name the pack in replies and in the AI prompts.
+- `guilds` lists the server IDs that use the pack. A server can belong to only one pack.
+- `modes` lists the pack modes (`normal`, `expert`). It defaults to `["normal"]`. In packs without an expert mode, `--expert` is left out of the help and ignored.
+- `recipes` points at a recipe worker that answers the same search and card requests as NomiCodex. `searchUrls` are tried in order.
+- `questbook` sets where the quests come from: either a map of each mode to a BetterQuesting `DefaultQuests.json` file, or, for packs like Supersymmetry that keep their questbook as a folder of quest files, the GitHub `repo` (`owner/name`), `branch`, quest `folder` and the `lang` file the quest text comes from. Both are parsed the same way.
+- `recipes` and `questbook` are both optional. `%rp` and `%qb` are only loaded when at least one pack sets them up.
+
 ## Interface and feature notes
 
 - If `enableCliCommands` is off, the local CLI section in this README does not apply.
@@ -579,8 +620,8 @@ Examples:
 - `convert <value> <from_unit> <to_unit...>`: Converts compatible energy (`rf`, `eu`, `ae`, voltage-tier amps) and fluid (`mb`, `b`) rates and displays the conversion chain.
 - `cleanroomcalc` / `crc <width>x<height>x<length>`: Calculates required filter casings, plascrete, and construction blocks for a GregTech cleanroom of given dimensions (e.g. `5x5x5`, `9x7x9`).
 - `stoik <reactants> -> <products>`: Balances chemical equations and verifies reaction stoichiometry.
-- `questbook` / `qb <questbook> <quest name or id> [--expert]`: Shows a quest from a modpack questbook (e.g. `%qb nfu steel age`), with its requirements and the questbook version. When several quests match, lists them with a button for each, ten per page; clicking one opens it in place and **Back** returns to the list. Quests too long for an embed are sent as a file. Add `--expert` for the expert mode questbook. Running it without arguments lists the available questbooks.
-- `rp <item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]`: Looks up Nomifactory CEu recipes in NomiCodex. Use the buttons to browse pages and open recipe cards. Add a machine name to filter the recipes or use `--uses` to find recipes that consume the item. Use `--limit` to set the number of results per page or `--all` to export the full list.
+- `questbook` / `qb <quest name or id> [--expert]`: Shows a quest from this server's modpack questbook (e.g. `%qb steel age`), with its requirements and the questbook version. When several quests match, lists them with a button for each, ten per page; clicking one opens it in place and **Back** returns to the list. Quests too long for an embed are sent as a file. Add `--expert` for the expert mode questbook, in packs that have one.
+- `rp <item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]`: Looks up recipes for this server's modpack through its recipe worker (NomiCodex for Nomifactory CEu). Use the buttons to browse pages and open recipe cards. Add a machine name to filter the recipes or use `--uses` to find recipes that consume the item. Use `--limit` to set the number of results per page or `--all` to export the full list.
 
 ### 10. AI assistant: `a` / `ai` / `ask`
 
@@ -612,7 +653,7 @@ Usage:
 - Reply to an answer without a command to keep the conversation going.
 - There's a cooldown on how often you can ask. Admins and the bot owner skip it.
 
-Set `ai.packName` in `config/config.json` to name the modpack in the AI prompts. Prompt files can use `{{packName}}`. Recipe, questbook and documentation sources each supply their own data.
+The assistant answers recipe and quest questions from the modpack set up for the server it's asked in (see `config/modpacks.json`). In servers without a pack, and in direct messages, it doesn't offer those lookups.
 
 ### 11. Maintenance commands
 
@@ -868,7 +909,7 @@ First-time setup:
 1. Install a supported Node.js version.
 2. Run `npm install`.
 3. Provide bot credentials with either `config/auth.json`, `config/auth.env`, or the `LEVERET_TOKEN` and `LEVERET_OWNER` environment variables.
-4. Adjust `config/config.json` and `config/reactions.json` if needed.
+4. Adjust `config/config.json`, `config/reactions.json` and `config/modpacks.json` if needed.
 
 Starting the bot:
 

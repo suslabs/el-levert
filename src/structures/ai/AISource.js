@@ -1,5 +1,4 @@
 import BaseStructure from "../BaseStructure.js";
-import NomiCodexClient from "../../sources/NomiCodexClient.js";
 import WikiClient from "../../sources/WikiClient.js";
 import DocsLibrary from "../../sources/DocsLibrary.js";
 
@@ -40,8 +39,6 @@ class AISource extends BaseStructure {
 
     _createBackend(http) {
         switch (this.type) {
-            case AISourceTypes.recipes:
-                return new NomiCodexClient(http, this.options);
             case AISourceTypes.wiki:
                 return new WikiClient(http, this.options);
             case AISourceTypes.scriptDocs:

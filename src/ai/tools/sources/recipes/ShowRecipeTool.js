@@ -1,14 +1,13 @@
-import SourceTool from "../SourceTool.js";
+import RecipeTool from "./RecipeTool.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
-import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
 
 import Util from "../../../../util/Util.js";
 import ToolParams from "../../../../util/ai/ToolParams.js";
 
 import AIError from "../../../../errors/AIError.js";
 
-class ShowRecipeTool extends SourceTool {
+class ShowRecipeTool extends RecipeTool {
     static info = {
         name: "show_recipe",
         emoji: "🖼️",
@@ -27,8 +26,6 @@ class ShowRecipeTool extends SourceTool {
         )
     };
 
-    static sourceType = AISourceTypes.recipes;
-
     getStatus() {
         return "Rendering the recipe card";
     }
@@ -40,8 +37,9 @@ class ShowRecipeTool extends SourceTool {
             throw new AIError("itemId and a recipe idx from search_recipes are required");
         }
 
-        const card = await this.source.renderCard(itemId, args.idx, {
-            mode: this.source.getMode(session.resolveExpert(args.expert)),
+        const pack = session.modpack;
+
+        const card = await pack.recipes.renderCard(itemId, args.idx, pack.getMode(session.resolveExpert(args.expert)), {
             timeout: session.toolTimeout()
         });
 

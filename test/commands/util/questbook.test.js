@@ -50,59 +50,80 @@ const questbook = {
     "questSettings:10": { "betterquesting:10": { "pack_name:8": "Test Pack", "pack_version:3": 13 } }
 };
 
-async function setup() {
+async function setup(pack = {}) {
     server = await createHttpStubServer({ "GET /normal.json": () => ({ json: questbook }) });
 
     runtime = await createCommandRuntime({
         loadVMs: false,
         loadHandlers: true,
-        questbooks: { NFU: { title: "Test Pack", urls: { normal: `${server.url}/normal.json` } } }
+        modpacks: {
+            NFU: {
+                title: "Test Pack",
+                guilds: ["guild-1"],
+                questbook: { normal: `${server.url}/normal.json` },
+                ...pack
+            }
+        }
     });
 
     return getCommand(runtime, "questbook");
 }
 
+function inGuild(guildId) {
+    return { msg: createDiscordMessage("", { guildId }) };
+}
+
 describe("questbook command", () => {
-    test("lists the questbooks when arguments are missing", async () => {
+    test("shows the usage and the server's questbook when the query is missing", async () => {
         const command = await setup();
 
-        await expect(executeCommand(command, "")).resolves.toContain("`nfu` (Test Pack)");
-        await expect(executeCommand(command, "nfu")).resolves.toContain("`nfu` (Test Pack)");
+        await expect(executeCommand(command, "")).resolves.toContain("Questbook: Test Pack");
+    });
+
+    test("only answers in servers set up for a modpack with a questbook", async () => {
+        const command = await setup();
+
+        await expect(executeCommand(command, "steel age", inGuild("guild-2"))).resolves.toBe(
+            ":information_source: A questbook isn't set up for this server."
+        );
+        await expect(executeCommand(command, "steel age", inGuild(null))).resolves.toBe(
+            ":information_source: A questbook isn't set up for this server."
+        );
     });
 
     test("shows a quest by exact name or id with requirements in a field", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "NFU steel age");
+        const out = await executeCommand(command, "steel age");
         expect(out.content).toBeUndefined();
 
         expect(out.embeds[0].toJSON()).toEqual({
             author: { name: "Steel Age (The Beginning)" },
             description: "Make **steel** in the EBF.",
-            fields: [{ name: "Requires (AND)", value: "- **0**: Iron Age" }],
+            fields: [{ name: "Requires (AND)", value: "- **1**: Iron Age" }],
             footer: { text: "Test Pack questbook · v13" }
         });
 
-        const byId = await executeCommand(command, "nfu 1");
+        const byId = await executeCommand(command, "2");
         expect(byId.embeds[0].toJSON().author.name).toBe("Steel Age (The Beginning)");
     });
 
     test("lists matches with bullets and buttons that open each quest", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "nfu steel", { handler: runtime.client.commandHandler });
+        const out = await executeCommand(command, "steel", { handler: runtime.client.commandHandler });
 
-        expect(out.content).toBe(":information_source: Found **2** quests. Click one or use `%qb nfu <id>`:");
+        expect(out.content).toBe(":information_source: Found **2** quests. Click one or use `%qb <id>`:");
 
         const lines = out.embeds[0].toJSON().description.split("\n");
         expect([...lines].sort()).toEqual([
-            "- **1**: Steel Age (The Beginning)",
-            "- **2**: Stainless Steel (The Beginning)"
+            "- **2**: Steel Age (The Beginning)",
+            "- **3**: Stainless Steel (The Beginning)"
         ]);
         expect(out.embeds[0].toJSON().footer.text).toBe("Test Pack questbook · v13");
 
         const buttons = out.components.flatMap(row => row.toJSON().components);
-        expect(buttons.map(button => button.label).sort()).toEqual(["1", "2"]);
+        expect(buttons.map(button => button.label).sort()).toEqual(["2", "3"]);
 
         const click = (customId, userId) => {
             const interaction = {
@@ -124,13 +145,13 @@ describe("questbook command", () => {
         const labelOf = button => button.label,
             idOf = label => buttons.find(button => button.label === label).custom_id;
 
-        const other = click(idOf("2"), "someone-else");
+        const other = click(idOf("3"), "someone-else");
         await runtime.client.interactionHandler.execute(other);
 
         expect(other.payloads[0].ephemeral).toBe(true);
         expect(JSON.stringify(other.payloads[0].embeds)).toContain("Stainless Steel (The Beginning)");
 
-        const asker = click(idOf("2"), "user-1");
+        const asker = click(idOf("3"), "user-1");
         await runtime.client.interactionHandler.execute(asker);
 
         const [shown] = asker.payloads,
@@ -151,9 +172,9 @@ describe("questbook command", () => {
                 .flatMap(row => row.toJSON().components)
                 .map(labelOf)
                 .sort()
-        ).toEqual(["1", "2"]);
+        ).toEqual(["2", "3"]);
 
-        await expect(executeCommand(command, "nfu gap")).resolves.toContain("Found **no** quests matching **gap**.");
+        await expect(executeCommand(command, "gap")).resolves.toContain("Found **no** quests matching **gap**.");
     });
 
     test("paginates more than one page of matches and keeps the quest buttons", async () => {
@@ -176,17 +197,23 @@ describe("questbook command", () => {
         runtime = await createCommandRuntime({
             loadVMs: false,
             loadHandlers: true,
-            questbooks: { big: { title: "Big Pack", urls: { normal: `${server.url}/big.json` } } }
+            modpacks: {
+                big: {
+                    title: "Big Pack",
+                    guilds: ["guild-1"],
+                    questbook: { normal: `${server.url}/big.json` }
+                }
+            }
         });
 
         const replies = [];
 
         const msg = {
-            ...createDiscordMessage("%qb big furnace"),
+            ...createDiscordMessage("%qb furnace"),
             reply: async data => (replies.push(data), { id: "reply-1", edit: async () => {} })
         };
 
-        await executeCommand(getCommand(runtime, "questbook"), "big furnace", {
+        await executeCommand(getCommand(runtime, "questbook"), "furnace", {
             msg,
             handler: runtime.client.commandHandler
         });
@@ -234,7 +261,7 @@ describe("questbook command", () => {
     test("sends quests too long for an embed as a file with the title outside", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "nfu huge quest");
+        const out = await executeCommand(command, "huge quest");
 
         expect(out.content).toBe("**Huge Quest (The Beginning)**\nTest Pack questbook · v13");
         expect(out.embeds).toBeUndefined();
@@ -242,17 +269,148 @@ describe("questbook command", () => {
         expect(out.files[0].attachment.toString()).toMatch(/^# Huge Quest \(The Beginning\)\n\n\*\*Long\*\* text\./);
     });
 
-    test("reports unknown questbooks and missing modes", async () => {
+    test("numbers quests by the order of their ids so large ids become small numbers", async () => {
+        const quests = Object.fromEntries(
+            [708057531, 20, 952135, 81].map((id, i) => [`${i}:10`, quest(id, `Quest ${id}`, "Text.", [], {})])
+        );
+
+        const lines = {
+            "0:10": {
+                "lineID:3": 0,
+                "properties:10": { "betterquesting:10": { "name:8": "Space" } },
+                "quests:9": Object.fromEntries([708057531, 20, 952135, 81].map((id, i) => [`${i}:10`, { "id:3": id }]))
+            }
+        };
+
+        server = await createHttpStubServer({
+            "GET /ids.json": () => ({ json: { "questDatabase:9": quests, "questLines:9": lines } })
+        });
+
+        runtime = await createCommandRuntime({
+            loadVMs: false,
+            modpacks: { pack: { title: "Pack", guilds: ["guild-1"], questbook: { normal: `${server.url}/ids.json` } } }
+        });
+
+        const book = runtime.client.modpackManager.getForGuild("guild-1").questbook;
+
+        expect(["1", "2", "3", "4"].map(id => book.get(id, "normal").title)).toEqual([
+            "Quest 20",
+            "Quest 81",
+            "Quest 952135",
+            "Quest 708057531"
+        ]);
+        expect(book.get("708057531", "normal")).toBeNull();
+    });
+
+    test("ignores --expert in packs without an expert mode", async () => {
         const command = await setup();
 
-        await expect(executeCommand(command, "gtnh steel")).resolves.toContain('Unknown questbook "gtnh"');
-        await expect(executeCommand(command, "nfu steel --expert")).resolves.toContain(
-            "The Test Pack questbook has no expert mode"
+        const out = await executeCommand(command, "steel age --expert");
+        expect(out.embeds[0].toJSON().author.name).toBe("Steel Age (The Beginning)");
+    });
+
+    test("reports a questbook missing a mode the modpack has", async () => {
+        const command = await setup({ modes: ["normal", "expert"] });
+
+        await expect(executeCommand(command, "steel --expert")).resolves.toBe(
+            ":warning: The Test Pack questbook has no expert mode."
         );
     });
 
-    test("isn't loaded when no questbooks are configured", async () => {
-        runtime = await createCommandRuntime({ loadVMs: false });
+    test("loads a questbook split into BetterQuesting folder files from a repository", async () => {
+        const folder = "config/betterquesting/DefaultQuests",
+            raw = "/raw/owner/pack/main";
+
+        const questFile = (id, key, prereqs, tasks) => ({
+            json: {
+                "questID:3": id,
+                "preRequisites:11": prereqs,
+                "properties:10": { "betterquesting:10": { "name:8": `${key}.title`, "desc:8": `${key}.desc` } },
+                "tasks:9": tasks
+            }
+        });
+
+        server = await createHttpStubServer({
+            "GET /api/owner/pack/git/trees/main": () => ({
+                json: {
+                    tree: [
+                        { type: "blob", path: `${folder}/QuestLines/3.json` },
+                        { type: "blob", path: `${folder}/Quests/3/81.json` },
+                        { type: "blob", path: `${folder}/Quests/3/82.json` },
+                        { type: "blob", path: "README.md" }
+                    ]
+                }
+            }),
+            [`GET ${raw}/${folder}/QuestLines/3.json`]: () => ({
+                json: {
+                    "lineID:3": 3,
+                    "order:3": 3,
+                    "properties:10": { "betterquesting:10": { "name:8": "pack.ql.3.title" } },
+                    "quests:9": { "0:10": { "id:3": 81 }, "1:10": { "id:3": 82 } }
+                }
+            }),
+            [`GET ${raw}/${folder}/Quests/3/81.json`]: () =>
+                questFile(81, "pack.db.81", [82], {
+                    "0:10": {
+                        "taskID:8": "bq_standard:retrieval",
+                        "requiredItems:9": { "0:10": item("gregtech:meta_item_1", 173) }
+                    }
+                }),
+            [`GET ${raw}/${folder}/Quests/3/82.json`]: () => questFile(82, "pack.db.82", [], {}),
+            [`GET ${raw}/lang/en_us.lang`]: () => ({
+                body: [
+                    "# comment",
+                    "pack.ql.3.title=§b3 - Moving Mountains",
+                    "pack.db.81.title=You know what to do.",
+                    "pack.db.81.desc=Make the §6MV components§r.%nAll of them.",
+                    "pack.db.82.title=MV Age"
+                ].join("\n")
+            })
+        });
+
+        runtime = await createCommandRuntime({
+            loadVMs: false,
+            loadHandlers: true,
+            modpacks: {
+                susy: {
+                    title: "Supersymmetry",
+                    guilds: ["guild-1"],
+                    questbook: {
+                        repo: "owner/pack",
+                        branch: "main",
+                        folder,
+                        lang: "lang/en_us.lang",
+                        apiBase: `${server.url}/api`,
+                        rawBase: `${server.url}/raw`
+                    }
+                }
+            }
+        });
+
+        const command = getCommand(runtime, "questbook");
+
+        const out = await executeCommand(command, "1");
+        expect(out.embeds[0].toJSON()).toEqual({
+            author: { name: "You know what to do. (3 - Moving Mountains)" },
+            description: "Make the **MV components**.\nAll of them.",
+            fields: [{ name: "Requires (AND)", value: "- **2**: MV Age" }],
+            footer: { text: "Supersymmetry questbook" }
+        });
+
+        const quest = runtime.client.modpackManager.getForGuild("guild-1").questbook.get("1", "normal");
+        expect(quest.tasks).toEqual(["retrieval: 1x gregtech:meta_item_1:173"]);
+
+        await expect(executeCommand(command, "you know what")).resolves.toMatchObject({
+            embeds: [expect.anything()]
+        });
+    });
+
+    test("isn't loaded when no modpack has a questbook", async () => {
+        runtime = await createCommandRuntime({
+            loadVMs: false,
+            modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
+        });
+
         expect(() => getCommand(runtime, "questbook")).toThrow();
     });
 });

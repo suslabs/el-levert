@@ -95,7 +95,7 @@ class AIManager extends Manager {
             return;
         }
 
-        const prompts = await this._loadPrompts(aiConfig.promptsPath, aiConfig.packName);
+        const prompts = await this._loadPrompts(aiConfig.promptsPath);
 
         if (prompts === null) {
             this.enabled = false;
@@ -217,8 +217,8 @@ class AIManager extends Manager {
         return providers;
     }
 
-    async _loadPrompts(promptsPath, packName) {
-        const [prompts] = await new PromptLoader(promptsPath, getLogger(), { variables: { packName } }).load();
+    async _loadPrompts(promptsPath) {
+        const [prompts] = await new PromptLoader(promptsPath, getLogger()).load();
 
         const missing = AIManager.promptNames.filter(name => !Util.nonemptyString(prompts[name]));
 

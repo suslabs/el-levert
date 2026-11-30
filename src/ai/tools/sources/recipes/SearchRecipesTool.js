@@ -1,13 +1,13 @@
 import { bold, escapeMarkdown } from "discord.js";
 
-import SourceTool from "../SourceTool.js";
+import RecipeTool from "./RecipeTool.js";
 
-import NomiCodexClient from "../../../../sources/NomiCodexClient.js";
+import RecipeWorkerClient from "../../../../sources/RecipeWorkerClient.js";
 
 import { OverclockingValues } from "../../../../structures/OverclockingValues.js";
+import PackModes from "../../../../structures/PackModes.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
-import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
 
 import { getClient } from "../../../../LevertClient.js";
 
@@ -32,7 +32,7 @@ function toSeconds(ticks) {
     return ticks / OverclockingValues.ticksPerSecond;
 }
 
-class SearchRecipesTool extends SourceTool {
+class SearchRecipesTool extends RecipeTool {
     static info = {
         name: "search_recipes",
         emoji: "🧪",
@@ -55,8 +55,6 @@ class SearchRecipesTool extends SourceTool {
             ["query"]
         )
     };
-
-    static sourceType = AISourceTypes.recipes;
 
     static maxCalls = 4;
 
@@ -142,6 +140,8 @@ class SearchRecipesTool extends SourceTool {
     async execute(args, session) {
         const query = this.requireString(args, "query");
 
+        const pack = session.modpack;
+
         let expert = session.resolveExpert(args.expert);
 
         const uses = args.uses ?? false,
@@ -149,7 +149,7 @@ class SearchRecipesTool extends SourceTool {
 
         let { data, item, fluid } = await this._resolveItem(query, uses, session, expert);
 
-        if (item === null && typeof args.expert === "undefined" && !expert) {
+        if (item === null && typeof args.expert === "undefined" && !expert && pack.hasMode(PackModes.expert)) {
             const match = await this._resolveItem(query, uses, session, true);
 
             if (match.item !== null) {
@@ -180,7 +180,7 @@ class SearchRecipesTool extends SourceTool {
         }
 
         const out = {
-            mode: this.source.getMode(expert),
+            mode: pack.getMode(expert),
             item,
             machine,
             alternatives
@@ -280,7 +280,7 @@ class SearchRecipesTool extends SourceTool {
     }
 
     static _getItem(data, query) {
-        if (data.error === NomiCodexClient.notFoundError || data.item == null) {
+        if (data.error === RecipeWorkerClient.notFoundError || data.item == null) {
             return null;
         }
 
@@ -329,8 +329,9 @@ class SearchRecipesTool extends SourceTool {
     }
 
     async _search(query, uses, session, expert) {
-        return await this.source.search(query, {
-            mode: this.source.getMode(expert),
+        const pack = session.modpack;
+
+        return await pack.recipes.search(query, pack.getMode(expert), {
             uses,
             timeout: session.toolTimeout()
         });

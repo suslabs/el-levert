@@ -45,6 +45,7 @@ class AISession {
             timeLimit = Util.normalizeLimit(options.timeLimit ?? aiManager.timeLimit);
 
         this.request = request;
+        this.modpack = getClient().modpackManager?.getForGuild(request.guildId) ?? null;
 
         this.history = history;
         this.onProgress = onProgress;
@@ -113,7 +114,7 @@ class AISession {
             return await this._finish(null);
         }
 
-        const prompt = aiManager.prompt.build(this.request, aiManager.tools.getNames(this), this.effort);
+        const prompt = aiManager.prompt.build(this.request, this.modpack, aiManager.tools.getNames(this), this.effort);
         this.systemInstruction = { parts: [{ text: prompt }] };
 
         return await this._respond();

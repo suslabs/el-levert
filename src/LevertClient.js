@@ -96,11 +96,11 @@ class LevertClient extends DiscordClient {
 
         const config = configs.config ?? {},
             reactions = configs.reactions ?? {},
-            questbooks = configs.questbooks ?? {};
+            modpacks = configs.modpacks ?? {};
 
         this.config = config;
         this.reactions = reactions;
-        this.questbooks = questbooks;
+        this.modpacks = modpacks;
 
         this.setOptions({
             wrapEvents: this.config.wrapEvents,
@@ -606,9 +606,9 @@ class LevertClient extends DiscordClient {
                     }
                 ]
             },
-            questbookManager: {
-                enabled: !Util.empty(Object.keys(this.questbooks)),
-                args: [true, this.questbooks]
+            modpackManager: {
+                enabled: !Util.empty(Object.keys(this.modpacks)),
+                args: [true, this.modpacks]
             },
             aiManager: {
                 enabled: this.config.enableAI,

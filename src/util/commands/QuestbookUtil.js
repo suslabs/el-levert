@@ -1,4 +1,4 @@
-import { EmbedBuilder, escapeMarkdown, inlineCode } from "discord.js";
+import { EmbedBuilder, escapeMarkdown } from "discord.js";
 
 import PackModes from "../../structures/PackModes.js";
 
@@ -7,10 +7,6 @@ import DiscordUtil from "../DiscordUtil.js";
 
 const QuestbookUtil = Object.freeze({
     defaultLogic: "AND",
-
-    formatNames: manager => {
-        return manager.names.map(name => `${inlineCode(name)} (${manager.get(name).title})`).join(", ");
-    },
 
     findQuest: (book, mode, query) => {
         return book.get(query, mode) ?? book.findByTitle(query, mode);

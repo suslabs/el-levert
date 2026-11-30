@@ -24,7 +24,7 @@ class QuestSearchUtil {
             return QuestbookUtil.formatQuest(book, mode, Util.first(quests));
         }
 
-        const usage = inlineCode(`${getConfig().cmdPrefix}${QuestSearchUtil.commandName} ${book.name} <id>`);
+        const usage = inlineCode(`${getConfig().cmdPrefix}${QuestSearchUtil.commandName} <id>`);
 
         const header = `${getEmoji("info")} Found **${Util.formatNumber(quests.length)}** quests.`;
 

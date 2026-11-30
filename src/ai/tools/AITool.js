@@ -18,7 +18,7 @@ class AITool {
         "UtilError",
         "TagError",
         "VMError",
-        "QuestbookError",
+        "ModpackError",
         "OCError",
         "AxiosError"
     ]);

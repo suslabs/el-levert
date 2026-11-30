@@ -15,7 +15,6 @@ class SearchQuestsTool extends QuestTool {
         parameters: ToolParams.object(
             {
                 query: ToolParams.string("Search keywords."),
-                book: ToolParams.string("Questbook name from the runtime context (default: the first one)."),
                 limit: ToolParams.integer("Results, 1-10 (default 5)."),
                 expert: ToolParams.boolean("Use the expert (hard) mode questbook.")
             },
@@ -37,10 +36,13 @@ class SearchQuestsTool extends QuestTool {
     execute(args, session) {
         const query = this.requireString(args, "query");
 
-        const questbook = this.getQuestbook(args.book),
+        const pack = session.modpack,
+            questbook = pack.questbook;
+
+        const mode = pack.getMode(session.resolveExpert(args.expert)),
             limit = this.getLimit(args);
 
-        const quests = questbook.search(query, questbook.getMode(session.resolveExpert(args.expert)), limit);
+        const quests = questbook.search(query, mode, limit);
 
         return {
             query,
