@@ -31,6 +31,19 @@ class InteractionHandler extends Handler {
         return this.tracker.getSession(id);
     }
 
+    async runSessionAction(ctx, action, acknowledge) {
+        const { session, interaction } = ctx;
+
+        return await session.runAction(async () => {
+            if (this.getSession(session.id) !== session || !session.active) {
+                await this._replyExpired(interaction, ctx.deferredUpdate);
+                return false;
+            }
+
+            return await action();
+        }, acknowledge);
+    }
+
     async execute(interaction) {
         if (interaction == null) {
             return false;
@@ -53,13 +66,7 @@ class InteractionHandler extends Handler {
 
         if (session === null || !session.active) {
             if (!interaction.replied && !interaction.deferred) {
-                await this.delivery.replyToInteraction(
-                    interaction,
-                    `${getEmoji("warn")} This interaction has expired.`,
-                    {
-                        ephemeral: true
-                    }
-                );
+                await this._replyExpired(interaction);
             }
 
             return false;
@@ -75,7 +82,8 @@ class InteractionHandler extends Handler {
             interaction,
             componentId,
             delivery: this.delivery,
-            session
+            session,
+            handler: this
         });
 
         const commandContext = session.context.clone({ interactionContext });
@@ -112,6 +120,11 @@ class InteractionHandler extends Handler {
 
     unload() {
         this.tracker.destroy();
+    }
+
+    async _replyExpired(interaction, followUp = false) {
+        const content = `${getEmoji("warn")} This interaction has expired.`;
+        return await this.delivery.replyToInteraction(interaction, content, { ephemeral: true, followUp });
     }
 }
 

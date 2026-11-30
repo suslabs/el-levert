@@ -3,11 +3,12 @@ import InteractionModes from "./InteractionModes.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class InteractionContext {
-    constructor({ interaction, componentId, delivery, session }) {
+    constructor({ interaction, componentId, delivery, session, handler }) {
         this.interaction = interaction;
         this.componentId = componentId;
         this.delivery = delivery;
         this.session = session;
+        this.handler = handler;
         this.deferredUpdate = false;
     }
 
@@ -27,6 +28,10 @@ class InteractionContext {
         return this.isViewOwner || this.session.interactionMode === InteractionModes.anyone;
     }
 
+    async runAction(action, acknowledge = () => this.deferUpdate()) {
+        return await this.handler.runSessionAction(this, action, acknowledge);
+    }
+
     async reply(data, options) {
         return await this.delivery.replyToInteraction(this.interaction, data, options);
     }
@@ -41,6 +46,10 @@ class InteractionContext {
     }
 
     async deferUpdate() {
+        if (this.deferredUpdate) {
+            return;
+        }
+
         const response = await this.interaction.deferUpdate();
         this.deferredUpdate = true;
         return response;

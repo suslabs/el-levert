@@ -70,7 +70,7 @@ class ListDetail extends InteractiveView {
 
         switch (componentId.prefix) {
             case Picker.customIdPrefix:
-                return await this.picker.handleInteraction(ctx);
+                return await ctx.interactionContext.runAction(() => this.picker.handleInteraction(ctx));
             case ListDetail.customIdPrefix:
                 if (componentId.action === ListDetail.backAction && Util.empty(componentId.args)) {
                     return await this.paginator.refresh(this, ctx);

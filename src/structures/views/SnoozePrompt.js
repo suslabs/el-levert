@@ -73,13 +73,10 @@ class SnoozePrompt extends InteractiveView {
             return false;
         }
 
-        const snoozed = await getClient().reminderManager.snooze(interaction.user.id, this.reminder, duration);
-        await this.destroy(true);
-
-        const content = `${getEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
-        await ctx.reply(content, { ephemeral: true });
-
-        return true;
+        return await ctx.interactionContext.runAction(
+            () => this._snooze(ctx, duration),
+            () => ctx.deferReply({ ephemeral: true })
+        );
     }
 
     _renderRow() {
@@ -111,6 +108,17 @@ class SnoozePrompt extends InteractiveView {
             .setCustomId(this.buildCustomId(SnoozePrompt.modalAction))
             .setTitle("Snooze Reminder")
             .addComponents(new ActionRowBuilder().addComponents(input));
+    }
+
+    async _snooze(ctx, duration) {
+        const { user } = ctx.interactionContext;
+        const snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
+        await this.destroy(true);
+
+        const content = `${getEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
+        await ctx.reply(content, { ephemeral: true });
+
+        return true;
     }
 }
 

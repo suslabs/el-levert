@@ -58,7 +58,10 @@ class AIReplyControls {
 
         switch (componentId.action) {
             case AIReplyControls.cancelAction:
-                return Util.empty(componentId.args) && (await this._handleCancel(ctx));
+                return (
+                    Util.empty(componentId.args) &&
+                    (await ctx.interactionContext.runAction(() => this._handleCancel(ctx)))
+                );
             case AIReplyControls.followUpAction:
                 return Util.single(componentId.args) && (await this._handleFollowUp(ctx, Util.first(componentId.args)));
             default:
@@ -92,6 +95,17 @@ class AIReplyControls {
             return false;
         }
 
+        const { session } = ctx.interactionContext;
+
+        if (session.hasPendingAction) {
+            await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+            return true;
+        }
+
+        return await ctx.interactionContext.runAction(() => this._answerFollowUp(ctx, question));
+    }
+
+    async _answerFollowUp(ctx, question) {
         const nextReply = new this.reply.constructor(ctx, this.conversation);
 
         if (nextReply.replace) {

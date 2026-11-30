@@ -56,7 +56,7 @@ describe("reminder snooze command", () => {
         await expect(executeCommand(command, "snooze 5 10m", { msg })).resolves.toContain("doesn't exist");
     });
 
-    test("creates a valid session with clonable CommandContext and handles snooze button interactions", async () => {
+    test("binds a clonable context and consumes a reminder prompt only once", async () => {
         const reminder = await runtime.client.reminderManager.add(
             msg.author.id,
             Date.now() + minute,
@@ -70,20 +70,28 @@ describe("reminder snooze command", () => {
 
         expect(session.context).toBeInstanceOf(CommandContext);
         expect(session.message).toBe(sent);
-        const interaction = createDiscordInteraction(`snooze:5m:${session.id}`, {
+        const preset = createDiscordInteraction(prompt.buildCustomId("5m"), {
             user: msg.author,
             message: sent
         });
+        const duplicate = createDiscordInteraction(prompt.buildCustomId("15m"), { user: msg.author, message: sent });
 
-        const result = await runtime.client.interactionHandler.execute(interaction);
-        expect(result).toBe(true);
-        expect(interaction.calls).toEqual([
+        const handler = runtime.client.interactionHandler;
+        await expect(Promise.all([handler.execute(preset), handler.execute(duplicate)])).resolves.toEqual([
+            true,
+            false
+        ]);
+        expect(preset.calls).toEqual([
             [
                 "reply",
                 expect.objectContaining({ content: expect.stringContaining("Reminder snoozed until"), ephemeral: true })
             ]
         ]);
-        expect(interaction.calls[0][1].content).not.toContain("Clean room");
+        expect(duplicate.calls).toEqual([
+            ["deferReply", { ephemeral: true }],
+            ["editReply", expect.objectContaining({ content: expect.stringContaining("expired") })]
+        ]);
+        expect(preset.calls[0][1].content).not.toContain("Clean room");
         expect(session.active).toBe(false);
     });
 

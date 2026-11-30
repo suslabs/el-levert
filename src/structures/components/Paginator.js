@@ -210,11 +210,12 @@ class Paginator {
     }
 
     async refresh(view, ctx) {
-        return await this._updatePage(view, ctx, this.page);
+        return await ctx.interactionContext.runAction(() => this._updatePage(view, ctx, this.page));
     }
 
     async handleInteraction(view, ctx) {
-        const { componentId, interaction, canUpdateView } = ctx.interactionContext;
+        const interactionContext = ctx.interactionContext;
+        const { componentId, interaction } = interactionContext;
 
         if (!Util.empty(componentId.args)) {
             return false;
@@ -227,19 +228,7 @@ class Paginator {
             return true;
         }
 
-        const targetPage = Paginator._resolveInteractionTargetPage(interaction, action, this.page, this.totalPages);
-
-        if (targetPage === null) {
-            return false;
-        } else if (targetPage === this.page && canUpdateView) {
-            await ctx.deferUpdate();
-            return true;
-        } else if (!canUpdateView) {
-            await view.fork(ctx, { page: targetPage });
-            return true;
-        }
-
-        return await this._updatePage(view, ctx, targetPage);
+        return await interactionContext.runAction(() => this._navigate(view, ctx, action));
     }
 
     forkSpec(page = this.page) {
@@ -397,6 +386,23 @@ class Paginator {
         await view.update(ctx, frame.body, ...rows);
         this._commitPage(frame, activate);
         return true;
+    }
+
+    async _navigate(view, ctx, action) {
+        const { interaction, canUpdateView } = ctx.interactionContext,
+            targetPage = Paginator._resolveInteractionTargetPage(interaction, action, this.page, this.totalPages);
+
+        if (targetPage === null) {
+            return false;
+        } else if (targetPage === this.page && canUpdateView) {
+            await ctx.deferUpdate();
+            return true;
+        } else if (!canUpdateView) {
+            await view.fork(ctx, { page: targetPage });
+            return true;
+        }
+
+        return await this._updatePage(view, ctx, targetPage);
     }
 }
 

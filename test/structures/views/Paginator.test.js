@@ -49,6 +49,20 @@ function pageId(msg, action) {
     return buttonsOf(msg).find(button => ComponentSession.parseCustomId(button.custom_id).action === action).custom_id;
 }
 
+function holdUpdate(interaction) {
+    let resume;
+    const pending = new Promise(resolve => {
+        resume = resolve;
+    });
+
+    const update = interaction.update;
+    vi.spyOn(interaction, "update").mockImplementation(async data => {
+        await pending;
+        return await update(data);
+    });
+    return resume;
+}
+
 describe("Paginator", () => {
     test("lays out five navigation buttons and disables actions at the bounds", () => {
         const row = (page, total) =>
@@ -108,6 +122,78 @@ describe("Paginator", () => {
         expect(view.session.message.content).toBe("last valid item");
         expect(view.session.message.components).toEqual([]);
         expect(initialData.page).toBe(3);
+    });
+
+    test("runs navigation in order while a jump modal and a private view can respond", async () => {
+        const view = new PageView({ items: ["one", "two", "three"], limit: 1, render: items => Util.first(items) });
+        const ctx = context();
+        const sent = await view.send(ctx);
+        const user = createDiscordUser({ id: "visitor" });
+        const fork = createDiscordInteraction(pageId(sent, "next"), { user, message: sent });
+        await expect(handler.execute(fork)).resolves.toBe(true);
+        const privateMsg = await fork.fetchReply();
+
+        const nextId = pageId(sent, "next");
+        const first = createDiscordInteraction(nextId, { user: ctx.author, message: sent });
+        const second = createDiscordInteraction(nextId, { user: ctx.author, message: sent });
+        const resume = holdUpdate(first);
+        const firstAction = handler.execute(first);
+        const secondAction = handler.execute(second);
+
+        try {
+            expect(second.calls).toEqual([["deferUpdate"]]);
+
+            const jump = createDiscordInteraction(pageId(sent, "jump"), { user: ctx.author, message: sent });
+            await expect(handler.execute(jump)).resolves.toBe(true);
+            expect(Util.first(jump.calls)[0]).toBe("showModal");
+
+            const privatePrev = createDiscordInteraction(pageId(privateMsg, "prev"), { user, message: privateMsg });
+            await expect(handler.execute(privatePrev)).resolves.toBe(true);
+            expect((await privatePrev.fetchReply()).content).toBe("one");
+            expect(view.paginator.page).toBe(1);
+        } finally {
+            resume();
+        }
+
+        await expect(Promise.all([firstAction, secondAction])).resolves.toEqual([true, true]);
+        expect((await first.fetchReply()).content).toBe("two");
+        expect(view.session.message.content).toBe("three");
+        expect(view.paginator.page).toBe(3);
+    });
+
+    test("expires a waiting action before it can change the view", async () => {
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+
+        try {
+            const view = new PageView({
+                items: ["one", "two", "three"],
+                limit: 1,
+                render: items => Util.first(items),
+                timeout: 100
+            });
+            const ctx = context();
+            const sent = await view.send(ctx);
+            const nextId = pageId(sent, "next");
+            const first = createDiscordInteraction(nextId, { user: ctx.author, message: sent });
+            const second = createDiscordInteraction(nextId, { user: ctx.author, message: sent });
+            const resume = holdUpdate(first);
+
+            const firstAction = handler.execute(first);
+            const secondAction = handler.execute(second);
+            clock.mockReturnValue(now + 100);
+            resume();
+
+            await expect(Promise.all([firstAction, secondAction])).resolves.toEqual([true, false]);
+            expect(view.session.active).toBe(false);
+            expect(view.paginator.page).toBe(2);
+            expect(second.calls).toEqual([
+                ["deferUpdate"],
+                ["followUp", expect.objectContaining({ content: expect.stringContaining("expired"), ephemeral: true })]
+            ]);
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     test("rejects malformed fetch results before creating a session", async () => {
@@ -218,7 +304,7 @@ describe("ListDetail", () => {
         expect(publicSession.message.content).toBe("Detail beta");
     });
 
-    test("preserves displayed choices when a page update fails", async () => {
+    test("uses the displayed choices for a waiting pick when a page update fails", async () => {
         const list = new ListDetail({
             items: ["first", "second"],
             limit: 1,
@@ -228,15 +314,40 @@ describe("ListDetail", () => {
         const ctx = context();
         const sent = await list.send(ctx);
         const failed = createDiscordInteraction(pageId(sent, "next"), { user: ctx.author, message: sent });
-        failed.update = vi.fn().mockRejectedValue(new Error("Discord edit failed"));
-
-        await expect(handler.execute(failed)).resolves.toBe(false);
-        expect(list.paginator.page).toBe(1);
-        expect(list.session.message).toBe(sent);
-
+        const resume = holdUpdate(failed);
+        vi.spyOn(sent, "edit").mockRejectedValueOnce(new Error("Discord edit failed"));
         const pick = createDiscordInteraction(buttonId(sent, "1"), { user: ctx.author, message: sent });
-        await expect(handler.execute(pick)).resolves.toBe(true);
+
+        const firstAction = handler.execute(failed);
+        const secondAction = handler.execute(pick);
+        resume();
+
+        await expect(Promise.all([firstAction, secondAction])).resolves.toEqual([false, true]);
+        expect(list.paginator.page).toBe(1);
         expect(list.session.message.content).toBe("Detail first");
+        expect(pick.calls.map(([kind]) => kind)).toEqual(["deferUpdate", "editReply"]);
+    });
+
+    test("checks a waiting pick against the choices from the completed page update", async () => {
+        const list = new ListDetail({
+            items: ["first", "second"],
+            limit: 1,
+            render: items => Util.first(items),
+            renderItem: item => `Detail ${item}`
+        });
+        const ctx = context();
+        const sent = await list.send(ctx);
+        const next = createDiscordInteraction(pageId(sent, "next"), { user: ctx.author, message: sent });
+        const pick = createDiscordInteraction(buttonId(sent, "1"), { user: ctx.author, message: sent });
+        const resume = holdUpdate(next);
+
+        const firstAction = handler.execute(next);
+        const secondAction = handler.execute(pick);
+        resume();
+
+        await expect(Promise.all([firstAction, secondAction])).resolves.toEqual([true, false]);
+        expect(list.session.message.content).toBe("second");
+        expect(pick.calls).toEqual([["deferUpdate"]]);
     });
 
     test("expires the previous picker choices when refreshed results are empty", async () => {

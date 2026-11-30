@@ -391,8 +391,20 @@ describe("a command", () => {
         const unknown = createClick(`ai:followup:5:${sessionId}`, clicker, recorder.msg);
         await expect(runtime.client.interactionHandler.execute(unknown.interaction)).resolves.toBe(false);
 
+        const handler = runtime.client.interactionHandler;
         const click = createClick(buttons[0].custom_id, clicker, recorder.msg);
-        await expect(runtime.client.interactionHandler.execute(click.interaction)).resolves.toBe(true);
+        const overlap = createClick(buttons[1].custom_id, clicker, recorder.msg);
+
+        await expect(
+            Promise.all([handler.execute(click.interaction), handler.execute(overlap.interaction)])
+        ).resolves.toEqual([true, true]);
+        expect(bodies).toHaveLength(2);
+        expect(overlap.reply.payloads).toEqual([
+            expect.objectContaining({
+                ephemeral: true,
+                content: expect.stringContaining("A follow-up is already running")
+            })
+        ]);
 
         const body = bodies[1].body,
             toolNames = body.tools[0].functionDeclarations.map(decl => decl.name);

@@ -68,6 +68,11 @@ class ComponentSession {
 
         this.active = true;
         this._editor = null;
+        this._pendingAction = null;
+    }
+
+    get hasPendingAction() {
+        return this._pendingAction !== null;
     }
 
     setMessage(message, editor) {
@@ -92,6 +97,31 @@ class ComponentSession {
 
     allows(userId) {
         return this.interactionMode !== InteractionModes.authorOnly || this.ownerId === userId;
+    }
+
+    async runAction(action, acknowledge) {
+        const previous = this._pendingAction;
+
+        let release;
+
+        const pending = new Promise(resolve => {
+            release = resolve;
+        });
+        this._pendingAction = pending;
+
+        try {
+            if (previous !== null) {
+                await acknowledge().finally(() => previous);
+            }
+
+            return await action();
+        } finally {
+            release();
+
+            if (this._pendingAction === pending) {
+                this._pendingAction = null;
+            }
+        }
     }
 
     async destroy(disableComponents = true) {
