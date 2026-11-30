@@ -143,34 +143,40 @@ function upper(input) {
     return String(input ?? "").toUpperCase();
 }
 
-function parseLineCount(args, defaultCount = 10) {
+function parseLineCount(args) {
+    const defaultCount = 10;
+
     if (typeof args === "number") {
         return Number.isFinite(args) && args >= 0 ? Math.floor(args) : defaultCount;
-    } else if (typeof args !== "string" || Util.empty(args.trim())) {
+    } else if (typeof args !== "string") {
         return defaultCount;
     }
 
-    const match = args.match(/(?:-n\s+)?(\d+)/i);
+    const match = args.trim().match(/^(?:-n\s+)?(\d+)$/i);
 
     if (match === null) {
         return defaultCount;
     }
 
-    const parsed = parseInt(match[1], 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : defaultCount;
+    const count = Number(match[1]);
+    return Number.isFinite(count) ? count : defaultCount;
 }
 
 function head(input, args) {
     const lines = String(input ?? "").split(/\r?\n/),
-        n = parseLineCount(args, 10);
+        n = parseLineCount(args);
 
     return lines.slice(0, n).join("\n");
 }
 
 function tail(input, args) {
-    const lines = String(input ?? "").split(/\r?\n/),
-        n = parseLineCount(args, 10);
+    const n = parseLineCount(args);
 
+    if (n === 0) {
+        return "";
+    }
+
+    const lines = String(input ?? "").split(/\r?\n/);
     return lines.slice(-n).join("\n");
 }
 
