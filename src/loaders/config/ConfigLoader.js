@@ -48,9 +48,8 @@ class ConfigLoader extends BaseConfigLoader {
         delete config.bridgeBotExp;
         delete config.bridgeBotExps;
 
-        const botIds = config.bridgeBotIds;
-
-        const messageFormats = config.bridgeBotMessageFormats ?? config.bridgeBotMessageFormat;
+        const botIds = config.bridgeBotIds,
+            messageFormats = config.bridgeBotMessageFormats ?? config.bridgeBotMessageFormat;
 
         let enabled = !Util.empty(botIds);
 

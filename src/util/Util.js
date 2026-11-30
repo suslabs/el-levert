@@ -520,6 +520,7 @@ let Util = {
 
     length: val => {
         const count = val?.length ?? val?.size;
+
         if (typeof count === "number") {
             return count;
         }

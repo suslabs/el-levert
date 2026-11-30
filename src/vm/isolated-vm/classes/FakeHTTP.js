@@ -21,9 +21,10 @@ function initFakeAxios(options) {
     if (fakeAxios === null) {
         options = ObjectUtil.guaranteeObject(options);
 
-        fakeAxios = HTTPUtil.createAxiosClient(options, VMError);
         const limit = options.maxRequests ?? -1,
             window = options.rateLimitWindow ?? Util.durationSeconds.second / Util.durationSeconds.milli;
+
+        fakeAxios = HTTPUtil.createAxiosClient(options, VMError);
         rateLimiter = new RateLimiter(limit, window);
     }
 

@@ -379,8 +379,8 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel);
-            const res = await tx.add(current, user);
+            const current = await this._findWritableGroup(tx, group, options.actorLevel),
+                res = await tx.add(current, user);
 
             if (res.changes > 0) {
                 await this.revisions.recordUserCreate(current, user, tx, this._revisionOptions(options));
@@ -406,8 +406,8 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._findWritableGroup(tx, group, options.actorLevel);
-            const res = await tx.remove(current, user),
+            const current = await this._findWritableGroup(tx, group, options.actorLevel),
+                res = await tx.remove(current, user),
                 removed = res.changes > 0;
 
             if (removed) {
@@ -505,6 +505,7 @@ class PermissionManager extends DBManager {
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
             const current = await this._findWritableGroup(tx, group, options.actorLevel);
+
             const revisions = this._revisionOptions(options);
 
             await this._writeGroup(current, null, tx, revisions);
@@ -568,13 +569,16 @@ class PermissionManager extends DBManager {
 
             if (newName !== null && validate.checkExisting) {
                 const existing = await tx.fetchGroup(newName);
+
                 if (existing !== null) {
                     throw new PermissionError("Group already exists", existing);
                 }
             }
 
             const next = new Group({ name: newName ?? current.name, level: newLevel ?? current.level });
+
             const revisions = this._revisionOptions(options);
+
             await this._writeGroup(current, next, tx, revisions);
             await this.revisions.recordGroupUpdate(current, next, tx, revisions);
             return next;

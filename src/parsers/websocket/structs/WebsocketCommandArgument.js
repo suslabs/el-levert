@@ -21,9 +21,8 @@ const jsonTypeNames = {
 
 class WebsocketCommandArgument {
     static getObjectSchema(args, additionalProperties = false) {
-        const properties = Object.fromEntries(args.map(arg => [arg.name, arg.getJsonSchema()]));
-
-        const required = args.filter(arg => arg.isRequired()).map(arg => arg.name);
+        const properties = Object.fromEntries(args.map(arg => [arg.name, arg.getJsonSchema()])),
+            required = args.filter(arg => arg.isRequired()).map(arg => arg.name);
 
         return { properties, required, additionalProperties };
     }

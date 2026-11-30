@@ -55,6 +55,7 @@ function stringifyEmbeds(embeds, options) {
 
 async function fetchDiscordMessage(channelId, messageId) {
     const client = getClient();
+
     if (client === null || !Util.nonemptyString(channelId)) {
         return null;
     }
@@ -68,6 +69,7 @@ async function fetchDiscordMessage(channelId, messageId) {
 
 async function resolveReferencedMessage(msg) {
     const refId = msg.reference?.messageId;
+
     if (!Util.nonemptyString(refId)) {
         return null;
     }
@@ -86,8 +88,12 @@ async function resolveMessageFromUrl(text) {
 }
 
 async function unembed(input, args, msg, options) {
-    const embedOptions = options?.embedOptions;
+    options = ObjectUtil.guaranteeObject(options);
+
+    const { embedOptions } = options;
+
     const embedded = stringifyEmbeds(extractEmbeds(ObjectUtil.parseJson(input, input)), embedOptions);
+
     if (!Util.empty(embedded)) {
         return embedded;
     }
@@ -96,6 +102,7 @@ async function unembed(input, args, msg, options) {
         urlMsg = await resolveMessageFromUrl(urlText);
 
     const linked = stringifyEmbeds(urlMsg?.embeds, embedOptions);
+
     if (!Util.empty(linked)) {
         return linked;
     }
@@ -109,6 +116,7 @@ async function unembed(input, args, msg, options) {
         }
 
         const result = stringifyEmbeds(embeds, embedOptions);
+
         if (!Util.empty(result)) {
             return result;
         }

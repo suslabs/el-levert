@@ -986,6 +986,7 @@ let DiscordUtil = {
         }
 
         const max = DiscordUtil.embedLimits;
+
         const tight = { tight: true };
 
         if (typeof embedData.title === "string" && embedData.title.length > max.title) {

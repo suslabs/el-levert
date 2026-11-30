@@ -21,8 +21,8 @@ const RevisionAuditUtil = Object.freeze({
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-        const actor = await getClient().resolveUserIdentity(revision.actor);
-        const formattedActor = DiscordUtil.formatUser(actor, null, true);
+        const actor = await getClient().resolveUserIdentity(revision.actor),
+            formattedActor = DiscordUtil.formatUser(actor, null, true);
 
         let version = options.version ?? null;
 
@@ -69,6 +69,7 @@ const RevisionAuditUtil = Object.freeze({
 
         if (DiscordUtil.embedComponentsOverSizeLimit(embed)) {
             const diffText = await RevisionAuditUtil._formatDiff(diff, true, false);
+
             const rawActor = DiscordUtil.formatUser(actor);
 
             const diffLines = [
