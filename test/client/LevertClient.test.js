@@ -17,6 +17,14 @@ function createClient() {
     });
 }
 
+function createGate() {
+    let release;
+    const pending = new Promise(resolve => {
+        release = resolve;
+    });
+    return { pending, release };
+}
+
 describe("LevertClient", () => {
     test("lifecycle calls noop when already locked or in the wrong state", async () => {
         const client = createClient();
@@ -47,11 +55,56 @@ describe("LevertClient", () => {
         expect(order).toEqual(["handlers", "message", "interaction"]);
     });
 
-    test("awaits managers between synchronous handler and VM teardown", async () => {
-        let release;
-        const drained = new Promise(resolve => {
-            release = resolve;
+    test("waits for the managers and Discord login in startup order", async () => {
+        const managers = createGate();
+        const login = createGate();
+        const order = [];
+
+        const client = Object.assign(Object.create(LevertClient.prototype), {
+            _started: false,
+            config: {},
+            logger: { info: vi.fn() },
+            reminderManager: { startSendLoop: () => order.push("reminders") },
+            _setOtherConfigs: vi.fn(),
+            _loadManagers: () => {
+                order.push("managers");
+                return managers.pending;
+            },
+            _loadHandlers: () => order.push("handlers"),
+            _loadEvents: async () => order.push("events"),
+            _loadVMs: () => order.push("VMs"),
+            login: () => {
+                order.push("login");
+                return login.pending;
+            },
+            _setActivityFromConfig: async () => order.push("activity"),
+            _addDiscordTransports: vi.fn(),
+            _logStartedTime: () => 0,
+            _setupGatewayManager: vi.fn(),
+            _setupInputManager: vi.fn()
         });
+
+        const started = client._startBot();
+
+        try {
+            await vi.waitFor(() => expect(order).toEqual(["managers"]));
+            managers.release();
+
+            await vi.waitFor(() => expect(order).toEqual(["managers", "handlers", "events", "VMs", "login"]));
+            expect(client.started).toBe(false);
+        } finally {
+            managers.release();
+            login.release();
+        }
+
+        await expect(started).resolves.toBe(0);
+        expect(order).toEqual(["managers", "handlers", "events", "VMs", "login", "activity", "reminders"]);
+        expect(client.started).toBe(true);
+    });
+
+    test("awaits manager teardown and Discord logout around the synchronous stages", async () => {
+        const managers = createGate();
+        const logout = createGate();
         const order = [];
 
         const client = Object.assign(Object.create(LevertClient.prototype), {
@@ -66,24 +119,31 @@ describe("LevertClient", () => {
             },
             _unloadManagers: () => {
                 order.push("managers");
-                return drained;
+                return managers.pending;
             },
             unloadComponents: type => {
                 order.push(type);
             },
             logout: () => {
                 order.push("logout");
+                return logout.pending;
             },
             _logStoppedTime: () => 0
         });
 
         const stopped = client._stopBot();
-        expect(order).toEqual(["handlers", "managers"]);
-        expect(client.started).toBe(true);
+        try {
+            expect(order).toEqual(["handlers", "managers"]);
+            managers.release();
 
-        release();
+            await vi.waitFor(() => expect(order).toEqual(["handlers", "managers", "VMs", "logout"]));
+            expect(client.started).toBe(true);
+        } finally {
+            managers.release();
+            logout.release();
+        }
+
         await expect(stopped).resolves.toBe(0);
-        expect(order).toEqual(["handlers", "managers", "VMs", "logout"]);
         expect(client.started).toBe(false);
     });
 });

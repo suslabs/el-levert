@@ -40,5 +40,11 @@ describe("perm list command", () => {
 
         expect(out.content).toContain("Registered permissions");
         expect(out.embeds).toHaveLength(1);
+
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 20 });
+        const dump = await renderCommandReply(runtime, command, "list --all", { msg: adminMsg });
+        const [file] = dump.files;
+        expect(file.name).toBe("permissions.txt");
+        expect(file.attachment.toString()).toContain("mods");
     });
 });

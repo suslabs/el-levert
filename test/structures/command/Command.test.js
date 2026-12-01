@@ -93,6 +93,16 @@ describe("Command", () => {
         ).resolves.toContain("Only the bot owner");
     });
 
+    test("rejects interaction execution when the command has no interaction handler", async () => {
+        const command = new TestCommand({ name: "ordinary" });
+        const ctx = command.createContext({});
+
+        await expect(command.executeInteraction(ctx)).rejects.toMatchObject({
+            name: "CommandError",
+            message: 'Command "ordinary" has no interaction handler'
+        });
+    });
+
     test("filters subcommands by permission and supports direct permission overrides", async () => {
         const admins = await runtime.client.permManager.addGroup("admins", 8, true);
         await runtime.client.permManager.add(admins, "admin-user", true);

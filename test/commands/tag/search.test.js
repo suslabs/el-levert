@@ -3,15 +3,17 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
     addTag,
     cleanupRuntime,
+    createCommandMessage,
     createCommandRuntime,
     getCommand,
     executeCommand
 } from "../../helpers/commandHarness.js";
+import { createDiscordInteraction } from "../../helpers/discordStubs.js";
 
 let runtime;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime();
+    runtime = await createCommandRuntime({ loadHandlers: true });
     await addTag(runtime, "alpha", "one");
     await addTag(runtime, "alpine", "two");
 });
@@ -38,6 +40,23 @@ describe("tag search command", () => {
 
         const out = await executeCommand(command, "search alpha 2");
         expect(out).toContain("Found **no** similar tags");
+    });
+
+    test("keeps the positional limit when navigating name matches", async () => {
+        const command = getCommand(runtime, "tag");
+        const handler = runtime.client.commandHandler;
+        const msg = createCommandMessage("%tag find alp 1");
+        const sent = await executeCommand(command, "find alp 1", { handler, msg });
+
+        const [row] = sent.components;
+        const next = row.toJSON().components.find(button => button.custom_id.startsWith("page:next:"));
+        const interaction = createDiscordInteraction(next.custom_id, { user: msg.author, message: sent });
+
+        await expect(runtime.client.interactionHandler.execute(interaction)).resolves.toBe(true);
+        const updated = await interaction.fetchReply();
+        expect(sent.content).toMatch(/\*\*(alpha|alpine)\*\*$/);
+        expect(updated.content).toMatch(/\*\*(alpha|alpine)\*\*$/);
+        expect(updated.content).not.toBe(sent.content);
     });
 
     test("finds longer tags matching short query prefix and supports all flag", async () => {

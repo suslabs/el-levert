@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+import Util from "../../../src/util/Util.js";
+
 import {
     cleanupRuntime,
     createCommandMessage,
@@ -16,7 +19,7 @@ beforeEach(async () => {
         loadVMs: false
     });
     msg = createCommandMessage("%reminder list");
-    await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "Pay rent", false);
+    await runtime.client.reminderManager.add(msg.author.id, Date.now() + Util.durationMillis.minute, "Pay rent", false);
 });
 
 afterEach(async () => {
@@ -30,6 +33,12 @@ describe("reminder list command", () => {
 
         expect(out.content).toContain("Your reminders");
         expect(out.embeds).toHaveLength(1);
+
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 20 });
+        const dump = await renderCommandReply(runtime, command, "all", { msg });
+        const [file] = dump.files;
+        expect(file.name).toBe("reminders.txt");
+        expect(file.attachment.toString()).toContain("Pay rent");
     });
 });
 
@@ -56,8 +65,19 @@ describe("Merged Branch Coverage", () => {
                 ":information_source: You have **no** reminders."
             );
 
-            await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "first reminder", false);
-            await runtime.client.reminderManager.add(msg.author.id, Date.now() + 120_000, "second reminder", false);
+            const now = Date.now();
+            await runtime.client.reminderManager.add(
+                msg.author.id,
+                now + Util.durationMillis.minute,
+                "first reminder",
+                false
+            );
+            await runtime.client.reminderManager.add(
+                msg.author.id,
+                now + 2 * Util.durationMillis.minute,
+                "second reminder",
+                false
+            );
 
             const out = await renderCommandReply(runtime, command, "list", { msg });
 

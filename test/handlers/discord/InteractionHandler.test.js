@@ -44,6 +44,7 @@ describe("InteractionHandler", () => {
     test("unloads interaction tracking synchronously without changing message reply tracking", async () => {
         const view = createPager(0);
         await view.send(ctx);
+        await handler.tracker.sweepItems(Date.now() + Util.durationMillis.day);
         expect(handler.getSession(view.session.id)).toBe(view.session);
 
         expect(handler.unload()).toBeUndefined();
