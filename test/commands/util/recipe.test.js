@@ -136,7 +136,8 @@ test("keeps recipe navigation and detail controls independent when another user 
     const handler = runtime.client.interactionHandler;
     const visible = buttons(out);
 
-    expect(out.content).toBe("**Steel**");
+    expect(out.content).toBe("");
+    expect(Util.first(out.embeds).title).toBe("Steel");
     expect(Util.first(out.embeds).description).toContain("Furnace");
 
     const visitor = createDiscordUser({ id: "visitor" });
@@ -146,6 +147,7 @@ test("keeps recipe navigation and detail controls independent when another user 
     await expect(handler.execute(next)).resolves.toBe(true);
     const fork = await next.fetchReply();
     expect(Util.first(next.calls)).toEqual(["deferReply", { ephemeral: true }]);
+    expect(Util.first(fork.embeds).title).toBe("Steel");
     expect(Util.first(fork.embeds).description).toContain("Assembler");
 
     const pickId = buttons(fork).find(button => button.label === "2").custom_id;
@@ -153,6 +155,7 @@ test("keeps recipe navigation and detail controls independent when another user 
     await expect(handler.execute(pick)).resolves.toBe(true);
 
     const detail = await pick.fetchReply();
+    expect(Util.first(detail.embeds).title).toBe("Steel");
     expect(Util.first(detail.embeds).image.url).toBe(card);
     expect(Util.first(detail.embeds).description).toContain("recipe 2 of 2");
 
@@ -195,8 +198,8 @@ test("opens a numbered use directly with the requested mode and theme", async ()
     ]);
 
     const embed = Util.first(out.embeds);
-    expect(out.content).toBe("**Uses: Steel Ingot**");
-    expect(embed.title).toBeUndefined();
+    expect(out.content).toBe("");
+    expect(embed.title).toBe("Uses: Steel Ingot");
     expect(embed.image.url).toBe(card);
     expect(embed.description).toContain("Forge Hammer • 16 EU/t • 2.8s");
     expect(embed.footer.text).toBe("NomiFactory CEu 1.7.7 • expert mode");
@@ -222,13 +225,13 @@ test("keeps the pack footer and shows the visible range on paged uses", async ()
 
 test("preserves the hot ingot step and keeps recipe text when the card request fails", async () => {
     const list = await send("%rp steel cooler --list --expert");
-    expect(list.content).toBe("**Steel Ingot (Vacuum Freezer)**");
+    expect(Util.first(list.embeds).title).toBe("Steel Ingot (Vacuum Freezer)");
     expect(Util.first(list.embeds).description).toContain("Showing the hot ingot — the Vacuum Freezer step.");
     expect(params("/card")).toEqual([]);
 
     const detail = await send("%rp steel ingot ebf");
     const embed = Util.first(detail.embeds);
-    expect(detail.content).toBe("**Hot Steel Ingot**");
+    expect(embed.title).toBe("Hot Steel Ingot");
     expect(Util.first(params("/card"))).toMatchObject({ item: "ingotHotSteel", r: "16" });
     expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
     expect(embed.description).toContain("<https://sayaisha.github.io/NomiCodex/?item=ingotSteel>");
@@ -250,6 +253,7 @@ test("reports missing items, machines, and out-of-range numbers without requesti
 test("keeps tier numbers, overflow files, and the explicit page and dump options", async () => {
     const detail = await send("%rp miner 2");
     expect(Util.first(params("/search")).q).toBe("miner 2");
+    expect(Util.first(detail.embeds).title).toBe("Steel Ingot");
     expect(Util.first(detail.files).attachment.toString()).toContain("from **Steel Dust");
 
     const list = await send("%rp steel --limit 3 --page 2");
@@ -263,6 +267,7 @@ test("keeps tier numbers, overflow files, and the explicit page and dump options
     ).toEqual(["4", "5", "6"]);
 
     const dump = await send("%rp steel --all");
-    expect(dump.content).toBe("**Steel Ingot**");
+    expect(dump.content).toBe("");
+    expect(Util.first(dump.embeds).title).toBe("Steel Ingot");
     expect(Util.first(dump.embeds).description).toContain("`12` Blast Furnace");
 });

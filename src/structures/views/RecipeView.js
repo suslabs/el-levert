@@ -5,7 +5,6 @@ import NomiCodexClient from "../../sources/NomiCodexClient.js";
 import ListDetail from "./ListDetail.js";
 import ReplyView from "./ReplyView.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
-import ContentComponent from "../components/ContentComponent.js";
 import EmbedComponent from "../components/EmbedComponent.js";
 import Paginator from "../components/Paginator.js";
 
@@ -138,15 +137,15 @@ class RecipeView {
 
         const items = entries.map((entry, i) => ({ entry, number: i + 1 }));
 
+        if (all) {
+            return this._result(this._title(item.name, true), this._formatLines(items).join("\n"));
+        }
+
         return await new ListDetail({
             items,
             renderItem: result => this._renderItem(item, result, count),
             getLabel: result => result.number,
-            render: (results, info) => this._renderList(item, results, info),
-
-            dumpHeader: bold(this._title(item.name, true)),
-            formatDump: allItems => this._formatLines(allItems).join("\n"),
-            filename: "recipes.md"
+            render: (results, info) => this._renderList(item, results, info)
         }).send(ctx);
     }
 
@@ -240,13 +239,13 @@ class RecipeView {
     }
 
     _result(title, description, image = null) {
-        const embed = RecipeView._createEmbed().setFooter({ text: this.footer });
+        const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
 
         if (image !== null) {
             embed.setImage(image);
         }
 
-        const parts = [new ContentComponent(bold(title)), new EmbedComponent(embed)];
+        const parts = [new EmbedComponent(embed)];
 
         const preview = { ...embed.data, description };
 
