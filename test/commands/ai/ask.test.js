@@ -519,7 +519,7 @@ describe("a command", () => {
         expect(click.reply.payloads[0].content).toContain("expired");
     });
 
-    test("carries the original quote and each turn's attachments through explicit, plain, and restored replies", async () => {
+    test("continues replies to AI answers and starts fresh for other %a invocations", async () => {
         const script = [
             answer(["First answer."]),
             extras([], []),
@@ -528,6 +528,10 @@ describe("a command", () => {
             answer(["Third answer."]),
             extras([], []),
             answer(["Fourth answer."]),
+            extras([], []),
+            answer(["New conversation."]),
+            extras([], []),
+            answer(["New conversation with a quote."]),
             extras([], [])
         ];
 
@@ -608,8 +612,9 @@ describe("a command", () => {
         expect(bodies[1].body.systemInstruction.parts[0].text).not.toContain("The question replies to a message");
         expect(messages.get("q-2-answer").embeds[0].description).toBe("Second answer.");
 
-        const chained = createUserMsg("q-3", "%a and after that?", replyTo("q-2-answer"));
-        await expect(handler.execute(chained)).resolves.toBe(true);
+        expect(runtime.client.aiManager.conversations.delete("q-2-answer")).toBe(true);
+        const restored = createUserMsg("q-3", "and after that?", replyTo("q-2-answer"));
+        await expect(handler.execute(restored)).resolves.toBe(true);
 
         expect(textsOf(bodies[2].body)).toEqual([
             ["user", "hello"],
@@ -620,9 +625,8 @@ describe("a command", () => {
         ]);
         expect(messages.get("q-3-answer").embeds[0].description).toBe("Third answer.");
 
-        expect(runtime.client.aiManager.conversations.delete("q-3-answer")).toBe(true);
-        const restored = createUserMsg("q-4", "what changed?", replyTo("q-3-answer"));
-        await expect(handler.execute(restored)).resolves.toBe(true);
+        const explicit = createUserMsg("q-4", "%a what changed?", replyTo("q-3-answer"));
+        await expect(handler.execute(explicit)).resolves.toBe(true);
 
         const originalQuote = {
             messageId: "original",
@@ -648,14 +652,28 @@ describe("a command", () => {
             ["user", "what changed?"]
         ]);
 
+        const fresh = createUserMsg("q-5", "%a start fresh");
+        await expect(handler.execute(fresh)).resolves.toBe(true);
+        expect(textsOf(bodies[4].body)).toEqual([["user", "start fresh"]]);
+        expect(discordContextOf(Util.first(bodies[4].body.contents))).not.toHaveProperty("reply");
+
+        const userReply = createUserMsg("q-6", "%a explain this message", replyTo("q-2"));
+        await expect(handler.execute(userReply)).resolves.toBe(true);
+        expect(textsOf(bodies[5].body)).toEqual([["user", "explain this message"]]);
+        expect(discordContextOf(Util.first(bodies[5].body.contents)).reply).toMatchObject({
+            messageId: "q-2",
+            text: "and then?",
+            attachments: [secondImage]
+        });
+
         expect(script).toEqual([]);
 
         messages.get("q-4-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
 
-        const expired = createUserMsg("q-5", "still there?", replyTo("q-4-answer"));
+        const expired = createUserMsg("q-7", "still there?", replyTo("q-4-answer"));
         await expect(handler.execute(expired)).resolves.toBe(false);
 
-        const untracked = createUserMsg("q-6", "what about this?", replyTo("someone-else"));
+        const untracked = createUserMsg("q-8", "what about this?", replyTo("someone-else"));
         await expect(handler.execute(untracked)).resolves.toBe(false);
     });
 
