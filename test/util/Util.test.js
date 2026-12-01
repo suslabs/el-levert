@@ -13,6 +13,7 @@ afterEach(async () => {
 describe("Util", () => {
     test("exposes the same duration units in milliseconds", () => {
         expect(Object.keys(Util.durationMillis)).toEqual(Object.keys(Util.durationSeconds));
+        expect(Util.durationMillis.micro).toBe(0.001);
         expect(Util.durationMillis.milli).toBe(1);
         expect(Util.durationMillis.second).toBe(1000);
         expect(Util.durationMillis.minute).toBe(60000);
@@ -271,6 +272,7 @@ describe("Util", () => {
         expect(Util.duration(null, { format: true })).toBe("0 seconds");
         expect(Util.duration(undefined, { format: true })).toBe("0 seconds");
         expect(Util.duration(5000, { unit: "second", format: true, short: true })).toBe("5s");
+        expect(Util.duration(1.5, { unit: "micro", format: true, short: true })).toBe("1,500us");
         expect(Util.duration(125000, { unit: "minute", format: true, digits: 2 })).toBe("2.08 minutes");
         expect(Util.duration(125000, { unit: "minute", format: true, short: true, digits: 2 })).toBe("2.08m");
         expect(() => Util.duration(5000, { unit: "invalid" })).toThrow();

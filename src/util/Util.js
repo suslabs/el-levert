@@ -12,6 +12,7 @@ import UtilError from "../errors/UtilError.js";
 
 let Util = {
     durationSeconds: Object.freeze({
+        micro: 1 / 1_000_000,
         milli: 1 / 1000,
         second: 1,
         minute: 60,
@@ -913,6 +914,11 @@ let Util = {
     },
 
     durationNames: Object.freeze({
+        micro: {
+            fullName: "microsecond",
+            fullNamePlural: "microseconds",
+            shortName: "us"
+        },
         milli: {
             fullName: "millisecond",
             fullNamePlural: "milliseconds",
@@ -963,7 +969,13 @@ let Util = {
         delta = Number(delta ?? 0);
         const amount = (Number.isFinite(delta) ? Math.max(0, delta) : 0) * Util.durationSeconds.milli;
 
-        const durations = Util._resolveUnitDurations(amount, Util.durationSeconds, options, ["milli"], "second");
+        const durations = Util._resolveUnitDurations(
+            amount,
+            Util.durationSeconds,
+            options,
+            ["micro", "milli"],
+            "second"
+        );
         return Util.formatUnitDurations(durations, Util.durationNames, options);
     },
 
