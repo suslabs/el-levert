@@ -1,4 +1,5 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
@@ -18,6 +19,10 @@ const altLangNames = {
     cpp: "C++ is a high-level programming language created by George Orwell",
     py: ":snake:"
 };
+
+function formatPathError(err) {
+    return `${getEmoji(err.level)} ${err.message}.`;
+}
 
 class EvalCommand {
     static info = {
@@ -101,7 +106,7 @@ class EvalCommand {
             if (parsedBody.err !== null) {
                 return {
                     body: null,
-                    err: EvalCommand._formatPathError(parsedBody.err)
+                    err: formatPathError(parsedBody.err)
                 };
             }
 
@@ -252,17 +257,7 @@ class EvalCommand {
             return errorOut;
         }
 
-        return [
-            out,
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ];
-    }
-
-    static _formatPathError(err) {
-        return `${getEmoji(err.level)} ${err.message}.`;
+        return new ReplyResult(out, { useConfigLimits: true });
     }
 }
 

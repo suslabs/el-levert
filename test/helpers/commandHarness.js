@@ -49,7 +49,7 @@ function createDiscordCommandContext(command, argsText = "", options = {}) {
         commandName: command.name,
         raw: msg.content,
         argsText,
-        msg,
+        message: msg,
         replyMsg: options.replyMsg ?? msg.replyMsg ?? null,
         author: options.author ?? msg.author,
         channel: options.channel ?? msg.channel,
@@ -85,6 +85,11 @@ async function executeCommand(command, argsText = "", options = {}) {
     return await command.execute(createDiscordCommandContext(command, argsText, options), options.executeOptions);
 }
 
+async function renderCommandReply(runtime, command, argsText, options) {
+    const reply = await executeCommand(command, argsText, options);
+    return runtime.client.replyDelivery.renderer.render(reply);
+}
+
 async function executeCliCommand(command, argsText = "", options = {}) {
     return await command.execute(createCliCommandContext(command, argsText, options), options.executeOptions);
 }
@@ -98,7 +103,7 @@ async function addAdmin(runtime, userId = "admin-user", groupName = "admins", le
 }
 
 function addTag(runtime, name, body, owner = "user-1", meta = { type: "text" }, options = undefined) {
-    return runtime.client.tagManager.add(name, body, owner, meta, options);
+    return runtime.client.tagManager.add(name, body, owner, meta, false, options);
 }
 
 async function createInputDirectory(runtime, dirName, files) {
@@ -125,5 +130,6 @@ export {
     executeCommand,
     createInputDirectory,
     getCliCommand,
-    getCommand
+    getCommand,
+    renderCommandReply
 };

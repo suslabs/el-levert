@@ -1,11 +1,11 @@
 import Modpack from "../../structures/modpack/Modpack.js";
-import ListDetail from "../../structures/interaction/components/ListDetail.js";
+import ListDetail from "../../structures/views/ListDetail.js";
+import Paginator from "../../structures/components/Paginator.js";
+import RecipeView from "../../structures/views/RecipeView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
-import RecipeView from "../../util/commands/RecipeView.js";
 
 import ModpackError from "../../errors/ModpackError.js";
 
@@ -45,7 +45,7 @@ function parseQuery(parts) {
 }
 
 class RecipeCommand {
-    static searchTimeout = 8 / Util.durationSeconds.milli;
+    static searchTimeout = 8 * Util.durationMillis.second;
 
     static info = {
         name: "rp",
@@ -58,10 +58,10 @@ class RecipeCommand {
 - --light: Use the light theme for cards.
 - --list: Always show the result list.
 - --page <num>: Page number of results (default: 1).
-- --limit <num>: Results per page (1-${ListDetail.maxLimit}, default: ${PaginationUtil.defaultLimit}).
+- --limit <num>: Results per page (1-${ListDetail.maxLimit}, default: ${Paginator.defaultLimit}).
 - --all: Dump all matching results.`,
         arguments: [
-            ...PaginationUtil.getPaginationArguments(),
+            ...Paginator.getArguments(),
             {
                 name: "parts",
                 kind: "list"

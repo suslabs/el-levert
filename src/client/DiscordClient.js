@@ -3,6 +3,8 @@ import discord from "discord.js";
 
 import EventLoader from "../loaders/event/EventLoader.js";
 
+import { getLogger } from "../LevertClient.js";
+
 import Util from "../util/Util.js";
 import TypeTester from "../util/TypeTester.js";
 import ArrayUtil from "../util/ArrayUtil.js";
@@ -118,7 +120,7 @@ class DiscordClient {
 
     static defaultSearchOptions = {
         checkAccess: false,
-        maxIndexWaitMs: (3 * Util.durationSeconds.second) / Util.durationSeconds.milli
+        maxIndexWaitMs: 3 * Util.durationMillis.second
     };
 
     static defaultSearchFetchOptions = {
@@ -269,7 +271,7 @@ class DiscordClient {
         this.intents = intents ?? DiscordClient.defaultIntents;
         this.partials = partials ?? DiscordClient.defaultPartials;
 
-        this.timeout = 60 / Util.durationSeconds.milli;
+        this.timeout = Util.durationMillis.minute;
         this.mentionUsers = false;
         this.pingReply = true;
 
@@ -285,7 +287,7 @@ class DiscordClient {
             throw new ClientError("Can't create a new client before disposing the old one");
         }
 
-        this.logger?.info("Creating client...");
+        getLogger()?.info("Creating client...");
 
         const options = {
             intents: this.intents,
@@ -331,7 +333,7 @@ class DiscordClient {
     }
 
     async login(token, exitOnFailure = false) {
-        this.logger?.info("Logging in...");
+        getLogger()?.info("Logging in...");
 
         try {
             await this.client.login(token);
@@ -339,7 +341,7 @@ class DiscordClient {
 
             return true;
         } catch (err) {
-            this.logger?.error("Error occurred while logging in:", err);
+            getLogger()?.error("Error occurred while logging in:", err);
 
             if (exitOnFailure) {
                 this.killProcess();
@@ -350,16 +352,16 @@ class DiscordClient {
         }
     }
 
-    logout(kill = false) {
+    async logout(kill = false) {
         if (typeof this.onLogout === "function") {
-            this.onLogout();
+            await this.onLogout();
         }
 
-        this.client.destroy();
+        await this.client.destroy();
         this.client = null;
 
         this.loggedIn = false;
-        this.logger?.info("Destroyed client.");
+        getLogger()?.info("Destroyed client.");
 
         if (kill) {
             this.killProcess();
@@ -393,7 +395,7 @@ class DiscordClient {
         const setType = ActivityType[activity.type],
             setText = activity.name;
 
-        this.logger?.info(`Set activity status: "${setType} ${setText}"`);
+        getLogger()?.info(`Set activity status: "${setType} ${setText}"`);
         return activity;
     }
 
@@ -780,13 +782,14 @@ class DiscordClient {
         ObjectUtil.setValuesWithDefaults(fetchOptions, fetchOptions, this.constructor.defaultMessagesFetchOptions);
         fetchOptions.force = !options.cache;
 
-        {
-            const parseAsMessage = msg_id =>
-                Util.first(DiscordClient._parseDiscordId(msg_id, "message", Message, false)) ?? undefined;
+        for (const key of ["before", "after", "around"]) {
+            const msgId = Util.first(DiscordClient._parseDiscordId(fetchOptions[key], "message", Message, false));
 
-            fetchOptions.before = parseAsMessage(fetchOptions.before);
-            fetchOptions.after = parseAsMessage(fetchOptions.after);
-            fetchOptions.around = parseAsMessage(fetchOptions.around);
+            if (msgId !== null) {
+                fetchOptions[key] = msgId;
+            } else {
+                delete fetchOptions[key];
+            }
         }
 
         let messages = null;
@@ -846,7 +849,7 @@ class DiscordClient {
         let data = await this.client.rest.get(route, { query: params });
 
         if (DiscordClient._isSearchIndexPending(data)) {
-            const retryAfterMs = (data.retry_after ?? 0) / Util.durationSeconds.milli,
+            const retryAfterMs = (data.retry_after ?? 0) * Util.durationMillis.second,
                 defaultMaxWait = this.constructor.defaultSearchOptions.maxIndexWaitMs,
                 maxWait = Math.min(options.maxIndexWaitMs, defaultMaxWait);
 
@@ -921,7 +924,7 @@ class DiscordClient {
                 return resolved.get(key) ?? raw;
             });
         } catch (err) {
-            this.logger?.warn(`Failed to refresh attachment URLs: ${err.message}`);
+            getLogger()?.warn(`Failed to refresh attachment URLs: ${err.message}`);
             return urls;
         }
     }
@@ -942,7 +945,7 @@ class DiscordClient {
             const resolved = await this._resolveAttachmentRefreshMap(targets);
             return DiscordUtil.replaceAttachmentUrlsInText(input, resolved);
         } catch (err) {
-            this.logger?.warn(`Failed to refresh attachment URLs in text: ${err.message}`);
+            getLogger()?.warn(`Failed to refresh attachment URLs in text: ${err.message}`);
             return input;
         }
     }
@@ -1035,12 +1038,17 @@ class DiscordClient {
     }
 
     async formatUser(user, discord = false, options) {
+        const identity = await this.resolveUserIdentity(user);
+        return DiscordUtil.formatUser(identity, null, discord, options);
+    }
+
+    async resolveUserIdentity(user) {
         if (Util.empty(user) || user === "0") {
-            return "invalid";
+            return null;
         }
 
         if (TypeTester.isObject(user) && Util.nonemptyString(user.username)) {
-            return DiscordUtil.formatUser(user, null, discord, options);
+            return user;
         }
 
         const userId = typeof user === "string" ? user : user?.id;
@@ -1050,8 +1058,7 @@ class DiscordClient {
             fetched = await this.findUserById(userId);
         } catch {}
 
-        const username = fetched?.username ?? null;
-        return DiscordUtil.formatUser(username, userId, discord, options);
+        return { id: userId, username: fetched?.username ?? null };
     }
 
     async findUsers(query, options, fetchOptions) {
@@ -1166,7 +1173,7 @@ class DiscordClient {
         this.botId = this.client.user.id;
         this.botUsername = this.client.user.username;
 
-        this.logger?.info(`The bot is online. Logged in as "${this.botUsername}".`);
+        getLogger()?.info(`The bot is online. Logged in as "${this.botUsername}".`);
     }
 
     static _parseDiscordId(id, name, _class, strictExists) {
@@ -1239,7 +1246,7 @@ class DiscordClient {
             throw new ClientError("Events directory not set");
         }
 
-        const eventLoader = new EventLoader(this.eventsDir, this.client, this.logger, {
+        const eventLoader = new EventLoader(this.eventsDir, this.client, getLogger(), {
             client: this.client,
             wrapFunc: this._wrapEvent,
             wrapEvents: this.wrapEvents
@@ -1311,10 +1318,6 @@ class DiscordClient {
     }
 
     _getCachedGuildMembers(guild) {
-        if (guild.members?.cache == null) {
-            return [];
-        }
-
         return Array.from(guild.members.cache.values());
     }
 
@@ -1346,7 +1349,7 @@ class DiscordClient {
     }
 
     async _resolveSearchChannels(guild, member, options, checkAccess) {
-        const me = guild.members?.me ?? null,
+        const me = guild.members.me ?? null,
             accessMember = checkAccess ? member : null,
             requested = ArrayUtil.guaranteeArray(options.channelId ?? options.channelIds, null, true);
 
@@ -1354,14 +1357,15 @@ class DiscordClient {
             const channelIds = [];
 
             for (const ch_id of requested) {
-                const channel = await this.fetchChannel(ch_id, { checkAccess, user_id: options.user_id }),
-                    channelGuildId = channel?.guildId ?? channel?.guild?.id;
+                const channel = await this.fetchChannel(ch_id, { checkAccess, user_id: options.user_id });
 
-                if (
-                    channel === null ||
-                    channelGuildId !== guild.id ||
-                    !DiscordUtil.isSearchableChannel(channel, accessMember, me)
-                ) {
+                if (channel === null) {
+                    return null;
+                }
+
+                const channelGuildId = channel.guildId ?? channel.guild?.id;
+
+                if (channelGuildId !== guild.id || !DiscordUtil.isSearchableChannel(channel, accessMember, me)) {
                     return null;
                 }
 
@@ -1371,7 +1375,7 @@ class DiscordClient {
             return channelIds;
         }
 
-        if (Util.empty(guild.channels?.cache)) {
+        if (Util.empty(guild.channels.cache)) {
             return undefined;
         }
 
@@ -1386,7 +1390,7 @@ class DiscordClient {
             return rawMsg;
         }
 
-        const channel = guild.channels?.cache?.get(rawMsg.channel_id) ?? null;
+        const channel = guild.channels.cache.get(rawMsg.channel_id) ?? null;
 
         if (channel?.messages?._add != null) {
             return channel.messages._add(rawMsg, false);

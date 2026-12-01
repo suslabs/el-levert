@@ -21,14 +21,13 @@ class BotProfileTool extends AITool {
     }
 
     execute(_, session) {
-        const client = getClient(),
-            user = client.client.user;
+        const user = getClient().client.user;
 
         return {
             id: user.id,
             mention: userMention(user.id),
             username: user.username,
-            version: client.version,
+            version: getClient().version,
             commandPrefix: getConfig().cmdPrefix,
             model: session.model
         };

@@ -1,26 +1,22 @@
-import MessageHandler from "./MessageHandler.js";
+import Handler from "../Handler.js";
 import InteractionTracker from "./tracker/InteractionTracker.js";
 import ComponentSession from "../../structures/interaction/ComponentSession.js";
 
-import InteractionContext from "../../structures/command/context/InteractionContext.js";
+import InteractionContext from "../../structures/interaction/InteractionContext.js";
 
-import { getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
 
-class InteractionHandler extends MessageHandler {
+class InteractionHandler extends Handler {
     static $name = "interactionHandler";
 
     priority = 1;
-    handlesMessages = false;
 
     constructor(enabled, options) {
-        options = ObjectUtil.guaranteeObject(options);
-        super(enabled, false, false, options);
+        super(enabled, options);
 
-        const sweepInterval = options.sweepInterval ?? 30 / Util.durationSeconds.milli;
-        this.tracker = new InteractionTracker(sweepInterval);
+        this.delivery = getClient().replyDelivery;
     }
 
     registerSession(session) {
@@ -33,6 +29,19 @@ class InteractionHandler extends MessageHandler {
 
     getSession(id) {
         return this.tracker.getSession(id);
+    }
+
+    async runSessionAction(ctx, action, acknowledge) {
+        const { session, interaction } = ctx;
+
+        return await session.runAction(async () => {
+            if (this.getSession(session.id) !== session || !session.active) {
+                await this._replyExpired(interaction, ctx.deferredUpdate);
+                return false;
+            }
+
+            return await action();
+        }, acknowledge);
     }
 
     async execute(interaction) {
@@ -57,40 +66,41 @@ class InteractionHandler extends MessageHandler {
 
         if (session === null || !session.active) {
             if (!interaction.replied && !interaction.deferred) {
-                await this.interactionReply(interaction, `${getEmoji("warn")} This interaction has expired.`, {
-                    ephemeral: true
-                });
+                await this._replyExpired(interaction);
             }
 
             return false;
         }
 
-        const isAuthor = interaction.user.id === session.authorId;
+        if (!session.allows(interaction.user.id)) {
+            const warning = `${getEmoji("warn")} Only the owner can interact with this message.`;
+            await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
+            return true;
+        }
 
         const interactionContext = new InteractionContext({
             interaction,
             componentId,
-            action: componentId.action,
-            handler: this,
+            delivery: this.delivery,
             session,
-            isAuthor
+            handler: this
         });
 
-        const contextOverrides = {
-            interactionContext,
-            interaction,
-            isAuthor
-        };
-
-        const commandContext = session.context.clone(contextOverrides);
+        const commandContext = session.context.clone({ interactionContext });
 
         try {
-            return await session.handleInteraction(commandContext);
+            const handled = await session.view.handleInteraction(commandContext);
+
+            if (handled) {
+                this.tracker.refreshItem(session);
+            }
+
+            return handled;
         } catch (err) {
             getLogger().error("Error while handling interaction:", err);
 
             if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
-                await this.interactionReply(
+                await this.delivery.replyToInteraction(
                     interaction,
                     `${getEmoji("error")} An error occurred while processing this interaction.`,
                     {
@@ -103,9 +113,18 @@ class InteractionHandler extends MessageHandler {
         }
     }
 
+    load() {
+        const sweepInterval = this.options.sweepInterval ?? 30 * Util.durationMillis.second;
+        this.tracker = new InteractionTracker(sweepInterval);
+    }
+
     unload() {
-        super.unload();
-        return this.tracker.destroy();
+        this.tracker.destroy();
+    }
+
+    async _replyExpired(interaction, followUp = false) {
+        const content = `${getEmoji("warn")} This interaction has expired.`;
+        return await this.delivery.replyToInteraction(interaction, content, { ephemeral: true, followUp });
     }
 }
 

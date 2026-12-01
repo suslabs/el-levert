@@ -3,14 +3,15 @@ import { escapeMarkdown } from "discord.js";
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function getLabel(revision) {
     switch (revision.target) {
@@ -69,7 +70,7 @@ class PermAuditCommand {
 - --limit <number>: Entries per page (1-20, default: 10).
 - --all: Dump all matching revisions.`,
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: PermAuditCommand.defaultLimit,
                 maxLimit: PermAuditCommand.maxLimit
             }),
@@ -133,11 +134,15 @@ class PermAuditCommand {
         if (Util.nonemptyString(subject) && subject.includes("/")) {
             const parts = subject.split("/");
 
-            if (parts.length === 2 && Util.nonemptyString(parts[0]) && Util.nonemptyString(parts[1])) {
-                const find = Util.first(await getClient().findUsers(parts[0], { sv_id: ctx.guildId }));
+            if (parts.length === 2) {
+                const [userText, group] = parts;
 
-                if (typeof find !== "undefined") {
-                    subject = `${find.id}/${parts[1]}`;
+                if (!Util.empty(userText) && !Util.empty(group)) {
+                    const find = Util.first(await getClient().findUsers(userText, { sv_id: ctx.guildId }));
+
+                    if (typeof find !== "undefined") {
+                        subject = `${find.id}/${group}`;
+                    }
                 }
             }
         }
@@ -159,7 +164,7 @@ class PermAuditCommand {
             to
         };
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: PermAuditCommand.defaultLimit,
             maxLimit: PermAuditCommand.maxLimit
         });
@@ -174,23 +179,8 @@ class PermAuditCommand {
                 return `${getEmoji("info")} Found **no** permission revisions.`;
             }
 
-            return await new Paginator({
+            return await Paginator.dumpAll(ctx, {
                 items: allRevisions,
-                defaultLimit: PermAuditCommand.defaultLimit,
-                maxLimit: PermAuditCommand.maxLimit,
-
-                render: async (items, { page }) => {
-                    const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`,
-                        embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                            perSubject: isPerSubject
-                        });
-
-                    return {
-                        content: header,
-                        embeds: [embed]
-                    };
-                },
-
                 dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
                 formatDump: (items, discord = true) =>
                     RevisionAuditUtil.formatRevisionList(items, getLabel, {
@@ -198,7 +188,7 @@ class PermAuditCommand {
                         discord
                     }),
                 filename: "permission_audit.txt"
-            }).send(ctx);
+            });
         }
 
         const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
@@ -207,7 +197,7 @@ class PermAuditCommand {
             return `${getEmoji("info")} Found **no** permission revisions.`;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -221,15 +211,13 @@ class PermAuditCommand {
             },
 
             render: async (items, { page }) => {
-                const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`,
-                    embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                        perSubject: isPerSubject
-                    });
+                const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`;
 
-                return {
-                    content: header,
-                    embeds: [embed]
-                };
+                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
+                    perSubject: isPerSubject
+                });
+
+                return ReplyView.withEmbed(header, embed);
             },
 
             dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
@@ -241,7 +229,7 @@ class PermAuditCommand {
                 });
             },
             filename: "permission_audit.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 

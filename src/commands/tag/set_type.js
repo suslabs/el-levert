@@ -4,6 +4,8 @@ import { TagTypes } from "../../structures/tag/TagTypes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import Util from "../../util/Util.js";
+
 class TagSetTypeCommand {
     static info = {
         name: "set_type",
@@ -67,16 +69,10 @@ class TagSetTypeCommand {
             }
         }
 
-        let flag = ctx.arg("flag"),
+        const flag = ctx.arg("flag"),
             value = ctx.arg("value");
 
-        const tag = await getClient().tagManager.fetch(t_name);
-
-        if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
-        }
-
-        const meta = tag.getMeta();
+        const meta = {};
 
         switch (flag) {
             case "version":
@@ -84,22 +80,21 @@ class TagSetTypeCommand {
                 break;
             case "script":
                 meta.type = TagTypes.defaults.scriptType;
-                meta.language = value || meta.language;
                 break;
             default:
                 meta.type = flag;
-                meta.language = value || meta.language;
         }
 
-        tag.setMeta(meta);
+        if (flag !== "version" && Util.nonemptyString(value)) {
+            meta.language = value;
+        }
 
         try {
             await getClient().tagManager.updateProps(
                 t_name,
-                tag,
+                { meta },
                 {
-                    validateNew: false,
-                    checkExisting: false
+                    validateNew: false
                 },
                 {
                     actor: ctx.msg.author.id
@@ -108,6 +103,10 @@ class TagSetTypeCommand {
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;
+            }
+
+            if (err.message === "Tag doesn't exist") {
+                return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
             }
 
             return `${getEmoji("warn")} ${err.message}.`;

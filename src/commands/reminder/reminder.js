@@ -5,7 +5,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
 class ReminderCommand {
-    static minInterval = Util.durationSeconds.minute / Util.durationSeconds.milli;
+    static minInterval = Util.durationMillis.minute;
 
     static sourceLabels = Object.freeze({
         fromReply: "from replied message"

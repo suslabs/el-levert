@@ -20,8 +20,9 @@ class EvalLangsCommand {
     };
 
     handler() {
-        const format = formatNames(this.parentCmd.langNames),
-            embed = new EmbedBuilder().setDescription(format);
+        const format = formatNames(this.parentCmd.langNames);
+
+        const embed = new EmbedBuilder().setDescription(format);
 
         return {
             content: `${getEmoji("info")} Supported languages:`,

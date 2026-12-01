@@ -15,7 +15,7 @@ function combineSignals(timeoutSignal, signal) {
 }
 
 class ModelRouter {
-    static minTimeout = 1 / Util.durationSeconds.milli;
+    static minTimeout = Util.durationMillis.second;
 
     static providerSeparator = ":";
 

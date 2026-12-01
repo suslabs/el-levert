@@ -272,16 +272,6 @@ class ReactionHandler extends Handler {
         return matches;
     }
 
-    _getWordCounts(str) {
-        const counts = {};
-
-        for (const { word } of this._getWordMatches(str)) {
-            counts[word] = (counts[word] ?? 0) + 1;
-        }
-
-        return Util.empty(Object.keys(counts)) ? null : counts;
-    }
-
     _getParenReactionInfo(str) {
         const info = {
             left: 0,
@@ -332,11 +322,6 @@ class ReactionHandler extends Handler {
         }
 
         return info;
-    }
-
-    _countUnmatchedParens(str) {
-        const { left, right, total } = this._getParenReactionInfo(this._getVisibleContent(str));
-        return { left, right, total };
     }
 
     _getReactionPlan(content, options) {
@@ -439,56 +424,6 @@ class ReactionHandler extends Handler {
         }
 
         return true;
-    }
-
-    async _parensReact(content, msg) {
-        Benchmark.startTiming("reaction_parens");
-
-        const plan = this._getReactionPlan(content, {
-            words: false,
-            parens: true
-        });
-
-        if (plan.parens.total < 1) {
-            Benchmark.stopTiming("reaction_parens", null);
-            return false;
-        }
-
-        ReactionHandler._logParensUsage(msg, plan.parens);
-        const reacted = await this._reactWithPlan(msg, plan);
-
-        if (reacted) {
-            ReactionHandler._logReactTime("reaction_parens");
-        } else {
-            Benchmark.stopTiming("reaction_parens", null);
-        }
-
-        return reacted;
-    }
-
-    async _funnyReact(content, msg) {
-        Benchmark.startTiming("reaction_words");
-
-        const plan = this._getReactionPlan(content, {
-            words: true,
-            parens: false
-        });
-
-        if (Util.empty(plan.words)) {
-            Benchmark.stopTiming("reaction_words", null);
-            return false;
-        }
-
-        ReactionHandler._logWordsUsage(msg, plan.words);
-        const reacted = await this._reactWithPlan(msg, plan);
-
-        if (reacted) {
-            ReactionHandler._logReactTime("reaction_words");
-        } else {
-            Benchmark.stopTiming("reaction_words", null);
-        }
-
-        return reacted;
     }
 }
 

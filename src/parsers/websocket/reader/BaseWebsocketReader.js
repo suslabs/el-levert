@@ -14,10 +14,6 @@ class BaseWebsocketReader {
         this.read = this._read.bind(this);
     }
 
-    read(...args) {
-        return this._childRead.apply(this, args);
-    }
-
     _read(...args) {
         return this._childRead.apply(this, args);
     }

@@ -34,18 +34,20 @@ function getConsoleTransport(config) {
 
 function getDefaultMeta(config) {
     const meta = {
-        ...config.meta
+        ...(config.meta ?? {}),
+        ...(config.name == null ? {} : { service: config.name })
     };
 
-    if (config.name != null) {
-        meta.service = config.name;
+    if (Util.empty(Object.keys(meta))) {
+        return;
     }
 
-    return Util.empty(Object.keys(meta)) ? undefined : meta;
+    return meta;
 }
 
 function createLogger(config) {
     const level = config.level ?? process.env.LOG_LEVEL ?? "debug";
+
     const transports = [];
 
     if (config.filename != null) {

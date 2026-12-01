@@ -27,7 +27,7 @@ class GeminiProvider extends AIProvider {
         const retry = GeminiProvider._findDetail(error, GeminiProvider.retryInfoType)?.retryDelay,
             match = GeminiProvider._secondsRegex.exec(retry) ?? GeminiProvider._retryMessageRegex.exec(error?.message);
 
-        const delay = match === null ? 0 : Number(match[1]) / Util.durationSeconds.milli;
+        const delay = match === null ? 0 : Number(match[1]) * Util.durationMillis.second;
         return Number.isFinite(delay) && delay > 0 ? Math.ceil(delay) : null;
     }
 

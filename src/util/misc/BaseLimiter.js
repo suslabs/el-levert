@@ -1,11 +1,12 @@
+import TimedStore from "./TimedStore.js";
+
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
 import ObjectUtil from "../ObjectUtil.js";
-import TimedStore from "./TimedStore.js";
 
 import UtilError from "../../errors/UtilError.js";
 
-class BaseLimiter extends TimedStore {
+class BaseLimiter {
     static defaultKey = "default";
 
     static defaultValues = {
@@ -30,7 +31,6 @@ class BaseLimiter extends TimedStore {
 
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
-        super(options);
 
         ObjectUtil.setValuesWithDefaults(
             this,
@@ -38,6 +38,20 @@ class BaseLimiter extends TimedStore {
             this.constructor.defaultValues,
             key => key in this.constructor.defaultValues
         );
+
+        this._store = new TimedStore({ ...options, sweepInterval: this.sweepInterval });
+    }
+
+    get size() {
+        return this._store.size;
+    }
+
+    clear() {
+        this._store.clear();
+    }
+
+    destroy() {
+        this._store.destroy();
     }
 
     prune(key, now) {
@@ -54,17 +68,18 @@ class BaseLimiter extends TimedStore {
             return;
         }
 
-        for (const id of Array.from(this.keys(time))) {
+        for (const id of this._store.keys(time)) {
             this._pruneKey(id, time);
         }
     }
 
     reset(key, now = Date.now()) {
         if (key == null) {
-            return this.clear();
+            this.clear();
+            return true;
         }
 
-        return this.removeItem(key, now) !== null;
+        return this._store.delete(this.constructor._getId(key), now);
     }
 
     execute(key, func) {
@@ -93,6 +108,10 @@ class BaseLimiter extends TimedStore {
         }
 
         return [key, func];
+    }
+
+    static _getId(key) {
+        return TypeTester.isObject(key) ? (key.id ?? key) : key;
     }
 
     _resolveArgs(key, now) {

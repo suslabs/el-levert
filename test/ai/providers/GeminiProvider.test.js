@@ -4,8 +4,8 @@ import GeminiProvider from "../../../src/ai/providers/GeminiProvider.js";
 
 import Util from "../../../src/util/Util.js";
 
-const second = 1 / Util.durationSeconds.milli,
-    hour = Util.durationSeconds.hour / Util.durationSeconds.milli;
+const second = Util.durationMillis.second,
+    hour = Util.durationMillis.hour;
 
 const provider = new GeminiProvider(null, ["key"], { endpoint: "https://gemini.test/v1beta" });
 
@@ -75,11 +75,22 @@ describe("GeminiProvider", () => {
         expect(GeminiProvider.getTimeToDailyReset(new Date("2026-03-08T08:00:00Z"))).toBe(23 * hour);
         expect(GeminiProvider.getTimeToDailyReset(new Date("2026-11-01T07:00:00Z"))).toBe(25 * hour);
 
-        expect(provider.getQuotaKey({ status: 429, data: { error: quotaError("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "10s") } }, "gemini-2.5-flash", 0)).toBe(
-            "gemini:gemini-2.5-flash#0"
-        );
-        expect(provider.getQuotaKey({ status: 429, data: { error: quotaError("GenerateRequestsPerDayPerProject-FreeTier", "10s") } }, "gemini-2.5-flash", 0)).toBe(
-            "gemini#0"
-        );
+        expect(
+            provider.getQuotaKey(
+                {
+                    status: 429,
+                    data: { error: quotaError("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "10s") }
+                },
+                "gemini-2.5-flash",
+                0
+            )
+        ).toBe("gemini:gemini-2.5-flash#0");
+        expect(
+            provider.getQuotaKey(
+                { status: 429, data: { error: quotaError("GenerateRequestsPerDayPerProject-FreeTier", "10s") } },
+                "gemini-2.5-flash",
+                0
+            )
+        ).toBe("gemini#0");
     });
 });

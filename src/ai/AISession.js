@@ -21,7 +21,7 @@ import AIUtil from "../util/ai/AIUtil.js";
 import AIError from "../errors/AIError.js";
 
 class AISession {
-    static minCallTime = 2 / Util.durationSeconds.milli;
+    static minCallTime = 2 * Util.durationMillis.second;
 
     static maxImages = 4;
 
@@ -175,8 +175,8 @@ class AISession {
         let text = content;
 
         if (typeof content !== "string") {
-            const data = ArrayUtil.toBuffer(content);
-            text = isUtf8(data) ? data.toString("utf8") : "";
+            content = ArrayUtil.toBuffer(content);
+            text = isUtf8(content) ? content.toString("utf8") : "";
         }
 
         if (getClient().aiManager.promptGuard.contains([name, text])) {
@@ -400,10 +400,8 @@ class AISession {
         let contents = this.contents;
 
         if (!Util.empty(note)) {
-            const last = Util.last(contents),
-                parts = [...last.parts, { text: note }];
-
-            contents = [...contents.slice(0, -1), { ...last, parts }];
+            const last = Util.last(contents);
+            contents = [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: note }] }];
         }
 
         const body = { systemInstruction: this.systemInstruction, contents };

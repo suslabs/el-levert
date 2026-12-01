@@ -29,16 +29,13 @@ describe("AIManager", () => {
         const errorSpy = vi.spyOn(runtime.client.logger, "error"),
             { default: AIManager } = await import("../../../src/managers/misc/AIManager.js");
 
-        const manager = new AIManager(true, {});
-        await manager.load();
+        await runtime.client.loadComponents("managers", { aiManager: AIManager }, { aiManager: [true, {}] });
+        const manager = runtime.client.aiManager;
 
         expect(manager.enabled).toBe(false);
         expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("geminiKey"));
         expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("no AI backend could be loaded"));
 
-        runtime.client.aiManager = manager;
-        runtime.client.managers = { aiManager: manager };
-        runtime.client.components.set("manager", { collectionName: "managers", loaded: true });
         expect(runtime.client.checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })).toBe(
             "AI isn't enabled"
         );
@@ -272,7 +269,7 @@ describe("AIManager", () => {
         expect(manager.getConversation("reply-1")).toBe(initial);
         expect(manager.getConversation("reply-1").expert).toBe(true);
 
-        manager.conversations.setItem("expired-msg", initial, 1);
+        manager.conversations.set("expired-msg", initial, 1);
         await new Promise(resolve => setTimeout(resolve, 15));
         expect(manager.getConversation("expired-msg")).toBeNull();
 

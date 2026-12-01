@@ -1,32 +1,67 @@
---- Tags ---
+El Levert SQLite row and binding reference
+=========================================
 
-Tag {
-    $aliasName: tag.aliasName,
-    $name: tag.name,
-    $body: tag.body,
-    $owner: tag.owner,
-    $args: tag.args,
-    $registered: tag.registered,
-    $lastEdited: tag.lastEdited,
-    $type: tag.type
-}
+Use src/database/query/<database>/create.sql for constraints and indexes. The
+names below map to the parameters in the current query files. Generated keys
+and computed values appear in stored rows without a corresponding parameter.
 
---- Reminders ---
+Tag database
+------------
 
-Reminder {
-    $user: reminder.user,
-    $end: reminder.end,
-    $msg: reminder.msg
-}
+Quotas row: user TEXT primary key, quota REAL in KiB, count INTEGER.
+    Create and lookup bind $user. Set binds $user, $quota, and $count.
 
---- Permissions ---
+Tags row: aliasName TEXT nullable, name TEXT primary key, body TEXT nullable,
+    bin BLOB nullable, owner TEXT references Quotas.user, args TEXT nullable,
+    registered INTEGER, lastEdited INTEGER, type BLOB.
+    Insert binds $aliasName, $name, $body, $bin, $owner, $args, $registered,
+    $lastEdited, and $type. Update also binds $tagName for the previous key.
+    A binary tag stores its bytes in bin with body NULL. Type is the tag
+    bit field encoded as bytes.
 
-User {
-    $id: user.id,
-    $group: group.name
-}
+Usage row: name TEXT primary key, count INTEGER.
+    Create, lookup, increment, and delete bind $name. Rename binds $oldName
+    and $newName and merges any previous usage at the destination. Usage
+    is kept for deleted tags.
 
-Group {
-    $name: group.name,
-    $level: group.level
-}
+Reminder database
+-----------------
+
+Reminders row: id INTEGER generated primary key, user TEXT, start INTEGER,
+    end INTEGER nullable, msg TEXT nullable, interval ANY nullable.
+    Start and end are milliseconds since the Unix epoch. Interval is a
+    millisecond duration or an encoded calendar interval.
+    Insert binds $user, $start, $end, $msg, and $interval. Schedule update
+    and guarded completion bind $id, $start, $end, and $interval. Lookup
+    and delete operations bind the reminder $id or the requesting $user.
+
+Permission database
+-------------------
+
+Groups row: name TEXT primary key, level INTEGER.
+    Insert binds $name and $level. Update binds $name for lookup, then
+    $newName and $newLevel for the updated values.
+
+Users row: id INTEGER generated primary key, user TEXT, group TEXT
+    references Groups.name with cascading updates and deletes.
+    Membership writes bind $user and $group. The generated id belongs to
+    the stored membership row.
+
+Revision tables in the tag and permission databases
+---------------------------------------------------
+
+RevisionSubjects row: id INTEGER generated primary key, target TEXT,
+    key TEXT containing JSON, staticSnapshot TEXT containing JSON,
+    active INTEGER, deleted INTEGER nullable, created INTEGER.
+    Insert binds $target, $key, $staticSnapshot, and $created.
+
+Revisions row: id INTEGER generated primary key, target TEXT, subjectId
+    INTEGER references RevisionSubjects.id, subjectIndex INTEGER, operation
+    TEXT, actor TEXT, created INTEGER, key TEXT containing JSON, changed
+    TEXT containing a JSON array, snapshot TEXT containing JSON or NULL,
+    revertOf INTEGER nullable, restores INTEGER nullable, reason TEXT
+    nullable.
+    Insert binds $target, $subjectId, $operation, $actor, $created, $key,
+    $changed, $snapshot, $revertOf, $restores, and $reason. The insert query
+    computes subjectIndex within each subject. Revision target specifications
+    encode domain values before JSON serialization.

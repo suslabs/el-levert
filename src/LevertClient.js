@@ -1,4 +1,5 @@
 import DiscordClient from "./client/DiscordClient.js";
+import DiscordReplySender from "./client/reply/DiscordReplySender.js";
 
 import version from "../version.js";
 
@@ -13,7 +14,6 @@ import Handlers from "./handlers/index.js";
 import VMs from "./vm/index.js";
 
 import wrapEvent from "./client/wrapEvent.js";
-import executeAllHandlers from "./client/executeAllHandlers.js";
 import { registerGlobalErrorHandler, removeGlobalErrorHandler } from "./client/GlobalErrorHandler.js";
 
 import MessageDispatcher from "./client/MessageDispatcher.js";
@@ -101,6 +101,7 @@ class LevertClient extends DiscordClient {
         this.config = config;
         this.reactions = reactions;
         this.modpacks = modpacks;
+        this.replyDelivery = new DiscordReplySender(config);
 
         this.setOptions({
             wrapEvents: this.config.wrapEvents,
@@ -526,14 +527,12 @@ class LevertClient extends DiscordClient {
     }
 
     _loadMessageDispatcher() {
-        this._executeAllHandlers = executeAllHandlers.bind(undefined, this);
         this.messageDispatcher = new MessageDispatcher(this);
 
         this.logger.info("Loaded MessageDispatcher.");
     }
 
     _unloadMessageDispatcher() {
-        delete this._executeAllHandlers;
         delete this.messageDispatcher;
 
         this.logger.info("Unloaded MessageDispatcher.");
@@ -847,7 +846,7 @@ class LevertClient extends DiscordClient {
 
         this._unloadVMs();
 
-        this.logout(kill);
+        await this.logout(kill);
         this._setStopped();
 
         return this._logStoppedTime();

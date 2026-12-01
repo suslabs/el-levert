@@ -136,6 +136,28 @@ describe("PermissionManager", () => {
         expect((await manager.fetch("123")).map(group => group.name)).toEqual(["mods"]);
     });
 
+    test("uses current levels and memberships for stale group edits and their revisions", async () => {
+        const manager = await createManager();
+        const stale = await manager.addGroup("helpers", 3, true);
+        await manager.updateGroup(stale, null, 4, true);
+        await manager.add(stale, "123", true);
+
+        await expect(manager.updateGroup(stale, null, 4, true)).rejects.toThrow("same level");
+
+        const renamed = await manager.updateGroup(stale, "guides", null, true);
+        expect(renamed).toMatchObject({ name: "guides", level: 4 });
+        expect(await manager.isInGroup("guides", "123")).toBe(true);
+
+        const subject = await manager.revisions.findGroupSubject("guides");
+        const latest = await manager.revisions.fetchLatest(subject);
+        expect(latest.snapshot).toMatchObject({ name: "guides", level: 4 });
+        expect(latest.changed).toEqual(["name"]);
+
+        const user = await manager.revisions.findUserSubject("123", "guides");
+        const membership = await manager.revisions.fetchLatest(user);
+        expect(membership.snapshot).toMatchObject({ user: "123", group: "guides" });
+    });
+
     test("covers disabled and error paths without mocking the database layer", async () => {
         const manager = await createManager();
 
@@ -154,6 +176,7 @@ describe("PermissionManager", () => {
         await expect(manager.add(OwnerGroup, "123")).rejects.toThrow();
         await expect(manager.remove(OwnerGroup, "123")).rejects.toThrow();
         await expect(manager.removeGroup(OwnerGroup)).rejects.toThrow();
+        await expect(manager.updateGroup(OwnerGroup, "new_owner", null)).rejects.toThrow("Can't update");
 
         await expect(manager.remove(mods, "123", true)).rejects.toThrow("wasn't a part");
         await expect(manager.removeGroup({ name: "ghost" }, true)).rejects.toThrow("Group doesn't exist");

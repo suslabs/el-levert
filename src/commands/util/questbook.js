@@ -1,15 +1,16 @@
 import Modpack from "../../structures/modpack/Modpack.js";
+import QuestbookView from "../../structures/views/QuestbookView.js";
+import Paginator from "../../structures/components/Paginator.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
-import QuestSearchUtil from "../../util/commands/QuestSearchUtil.js";
-import QuestbookUtil from "../../util/commands/QuestbookUtil.js";
 
 import ModpackError from "../../errors/ModpackError.js";
 
 class QuestbookCommand {
+    static maxResults = 50;
+
     static info = {
         name: "questbook",
         aliases: ["qb"],
@@ -19,7 +20,7 @@ class QuestbookCommand {
             "Shows a quest from this server's modpack questbook by name or id. When several quests match, lists them with buttons to open each one.",
         usage: "- <quest or id>: A quest name (fuzzy matched) or a quest id from the list.\n- --expert, -e: Search the expert mode questbook.",
         arguments: [
-            ...PaginationUtil.getPaginationArguments(),
+            ...Paginator.getArguments(),
             {
                 name: "expert",
                 kind: "option",
@@ -55,13 +56,17 @@ class QuestbookCommand {
         try {
             const mode = pack.getMode(ctx.arg("expert") ?? false);
 
-            const quest = QuestbookUtil.findQuest(book, mode, query);
+            const quest = book.get(query, mode) ?? book.findByTitle(query, mode);
+
+            const view = new QuestbookView(book, mode);
 
             if (quest !== null) {
-                return QuestbookUtil.formatQuest(book, mode, quest);
+                return view.renderDetail(quest);
             }
 
-            return await QuestSearchUtil.reply(ctx, book, mode, query);
+            const results = book.searchTitles(query, mode, QuestbookCommand.maxResults);
+
+            return await view.reply(ctx, results, query, `${this.prefix}${Util.first(this.aliases)}`);
         } catch (err) {
             if (!(err instanceof ModpackError)) {
                 throw err;

@@ -1,8 +1,9 @@
 import { escapeMarkdown } from "discord.js";
 
-import MessageLimitTypes from "../../handlers/discord/MessageLimitTypes.js";
-
 import Tag from "../../structures/tag/Tag.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
+
+import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
 import FakeTagRegistry from "../../managers/database/FakeTagRegistry.js";
@@ -22,18 +23,37 @@ const dummyMsg = {
     attachments: new Map()
 };
 
-function getReplyData(out) {
-    let options = null;
+function formatTagType(tag) {
+    if (tag.isBinary) {
+        return "binary tag";
+    } else if (tag.isScript) {
+        return "script tag";
+    } else {
+        return "tag";
+    }
+}
 
-    if (Array.isArray(out) && !Util.empty(out)) {
-        const obj = Util.last(out);
+async function getPreview(out, msg) {
+    let preview = null;
 
-        if (TypeTester.isObject(obj) && obj.type === "options") {
-            options = out.pop();
-        }
+    try {
+        preview = await getClient().previewHandler.generatePreview(msg, out);
+    } catch (err) {
+        getLogger().error("Preview gen failed:", err);
     }
 
-    return [Array.isArray(out) && Util.single(out) ? Util.first(out) : out, options ?? undefined];
+    if (preview === null) {
+        return out;
+    }
+
+    const previewMsg = { embeds: [preview] },
+        cleanOut = getClient().previewHandler.removeLink(out);
+
+    if (!Util.empty(cleanOut)) {
+        previewMsg.content = cleanOut;
+    }
+
+    return previewMsg;
 }
 
 class TagCommand {
@@ -74,7 +94,6 @@ class TagCommand {
             "leaderboard",
             "list",
             "owner",
-            "pipe",
             "quota",
             "random",
             "raw",
@@ -346,18 +365,7 @@ class TagCommand {
             return replyOut;
         }
 
-        const [editOut, editOptions] = getReplyData(replyOut);
-        await ctx.edit(editOut, editOptions);
-    }
-
-    formatTagType(tag) {
-        if (tag.isBinary) {
-            return "binary tag";
-        } else if (tag.isScript) {
-            return "script tag";
-        } else {
-            return "tag";
-        }
+        await ctx.edit(replyOut.data, replyOut.options);
     }
 
     formatTagReply(action, tag, name, parsed) {
@@ -368,7 +376,7 @@ class TagCommand {
                 .map(([, label]) => label),
             suffix = Util.empty(sources) ? "" : ` ${sources.join(" ")}`;
 
-        let out = `${getEmoji("ok")} ${action} ${this.formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
+        let out = `${getEmoji("ok")} ${action} ${formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
 
         if (attachment) {
             out += `\n${this.attachmentWarning}`;
@@ -413,47 +421,12 @@ class TagCommand {
         }
     }
 
-    async getPreview(out, msg) {
-        let preview = null;
-
-        try {
-            preview = await getClient().previewHandler.generatePreview(msg, out);
-        } catch (err) {
-            getLogger().error("Preview gen failed:", err);
-        }
-
-        if (preview === null) {
-            return out;
-        }
-
-        const previewMsg = { embeds: [preview] },
-            cleanOut = getClient().previewHandler.removeLink(out);
-
-        if (!Util.empty(cleanOut)) {
-            previewMsg.content = cleanOut;
-        }
-
-        return previewMsg;
-    }
-
     async formatReply(out, msg) {
-        if (getClient().previewHandler?.canPreview(out)) {
-            return [
-                await this.getPreview(out, msg),
-                {
-                    type: "options",
-                    limitType: MessageLimitTypes.none
-                }
-            ];
+        if (getClient().previewHandler.canPreview(out)) {
+            return new ReplyResult(await getPreview(out, msg), { limitType: MessageLimitTypes.none });
         }
 
-        return [
-            out,
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ];
+        return new ReplyResult(out, { useConfigLimits: true });
     }
 }
 

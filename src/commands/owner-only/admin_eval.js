@@ -1,8 +1,9 @@
-import Util from "../../util/Util.js";
-import replEval from "../../util/commands/replEval.js";
+import ReplyResult from "../../structures/command/ReplyResult.js";
 
 import { getClient } from "../../LevertClient.js";
 
+import Util from "../../util/Util.js";
+import replEval from "../../util/commands/replEval.js";
 import VMUtil from "../../util/vm/VMUtil.js";
 
 class AdminEvalCommand {
@@ -31,13 +32,7 @@ class AdminEvalCommand {
             }),
             out = VMUtil.formatOutput(res);
 
-        return [
-            out,
-            {
-                type: "options",
-                useConfigLimits: true
-            }
-        ];
+        return new ReplyResult(out, { useConfigLimits: true });
     }
 }
 

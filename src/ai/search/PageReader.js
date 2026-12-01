@@ -51,7 +51,7 @@ function pageText(minLength) {
 class PageReader {
     static accept = "text/html,text/plain,application/json;q=0.9,*/*;q=0.5";
     static minTextLength = 200;
-    static renderWait = 2 / Util.durationSeconds.milli;
+    static renderWait = 2 * Util.durationMillis.second;
 
     constructor(http, browser) {
         this.http = http;

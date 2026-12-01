@@ -1,13 +1,12 @@
-import { EmbedBuilder } from "discord.js";
+import PermissionManager from "../../managers/database/PermissionManager.js";
+
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
-import PermissionManager from "../../managers/database/PermissionManager.js";
-
-import Paginator from "../../structures/interaction/components/Paginator.js";
-
 import Util from "../../util/Util.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 function formatGroups(groups, startIndex = 0, discord = true) {
     const dot = discord ? "\\. " : ". ",
@@ -26,14 +25,14 @@ class PermListCommand {
         subcommand: true,
         args: "[--page <num>] [--limit <num>] [--all]",
         description: "List all registered permission groups, their permission levels, and member users.",
-        arguments: PaginationUtil.getPaginationArguments({
+        arguments: Paginator.getArguments({
             defaultLimit: PermListCommand.defaultLimit,
             maxLimit: PermListCommand.maxLimit
         })
     };
 
     async handler(ctx) {
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: PermListCommand.defaultLimit,
             maxLimit: PermListCommand.maxLimit
         });
@@ -49,24 +48,12 @@ class PermListCommand {
 
             const header = `${getEmoji("info")} Registered permissions:`;
 
-            return await new Paginator({
+            return await Paginator.dumpAll(ctx, {
                 items: allGroups,
-                defaultLimit: PermListCommand.defaultLimit,
-
-                render: (items, { page, pageSize }) => {
-                    const startIndex = (page - 1) * pageSize,
-                        format = formatGroups(items, startIndex, true);
-
-                    return {
-                        content: header,
-                        embeds: [new EmbedBuilder().setDescription(format)]
-                    };
-                },
-
                 dumpHeader: header,
                 formatDump: (items, discord = true) => formatGroups(items, 0, discord),
                 filename: "permissions.txt"
-            }).send(ctx);
+            });
         }
 
         const initialRes = await getClient().permManager.listGroups({ fetchUsernames: true }, paginationOpts);
@@ -77,7 +64,7 @@ class PermListCommand {
 
         const header = `${getEmoji("info")} Registered permissions:`;
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: initialRes.items,
                 totalCount: initialRes.totalCount,
@@ -94,10 +81,7 @@ class PermListCommand {
                 const startIndex = (page - 1) * pageSize,
                     format = formatGroups(items, startIndex, true);
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(format)]
-                };
+                return ReplyView.withEmbed(header, { description: format });
             },
 
             dumpHeader: header,
@@ -109,7 +93,7 @@ class PermListCommand {
                 return formatGroups(allGroups, 0, discord);
             },
             filename: "permissions.txt"
-        }).send(ctx);
+        }).send(ctx, { pageOptions: paginationOpts });
     }
 }
 

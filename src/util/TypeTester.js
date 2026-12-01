@@ -9,6 +9,15 @@ const TypeTester = Object.freeze({
         return obj !== null && typeof obj === "object";
     },
 
+    isPlainObject: obj => {
+        if (!TypeTester.isObject(obj)) {
+            return false;
+        }
+
+        const proto = Object.getPrototypeOf(obj);
+        return proto === Object.prototype || proto === null;
+    },
+
     isArray: arr => {
         return Array.isArray(arr) || ArrayBuffer.isView(arr);
     },

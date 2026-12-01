@@ -147,10 +147,11 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
             };
 
         const table = drawTable(columns, rows, "light", {
-                sideLines: false,
-                center: true
-            }),
-            embed = new EmbedBuilder().setDescription(codeblock(table));
+            sideLines: false,
+            center: true
+        });
+
+        const embed = new EmbedBuilder().setDescription(codeblock(table));
 
         return {
             content: header,

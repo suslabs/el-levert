@@ -18,7 +18,7 @@ class Benchmark {
     static data = Object.create(null);
     static counts = Object.create(null);
 
-    static maxTimepointAge = (5 * Util.durationSeconds.minute) / Util.durationSeconds.milli;
+    static maxTimepointAge = 5 * Util.durationMillis.minute;
 
     static get timepoints() {
         return this._getCurrentStore().timepoints;
@@ -360,16 +360,16 @@ class Benchmark {
 
         const avg = sum / runs;
 
-        const minText = Math.round(min / Util.durationSeconds.milli).toLocaleString(),
-            maxText = Math.round(max / Util.durationSeconds.milli).toLocaleString();
+        const [minText, maxText, avgText] = [min, max, avg].map(elapsed =>
+            Math.round(elapsed / Util.durationMillis.micro).toLocaleString()
+        );
 
-        const avgText = Math.round(avg / Util.durationSeconds.milli).toLocaleString(),
-            sumText = Util.duration(sum, {
-                unit: "second",
-                format: true,
-                short: true,
-                digits: 3
-            });
+        const sumText = Util.duration(sum, {
+            unit: "second",
+            format: true,
+            short: true,
+            digits: 3
+        });
 
         console.log(
             `${name} - ${runs} runs | min: ${minText}us | max: ${maxText}us | avg: ${avgText}us | total: ${sumText}`
@@ -392,7 +392,7 @@ class Benchmark {
         timepoints: new Map()
     };
 
-    static _timepointSweepInterval = 30 / Util.durationSeconds.milli;
+    static _timepointSweepInterval = 30 * Util.durationMillis.second;
     static _timepointSweepLoop = new IntervalLoop(() => this._sweepTimepoints(), this._timepointSweepInterval);
 
     static _formatTimeKey(key) {

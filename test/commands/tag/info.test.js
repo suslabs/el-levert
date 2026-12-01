@@ -77,7 +77,7 @@ describe("tag info command", () => {
 
     test("attaches tag_info.txt with plain text when default info overflows embed limit", async () => {
         const command = getCommand(runtime, "tag");
-        runtime.client.commandHandler._embedCharLimit = 10;
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 10 });
 
         const out = await executeCommand(command, "info alpha", {
             msg,

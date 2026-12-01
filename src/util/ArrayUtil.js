@@ -345,7 +345,7 @@ const ArrayUtil = Object.freeze({
             return Buffer.alloc(0);
         } else if (Buffer.isBuffer(data)) {
             return data;
-        } else if (TypeTester.isTypedArray(data)) {
+        } else if (ArrayBuffer.isView(data)) {
             return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
         } else if (data instanceof ArrayBuffer) {
             return Buffer.from(data);

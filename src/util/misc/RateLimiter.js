@@ -1,10 +1,11 @@
-import Util from "../Util.js";
 import BaseLimiter from "./BaseLimiter.js";
+
+import Util from "../Util.js";
 
 class RateLimiter extends BaseLimiter {
     static defaultValues = {
         maxRequests: Infinity,
-        window: 1 / Util.durationSeconds.milli,
+        window: Util.durationMillis.second,
         sweepInterval: 0
     };
 
@@ -100,7 +101,7 @@ class RateLimiter extends BaseLimiter {
         }
 
         bucket.push(time);
-        this.setItem(id, bucket, this.window, time);
+        this._store.set(id, bucket, this.window, time);
 
         return true;
     }
@@ -110,9 +111,9 @@ class RateLimiter extends BaseLimiter {
     }
 
     _pruneKey(id, now) {
-        const bucket = this.findItem(id, now);
+        const bucket = this._store.get(id, now);
 
-        if (bucket === null) {
+        if (typeof bucket === "undefined") {
             return null;
         }
 
@@ -120,12 +121,12 @@ class RateLimiter extends BaseLimiter {
             filtered = bucket.filter(t => t > threshold);
 
         if (Util.empty(filtered)) {
-            this.removeItem(id, now);
+            this._store.delete(id, now);
             return null;
         }
 
         if (filtered.length !== bucket.length) {
-            this.setItem(id, filtered, this.window, Util.last(filtered));
+            this._store.set(id, filtered, this.window, Util.last(filtered));
         }
 
         return filtered;

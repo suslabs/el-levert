@@ -2,19 +2,22 @@ import { AxiosError } from "axios";
 import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
 
 import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
-import ListDetail from "../../structures/interaction/components/ListDetail.js";
+import ListDetail from "./ListDetail.js";
+import ReplyView from "./ReplyView.js";
+import AttachmentComponent from "../components/AttachmentComponent.js";
+import EmbedComponent from "../components/EmbedComponent.js";
+import Paginator from "../components/Paginator.js";
 
-import { OverclockingValues } from "../../structures/OverclockingValues.js";
-import PackModes from "../../structures/PackModes.js";
+import { OverclockingValues } from "../OverclockingValues.js";
+import PackModes from "../PackModes.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import { getClient, getEmoji } from "../../LevertClient.js";
 
-import Util from "../Util.js";
-import ArrayUtil from "../ArrayUtil.js";
-import DiscordUtil from "../DiscordUtil.js";
-import ObjectUtil from "../ObjectUtil.js";
-import PaginationUtil from "./PaginationUtil.js";
-import HTMLUtil from "../misc/HTMLUtil.js";
+import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
+import DiscordUtil from "../../util/DiscordUtil.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
+import HTMLUtil from "../../util/misc/HTMLUtil.js";
 
 import ModpackError from "../../errors/ModpackError.js";
 
@@ -52,7 +55,7 @@ class RecipeView {
     static color = 0xa78bfa;
 
     static notice(description) {
-        return { embeds: [RecipeView._createEmbed().setDescription(description)] };
+        return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(description))]);
     }
 
     static help(command, pack) {
@@ -122,9 +125,7 @@ class RecipeView {
 
         const count = entries.length;
 
-        const limits = ctx.handler?.getLimits().embed ?? [DiscordUtil.embedCharLimit];
-
-        const { all } = PaginationUtil.getPaginationOptions(ctx);
+        const { all } = Paginator.getOptions(ctx);
 
         if (!this.list && this.number !== null) {
             const entry = entries[this.number - 1];
@@ -133,22 +134,22 @@ class RecipeView {
                 return RecipeView.notice(`${getEmoji("warn")} ${this.label} number must be 1–${count}.`);
             }
 
-            return await this._renderItem(item, { entry, number: this.number }, count, limits);
+            return await this._renderItem(item, { entry, number: this.number }, count);
         } else if (!this.list && !all && !this.uses && Util.single(entries)) {
-            return await this._renderItem(item, { entry: Util.first(entries), number: 1 }, count, limits);
+            return await this._renderItem(item, { entry: Util.first(entries), number: 1 }, count);
         }
 
         const items = entries.map((entry, i) => ({ entry, number: i + 1 }));
 
+        if (all) {
+            return this._result(this._title(item.name, true), this._formatLines(items).join("\n"));
+        }
+
         return await new ListDetail({
             items,
-            renderItem: result => this._renderItem(item, result, count, limits),
+            renderItem: result => this._renderItem(item, result, count),
             getLabel: result => result.number,
-            render: (results, info) => this._renderList(item, results, info, limits),
-
-            dumpHeader: bold(this._title(item.name, true)),
-            formatDump: allItems => this._formatLines(allItems).join("\n"),
-            filename: "recipes.md"
+            render: (results, info) => this._renderList(item, results, info)
         }).send(ctx);
     }
 
@@ -241,25 +242,31 @@ class RecipeView {
         return `${prefix}${name}${suffix}`;
     }
 
-    _result(title, description, [total, totalLines]) {
+    _result(title, description, image = null) {
         const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
 
-        const payload = { embeds: [embed] };
+        if (image !== null) {
+            embed.setImage(image);
+        }
 
-        if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description }, { total, totalLines })) {
-            Object.assign(payload, DiscordUtil.getFileAttach(description, "recipes.md"));
+        const parts = [new EmbedComponent(embed)];
+
+        const preview = { ...embed.data, description };
+
+        if (getClient().replyDelivery.renderer.inspectEmbeds({ embeds: [preview] }).oversized) {
+            parts.push(AttachmentComponent.fromText(description, "recipes.md"));
         } else if (!Util.empty(description)) {
             embed.setDescription(description);
         }
 
-        return payload;
+        return new ReplyView(parts);
     }
 
     _formatLines(results) {
         return results.map(({ entry, number }) => `${inlineCode(number)} ${this._describeEntry(entry, 100)}`);
     }
 
-    _renderList(item, results, info, limits) {
+    _renderList(item, results, info) {
         const { page, totalPages, totalCount } = info;
 
         const lines = this._formatLines(results);
@@ -278,7 +285,7 @@ class RecipeView {
             lines.push(italic(`${getEmoji("info")} Showing the hot ingot — the ${machine} step.`));
         }
 
-        return this._result(this._title(item.name, true), lines.join("\n"), limits);
+        return this._result(this._title(item.name, true), lines.join("\n"));
     }
 
     async _getCardUrl(entry, itemId, number) {
@@ -299,7 +306,7 @@ class RecipeView {
         }
     }
 
-    async _renderItem(item, result, count, limits) {
+    async _renderItem(item, result, count) {
         const { entry, number } = result;
 
         const title = this._title(entry.itemName ?? item.name);
@@ -317,13 +324,7 @@ class RecipeView {
             description += `\n:link: ${link}`;
         }
 
-        const payload = this._result(title, description, limits);
-
-        if (url !== null) {
-            Util.first(payload.embeds).setImage(url);
-        }
-
-        return payload;
+        return this._result(title, description, url);
     }
 }
 

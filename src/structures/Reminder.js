@@ -31,6 +31,10 @@ class Reminder extends BaseStructure {
         return this.interval !== null;
     }
 
+    sameSchedule(other) {
+        return this.start === other.start && this.end === other.end && this.interval === other.interval;
+    }
+
     getOccurrenceIndex(date = Date.now(), next = false) {
         if (date < this.start) {
             return next ? 0 : null;

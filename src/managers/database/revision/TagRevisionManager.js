@@ -21,7 +21,7 @@ class TagRevisionManager {
     static target = "tag";
     static defaultListLimit = 10;
 
-    static revertAgeLimit = Util.durationSeconds.hour / Util.durationSeconds.milli;
+    static revertAgeLimit = Util.durationMillis.hour;
 
     static encodeValue(field, value) {
         switch (field) {
@@ -80,6 +80,15 @@ class TagRevisionManager {
         return {
             name
         };
+    }
+
+    getChanges(before, after, tx) {
+        const manager = this._manager(tx);
+
+        const oldSnapshot = before === null ? null : manager.getSnapshot(before.getData()),
+            newSnapshot = after === null ? null : manager.getSnapshot(after.getData());
+
+        return Object.keys(manager.diff(oldSnapshot, newSnapshot));
     }
 
     async recordCreate(tag, tx, options) {

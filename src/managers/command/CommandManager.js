@@ -68,8 +68,10 @@ class CommandManager extends TextCommandManager {
     }
 
     _wrapBridgeBotExp(exp) {
-        const contentExp = `${this.commandPrefix}(?<content$1>.+)`;
-        return new RegExp("^" + exp.source.replace(/\(\?<content(\d*?)>\)/g, contentExp));
+        const prefix = RegexUtil.escapeRegex(this.commandPrefix),
+            source = exp.source.replace(/\(\?<content(\d+)>\)/g, (_, i) => `${prefix}(?<content${i}>[\\s\\S]+)`);
+
+        return new RegExp(`^(?:${source})`);
     }
 
     _setBridgeBotConfig() {

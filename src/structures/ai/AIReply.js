@@ -1,8 +1,7 @@
 import AIConversation from "./AIConversation.js";
 import AIRequest from "./AIRequest.js";
-import AIReplyControls from "./AIReplyControls.js";
 import AIReplyUpdater from "./AIReplyUpdater.js";
-import AIReplyView from "./AIReplyView.js";
+import AIReplyView from "../views/AIReplyView.js";
 import AIPromptGuard from "../../ai/AIPromptGuard.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
@@ -46,10 +45,6 @@ class AIReply {
         return new AIConversation({ rootRequest, turns });
     }
 
-    static getHistory(ctx) {
-        return AIReply.resolveConversation(ctx).turns;
-    }
-
     constructor(ctx, conversation = null) {
         conversation ??= ctx.isInteraction ? new AIConversation() : AIReply.resolveConversation(ctx);
 
@@ -59,11 +54,11 @@ class AIReply {
             ? AIRequest.fromInteraction(ctx.interaction, ctx.interactionContext.session.context, conversation)
             : AIRequest.fromCommand(ctx, conversation);
 
-        this.replace = ctx.isInteraction && ctx.isAuthor && getConfig().ai.followUpsEditAnswer;
+        this.replace = ctx.isInteraction && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
 
-        this.view = new AIReplyView(ctx.isInteraction && !this.replace ? ctx.interaction.user.id : null);
+        const pingUser = ctx.isInteraction && !this.replace ? this.request.author.id : null;
+        this.view = new AIReplyView(this, getClient().replyDelivery.renderer, pingUser);
         this.updater = new AIReplyUpdater(ctx, this.replace);
-        this.controls = new AIReplyControls(this);
 
         this.controller = new AbortController();
     }
@@ -89,19 +84,18 @@ class AIReply {
             this.ctx.disableTimeout();
         }
 
-        const session = this.controls.createSession(this.ctx),
-            timeLimit = unlimitedTime ? -1 : aiManager.timeLimit;
+        const timeLimit = unlimitedTime ? -1 : aiManager.timeLimit;
 
         let keepSession = false;
 
         try {
             const msg = await this._run(question, history, timeLimit);
-            keepSession = this.controls.hasFollowUps && msg !== null;
+            keepSession = this.view.hasFollowUps && msg !== null;
 
             return msg;
         } finally {
             if (!keepSession) {
-                getClient().interactionHandler.unregisterSession(session.id);
+                this.view.closeSession();
             }
         }
     }
@@ -126,7 +120,14 @@ class AIReply {
     async _run(question, history, timeLimit) {
         const aiManager = getClient().aiManager;
 
-        await this.updater.start(this.view.renderThinking(this.controls));
+        const ownerId = this.request.author.id,
+            msgStart = await this.updater.start(() =>
+                this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions: { ownerId } })
+            );
+
+        if (msgStart == null) {
+            return null;
+        }
 
         let result;
 
@@ -135,7 +136,7 @@ class AIReply {
                 history,
                 timeLimit,
                 signal: this.controller.signal,
-                onProgress: session => this.updater.update(this.view.renderProgress(session, this.controls))
+                onProgress: session => this.updater.update(this.view.renderProgress(session))
             });
         } catch (err) {
             if (this.cancelled) {
@@ -158,18 +159,15 @@ class AIReply {
 
         const updatedConversation = this.conversation.addTurn(question, result);
 
-        if (!Util.empty(result.followUps)) {
-            this.controls.setFollowUps(result.followUps, updatedConversation);
-        }
-
-        const msg = await this.updater.finish(this.view.renderResult(result, this.controls));
+        const msg = await this.updater.finish(this.view.renderResult(result));
 
         if (Util.nonemptyString(msg?.id)) {
             aiManager.saveConversation(msg.id, updatedConversation);
         }
 
-        if (this.controls.hasFollowUps) {
-            this.controls.session.setMessage(msg);
+        if (msg !== null && !Util.empty(result.followUps)) {
+            this.view.session.setMessage(msg);
+            this.view.setFollowUps(result.followUps, updatedConversation);
         }
 
         return msg;

@@ -11,6 +11,16 @@ afterEach(async () => {
 });
 
 describe("Util", () => {
+    test("exposes the same duration units in milliseconds", () => {
+        expect(Object.keys(Util.durationMillis)).toEqual(Object.keys(Util.durationSeconds));
+        expect(Util.durationMillis.micro).toBe(0.001);
+        expect(Util.durationMillis.milli).toBe(1);
+        expect(Util.durationMillis.second).toBe(1000);
+        expect(Util.durationMillis.minute).toBe(60000);
+        expect(Util.durationMillis.year).toBe(31536000000);
+        expect(Object.isFrozen(Util.durationMillis)).toBe(true);
+    });
+
     test("parses numbers and booleans with defaults", () => {
         expect(Util.parseInt(" ff ", 16)).toBe(255);
         expect(Util.parseInt("1,234", 10)).toBe(1234);
@@ -94,6 +104,9 @@ describe("Util", () => {
         expect(Util.empty([])).toBe(true);
         expect(Util.empty({ length: 1 })).toBe(false);
         expect(Util.empty({})).toBe(true);
+        expect(Util.empty({ enabled: false })).toBe(false);
+        expect(Util.single({ enabled: false })).toBe(true);
+        expect(Util.multiple(Object.assign(Object.create(null), { first: 1, second: 2 }))).toBe(true);
         expect(Util.single([1])).toBe(true);
         expect(Util.multiple([1, 2])).toBe(true);
         expect(Util.first("abcd", 1, 2)).toBe("bc");
@@ -259,6 +272,7 @@ describe("Util", () => {
         expect(Util.duration(null, { format: true })).toBe("0 seconds");
         expect(Util.duration(undefined, { format: true })).toBe("0 seconds");
         expect(Util.duration(5000, { unit: "second", format: true, short: true })).toBe("5s");
+        expect(Util.duration(1.5, { unit: "micro", format: true, short: true })).toBe("1,500us");
         expect(Util.duration(125000, { unit: "minute", format: true, digits: 2 })).toBe("2.08 minutes");
         expect(Util.duration(125000, { unit: "minute", format: true, short: true, digits: 2 })).toBe("2.08m");
         expect(() => Util.duration(5000, { unit: "invalid" })).toThrow();

@@ -22,6 +22,10 @@ async function run(args, msg = adminMsg) {
     });
 }
 
+async function renderPage(args) {
+    return runtime.client.replyDelivery.renderer.render(await run(args));
+}
+
 beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true
@@ -70,10 +74,10 @@ describe("tag audit command", () => {
         expect(await run("add alpha one", userMsg)).toContain("Created tag **alpha**");
         expect(await run("add beta two", userMsg)).toContain("Created tag **beta**");
 
-        const audit = await run("audit");
+        const audit = await renderPage("audit");
         expect(audit.content).toContain("Tag audit page **1**");
-        expect(audit.embeds[0].data.description).toContain("alpha");
-        expect(audit.embeds[0].data.description).toContain("beta");
+        expect(audit.embeds[0].description).toContain("alpha");
+        expect(audit.embeds[0].description).toContain("beta");
     });
 
     test("numbers revisions per-tag for a specific tag and globally for global audit", async () => {
@@ -82,19 +86,19 @@ describe("tag audit command", () => {
         expect(await run("edit alpha third", userMsg)).toContain("Edited tag **alpha**");
         expect(await run("edit beta fourth", userMsg)).toContain("Edited tag **beta**");
 
-        const alphaAudit = await run("audit alpha");
-        expect(alphaAudit.embeds[0].data.description).toContain("#2 **update** alpha");
-        expect(alphaAudit.embeds[0].data.description).toContain("#1 **create** alpha");
+        const alphaAudit = await renderPage("audit alpha");
+        expect(alphaAudit.embeds[0].description).toContain("#2 **update** alpha");
+        expect(alphaAudit.embeds[0].description).toContain("#1 **create** alpha");
 
-        const betaAudit = await run("audit beta");
-        expect(betaAudit.embeds[0].data.description).toContain("#2 **update** beta");
-        expect(betaAudit.embeds[0].data.description).toContain("#1 **create** beta");
+        const betaAudit = await renderPage("audit beta");
+        expect(betaAudit.embeds[0].description).toContain("#2 **update** beta");
+        expect(betaAudit.embeds[0].description).toContain("#1 **create** beta");
 
-        const globalAudit = await run("audit");
-        expect(globalAudit.embeds[0].data.description).toContain("#4 **update** beta");
-        expect(globalAudit.embeds[0].data.description).toContain("#3 **update** alpha");
-        expect(globalAudit.embeds[0].data.description).toContain("#2 **create** beta");
-        expect(globalAudit.embeds[0].data.description).toContain("#1 **create** alpha");
+        const globalAudit = await renderPage("audit");
+        expect(globalAudit.embeds[0].description).toContain("#4 **update** beta");
+        expect(globalAudit.embeds[0].description).toContain("#3 **update** alpha");
+        expect(globalAudit.embeds[0].description).toContain("#2 **create** beta");
+        expect(globalAudit.embeds[0].description).toContain("#1 **create** alpha");
 
         const alphaDetail = await run("audit alpha 1");
         expect(alphaDetail.content).toContain("Revision **#1** for **alpha**");
@@ -111,13 +115,13 @@ describe("tag audit command", () => {
         expect(await run("add alpha one", userMsg)).toContain("Created tag **alpha**");
         expect(await run("edit alpha two", userMsg)).toContain("Edited tag **alpha**");
 
-        const audit = await run("audit alpha --limit 5");
+        const audit = await renderPage("audit alpha --limit 5");
         expect(audit.content).toContain("Tag audit page **1**");
         expect(audit.embeds).toHaveLength(1);
-        expect(audit.embeds[0].data.description).toContain("**update** alpha");
-        expect(audit.embeds[0].data.description).toContain("user-1");
+        expect(audit.embeds[0].description).toContain("**update** alpha");
+        expect(audit.embeds[0].description).toContain("user-1");
 
-        const revisionId = Number(audit.embeds[0].data.description.match(/#(\d+)/)[1]),
+        const revisionId = Number(audit.embeds[0].description.match(/#(\d+)/)[1]),
             detail = await run(`audit alpha ${revisionId}`);
 
         expect(detail.content).toContain(`Revision **#${revisionId}**`);
@@ -128,8 +132,8 @@ describe("tag audit command", () => {
 
     test("inspects a revision directly by id without tag name", async () => {
         expect(await run("add alpha one", userMsg)).toContain("Created tag **alpha**");
-        const audit = await run("audit alpha");
-        const revisionId = Number(audit.embeds[0].data.description.match(/#(\d+)/)[1]);
+        const audit = await renderPage("audit alpha");
+        const revisionId = Number(audit.embeds[0].description.match(/#(\d+)/)[1]);
 
         const detail = await run(`audit ${revisionId}`);
         expect(detail.content).toContain(`Revision **#${revisionId}**`);
@@ -153,8 +157,8 @@ describe("tag audit command", () => {
         expect(await run("audit-clear", ownerMsg)).toContain("Cleared **1** tag audit revision");
 
         expect(await run("add beta test", userMsg)).toContain("Created tag **beta**");
-        const audit = await run("audit beta");
-        const revisionId = Number(audit.embeds[0].data.description.match(/#(\d+)/)[1]);
+        const audit = await renderPage("audit beta");
+        const revisionId = Number(audit.embeds[0].description.match(/#(\d+)/)[1]);
         expect(revisionId).toBe(1);
     });
 
@@ -162,8 +166,8 @@ describe("tag audit command", () => {
         await run("add alpha one", userMsg);
         await run("edit alpha two", userMsg);
 
-        const audit = await run("audit alpha --limit 5"),
-            ids = audit.embeds[0].data.description.match(/#(\d+)/g).map(value => Number(value.slice(1)));
+        const audit = await renderPage("audit alpha --limit 5"),
+            ids = audit.embeds[0].description.match(/#(\d+)/g).map(value => Number(value.slice(1)));
 
         expect(await run(`audit_clear alpha ${ids[0]} ${ids[1]}`, ownerMsg)).toContain(
             "Cleared **2** tag audit revisions"
@@ -201,20 +205,20 @@ describe("tag audit command", () => {
 
     test("formats global audit page with proper user formatting", async () => {
         expect(await run("add alpha one", userMsg)).toContain("Created tag **alpha**");
-        const audit = await run("audit");
+        const audit = await renderPage("audit");
 
-        expect(audit.embeds[0].data.description).toContain("name-user-1 (`user-1`)");
+        expect(audit.embeds[0].description).toContain("name-user-1 (`user-1`)");
     });
 
     test("formats --all export cleanly as file when exceeding limits with discord=false", async () => {
         expect(await run("add alpha one", userMsg)).toContain("Created tag **alpha**");
 
-        const dumpRes = await run("audit --all");
+        const dumpRes = await renderPage("audit --all");
         expect(dumpRes.content).toContain("Tag audit:");
         expect(dumpRes.embeds).toHaveLength(1);
 
-        runtime.client.commandHandler._embedCharLimit = 10;
-        const fileRes = await run("audit --all");
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 10 });
+        const fileRes = await renderPage("audit --all");
         expect(fileRes.content).toContain("Tag audit:");
         expect(fileRes.files).toHaveLength(1);
         expect(fileRes.files[0].name).toBe("tag_audit.txt");

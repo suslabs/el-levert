@@ -1,7 +1,7 @@
 import { ChannelType, EmbedBuilder, hyperlink } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
-import MessageLimitTypes from "./MessageLimitTypes.js";
+import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
 
@@ -19,7 +19,7 @@ class PreviewHandler extends MessageHandler {
         const minResponseTime = Math.max(0, getConfig().minResponseTime);
 
         super(enabled, true, false, {
-            minResponseTime: minResponseTime + 0.5 / Util.durationSeconds.milli
+            minResponseTime: minResponseTime + 0.5 * Util.durationMillis.second
         });
     }
 
@@ -51,7 +51,7 @@ class PreviewHandler extends MessageHandler {
         let content = prevMsg.content,
             image;
 
-        content = Util.trimString(content, ...this.getLimits(true, true).outTrim);
+        content = Util.trimString(content, ...this.delivery.renderer.getLimits(true, true).outTrim);
 
         if (!Util.empty(prevMsg.attachments)) {
             let attach = prevMsg.attachments.first(),

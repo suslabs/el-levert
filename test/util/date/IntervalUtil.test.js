@@ -10,8 +10,8 @@ describe("IntervalUtil", () => {
         expect(IntervalUtil.parse(0)).toBeNull();
         expect(IntervalUtil.parse(-50)).toBeNull();
 
-        const oneHour = Util.durationSeconds.hour / Util.durationSeconds.milli;
-        const oneDay = Util.durationSeconds.day / Util.durationSeconds.milli;
+        const oneHour = Util.durationMillis.hour;
+        const oneDay = Util.durationMillis.day;
 
         expect(IntervalUtil.parse("1h")).toBe(oneHour);
         expect(IntervalUtil.parse("hour")).toBe(oneHour);
@@ -44,7 +44,7 @@ describe("IntervalUtil", () => {
         ];
 
         for (const [aliases, name, calendar] of definitions) {
-            const ms = Util.durationSeconds[name] / Util.durationSeconds.milli;
+            const ms = Util.durationMillis[name];
 
             for (const alias of aliases) {
                 expect(IntervalUtil.parse(alias)).toBe(ms);
@@ -72,12 +72,12 @@ describe("IntervalUtil", () => {
     });
 
     test("formats interval durations using Util.duration", () => {
-        const oneDay = Util.durationSeconds.day / Util.durationSeconds.milli;
+        const oneDay = Util.durationMillis.day;
         expect(IntervalUtil.format(oneDay)).toBe("day");
     });
 
     test("uses Chrono's word amounts and rejects text beyond the duration", () => {
-        const minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const minute = Util.durationMillis.minute;
 
         expect(IntervalUtil.parse("two hours and half an hour")).toBe(150 * minute);
         expect(IntervalUtil.parse("a week and two days", true)).toBe("9D");

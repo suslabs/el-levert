@@ -53,44 +53,27 @@ function stringifyEmbeds(embeds, options) {
         .join("\n\n");
 }
 
-function getEmbedsFromMessage(msg) {
-    if (msg == null || !Array.isArray(msg.embeds)) {
-        return [];
+async function fetchDiscordMessage(channelId, messageId) {
+    if (!Util.nonemptyString(channelId)) {
+        return null;
     }
 
-    return msg.embeds;
+    try {
+        return (await getClient()?.fetchMessage(channelId, messageId)) ?? null;
+    } catch {
+        return null;
+    }
 }
 
 async function resolveReferencedMessage(msg) {
-    const refId = msg?.reference?.messageId;
+    const refId = msg.reference?.messageId;
 
     if (!Util.nonemptyString(refId)) {
         return null;
     }
 
     const cached = msg.channel?.messages.cache.get(refId);
-
-    if (typeof cached !== "undefined") {
-        return cached;
-    }
-
-    const client = getClient();
-
-    if (client === null) {
-        return null;
-    }
-
-    const channelId = msg.channel?.id ?? msg.channelId;
-
-    if (!Util.nonemptyString(channelId)) {
-        return null;
-    }
-
-    try {
-        return await client.fetchMessage(channelId, refId);
-    } catch {
-        return null;
-    }
+    return cached ?? (await fetchDiscordMessage(msg.channelId, refId));
 }
 
 async function resolveMessageFromUrl(text) {
@@ -98,81 +81,42 @@ async function resolveMessageFromUrl(text) {
         return null;
     }
 
-    const urls = DiscordUtil.findMessageUrls(text);
-
-    if (Util.empty(urls)) {
-        return null;
-    }
-
-    const client = getClient();
-
-    if (client === null) {
-        return null;
-    }
-
-    const url = Util.first(urls);
-
-    if (!Util.nonemptyString(url.ch_id) || !Util.nonemptyString(url.msg_id)) {
-        return null;
-    }
-
-    try {
-        return await client.fetchMessage(url.ch_id, url.msg_id);
-    } catch {
-        return null;
-    }
+    const match = Util.first(DiscordUtil.findMessageUrls(text));
+    return typeof match === "undefined" ? null : await fetchDiscordMessage(match.ch_id, match.msg_id);
 }
 
 async function unembed(input, args, msg, options) {
-    const embedOptions = {
-        urls: false,
-        ...(options?.embedOptions ?? options?.options?.embedOptions)
-    };
+    options = ObjectUtil.guaranteeObject(options);
 
-    const target = ObjectUtil.parseJson(input, input);
+    const { embedOptions } = options;
 
-    let embeds = extractEmbeds(target);
+    const embedded = stringifyEmbeds(extractEmbeds(ObjectUtil.parseJson(input, input)), embedOptions);
 
-    if (!Util.empty(embeds)) {
-        const result = stringifyEmbeds(embeds, embedOptions);
-
-        if (!Util.empty(result)) {
-            return result;
-        }
+    if (!Util.empty(embedded)) {
+        return embedded;
     }
 
     const urlText = Util.nonemptyString(args) ? args : typeof input === "string" ? input : "",
         urlMsg = await resolveMessageFromUrl(urlText);
 
-    if (urlMsg !== null) {
-        embeds = getEmbedsFromMessage(urlMsg);
+    const linked = stringifyEmbeds(urlMsg?.embeds, embedOptions);
 
-        if (!Util.empty(embeds)) {
-            const result = stringifyEmbeds(embeds, embedOptions);
-
-            if (!Util.empty(result)) {
-                return result;
-            }
-        }
+    if (!Util.empty(linked)) {
+        return linked;
     }
 
     if (msg != null) {
-        embeds = getEmbedsFromMessage(msg);
+        let embeds = msg.embeds;
 
         if (Util.empty(embeds)) {
             const refMsg = await resolveReferencedMessage(msg);
-
-            if (refMsg !== null) {
-                embeds = getEmbedsFromMessage(refMsg);
-            }
+            embeds = refMsg?.embeds;
         }
 
-        if (!Util.empty(embeds)) {
-            const result = stringifyEmbeds(embeds, embedOptions);
+        const result = stringifyEmbeds(embeds, embedOptions);
 
-            if (!Util.empty(result)) {
-                return result;
-            }
+        if (!Util.empty(result)) {
+            return result;
         }
     }
 
@@ -199,34 +143,40 @@ function upper(input) {
     return String(input ?? "").toUpperCase();
 }
 
-function parseLineCount(args, defaultCount = 10) {
+function parseLineCount(args) {
+    const defaultCount = 10;
+
     if (typeof args === "number") {
         return Number.isFinite(args) && args >= 0 ? Math.floor(args) : defaultCount;
-    } else if (typeof args !== "string" || Util.empty(args.trim())) {
+    } else if (typeof args !== "string") {
         return defaultCount;
     }
 
-    const match = args.match(/(?:-n\s+)?(\d+)/i);
+    const match = args.trim().match(/^(?:-n\s+)?(\d+)$/i);
 
     if (match === null) {
         return defaultCount;
     }
 
-    const parsed = parseInt(match[1], 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : defaultCount;
+    const count = Number(match[1]);
+    return Number.isFinite(count) ? count : defaultCount;
 }
 
 function head(input, args) {
     const lines = String(input ?? "").split(/\r?\n/),
-        n = parseLineCount(args, 10);
+        n = parseLineCount(args);
 
     return lines.slice(0, n).join("\n");
 }
 
 function tail(input, args) {
-    const lines = String(input ?? "").split(/\r?\n/),
-        n = parseLineCount(args, 10);
+    const n = parseLineCount(args);
 
+    if (n === 0) {
+        return "";
+    }
+
+    const lines = String(input ?? "").split(/\r?\n/);
     return lines.slice(-n).join("\n");
 }
 

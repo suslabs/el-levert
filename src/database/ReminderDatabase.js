@@ -98,7 +98,8 @@ class ReminderDatabase extends SqlDatabase {
 
         reminders.sort(
             (a, b) =>
-                a.getOccurrence(a.getOccurrenceIndex(now, true)) - b.getOccurrence(b.getOccurrenceIndex(now, true))
+                a.getOccurrence(a.getOccurrenceIndex(now, true)) - b.getOccurrence(b.getOccurrenceIndex(now, true)) ||
+                a.id - b.id
         );
         return reminders;
     }

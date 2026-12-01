@@ -1,3 +1,1 @@
-SELECT * FROM Revisions
-WHERE id = $id
-LIMIT 1;
+SELECT * FROM Revisions WHERE id = $id LIMIT 1;

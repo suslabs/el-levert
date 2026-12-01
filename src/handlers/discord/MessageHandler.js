@@ -1,7 +1,6 @@
-import { bold, AttachmentBuilder } from "discord.js";
+import { bold } from "discord.js";
 
 import Handler from "../Handler.js";
-
 import ReplyTracker from "./tracker/ReplyTracker.js";
 import UserTracker from "./tracker/UserTracker.js";
 
@@ -13,11 +12,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
-import VMUtil from "../../util/vm/VMUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
-
-import MessageLimitTypes from "./MessageLimitTypes.js";
-import EmbedCountAreas from "../../util/EmbedCountAreas.js";
 
 function hasReplies(replies) {
     return Array.isArray(replies) ? !Util.empty(replies) : replies != null;
@@ -26,15 +21,10 @@ function hasReplies(replies) {
 class MessageHandler extends Handler {
     static get rateLimiter() {
         if (this._rateLimiter === null) {
-            const config = getConfig();
+            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig() ?? {};
 
-            if (config != null) {
-                const limit = config.commandRateLimit,
-                    window = config.commandRateLimitWindow;
-
-                if (limit > 0 && window > 0) {
-                    this._rateLimiter = new RateLimiter(limit, window);
-                }
+            if (limit > 0 && window > 0) {
+                this._rateLimiter = new RateLimiter(limit, window);
             }
         }
 
@@ -62,9 +52,7 @@ class MessageHandler extends Handler {
         this.hasReplyTracker = hasReplyTracker;
         this.hasUserTracker = hasUserTracker;
 
-        this.useConfigLimits = this.options.useConfigLimits ?? false;
-
-        this.setLimits();
+        this.delivery = getClient().replyDelivery;
     }
 
     async checkRateLimit(msg) {
@@ -103,7 +91,7 @@ class MessageHandler extends Handler {
 
         const { replies } = this.replyTracker.getData(msg);
 
-        if (!Array.isArray(replies) || Util.empty(replies)) {
+        if (Util.empty(replies)) {
             return null;
         }
 
@@ -112,26 +100,29 @@ class MessageHandler extends Handler {
 
     async reply(msg, data, options) {
         options = ObjectUtil.guaranteeObject(options);
-        const out = this._getOutput(data, options);
+
+        const signal = options.signal ?? null;
 
         let msgReply = null;
 
-        if (Array.isArray(out)) {
-            msgReply = Array(out.length);
+        if (Array.isArray(data)) {
+            msgReply = [];
 
-            for (const [i, msgOut] of out.entries()) {
-                if (options.signal?.aborted) {
+            for (const [i, item] of data.entries()) {
+                if (signal?.aborted) {
                     break;
                 }
 
-                const replyFunc = this._getReplyFunc(msg, i);
-                msgReply[i] = await this._reply(msg, replyFunc, msgOut, i, options);
-            }
+                const replyFunc = this._getReplyFunc(msg, i),
+                    reply = await this._reply(replyFunc, item, i, options);
 
-            msgReply = msgReply.filter(Boolean);
+                if (reply != null) {
+                    msgReply.push(reply);
+                }
+            }
         } else {
             const replyFunc = this._getReplyFunc(msg);
-            msgReply = await this._reply(msg, replyFunc, out, null, options);
+            msgReply = await this._reply(replyFunc, data, null, options);
         }
 
         if (this.hasReplyTracker && hasReplies(msgReply)) {
@@ -180,22 +171,22 @@ class MessageHandler extends Handler {
     }
 
     async editReply(msg, data, options, i = 0) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const existing = this.getReply(msg, i);
 
         if (existing === null) {
             return await this.reply(msg, data, options);
         }
 
-        options = ObjectUtil.guaranteeObject(options);
-
-        const out = this._getOutput(data, {
+        const editOptions = {
             ...options,
             defaultContent: ""
-        });
+        };
 
-        if (Array.isArray(out)) {
-            const [first, ...rest] = out,
-                edited = await this._editReply(msg, existing, first, i, options);
+        if (Array.isArray(data)) {
+            const [first, ...rest] = data,
+                edited = await this._editReply(msg, existing, first, i, editOptions);
 
             if (!Util.empty(rest)) {
                 await this.reply(msg, rest, options);
@@ -204,10 +195,12 @@ class MessageHandler extends Handler {
             return edited;
         }
 
-        return await this._editReply(msg, existing, out, i, options);
+        return await this._editReply(msg, existing, data, i, editOptions);
     }
 
     async editReplyWithError(msg, err, type, out, i = 0, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const existing = this.getReply(msg, i);
 
         if (existing === null) {
@@ -220,42 +213,6 @@ class MessageHandler extends Handler {
 
     async editFromContext(context, ...args) {
         return await this.editReply(context.msg, ...args);
-    }
-
-    async interactionReply(interaction, data, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const out = this._getOutput(data, options),
-            isEphemeral = options.ephemeral ?? false;
-
-        const payload = Array.isArray(out) ? Util.first(out) : out;
-
-        if (interaction.deferred) {
-            return await interaction.editReply(payload);
-        } else if (interaction.replied) {
-            return await interaction.followUp({
-                ...payload,
-                ephemeral: isEphemeral
-            });
-        }
-
-        return await interaction.reply({
-            ...payload,
-            ephemeral: isEphemeral
-        });
-    }
-
-    async interactionUpdate(interaction, data, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const out = this._getOutput(data, options),
-            payload = Array.isArray(out) ? Util.first(out) : out;
-
-        if (interaction.deferred) {
-            return await interaction.editReply(payload);
-        }
-
-        return await interaction.update(payload);
     }
 
     async delete(msg) {
@@ -283,7 +240,7 @@ class MessageHandler extends Handler {
 
     unload() {
         if (this.hasReplyTracker) {
-            this.replyTracker.clearTrackedMsgs();
+            this.replyTracker.clear();
         }
 
         if (this.hasUserTracker) {
@@ -293,144 +250,7 @@ class MessageHandler extends Handler {
         this.constructor._rateLimiter?.clear();
     }
 
-    setLimits(limits = {}) {
-        this._outCharLimit = limits.outCharLimit ?? getConfig().outCharLimit ?? this._outCharLimit;
-        this._outLineLimit = limits.outLineLimit ?? getConfig().outLineLimit ?? this._outLineLimit;
-
-        this._embedCharLimit = limits.embedCharLimit ?? getConfig().embedCharLimit ?? this._embedCharLimit;
-        this._embedLineLimit = limits.embedLineLimit ?? getConfig().embedLineLimit ?? this._embedLineLimit;
-
-        this._maxFileSize = limits.maxFileSize ?? getConfig().maxFileSize ?? this._maxFileSize;
-    }
-
-    getLimits(useConfig = true, useTrim = false) {
-        const outChar = useConfig ? this._outCharLimit : DiscordUtil.msgCharLimit,
-            outLine = useConfig ? this._outLineLimit : null;
-
-        const embedChar = useConfig ? this._embedCharLimit : DiscordUtil.embedCharLimit,
-            embedLine = useConfig ? this._embedLineLimit : null;
-
-        const limits = {
-            out: [outChar, outLine],
-            embed: [embedChar, embedLine]
-        };
-
-        if (useTrim) {
-            const outTrim = DiscordUtil.msgCharLimit - outChar < 3 ? DiscordUtil.msgCharLimit - 3 : outChar,
-                embedTrim = DiscordUtil.embedCharLimit - embedChar < 3 ? DiscordUtil.embedCharLimit - 3 : embedChar;
-
-            limits.outTrim = [outTrim, outLine];
-            limits.embedTrim = [embedTrim, embedLine];
-        }
-
-        return limits;
-    }
-
     static _emptyMessage = "Cannot send an empty message";
-
-    static _embedOversizedRules = [
-        {
-            key: "fieldsCount",
-            message: "has too many fields."
-        },
-        {
-            key: "fields",
-            resolve: fields => {
-                const field = Util.first(fields);
-
-                if (field.value != null) {
-                    return [`field ${field.index + 1} value is too long.`, field.value];
-                } else if (field.name != null) {
-                    return [`field ${field.index + 1} name is too long.`, field.name];
-                }
-
-                return null;
-            }
-        },
-        {
-            key: "title",
-            message: "title is too long."
-        },
-        {
-            key: "description",
-            message: "description is too long."
-        },
-        {
-            key: "author",
-            message: "author name is too long."
-        },
-        {
-            key: "footer",
-            message: "footer text is too long."
-        },
-        {
-            key: "totalLines",
-            message: "has too many newlines."
-        },
-        {
-            key: "total",
-            message: "is too long."
-        }
-    ];
-
-    static _stripPings(out) {
-        out.content = DiscordUtil.escapeMassMentions(out.content);
-
-        if (!Array.isArray(out.embeds)) {
-            return;
-        }
-
-        out.embeds = out.embeds.map(rawEmbed => {
-            const embed = {
-                ...DiscordUtil.getEmbedData(rawEmbed)
-            };
-
-            embed.title = DiscordUtil.escapeMassMentions(embed.title);
-            embed.description = DiscordUtil.escapeMassMentions(embed.description);
-
-            if (embed.footer != null) {
-                embed.footer = {
-                    ...embed.footer,
-                    text: DiscordUtil.escapeMassMentions(embed.footer.text)
-                };
-            }
-
-            if (embed.author != null) {
-                embed.author = {
-                    ...embed.author,
-                    name: DiscordUtil.escapeMassMentions(embed.author.name)
-                };
-            }
-
-            if (Array.isArray(embed.fields)) {
-                embed.fields = embed.fields.map(field => ({
-                    ...field,
-                    name: DiscordUtil.escapeMassMentions(field.name),
-                    value: DiscordUtil.escapeMassMentions(field.value)
-                }));
-            }
-
-            return embed;
-        });
-    }
-
-    static _formatOutput(data) {
-        const msgData = TypeTester.isObject(data),
-            out = msgData ? data : {};
-
-        const rawContent = msgData ? data.content : data,
-            content = VMUtil.formatOutput(rawContent)?.trim();
-
-        const rawEmbeds = msgData ? data.embeds : undefined,
-            embeds = rawEmbeds?.filter(Boolean).map(embed => DiscordUtil.getBuiltEmbed(embed));
-
-        if (msgData) {
-            delete out.content;
-            delete out.embeds;
-        }
-
-        return { out, content, embeds };
-    }
 
     static _isEmptyPayload(data) {
         if (TypeTester.isObject(data)) {
@@ -438,83 +258,6 @@ class MessageHandler extends Handler {
         }
 
         return Util.empty(data);
-    }
-
-    static _resolveEmbedOversized(embedOversized) {
-        for (const rule of MessageHandler._embedOversizedRules) {
-            const data = embedOversized[rule.key];
-
-            if (Util.empty(data)) {
-                continue;
-            }
-
-            if (typeof rule.resolve === "function") {
-                const res = rule.resolve(data);
-
-                if (res !== null) {
-                    return res;
-                }
-            } else {
-                return [rule.message, data];
-            }
-        }
-
-        return ["is too long.", null];
-    }
-
-    static _formatContentOversized(contentOversized, limits) {
-        const [chars, lines] = contentOversized;
-
-        if (chars !== null) {
-            return `${getEmoji("warn")} Content is too long. (${chars} / ${limits[0]})`;
-        } else if (lines !== null) {
-            return `${getEmoji("warn")} Content has too many newlines. (${lines} / ${limits[1]})`;
-        }
-
-        return `${getEmoji("warn")} Content is too long.`;
-    }
-
-    static _formatEmbedOversized(embedOversized, n = "") {
-        if (!TypeTester.isObject(embedOversized)) {
-            return null;
-        }
-
-        const [message, stats] = MessageHandler._resolveEmbedOversized(embedOversized);
-
-        if (stats !== null) {
-            const [count, limit] = stats;
-            return `${getEmoji("warn")} Embed${n} ${message} (${count} / ${limit})`;
-        } else {
-            return `${getEmoji("warn")} Embed${n} ${message}`;
-        }
-    }
-
-    static _formatFileSizeOversized(size, limit) {
-        const limitStr = Util.formatSize(limit, { short: true }),
-            sizeStr = Util.formatSize(size, { short: true });
-
-        return `${getEmoji("warn")} Cannot send response over ${bold(limitStr)}. (${sizeStr} / ${limitStr})`;
-    }
-
-    static _getFileSize(file) {
-        if (file == null) {
-            return 0;
-        }
-
-        const data = file instanceof AttachmentBuilder ? file.attachment : (file.attachment ?? file.data ?? file);
-        return file.size ?? Util.getByteLength(data);
-    }
-
-    static _getFilesSize(files) {
-        if (files == null) {
-            return 0;
-        }
-
-        if (!Array.isArray(files)) {
-            return MessageHandler._getFileSize(files);
-        }
-
-        return files.reduce((total, file) => total + MessageHandler._getFileSize(file), 0);
     }
 
     static _rateLimiter = null;
@@ -550,211 +293,6 @@ class MessageHandler extends Handler {
         msg.channel.sendTyping().catch(_ => {});
     }
 
-    _attachOverflowFile(out, data, name, filesSize, where = "end") {
-        if (this._maxFileSize > 0 && filesSize + data.length > this._maxFileSize) {
-            return [
-                filesSize,
-                {
-                    content: MessageHandler._formatFileSizeOversized(filesSize + data.length, this._maxFileSize)
-                }
-            ];
-        }
-
-        const file = Util.first(DiscordUtil.getFileAttach(data, name).files),
-            size = file.attachment.length;
-
-        if (this._maxFileSize > 0 && filesSize + size > this._maxFileSize) {
-            return [
-                filesSize,
-                {
-                    content: MessageHandler._formatFileSizeOversized(filesSize + size, this._maxFileSize)
-                }
-            ];
-        }
-
-        if (Array.isArray(out.files)) {
-            switch (where) {
-                case "start":
-                    out.files.unshift(file);
-                    break;
-                case "end":
-                    out.files.push(file);
-                    break;
-            }
-        } else {
-            out.files = [file];
-        }
-
-        return [filesSize + size, null];
-    }
-
-    _applyContentLimits(content, out, limits, limitType, filesSize) {
-        const oversized = Util.overSizeLimits(content, ...limits.out);
-
-        if (!oversized) {
-            return [content, null, filesSize];
-        }
-
-        switch (limitType) {
-            case MessageLimitTypes.default:
-            case MessageLimitTypes.file: {
-                const [newSize, err] = this._attachOverflowFile(out, content, "message.txt", filesSize, "end");
-
-                if (err !== null) {
-                    return [null, err, filesSize];
-                }
-
-                return [null, null, newSize];
-            }
-
-            case MessageLimitTypes.error:
-                return [null, { content: MessageHandler._formatContentOversized(oversized, limits.out) }, filesSize];
-
-            case MessageLimitTypes.trim: {
-                const trimmed = Util.trimString(content, ...limits.outTrim, {
-                    oversized
-                });
-
-                return [trimmed, null, filesSize];
-            }
-        }
-
-        return [content, null, filesSize];
-    }
-
-    _applyEmbedLimits(embeds, out, limits, limitType, filesSize, useTrim) {
-        const countAreas = useTrim ? EmbedCountAreas.body : EmbedCountAreas.all;
-
-        let embedOversized,
-            newEmbeds = [];
-
-        for (const [i, embed] of embeds.entries()) {
-            embedOversized = DiscordUtil.embedComponentsOverSizeLimit(
-                embed,
-                {
-                    total: limits.embed[0],
-                    totalLines: limits.embed[1]
-                },
-                {
-                    areas: countAreas
-                }
-            );
-
-            if (!useTrim && !embedOversized) {
-                newEmbeds.push(embed);
-                continue;
-            }
-
-            const n = Util.single(embeds) ? "" : ` ${i + 1}`;
-
-            switch (limitType) {
-                case MessageLimitTypes.default:
-                case MessageLimitTypes.error:
-                    return [null, { content: MessageHandler._formatEmbedOversized(embedOversized, n) }, filesSize];
-
-                case MessageLimitTypes.file: {
-                    const embedFormat = DiscordUtil.stringifyEmbed(embed),
-                        [newSize, err] = this._attachOverflowFile(out, embedFormat, `embed${n}.txt`, filesSize, "end");
-
-                    if (err !== null) {
-                        return [null, err, filesSize];
-                    }
-
-                    filesSize = newSize;
-                    break;
-                }
-
-                case MessageLimitTypes.trim:
-                    DiscordUtil.trimEmbed(embed, ...limits.embedTrim, {
-                        oversized: true
-                    });
-
-                    newEmbeds.push(embed);
-                    break;
-            }
-        }
-
-        return [newEmbeds, null, filesSize];
-    }
-
-    _applyLimits(data, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const useConfig = options.useConfigLimits ?? this.useConfigLimits,
-            defaultContent = options.defaultContent ?? null;
-
-        const limitType = options.limitType ?? MessageLimitTypes.default,
-            useTrim = limitType === MessageLimitTypes.trim;
-
-        const { out, content, embeds } = MessageHandler._formatOutput(data);
-
-        let filesSize = MessageHandler._getFilesSize(out.files);
-
-        if (this._maxFileSize > 0 && filesSize > this._maxFileSize) {
-            return {
-                content: MessageHandler._formatFileSizeOversized(filesSize, this._maxFileSize)
-            };
-        }
-
-        if (limitType === MessageLimitTypes.none) {
-            out.content = content ?? defaultContent;
-
-            if (!Util.empty(embeds)) {
-                out.embeds = embeds;
-            }
-
-            return out;
-        }
-
-        const limits = this.getLimits(useConfig, useTrim);
-
-        const [contentRes, contentErr, newFilesSize] = this._applyContentLimits(
-            content ?? defaultContent,
-            out,
-            limits,
-            limitType,
-            filesSize
-        );
-
-        if (contentErr !== null) {
-            return contentErr;
-        } else if (contentRes !== null) {
-            out.content = contentRes;
-        }
-
-        filesSize = newFilesSize;
-
-        if (Util.empty(embeds)) {
-            return out;
-        }
-
-        const [embedsRes, embedsErr] = this._applyEmbedLimits(embeds, out, limits, limitType, filesSize, useTrim);
-
-        if (embedsErr !== null) {
-            return embedsErr;
-        } else if (!Util.empty(embedsRes)) {
-            out.embeds = embedsRes;
-        }
-
-        return out;
-    }
-
-    _getOutput(data, options) {
-        const process = item => {
-            const out = this._applyLimits(item, options);
-            MessageHandler._stripPings(out);
-
-            if (typeof out.pings !== "undefined") {
-                out.allowedMentions = getClient().getAllowedMentions(out.pings);
-                delete out.pings;
-            }
-
-            return out;
-        };
-
-        return Array.isArray(data) ? data.map(process) : process(data);
-    }
-
     _getErrorOutput(err, out) {
         const errMsg = Util.getErrorMessage(err);
 
@@ -775,12 +313,11 @@ class MessageHandler extends Handler {
     async _replyWithExecError(err1, replyFunc, type, out) {
         getLogger().error(`${Util.capitalize(out)} failed:`, err1);
 
-        if (typeof replyFunc !== "function") {
-            return null;
-        }
-
         try {
-            return await replyFunc(this._getErrorOutput(err1, out));
+            const data = this._getErrorOutput(err1, out),
+                payload = await this.delivery.renderer.prepare(data);
+
+            return await replyFunc(payload);
         } catch (err2) {
             getLogger().error(`Reporting ${type} error failed:`, err2);
             return null;
@@ -788,13 +325,10 @@ class MessageHandler extends Handler {
     }
 
     async _runReplyFunc(replyFunc, data, i, type, out, handleEmptyMessage, options) {
-        if (typeof replyFunc !== "function") {
-            return null;
-        }
+        const signal = options.signal ?? null,
+            session = options.session ?? null;
 
-        options = ObjectUtil.guaranteeObject(options);
-
-        if (options.signal?.aborted) {
+        if (signal?.aborted) {
             return null;
         }
 
@@ -803,15 +337,21 @@ class MessageHandler extends Handler {
 
         const handleError = err => this._replyWithExecError(err, replyFunc, type, out);
 
-        if (MessageHandler._isEmptyPayload(data)) {
-            return await handleEmptyMessage(handleError);
-        }
-
         try {
-            return await MessageHandler._dispatchWithSignal(replyFunc(data), options);
+            const res = Util.maybeAsyncThen(this.delivery.renderer.prepare(data, options), payload => {
+                if (MessageHandler._isEmptyPayload(payload)) {
+                    return handleEmptyMessage(handleError);
+                }
+
+                return this.delivery.dispatch(replyFunc, payload, options);
+            });
+
+            return await MessageHandler._dispatchWithSignal(res, options);
         } catch (err) {
-            if (options.signal?.aborted) {
+            if (signal?.aborted) {
                 return null;
+            } else if (session !== null) {
+                throw err;
             }
 
             if (isErrorCode("emptyMessage", err)) {
@@ -822,7 +362,7 @@ class MessageHandler extends Handler {
         }
     }
 
-    async _reply(msg, replyFunc, data, i, options) {
+    async _reply(replyFunc, data, i, options) {
         return await this._runReplyFunc(
             replyFunc,
             data,
@@ -834,12 +374,9 @@ class MessageHandler extends Handler {
         );
     }
 
-    async _edit(msg, editFunc, data, i, options, type = "edit", out = "editing reply") {
-        return await this._runReplyFunc(editFunc, data, i, type, out, async () => await editFunc(" "), options);
-    }
-
     async _editReply(msg, existing, data, i = 0, options, type = "edit", out = "editing reply") {
-        const edited = await this._edit(msg, existing.edit.bind(existing), data, i, options, type, out);
+        const editFunc = existing.edit.bind(existing),
+            edited = await this._runReplyFunc(editFunc, data, i, type, out, () => editFunc(" "), options);
 
         if (edited != null && this.hasReplyTracker) {
             this.replyTracker.editReply(msg, existing, edited);

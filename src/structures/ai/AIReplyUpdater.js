@@ -1,7 +1,9 @@
+import { getLogger } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
 
 class AIReplyUpdater {
-    static minInterval = 1.5 / Util.durationSeconds.milli;
+    static minInterval = 1.5 * Util.durationMillis.second;
 
     constructor(ctx, replace = false) {
         this.ctx = ctx;
@@ -16,11 +18,12 @@ class AIReplyUpdater {
         this.closed = false;
     }
 
-    async start(payload) {
+    async start(publish) {
         await (this.replace ? this.ctx.deferUpdate() : this.ctx.deferReply());
 
+        const msg = await publish();
         this.lastUpdate = Date.now();
-        return await this.ctx.reply(payload);
+        return msg;
     }
 
     update(payload) {
@@ -55,9 +58,7 @@ class AIReplyUpdater {
     }
 
     async finish(payload) {
-        this.cancel();
-        await this.queue;
-
+        await this.close();
         return await this._edit(payload);
     }
 
@@ -68,11 +69,13 @@ class AIReplyUpdater {
         this.pending = null;
 
         this.lastUpdate = Date.now();
-        this.queue = this.queue.then(() => this._edit(payload));
+        this.queue = this.queue
+            .then(() => this._edit(payload))
+            .catch(err => getLogger().warn("Could not update AI progress:", err));
     }
 
     async _edit(payload) {
-        return await (this.ctx.isInteraction ? this.ctx.reply(payload) : this.ctx.edit(payload));
+        return await (this.ctx.isInteraction ? this.ctx.update(payload) : this.ctx.edit(payload));
     }
 }
 

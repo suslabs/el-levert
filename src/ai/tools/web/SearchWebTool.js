@@ -39,8 +39,7 @@ class SearchWebTool extends AITool {
     }
 
     isAvailable() {
-        const webSearcher = getClient().aiManager.webSearcher;
-        return webSearcher?.available ?? typeof webSearcher?.search === "function";
+        return getClient().aiManager.webSearcher.available;
     }
 
     getStatus(args) {

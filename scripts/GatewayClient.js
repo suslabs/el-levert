@@ -10,25 +10,23 @@ import IdentifyPacket from "../src/structures/gateway/packets/IdentifyPacket.js"
 import ResumePacket from "../src/structures/gateway/packets/ResumePacket.js";
 
 import Util from "../src/util/Util.js";
-import TypeTester from "../src/util/TypeTester.js";
-import ObjectUtil from "../src/util/ObjectUtil.js";
 
 import ClientError from "../src/errors/ClientError.js";
 
 class GatewayClient extends EventEmitter {
     static maxConnections = Infinity;
     static maxReconnectAttempts = 5;
-    static reconnectDelay = Util.durationSeconds.second / Util.durationSeconds.milli;
-    static defaultJitter = Util.durationSeconds.second / Util.durationSeconds.milli;
-    static rateLimitBackoff = (2 * Util.durationSeconds.second) / Util.durationSeconds.milli;
+    static reconnectDelay = Util.durationMillis.second;
+    static defaultJitter = Util.durationMillis.second;
+    static rateLimitBackoff = 2 * Util.durationMillis.second;
 
     static maxRPS = Infinity;
     static maxRetryCount = 5;
-    static retryDelay = Util.durationSeconds.second / Util.durationSeconds.milli;
+    static retryDelay = Util.durationMillis.second;
 
-    static connectTimeout = (5 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static pingInterval = (5 * Util.durationSeconds.second) / Util.durationSeconds.milli;
-    static pongTimeout = (3 * Util.durationSeconds.second) / Util.durationSeconds.milli;
+    static connectTimeout = 5 * Util.durationMillis.second;
+    static pingInterval = 5 * Util.durationMillis.second;
+    static pongTimeout = 3 * Util.durationMillis.second;
 
     static delay(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
@@ -261,19 +259,20 @@ class GatewayClient extends EventEmitter {
     }
 
     _handleMessage(data) {
-        const parsedJson = ObjectUtil.parseJson(data.toString(), err =>
-            console.error("Received invalid JSON from server:", err.message)
-        );
+        let envelope;
 
-        if (!TypeTester.isObject(parsedJson)) {
+        try {
+            envelope = PacketParser.decode(data.toString());
+        } catch (err) {
+            console.error("Received invalid WebSocket frame:", err.message);
             return;
         }
 
-        if (typeof parsedJson.op === "number") {
+        if (typeof envelope.op === "number") {
             let packet;
 
             try {
-                packet = PacketParser.parse(data.toString());
+                packet = PacketParser.parse(envelope);
             } catch (err) {
                 console.error("Invalid control packet:", err.message);
                 this._cleanupSocket();
@@ -285,20 +284,20 @@ class GatewayClient extends EventEmitter {
             return;
         }
 
-        if (parsedJson.status === "inspector_ready") {
-            this.emit("inspector_ready", parsedJson.data);
+        if (envelope.status === "inspector_ready") {
+            this.emit("inspector_ready", envelope.data);
             return;
         }
 
-        const pending = this.pendingRequests.get(parsedJson.id);
+        const pending = this.pendingRequests.get(envelope.id);
 
         if (typeof pending !== "undefined") {
-            this.pendingRequests.delete(parsedJson.id);
+            this.pendingRequests.delete(envelope.id);
 
-            if (parsedJson.status === "error") {
-                pending.reject(new ClientError(parsedJson.data));
+            if (envelope.status === "error") {
+                pending.reject(new ClientError(envelope.data));
             } else {
-                pending.resolve(parsedJson);
+                pending.resolve(envelope);
             }
         }
     }
@@ -327,11 +326,11 @@ class GatewayClient extends EventEmitter {
             digits: 2
         });
 
-        const logMsg = isRateLimited
-            ? `Rate limit exceeded. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`
-            : `Disconnected. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`;
+        const reason = isRateLimited ? "Rate limit exceeded" : "Disconnected";
 
-        console.log(logMsg);
+        console.log(
+            `${reason}. Reconnecting in ${delayStr}... (attempt ${this._reconnectAttempts}/${this.maxReconnectAttempts})`
+        );
 
         this._reconnectTimeout = setTimeout(() => {
             this.connect(true);
@@ -427,7 +426,7 @@ class GatewayClient extends EventEmitter {
 
         for (;;) {
             const now = Date.now(),
-                elapsed = (now - this._lastRefillTime) / 1000;
+                elapsed = (now - this._lastRefillTime) / Util.durationMillis.second;
 
             const toAdd = Math.floor(elapsed * this.maxRPS);
 
@@ -440,7 +439,7 @@ class GatewayClient extends EventEmitter {
                 this._tokens--;
                 return;
             } else {
-                const refillDelay = 1000 / this.maxRPS;
+                const refillDelay = Util.durationMillis.second / this.maxRPS;
                 await this.constructor.delay(refillDelay);
             }
         }

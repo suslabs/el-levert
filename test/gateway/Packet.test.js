@@ -18,62 +18,32 @@ describe("gateway packets", () => {
     });
 
     test("parses control packet data as an object", () => {
-        const packet = PacketParser.parse(
-            JSON.stringify({
-                op: Opcodes.IDENTIFY,
-                data: null
-            })
-        );
+        const envelope = PacketParser.decode(JSON.stringify({ op: Opcodes.IDENTIFY, data: null }));
+        const packet = PacketParser.parse(envelope);
 
         expect(packet.data).toEqual({});
     });
 
     test("rejects invalid control packet JSON", () => {
-        try {
-            PacketParser.parse("{");
-        } catch (err) {
-            expect(err).toBeInstanceOf(PacketError);
-            expect(err.ref).toBe("{");
-            return;
-        }
-
-        throw new Error("Expected PacketParser.parse to throw PacketError");
+        expect(() => PacketParser.decode("{")).toThrowError(expect.objectContaining({ ref: "{" }));
     });
 
-    test("rejects non-object control packet payloads", () => {
-        try {
-            PacketParser.parse("1");
-        } catch (err) {
-            expect(err).toBeInstanceOf(PacketError);
-            expect(err.ref).toBe(1);
-            return;
-        }
-
-        throw new Error("Expected PacketParser.parse to throw PacketError");
+    test.each([[1], [null], [[]]])("rejects non-object packet envelope %j", value => {
+        expect(() => PacketParser.decode(JSON.stringify(value))).toThrowError(
+            expect.objectContaining({ name: "PacketError", ref: value })
+        );
     });
 
     test("rejects control packets without a numeric opcode", () => {
-        try {
-            PacketParser.parse(JSON.stringify({ op: "1" }));
-        } catch (err) {
-            expect(err).toBeInstanceOf(PacketError);
-            expect(err.ref).toBe("1");
-            return;
-        }
-
-        throw new Error("Expected PacketParser.parse to throw PacketError");
+        expect(() => PacketParser.parse({ op: "1" })).toThrowError(
+            expect.objectContaining({ name: "PacketError", ref: "1" })
+        );
     });
 
     test("rejects unknown opcodes with a packet error", () => {
-        try {
-            PacketParser.parse(JSON.stringify({ op: 999999 }));
-        } catch (err) {
-            expect(err).toBeInstanceOf(PacketError);
-            expect(err.ref).toBe(999999);
-            return;
-        }
-
-        throw new Error("Expected PacketParser.parse to throw PacketError");
+        expect(() => PacketParser.parse({ op: 999999 })).toThrowError(
+            expect.objectContaining({ name: "PacketError", ref: 999999 })
+        );
     });
 
     test("requires packet classes to define a static opcode", () => {

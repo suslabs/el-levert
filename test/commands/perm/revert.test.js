@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     executeCommand,
-    getCommand
+    getCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -44,8 +45,9 @@ describe("permission revert command", () => {
         await run("add_group moderators 5");
         await run("add moderators alice");
 
-        const audit = await run("audit moderators --limit 10"),
-            createRevision = audit.embeds[0].data.description.match(/#(\d+) \*\*create\*\* moderators/)[1];
+        const audit = await renderCommandReply(runtime, command, "audit moderators --limit 10", { msg: adminMsg });
+        const [embed] = audit.embeds;
+        const createRevision = embed.description.match(/#(\d+) \*\*create\*\* moderators/)[1];
 
         await run("update_group moderators helpers 6");
 
@@ -54,8 +56,6 @@ describe("permission revert command", () => {
         expect(await runtime.client.permManager.fetchGroup("helpers")).toBeNull();
 
         await run("remove moderators alice");
-
-        await run("audit alice-id/moderators --limit 10");
 
         const membershipRevision = (
             await runtime.client.permManager.audit({
@@ -98,6 +98,9 @@ describe("permission revert command", () => {
         const revertUserRes = await run("revert membership alice/moderators");
         expect(revertUserRes).toContain("Reverted permission subject");
         expect(await runtime.client.permManager.isInGroup("moderators", "alice-id")).toBeTruthy();
+
+        expect(await run("revert membership alice/")).toContain("Membership must use the form");
+        expect(await run("revert membership /moderators")).toContain("Membership must use the form");
     });
 
     test("disallows permission revert when enableAuditLog is false", async () => {

@@ -442,7 +442,7 @@ const HTTPUtil = Object.freeze({
         }
 
         const seconds = Number(str),
-            delay = Number.isFinite(seconds) ? seconds / Util.durationSeconds.milli : Date.parse(str) - now;
+            delay = Number.isFinite(seconds) ? seconds * Util.durationMillis.second : Date.parse(str) - now;
 
         return delay > 0 ? delay : null;
     }

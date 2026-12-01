@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 import ConfigLoader from "../../../src/loaders/config/ConfigLoader.js";
 
+import config from "../../../config/config.json" assert { type: "json" };
+
 let runtime;
 let tempDir;
 let PermissionManager;
@@ -27,7 +29,7 @@ beforeEach(async () => {
             wrapEvents: false,
             cmdPrefix: "!",
             bridgeBotIds: ["bridge"],
-            bridgeBotMessageFormat: "bridge (?<content>)",
+            bridgeBotMessageFormat: config.bridgeBotMessageFormat,
             maxGroupNameLength: 16,
             tagModeratorLevel: 5,
             permissionAdminLevel: 8
@@ -81,8 +83,14 @@ describe("CommandManager", () => {
         await manager.load();
 
         expect(manager.isCommand("!help", { author: { id: "user" } })).toBe(true);
-        expect(manager.isCommand("bridge !help", { author: { id: "bridge" } })).toBe(true);
-        expect(manager._getCommandContent("bridge !admin", { author: { id: "bridge" } })).toBe("admin");
+        const message = "**Bridge User:** !admin --help";
+        const bridge = { author: { id: "bridge" } };
+        expect(manager.isCommand(message, bridge)).toBe(true);
+        const [command, name, argsText, parsed] = manager.getCommand(message, bridge);
+        expect(command).toBe(manager.searchCommands("admin"));
+        expect(name).toBe("admin");
+        expect(argsText).toBe("--help");
+        expect(parsed).toMatchObject({ raw: message, content: "admin --help" });
         expect(manager.searchCommands("help").name).toBe("help");
         expect(manager.searchCommands("cli_only")).toBeNull();
         expect(manager.searchCommands("ws_only")).toBeNull();
@@ -94,5 +102,38 @@ describe("CommandManager", () => {
                 .sort()
         ).toEqual(["admin", "help"]);
         expect(manager.getHelp(0)).toContain("help");
+    });
+
+    test("uses the configured format for each bridge and matches a literal prefix", async () => {
+        const settings = runtime.client.config;
+        Object.assign(settings, {
+            cmdPrefix: ".",
+            bridgeBotIds: ["bridge", "relay"],
+            bridgeBotMessageFormats: {
+                bridge: "bridge (?<content>)",
+                relay: ["relay (?<content>)", "forwarded (?<content>)", "notice(?: (?<content>))?"]
+            }
+        });
+        new ConfigLoader(runtime.client.logger)._setBridgeBotConfig(settings);
+        runtime.client._setOtherConfigs();
+
+        await writeCommand(
+            "help.js",
+            'class HelpCommand { static info = { name: "help" }; async handler() { return "help"; } }\n\nexport default HelpCommand;'
+        );
+        manager = new CommandManager(true);
+        await manager.load();
+
+        const author = { id: "relay" };
+        expect(manager.getCommand("forwarded .help extra\nline", { author }).slice(0, 3)).toEqual([
+            manager.searchCommands("help"),
+            "help",
+            "extra\nline"
+        ]);
+        expect(manager.isCommand("relay xhelp", { author })).toBe(false);
+        expect(manager.isCommand("bridge .help", { author })).toBe(false);
+        expect(manager.isCommand("noise forwarded .help", { author })).toBe(false);
+        expect(manager.isCommand("notice", { author })).toBe(true);
+        expect(manager.getCommand("notice", { author })).toEqual([null, "", "", null]);
     });
 });

@@ -1,13 +1,14 @@
 import { EmbedBuilder } from "discord.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
 const unavailable = "No text available";
@@ -104,9 +105,9 @@ function formatSearchResults(command, results, ranges, n, discord, startIndex = 
         if (discord) {
             const cmd = `${command.prefix}${Util.first(command.parentCmd.aliases)}`;
             return `${idx} ${cmd} **${tag.name}**\n${snippet}`;
+        } else {
+            return `${idx} ${tag.name} - ${snippet}`;
         }
-
-        return `${idx} ${tag.name} - ${snippet}`;
     });
 
     return format.join("\n");
@@ -133,7 +134,7 @@ class TagFullSearchCommand {
             requireArgs: true
         },
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: TagFullSearchCommand.defaultResultLimit,
                 maxLimit: TagFullSearchCommand.maxLimit
             }),
@@ -165,7 +166,7 @@ class TagFullSearchCommand {
         const m_text = ctx.arg("resultText"),
             all = m_text === "all";
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagFullSearchCommand.defaultResultLimit,
             maxLimit: TagFullSearchCommand.maxLimit
         });
@@ -265,18 +266,17 @@ class TagFullSearchCommand {
         const initialSlice = createuFuzzySearch.slice(sorted, initialOffset, initialCount),
             initialRanges = initialSlice.ranges;
 
-        let currentWindow = {
+        const currentWindow = {
             startPage: initialStartPage,
             endPage: initialEndPage,
             items: initialSlice.results.map((result, i) => ({ result, range: initialRanges[i] ?? [] }))
         };
 
-        return await new Paginator({
-            defaultLimit: limit,
+        return await new PageView({
+            page: clampedPage,
+            limit,
             window: currentWindow,
-            fetch: ({ page, limit: pageSize, paginator }) => {
-                const activeWindow = paginator.window ?? currentWindow;
-
+            fetch: ({ page, limit: pageSize, window: activeWindow }) => {
                 if (page >= activeWindow.startPage && page <= activeWindow.endPage) {
                     const offsetInWindow = (page - activeWindow.startPage) * pageSize;
 
@@ -300,13 +300,10 @@ class TagFullSearchCommand {
                     items: newSlice.results.map((result, i) => ({ result, range: newRanges[i] ?? [] }))
                 };
 
-                paginator.window = newWindow;
-
-                const offsetInWindow = (page - newWindow.startPage) * pageSize;
-
                 return {
-                    items: newWindow.items.slice(offsetInWindow, offsetInWindow + pageSize),
-                    totalCount: sorted.total
+                    items: newWindow.items.slice(0, pageSize),
+                    totalCount: sorted.total,
+                    window: newWindow
                 };
             },
 
@@ -324,10 +321,7 @@ class TagFullSearchCommand {
                         startIndex
                     );
 
-                return {
-                    content: header,
-                    embeds: [new EmbedBuilder().setDescription(desc)]
-                };
+                return ReplyView.withEmbed(header, { description: desc });
             },
 
             dumpHeader: header,

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import Tag from "../../../src/structures/tag/Tag.js";
-
 import {
     addAdmin,
+    addTag,
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
     executeCommand,
-    getCommand
+    getCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -20,6 +20,19 @@ async function run(args, msg = userMsg) {
     return await executeCommand(command, args, {
         msg
     });
+}
+
+async function addUnversionedTag(name, body) {
+    const { config, tagManager } = runtime.client;
+    config.enableAuditLog = false;
+
+    try {
+        await addTag(runtime, name, body, userMsg.author.id);
+    } finally {
+        config.enableAuditLog = true;
+    }
+
+    expect(await tagManager.revisions.findSubject(name)).toBeNull();
 }
 
 beforeEach(async () => {
@@ -110,8 +123,9 @@ describe("tag revert command", () => {
         expect(await run("add alpha one")).toContain("Created tag **alpha**");
         expect(await run("edit alpha two")).toContain("Edited tag **alpha**");
 
-        const audit = await run("audit alpha", adminMsg),
-            revisionId = Number(audit.embeds[0].data.description.match(/#(\d+)/)[1]);
+        const audit = await renderCommandReply(runtime, command, "audit alpha", { msg: adminMsg });
+        const [embed] = audit.embeds;
+        const revisionId = Number(embed.description.match(/#(\d+)/)[1]);
 
         expect(await run("edit alpha three")).toContain("Edited tag **alpha**");
         expect(await run(`revert alpha ${revisionId}`, adminMsg)).toContain("Reverted tag **alpha**");
@@ -121,14 +135,7 @@ describe("tag revert command", () => {
     });
 
     test("reverts a rename of an unversioned tag by new name and old name", async () => {
-        await runtime.client.tagManager.tag_db.quotaCreate("user-1");
-        await runtime.client.tagManager.tag_db.add(
-            new Tag({
-                name: "unvold",
-                body: "body",
-                owner: "user-1"
-            })
-        );
+        await addUnversionedTag("unvold", "body");
 
         expect(await run("rename unvold unvnew")).toContain("Renamed tag **unvold** to **unvnew**");
         const revRes = await run("revert unvnew");
@@ -139,14 +146,7 @@ describe("tag revert command", () => {
     });
 
     test("reverts a rename of an unversioned tag when using old name", async () => {
-        await runtime.client.tagManager.tag_db.quotaCreate("user-1");
-        await runtime.client.tagManager.tag_db.add(
-            new Tag({
-                name: "unvold2",
-                body: "body",
-                owner: "user-1"
-            })
-        );
+        await addUnversionedTag("unvold2", "body");
 
         expect(await run("rename unvold2 unvnew2")).toContain("Renamed tag **unvold2** to **unvnew2**");
         const revRes = await run("revert unvold2");
@@ -157,14 +157,7 @@ describe("tag revert command", () => {
     });
 
     test("reverts an unversioned tag edit and delete", async () => {
-        await runtime.client.tagManager.tag_db.quotaCreate("user-1");
-        await runtime.client.tagManager.tag_db.add(
-            new Tag({
-                name: "unvedit",
-                body: "original",
-                owner: "user-1"
-            })
-        );
+        await addUnversionedTag("unvedit", "original");
 
         expect(await run("edit unvedit changed")).toContain("Edited tag **unvedit**");
         expect(await run("revert unvedit")).toContain("Reverted tag **unvedit**");

@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -40,7 +41,7 @@ afterEach(async () => {
 describe("tag leaderboard command", () => {
     test("renders leaderboard data from the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "leaderboard count 2");
+        const out = await renderCommandReply(runtime, command, "leaderboard count 2");
 
         expect(out.content).toContain("leaderboard");
         expect(out.embeds).toHaveLength(1);
@@ -54,14 +55,14 @@ describe("tag leaderboard command", () => {
         await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("beta"));
         await runtime.client.tagManager.delete(await runtime.client.tagManager.fetch("beta"));
 
-        const out = await executeCommand(command, "leaderboard usage 2");
+        const out = await renderCommandReply(runtime, command, "leaderboard usage 2");
 
         expect(out).toMatchObject({
             content: ":information_source: Tag usage leaderboard:"
         });
-        expect(out.embeds[0].data.description).toContain("`alpha`");
-        expect(out.embeds[0].data.description).toContain("**2** uses");
-        expect(out.embeds[0].data.description).toContain("`beta*`");
+        expect(out.embeds[0].description).toContain("`alpha`");
+        expect(out.embeds[0].description).toContain("**2** uses");
+        expect(out.embeds[0].description).toContain("`beta*`");
     });
 
     test("renders user leaderboard positions in text without tag list", async () => {
@@ -91,28 +92,28 @@ describe("tag leaderboard command", () => {
         await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("alpha"));
         await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("alpha"));
 
-        const usesUserOut = await executeCommand(command, "leaderboard uses user");
+        const usesUserOut = await renderCommandReply(runtime, command, "leaderboard uses user");
         expect(usesUserOut.content).toContain("Your tag usage:");
         expect(usesUserOut.embeds).toHaveLength(1);
-        expect(usesUserOut.embeds[0].data.description).toContain("1. `alpha`: **2** uses");
-        expect(usesUserOut.embeds[0].data.description).not.toContain("beta");
-        expect(usesUserOut.embeds[0].data.description).not.toContain("```");
+        expect(usesUserOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
+        expect(usesUserOut.embeds[0].description).not.toContain("beta");
+        expect(usesUserOut.embeds[0].description).not.toContain("```");
 
-        const selfUsageOut = await executeCommand(command, "leaderboard user uses");
+        const selfUsageOut = await renderCommandReply(runtime, command, "leaderboard user uses");
         expect(selfUsageOut.content).toContain("Your tag usage:");
         expect(selfUsageOut.embeds).toHaveLength(1);
-        expect(selfUsageOut.embeds[0].data.description).toContain("1. `alpha`: **2** uses");
-        expect(selfUsageOut.embeds[0].data.description).not.toContain("beta");
-        expect(selfUsageOut.embeds[0].data.description).not.toContain("```");
+        expect(selfUsageOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
+        expect(selfUsageOut.embeds[0].description).not.toContain("beta");
+        expect(selfUsageOut.embeds[0].description).not.toContain("```");
 
-        const targetUsageOut = await executeCommand(command, "leaderboard user user-1 uses");
+        const targetUsageOut = await renderCommandReply(runtime, command, "leaderboard user user-1 uses");
         expect(targetUsageOut.content).toContain("Your tag usage:");
-        expect(targetUsageOut.embeds[0].data.description).toContain("1. `alpha`: **2** uses");
-        expect(targetUsageOut.embeds[0].data.description).not.toContain("beta");
+        expect(targetUsageOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
+        expect(targetUsageOut.embeds[0].description).not.toContain("beta");
 
-        const directUsageOut = await executeCommand(command, "leaderboard uses user-1");
+        const directUsageOut = await renderCommandReply(runtime, command, "leaderboard uses user-1");
         expect(directUsageOut.content).toContain("Your tag usage:");
-        expect(directUsageOut.embeds[0].data.description).toContain("1. `alpha`: **2** uses");
+        expect(directUsageOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
 
         const noUsageOut = await executeCommand(command, "leaderboard user user-2 uses");
         expect(noUsageOut).toContain("User `user-2` has **no** tags with usage.");

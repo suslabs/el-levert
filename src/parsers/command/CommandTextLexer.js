@@ -1,6 +1,7 @@
 import CommandToken from "./structs/CommandToken.js";
 import CommandQuotedValue from "./structs/CommandQuotedValue.js";
 
+import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 
 import ParserError from "../../errors/ParserError.js";
@@ -85,7 +86,7 @@ class CommandTextLexer {
 
         return new CommandToken(
             quoted ? "quoted" : "text",
-            quoted ? new CommandQuotedValue(cooked, raw[0]) : cooked,
+            quoted ? new CommandQuotedValue(cooked, Util.first(raw)) : cooked,
             raw,
             start
         );

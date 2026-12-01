@@ -33,7 +33,7 @@ class AIManager extends Manager {
     static promptNames = ["system", "triage", "inspectImage"];
 
     static defaultProvider = "gemini";
-    static conversationSweepInterval = 30 / Util.durationSeconds.milli;
+    static conversationSweepInterval = 30 * Util.durationMillis.second;
 
     static getKeys(auth) {
         auth = ObjectUtil.guaranteeObject(auth);
@@ -57,8 +57,7 @@ class AIManager extends Manager {
     }
 
     async load() {
-        const config = getConfig(),
-            aiConfig = config.ai;
+        const aiConfig = getConfig().ai;
 
         this.maxSteps = Util.normalizeLimit(aiConfig.maxSteps);
         this.quickMaxSteps = aiConfig.quickMaxSteps;
@@ -106,7 +105,7 @@ class AIManager extends Manager {
         this.http = http;
         this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
         this.conversations = new TimedStore({
-            ttl: config.interactionTimeout,
+            ttl: getConfig().interactionTimeout,
             sweepInterval: AIManager.conversationSweepInterval
         });
 
@@ -145,7 +144,7 @@ class AIManager extends Manager {
             return null;
         }
 
-        return this.conversations.findItem(msgId);
+        return this.conversations.get(msgId) ?? null;
     }
 
     saveConversation(msgId, conversation) {
@@ -153,7 +152,8 @@ class AIManager extends Manager {
             return false;
         }
 
-        return this.conversations.setItem(msgId, conversation);
+        this.conversations.set(msgId, conversation);
+        return true;
     }
 
     async ask(question, request, options) {

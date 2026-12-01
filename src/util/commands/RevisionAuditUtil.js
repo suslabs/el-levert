@@ -10,10 +10,6 @@ import ObjectUtil from "../ObjectUtil.js";
 import DateUtil from "../date/DateUtil.js";
 
 const RevisionAuditUtil = Object.freeze({
-    formatUser: async (user, discord = false, options = {}) => {
-        return await getClient().formatUser(user, discord, options);
-    },
-
     createDetailResponse: async (detail, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -25,8 +21,8 @@ const RevisionAuditUtil = Object.freeze({
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-        const formattedActor = await RevisionAuditUtil.formatUser(revision.actor, true),
-            rawActor = await RevisionAuditUtil.formatUser(revision.actor, false);
+        const actor = await getClient().resolveUserIdentity(revision.actor),
+            formattedActor = DiscordUtil.formatUser(actor, null, true);
 
         let version = options.version ?? null;
 
@@ -74,6 +70,8 @@ const RevisionAuditUtil = Object.freeze({
         if (DiscordUtil.embedComponentsOverSizeLimit(embed)) {
             const diffText = await RevisionAuditUtil._formatDiff(diff, true, false);
 
+            const rawActor = DiscordUtil.formatUser(actor);
+
             const diffLines = [
                 `${titlePrefix} #${revNum} for ${label}`,
                 `Operation: ${revision.operation}`,
@@ -113,7 +111,7 @@ const RevisionAuditUtil = Object.freeze({
 
                 const revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-                const actor = await RevisionAuditUtil.formatUser(revision.actor, isDiscord),
+                const actor = await getClient().formatUser(revision.actor, isDiscord),
                     date = DiscordUtil.formatTimestamp(revision.created, { discord: isDiscord });
 
                 const op = isDiscord ? `**${revision.operation}**` : revision.operation;
@@ -131,9 +129,10 @@ const RevisionAuditUtil = Object.freeze({
             discord: true
         });
 
-        return new EmbedBuilder()
-            .setDescription(description)
-            .setFooter({ text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` });
+        return {
+            description,
+            footer: { text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` }
+        };
     },
 
     parseRevisionId: value => {
@@ -171,7 +170,7 @@ const RevisionAuditUtil = Object.freeze({
                 return Tag.formatType(value);
             case "owner":
             case "user":
-                return await RevisionAuditUtil.formatUser(value, discord);
+                return await getClient().formatUser(value, discord);
             case "bin":
                 return `[binary data: ${Util.getByteLength(value)} bytes]`;
             default:

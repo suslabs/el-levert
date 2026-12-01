@@ -1,0 +1,125 @@
+import { ActionRowBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+
+import InteractiveView from "./InteractiveView.js";
+import ReplyView from "./ReplyView.js";
+import ButtonComponent from "../components/ButtonComponent.js";
+import ContentComponent from "../components/ContentComponent.js";
+import ControlRowComponent from "../components/ControlRowComponent.js";
+
+import InteractionModes from "../interaction/InteractionModes.js";
+
+import { getClient, getEmoji } from "../../LevertClient.js";
+
+import Util from "../../util/Util.js";
+import IntervalUtil from "../../util/date/IntervalUtil.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
+
+class SnoozePrompt extends InteractiveView {
+    static customIdPrefix = "snooze";
+    static customAction = "custom";
+    static modalAction = "modal";
+    static durationField = "duration";
+
+    static presets = new Map([
+        ["5m", 5 * Util.durationMillis.minute],
+        ["15m", 15 * Util.durationMillis.minute],
+        ["1h", Util.durationMillis.hour]
+    ]);
+
+    constructor(reminder, user, options) {
+        options = ObjectUtil.guaranteeObject(options);
+        super({
+            interactionMode: InteractionModes.authorOnly,
+            ...options
+        });
+
+        this.reminder = reminder;
+        this.user = user;
+    }
+
+    async send(ctx, content) {
+        const body = new ContentComponent(content);
+        return await this.publish(ctx, () => new ReplyView([body, this._renderRow()]), { recipient: this.user });
+    }
+
+    async handleInteraction(ctx) {
+        const { componentId, interaction } = ctx.interactionContext;
+
+        if (!Util.empty(componentId.args)) {
+            return false;
+        }
+
+        const { action } = componentId,
+            isModal = interaction.isModalSubmit();
+
+        if (action === SnoozePrompt.customAction && !isModal) {
+            await ctx.showModal(this._createModal());
+            return true;
+        }
+
+        let duration;
+
+        if (action === SnoozePrompt.modalAction && isModal) {
+            const input = interaction.fields.getTextInputValue(SnoozePrompt.durationField);
+            duration = IntervalUtil.parse(input);
+
+            if (duration === null) {
+                await ctx.reply(`${getEmoji("warn")} Invalid duration: \`${input}\`.`, { ephemeral: true });
+                return true;
+            }
+        } else if (!isModal && SnoozePrompt.presets.has(action)) {
+            duration = SnoozePrompt.presets.get(action);
+        } else {
+            return false;
+        }
+
+        return await ctx.interactionContext.runAction(
+            () => this._snooze(ctx, duration),
+            () => ctx.deferReply({ ephemeral: true })
+        );
+    }
+
+    _renderRow() {
+        const buttons = Array.from(
+            SnoozePrompt.presets.keys(),
+            duration => new ButtonComponent({ id: this.buildCustomId(duration), label: duration })
+        );
+
+        buttons.push(
+            new ButtonComponent({
+                id: this.buildCustomId(SnoozePrompt.customAction),
+                label: "Custom",
+                style: ButtonStyle.Primary
+            })
+        );
+
+        return new ControlRowComponent(buttons);
+    }
+
+    _createModal() {
+        const input = new TextInputBuilder()
+            .setCustomId(SnoozePrompt.durationField)
+            .setLabel("Snooze duration (e.g. 10m, 2h, 1d)")
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder("e.g. 10m, 2h, 1d")
+            .setRequired(true);
+
+        return new ModalBuilder()
+            .setCustomId(this.buildCustomId(SnoozePrompt.modalAction))
+            .setTitle("Snooze Reminder")
+            .addComponents(new ActionRowBuilder().addComponents(input));
+    }
+
+    async _snooze(ctx, duration) {
+        const { user } = ctx.interactionContext;
+        const snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
+        await this.destroy(true);
+
+        const content = `${getEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
+        await ctx.reply(content, { ephemeral: true });
+
+        return true;
+    }
+}
+
+export default SnoozePrompt;

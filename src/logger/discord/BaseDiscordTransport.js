@@ -1,5 +1,5 @@
 import Transport from "winston-transport";
-import { EmbedBuilder, TimestampStyles, codeBlock, time, DiscordAPIError } from "discord.js";
+import { EmbedBuilder, TimestampStyles, bold, codeBlock, time, DiscordAPIError } from "discord.js";
 
 import { EmbedColors, defaultColor } from "./EmbedColors.js";
 
@@ -90,10 +90,10 @@ class BaseDiscordTransport extends Transport {
     static _disableCodes = [];
 
     _formatLog(info) {
-        let content = "",
+        let content = bold(Util.capitalize(info.level)),
             fileContent = "";
 
-        const embed = new EmbedBuilder().setTitle(Util.capitalize(info.level)).setColor(getEmbedColor(info.level));
+        const embed = new EmbedBuilder().setColor(getEmbedColor(info.level));
 
         if (info.timestamp != null) {
             const date = new Date(info.timestamp),
@@ -101,16 +101,16 @@ class BaseDiscordTransport extends Transport {
                 formattedTimestamp = time(timestamp, TimestampStyles.RelativeTime);
 
             embed.setTimestamp(date);
-            embed.setTitle(`${embed.data.title} | ${formattedTimestamp}`);
+            content += ` | ${formattedTimestamp}`;
         }
 
         if (info.stack != null) {
             const formattedStack = codeBlock("js", info.stack);
 
-            if (Util.overSizeLimits(formattedStack, DiscordUtil.msgCharLimit)) {
+            if (content.length + 1 + formattedStack.length > DiscordUtil.msgCharLimit) {
                 fileContent = `--- Error stack:\n${info.stack}\n`;
             } else {
-                content += formattedStack;
+                content += `\n${formattedStack}`;
             }
         }
 

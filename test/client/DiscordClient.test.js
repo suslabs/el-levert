@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ActivityType, ChannelType, DiscordAPIError, RESTJSONErrorCodes, Collection } from "discord.js";
 
+const mockLogger = vi.hoisted(() => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    log: vi.fn()
+}));
+
+vi.mock("../../src/LevertClient.js", () => ({
+    getLogger: () => mockLogger
+}));
+
 import DiscordClient from "../../src/client/DiscordClient.js";
 import StreamUtil from "../../src/util/misc/StreamUtil.js";
 import createHttpStubServer from "../helpers/httpStubServer.js";
@@ -15,11 +26,6 @@ function createClient() {
     client.mentionUsers = false;
     client.pingReply = true;
     client.loggedIn = false;
-    client.logger = {
-        info: vi.fn(),
-        error: vi.fn(),
-        log: vi.fn()
-    };
     client.client = {
         options: {
             makeCache: () => new Collection()
@@ -56,6 +62,7 @@ function createClient() {
 
 describe("DiscordClient", () => {
     afterEach(async () => {
+        vi.clearAllMocks();
         vi.restoreAllMocks();
         await server?.close();
         server = null;
@@ -129,13 +136,13 @@ describe("DiscordClient", () => {
         client.client.login.mockRejectedValueOnce(loginErr);
 
         await expect(client.login("token")).rejects.toThrow("bad token");
-        expect(client.logger.error).toHaveBeenCalledWith("Error occurred while logging in:", loginErr);
+        expect(mockLogger.error).toHaveBeenCalledWith("Error occurred while logging in:", loginErr);
 
         client.client.login.mockRejectedValueOnce(loginErr);
         await expect(client.login("token", true)).resolves.toBe(false);
         expect(client.killProcess).toHaveBeenCalledTimes(1);
 
-        client.logout(true);
+        await client.logout(true);
         expect(client.onLogout).toHaveBeenCalledTimes(1);
         expect(client.client).toBeNull();
         expect(client.loggedIn).toBe(false);
@@ -443,6 +450,7 @@ describe("DiscordClient", () => {
         const currentGuild = {
             id: "current-guild",
             members: {
+                cache: new Map(),
                 fetch: vi.fn().mockResolvedValue(new Map([["10", { id: "10", displayName: "LocalUser" }]]))
             }
         };
@@ -450,6 +458,7 @@ describe("DiscordClient", () => {
         const otherGuild = {
             id: "other-guild",
             members: {
+                cache: new Map(),
                 fetch: vi.fn().mockResolvedValue(new Map([["20", { id: "20", displayName: "RemoteUser" }]]))
             }
         };
@@ -1093,13 +1102,13 @@ describe("DiscordClient", () => {
         await expect(client.refreshAttachmentUrls(first)).resolves.toEqual(["fresh-a"]);
         await expect(client.refreshAttachmentUrls(unsignedUrl)).resolves.toEqual([null]);
 
-        client.logger.warn = vi.fn();
+        mockLogger.warn.mockClear();
         client.client.rest.post.mockRejectedValue(new Error("refresh failed"));
 
         await expect(client.refreshAttachmentUrls([first])).rejects.toThrow("refresh failed");
         await expect(client.refreshExpiredAttachmentUrls([expiredProxy], now)).resolves.toEqual([expiredProxy]);
         await expect(client.refreshAttachmentText(`see ${expiredProxy}`, { now })).resolves.toBe(`see ${expiredProxy}`);
-        expect(client.logger.warn).toHaveBeenCalledTimes(2);
+        expect(mockLogger.warn).toHaveBeenCalledTimes(2);
     });
 
     test("searches guild messages with channel permission checks and index retry handling", async () => {

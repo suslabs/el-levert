@@ -3,8 +3,14 @@ import { afterEach, describe, expect, test } from "vitest";
 import { ButtonStyle } from "discord.js";
 
 import createHttpStubServer from "../../helpers/httpStubServer.js";
-import { createDiscordMessage } from "../../helpers/discordStubs.js";
-import { cleanupRuntime, createCommandRuntime, executeCommand, getCommand } from "../../helpers/commandHarness.js";
+import { createDiscordInteraction, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    executeCommand,
+    getCommand,
+    renderCommandReply
+} from "../../helpers/commandHarness.js";
 
 import Util from "../../../src/util/Util.js";
 
@@ -57,7 +63,7 @@ async function setup(pack = {}) {
         loadVMs: false,
         loadHandlers: true,
         modpacks: {
-            NFU: {
+            nfu: {
                 title: "Test Pack",
                 guilds: ["guild-1"],
                 questbook: { normal: `${server.url}/normal.json` },
@@ -69,12 +75,8 @@ async function setup(pack = {}) {
     return getCommand(runtime, "questbook");
 }
 
-function inGuild(guildId) {
-    return { msg: createDiscordMessage("", { guildId }) };
-}
-
 describe("questbook command", () => {
-    test("shows the usage and the server's questbook when the query is missing", async () => {
+    test("shows the server's questbook when the query is missing", async () => {
         const command = await setup();
 
         await expect(executeCommand(command, "")).resolves.toContain("Questbook: Test Pack");
@@ -83,29 +85,33 @@ describe("questbook command", () => {
     test("only answers in servers set up for a modpack with a questbook", async () => {
         const command = await setup();
 
-        await expect(executeCommand(command, "steel age", inGuild("guild-2"))).resolves.toBe(
-            ":information_source: A questbook isn't set up for this server."
-        );
-        await expect(executeCommand(command, "steel age", inGuild(null))).resolves.toBe(
-            ":information_source: A questbook isn't set up for this server."
-        );
+        for (const guildId of ["guild-2", null]) {
+            const msg = createDiscordMessage("%qb steel", { guildId });
+            await expect(executeCommand(command, "steel", { msg })).resolves.toBe(
+                ":information_source: A questbook isn't set up for this server."
+            );
+        }
     });
 
     test("shows a quest by exact name or id with requirements in a field", async () => {
         const command = await setup();
+        const { renderer } = runtime.client.replyDelivery;
 
-        const out = await executeCommand(command, "steel age");
+        const out = renderer.render(await executeCommand(command, "steel age"));
         expect(out.content).toBeUndefined();
 
-        expect(out.embeds[0].toJSON()).toEqual({
+        expect(Util.first(out.embeds)).toEqual({
             author: { name: "Steel Age (The Beginning)" },
             description: "Make **steel** in the EBF.",
             fields: [{ name: "Requires (AND)", value: "- **1**: Iron Age" }],
             footer: { text: "Test Pack questbook · v13" }
         });
 
-        const byId = await executeCommand(command, "2");
-        expect(byId.embeds[0].toJSON().author.name).toBe("Steel Age (The Beginning)");
+        const byId = renderer.render(await executeCommand(command, "2"));
+        expect(Util.first(byId.embeds).author.name).toBe("Steel Age (The Beginning)");
+
+        const bySingleMatch = renderer.render(await executeCommand(command, "stainless"));
+        expect(Util.first(bySingleMatch.embeds).author.name).toBe("Stainless Steel (The Beginning)");
     });
 
     test("lists matches with bullets and buttons that open each quest", async () => {
@@ -115,57 +121,49 @@ describe("questbook command", () => {
 
         expect(out.content).toBe(":information_source: Found **2** quests. Click one or use `%qb <id>`:");
 
-        const lines = out.embeds[0].toJSON().description.split("\n");
+        const [embed] = out.embeds;
+        const lines = embed.description.split("\n");
         expect([...lines].sort()).toEqual([
             "- **2**: Steel Age (The Beginning)",
             "- **3**: Stainless Steel (The Beginning)"
         ]);
-        expect(out.embeds[0].toJSON().footer.text).toBe("Test Pack questbook · v13");
+        expect(embed.footer.text).toBe("Test Pack questbook · v13");
 
         const buttons = out.components.flatMap(row => row.toJSON().components);
         expect(buttons.map(button => button.label).sort()).toEqual(["2", "3"]);
 
-        const click = (customId, userId) => {
-            const interaction = {
-                customId,
-                user: { id: userId },
-                replied: false,
-                deferred: false,
-                isMessageComponent: () => true,
-                isModalSubmit: () => false,
-                isRepliable: () => true,
-                payloads: [],
-                reply: async data => (interaction.payloads.push(data), { id: "click-reply" }),
-                update: async data => (interaction.payloads.push(data), { id: "reply-1" })
-            };
-
-            return interaction;
-        };
+        const click = (customId, message, id = "user-1") =>
+            createDiscordInteraction(customId, { message, user: createDiscordUser({ id }) });
 
         const labelOf = button => button.label,
             idOf = label => buttons.find(button => button.label === label).custom_id;
 
-        const other = click(idOf("3"), "someone-else");
+        const other = click(idOf("3"), out, "someone-else");
         await runtime.client.interactionHandler.execute(other);
 
-        expect(other.payloads[0].ephemeral).toBe(true);
-        expect(JSON.stringify(other.payloads[0].embeds)).toContain("Stainless Steel (The Beginning)");
+        expect(Util.first(other.calls)).toEqual(["deferReply", { ephemeral: true }]);
+        const privateReply = await other.fetchReply();
+        expect(JSON.stringify(privateReply.embeds)).toContain("Stainless Steel (The Beginning)");
+        const privateBack = Util.first(Util.first(privateReply.components).toJSON().components);
+        const otherBack = click(privateBack.custom_id, privateReply, "someone-else");
+        await expect(runtime.client.interactionHandler.execute(otherBack)).resolves.toBe(true);
+        expect((await otherBack.fetchReply()).content).toBe(out.content);
 
-        const asker = click(idOf("3"), "user-1");
+        const asker = click(idOf("3"), out);
         await runtime.client.interactionHandler.execute(asker);
 
-        const [shown] = asker.payloads,
-            [backRow] = shown.components.map(row => row.toJSON().components);
+        const shown = await asker.fetchReply();
+        const [backRow] = shown.components.map(row => row.toJSON().components);
 
         expect(JSON.stringify(shown.embeds)).toContain("Stainless Steel (The Beginning)");
         expect(shown.content).toBe("");
         expect(backRow.map(labelOf)).toEqual(["Back"]);
         expect(Util.first(backRow).style).toBe(ButtonStyle.Primary);
 
-        const back = click(Util.first(backRow).custom_id, "user-1");
+        const back = click(Util.first(backRow).custom_id, shown);
         await runtime.client.interactionHandler.execute(back);
 
-        const [list] = back.payloads;
+        const list = await back.fetchReply();
         expect(list.content).toBe(out.content);
         expect(
             list.components
@@ -198,28 +196,20 @@ describe("questbook command", () => {
             loadVMs: false,
             loadHandlers: true,
             modpacks: {
-                big: {
-                    title: "Big Pack",
-                    guilds: ["guild-1"],
-                    questbook: { normal: `${server.url}/big.json` }
-                }
+                big: { title: "Big Pack", guilds: ["guild-1"], questbook: { normal: `${server.url}/big.json` } }
             }
         });
 
-        const replies = [];
+        const msg = createDiscordMessage("%qb furnace");
 
-        const msg = {
-            ...createDiscordMessage("%qb furnace"),
-            reply: async data => (replies.push(data), { id: "reply-1", edit: async () => {} })
-        };
-
-        await executeCommand(getCommand(runtime, "questbook"), "furnace", {
+        const out = await executeCommand(getCommand(runtime, "questbook"), "furnace", {
             msg,
             handler: runtime.client.commandHandler
         });
 
-        const [out] = replies,
-            rows = out.components.map(row => row.toJSON().components.map(button => button.label ?? button.emoji?.name));
+        const rows = out.components.map(row =>
+            row.toJSON().components.map(button => button.label ?? button.emoji?.name)
+        );
 
         expect(out.content).toContain("Found **12** quests.");
         expect(rows).toHaveLength(3);
@@ -227,29 +217,19 @@ describe("questbook command", () => {
         expect(rows[1]).toHaveLength(5);
         expect(rows[2]).toContain("1 / 2");
 
-        const press = async customId => {
-            const interaction = {
-                customId,
-                user: { id: msg.author.id },
-                replied: false,
-                deferred: false,
-                isMessageComponent: () => true,
-                isModalSubmit: () => false,
-                isRepliable: () => true,
-                payloads: [],
-                update: async data => (interaction.payloads.push(data), { id: "reply-1" })
-            };
+        const press = async (customId, message) => {
+            const interaction = createDiscordInteraction(customId, { user: msg.author, message });
 
             await runtime.client.interactionHandler.execute(interaction);
-            return Util.first(interaction.payloads);
+            return await interaction.fetchReply();
         };
 
         const firstButton = Util.first(out.components.map(row => row.toJSON().components).flat());
 
-        const shown = await press(firstButton.custom_id),
+        const shown = await press(firstButton.custom_id, out),
             backButton = Util.first(Util.first(shown.components).toJSON().components);
 
-        const list = await press(backButton.custom_id),
+        const list = await press(backButton.custom_id, shown),
             listRows = list.components.map(row =>
                 row.toJSON().components.map(button => button.label ?? button.emoji?.name)
             );
@@ -261,12 +241,30 @@ describe("questbook command", () => {
     test("sends quests too long for an embed as a file with the title outside", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "huge quest");
+        const out = await renderCommandReply(runtime, command, "huge quest");
 
         expect(out.content).toBe("**Huge Quest (The Beginning)**\nTest Pack questbook · v13");
         expect(out.embeds).toBeUndefined();
         expect(out.files.map(file => file.name)).toEqual(["quest.md"]);
         expect(out.files[0].attachment.toString()).toMatch(/^# Huge Quest \(The Beginning\)\n\n\*\*Long\*\* text\./);
+    });
+
+    test("uses the same quest export for typed page overflow and bulk output", async () => {
+        const command = await setup();
+        const { renderer } = runtime.client.replyDelivery;
+        renderer.setLimits({ embedCharLimit: 50 });
+
+        const page = await executeCommand(command, "steel", { handler: runtime.client.commandHandler });
+        const dump = renderer.render(await executeCommand(command, "steel --all"));
+
+        for (const out of [page, dump]) {
+            const file = Util.first(out.files);
+            expect(file.name).toBe("quests.txt");
+            expect(file.attachment.toString()).toContain("- **3**: Stainless Steel");
+        }
+
+        expect(page.components.flatMap(row => row.toJSON().components)).toHaveLength(2);
+        expect(dump.components).toBeUndefined();
     });
 
     test("numbers quests by the order of their ids so large ids become small numbers", async () => {
@@ -305,8 +303,8 @@ describe("questbook command", () => {
     test("ignores --expert in packs without an expert mode", async () => {
         const command = await setup();
 
-        const out = await executeCommand(command, "steel age --expert");
-        expect(out.embeds[0].toJSON().author.name).toBe("Steel Age (The Beginning)");
+        const out = await renderCommandReply(runtime, command, "steel age --expert");
+        expect(Util.first(out.embeds).author.name).toBe("Steel Age (The Beginning)");
     });
 
     test("reports a questbook missing a mode the modpack has", async () => {
@@ -389,8 +387,8 @@ describe("questbook command", () => {
 
         const command = getCommand(runtime, "questbook");
 
-        const out = await executeCommand(command, "1");
-        expect(out.embeds[0].toJSON()).toEqual({
+        const out = await renderCommandReply(runtime, command, "1");
+        expect(Util.first(out.embeds)).toEqual({
             author: { name: "You know what to do. (3 - Moving Mountains)" },
             description: "Make the **MV components**.\nAll of them.",
             fields: [{ name: "Requires (AND)", value: "- **2**: MV Age" }],
@@ -400,17 +398,13 @@ describe("questbook command", () => {
         const quest = runtime.client.modpackManager.getForGuild("guild-1").questbook.get("1", "normal");
         expect(quest.tasks).toEqual(["retrieval: 1x gregtech:meta_item_1:173"]);
 
-        await expect(executeCommand(command, "you know what")).resolves.toMatchObject({
+        await expect(renderCommandReply(runtime, command, "you know what")).resolves.toMatchObject({
             embeds: [expect.anything()]
         });
     });
 
     test("isn't loaded when no modpack has a questbook", async () => {
-        runtime = await createCommandRuntime({
-            loadVMs: false,
-            modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
-        });
-
+        runtime = await createCommandRuntime({ modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } } });
         expect(() => getCommand(runtime, "questbook")).toThrow();
     });
 });

@@ -12,6 +12,7 @@ import UtilError from "../errors/UtilError.js";
 
 let Util = {
     durationSeconds: Object.freeze({
+        micro: 1 / 1_000_000,
         milli: 1 / 1000,
         second: 1,
         minute: 60,
@@ -101,7 +102,7 @@ let Util = {
         return new Promise(resolve => setTimeout(resolve, ms));
     },
 
-    runWithTimeout: (callback, timeoutError, timeout = 10 / Util.durationSeconds.milli, options) => {
+    runWithTimeout: (callback, timeoutError, timeout = 10 * Util.durationMillis.second, options) => {
         if (typeof callback !== "function") {
             throw new UtilError("Callback function required");
         }
@@ -519,7 +520,13 @@ let Util = {
     },
 
     length: val => {
-        return val?.length ?? val?.size ?? 0;
+        const count = val?.length ?? val?.size;
+
+        if (typeof count === "number") {
+            return count;
+        }
+
+        return TypeTester.isPlainObject(val) ? Object.keys(val).length : 0;
     },
 
     stringLength: val => {
@@ -907,6 +914,11 @@ let Util = {
     },
 
     durationNames: Object.freeze({
+        micro: {
+            fullName: "microsecond",
+            fullNamePlural: "microseconds",
+            shortName: "us"
+        },
         milli: {
             fullName: "millisecond",
             fullNamePlural: "milliseconds",
@@ -957,8 +969,13 @@ let Util = {
         delta = Number(delta ?? 0);
         const amount = (Number.isFinite(delta) ? Math.max(0, delta) : 0) * Util.durationSeconds.milli;
 
-        const durations = Util._resolveUnitDurations(amount, Util.durationSeconds, options, ["milli"], "second");
-
+        const durations = Util._resolveUnitDurations(
+            amount,
+            Util.durationSeconds,
+            options,
+            ["micro", "milli"],
+            "second"
+        );
         return Util.formatUnitDurations(durations, Util.durationNames, options);
     },
 
@@ -1002,7 +1019,6 @@ let Util = {
         const amount = Number.isFinite(size) ? Math.max(0, size) : 0;
 
         const durations = Util._resolveUnitDurations(amount, Util.dataBytes, options, [], "byte");
-
         return Util.formatUnitDurations(durations, Util._byteNames, options);
     },
 
@@ -1060,6 +1076,12 @@ let Util = {
 };
 
 {
+    Util.durationMillis = Object.freeze(
+        Object.fromEntries(
+            Object.entries(Util.durationSeconds).map(([unit, seconds]) => [unit, seconds / Util.durationSeconds.milli])
+        )
+    );
+
     Util.alphabetUpper = Util.alphabet.toUpperCase();
     Util.alphanumericUpper = Util.numbers + Util.alphabetUpper;
     Util.alphanumeric = Util.numbers + Util.alphabet + Util.alphabetUpper;

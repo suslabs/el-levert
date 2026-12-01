@@ -21,7 +21,7 @@ class MessageHistoryTool extends AITool {
             pageSize = options.pageSize ?? MessageHistoryTool.pageSize;
 
         const request = session.request,
-            channelId = this.resolveChannelId(options.channelId) ?? request.channel.id;
+            channelId = DiscordUtil.parseChannelId(options.channelId) ?? request.channel.id;
 
         const msgs = [];
 
@@ -52,12 +52,11 @@ class MessageHistoryTool extends AITool {
     }
 
     async formatMessages(msgs) {
-        const client = getClient(),
-            rawAttachments = msgs.map(msg => DiscordUtil.getAttachmentUrls(msg));
+        const rawAttachments = msgs.map(msg => DiscordUtil.getAttachmentUrls(msg));
 
         const [contents, refreshedUrls] = await Promise.all([
-            client.refreshAttachmentText(msgs.map(msg => msg.content ?? "")),
-            client.refreshExpiredAttachmentUrls(rawAttachments.flat())
+            getClient().refreshAttachmentText(msgs.map(msg => msg.content ?? "")),
+            getClient().refreshExpiredAttachmentUrls(rawAttachments.flat())
         ]);
 
         let urlOffset = 0;
@@ -86,15 +85,6 @@ class MessageHistoryTool extends AITool {
             content: Util.trimString(content, MessageHistoryTool.maxContentLength),
             attachments
         };
-    }
-
-    resolveChannelId(id) {
-        const text = String(id ?? "");
-        return Util.first(DiscordUtil.findChannelIds(text)) ?? Util.first(DiscordUtil.findUserIds(text)) ?? null;
-    }
-
-    parseUserId(id) {
-        return Util.first(DiscordUtil.findUserIds(String(id ?? ""))) ?? null;
     }
 }
 

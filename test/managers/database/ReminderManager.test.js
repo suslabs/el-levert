@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Util from "../../../src/util/Util.js";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
+import { defaultReplyValue } from "../../helpers/discordStubs.js";
 
 let runtime;
 let Reminder;
@@ -25,6 +26,7 @@ beforeEach(async () => {
 
     runtime = await createRuntime({
         loadManagers: false,
+        loadHandlers: true,
         loadVMs: false
     });
 
@@ -34,7 +36,7 @@ beforeEach(async () => {
     runtime.client.findUserById = id => ({
         id,
         username: `name-${id}`,
-        send: vi.fn(async () => ({ components: [] }))
+        send: vi.fn(defaultReplyValue)
     });
 }, 30000);
 
@@ -56,15 +58,16 @@ describe("ReminderManager", () => {
     test("uses the real sqlite database for reminder lifecycle operations", async () => {
         const manager = await createManager();
         const now = Date.now();
+        const second = Util.durationMillis.second;
 
         expect(manager.checkIndex(0)).toBe(0);
         expect(manager.checkMessage(null)).toBeNull();
         expect(manager.checkMessage(123, false)).toEqual(["123", null]);
         expect(manager.checkMessage("  hello  ")).toBe("hello");
 
-        const first = await manager.add("u1", now + 1000, "first", true);
-        await manager.add("u1", now + 500, "second", true);
-        await manager.add("u2", now + 1500, "other", true);
+        const first = await manager.add("u1", now + second, "first", true);
+        await manager.add("u1", now + 0.5 * second, "second", true);
+        await manager.add("u2", now + 1.5 * second, "other", true);
 
         expect(first).toBeInstanceOf(Reminder);
         expect(await manager.exists("u1")).toBe(true);
@@ -98,7 +101,7 @@ describe("ReminderManager", () => {
         await expect(manager.add("u6", Number.NaN, "late", true)).rejects.toThrow("Invalid start time");
     });
 
-    test("covers loop, disabled, and stale-removal paths", async () => {
+    test("starts and stops the delivery loop and leaves it disabled when configured", async () => {
         vi.useFakeTimers({
             toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"]
         });
@@ -108,22 +111,13 @@ describe("ReminderManager", () => {
 
         expect(await manager.remove("nobody", 0, false)).toBeNull();
 
-        manager.list = () => ({
-            items: [new Reminder({ id: 999, user: "ghost", start: now, msg: "ghost" })],
-            totalCount: 1
-        });
-        const stale = await manager.remove("ghost", 0, false);
-        expect(stale.msg).toBe("ghost");
-
-        manager.list = ReminderManager.prototype.list.bind(manager);
-
         ReminderManager.areWeChecking = true;
         const debugSpy = vi.spyOn(runtime.client.logger, "debug").mockImplementation(() => runtime.client.logger);
         await manager._sendReminders();
         expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining("No reminders"));
 
         await manager.add("u7", now - 10, "due", false);
-        const sendSpy = vi.fn(async () => ({ components: [] }));
+        const sendSpy = vi.fn(defaultReplyValue);
         runtime.client.findUserById = () => ({
             id: "u7",
             username: "name-u7",
@@ -152,8 +146,8 @@ describe("ReminderManager", () => {
         const first = await manager.add("u1", now - 100, "first", false, 10, now - 50);
         const second = await manager.add("u2", now - 50, "second", false, 10, now - 10);
 
-        manager._lastSentOccurrences.set(first.id, 5);
-        manager._lastSentOccurrences.set(second.id, 4);
+        manager._lastSentOccurrences.set(first.id, { reminder: first, idx: 5 });
+        manager._lastSentOccurrences.set(second.id, { reminder: second, idx: 4 });
 
         const originalRemove = manager.remind_db.removeScheduled;
         let removeCount = 0;
@@ -190,7 +184,7 @@ describe("ReminderManager", () => {
     test("keeps the recurrence anchor static when an occurrence is due", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = 60_000;
+        const interval = Util.durationMillis.minute;
 
         const recurring = await manager.add("u1", now - 100, "recurring", false, interval);
         expect(recurring.isRecurring).toBe(true);
@@ -209,8 +203,8 @@ describe("ReminderManager", () => {
     test("sends each recurring occurrence once while leaving the schedule unchanged", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = 60_000;
-        const send = vi.fn(async () => ({ components: [] }));
+        const interval = Util.durationMillis.minute;
+        const send = vi.fn(defaultReplyValue);
 
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
@@ -225,7 +219,7 @@ describe("ReminderManager", () => {
 
     test("does not resend a delivered reminder if removing it fails", async () => {
         const manager = await createManager();
-        const send = vi.fn(async () => ({ components: [] }));
+        const send = vi.fn(defaultReplyValue);
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
         const reminder = await manager.add("u1", Date.now() - 1, "once", false);
@@ -241,8 +235,8 @@ describe("ReminderManager", () => {
     test("sends the final recurrence and removes the completed reminder", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const interval = Util.durationSeconds.minute / Util.durationSeconds.milli;
-        const send = vi.fn(async () => ({ components: [] }));
+        const interval = Util.durationMillis.minute;
+        const send = vi.fn(defaultReplyValue);
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
         const reminder = await manager.add("u1", now - interval, "final", false, interval, now);
@@ -266,10 +260,10 @@ describe("ReminderManager", () => {
             notifyStart = resolve;
         });
 
-        const send = vi.fn(async () => {
+        const send = vi.fn(async data => {
             notifyStart();
             await pending;
-            return { components: [] };
+            return await defaultReplyValue(data);
         });
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
@@ -277,7 +271,7 @@ describe("ReminderManager", () => {
         const sending = manager._sendReminders();
         await started;
 
-        const next = Date.now() + Util.durationSeconds.hour / Util.durationSeconds.milli;
+        const next = Date.now() + Util.durationMillis.hour;
         await manager.edit("u1", 0, next);
         release();
         await sending;
@@ -290,13 +284,13 @@ describe("ReminderManager", () => {
     test("snoozes one recurring occurrence without changing its schedule", async () => {
         const manager = await createManager();
         const now = Date.now();
-        const day = Util.durationSeconds.day / Util.durationSeconds.milli,
-            minute = Util.durationSeconds.minute / Util.durationSeconds.milli;
+        const day = Util.durationMillis.day,
+            minute = Util.durationMillis.minute;
 
         const reminder = await manager.add("u1", now + day, "recurring", false, "1D");
         const snoozed = await manager.snooze("u1", reminder, minute);
 
-        const send = vi.fn(async () => ({ components: [] }));
+        const send = vi.fn(defaultReplyValue);
         runtime.client.findUserById = () => ({ id: "u1", username: "name-u1", send });
 
         const clock = vi.spyOn(Date, "now").mockReturnValue(snoozed.start + 1);
@@ -322,22 +316,66 @@ describe("ReminderManager", () => {
     test("snoozes active and delivered reminders seamlessly", async () => {
         const manager = await createManager();
         const now = Date.now();
+        const minute = Util.durationMillis.minute,
+            step = minute / 6;
 
-        await expect(manager.snooze("u1", 0, -100)).rejects.toThrow("Invalid snooze duration");
-        await expect(manager.snooze("nobody", 0, 60_000)).rejects.toThrow("No reminders to snooze");
+        await expect(manager.snooze("u1", 0, -step)).rejects.toThrow("Invalid snooze duration");
+        await expect(manager.snooze("nobody", 0, minute)).rejects.toThrow("No reminders to snooze");
 
-        const added = await manager.add("u1", now + 10_000, "snooze me", false);
-        const snoozed = await manager.snooze("u1", 0, 30_000);
-        expect(snoozed.start).toBeGreaterThanOrEqual(now + 40_000);
+        const added = await manager.add("u1", now + step, "snooze me", false);
+        const snoozed = await manager.snooze("u1", 0, minute / 2);
+        expect(snoozed.start).toBeGreaterThanOrEqual(added.start + minute / 2);
 
-        const snoozedDirect = await manager.snooze("u1", snoozed, 10_000);
-        expect(snoozedDirect.start).toBe(snoozed.start + 10_000);
+        const snoozedDirect = await manager.snooze("u1", snoozed, step);
+        expect(snoozedDirect.start).toBe(snoozed.start + step);
 
         await manager.remove("u1", 0);
 
         manager._lastSentReminders.set("u1", added);
-        const snoozedLast = await manager.snooze("u1", null, 60_000);
+        const snoozedLast = await manager.snooze("u1", null, minute);
         expect(snoozedLast.msg).toBe("snooze me");
-        expect(snoozedLast.start).toBeGreaterThanOrEqual(now + 60_000);
+        expect(snoozedLast.start).toBeGreaterThanOrEqual(now + minute);
+    });
+
+    test("combines concurrent snoozes of the same one-time reminder and checks ownership", async () => {
+        const manager = await createManager();
+        const minute = Util.durationMillis.minute;
+        const reminder = await manager.add("u1", Date.now() + minute, "snooze twice");
+
+        const edits = await Promise.all([manager.snooze("u1", reminder, minute), manager.snooze("u1", 0, minute)]);
+
+        expect(edits.map(reminder => reminder.start).sort()).toEqual([
+            reminder.start + minute,
+            reminder.start + 2 * minute
+        ]);
+        expect((await manager.remind_db.fetchById(reminder.id)).start).toBe(reminder.start + 2 * minute);
+        await expect(manager.snooze("u2", reminder, minute)).rejects.toThrow("Reminder doesn't exist");
+        expect(await manager.exists("u2")).toBe(false);
+    });
+
+    test("keeps omitted schedule fields across simultaneous updates", async () => {
+        const manager = await createManager();
+        const minute = Util.durationMillis.minute;
+        const start = Date.now() + minute;
+        const end = start + 5 * minute;
+        const reminder = await manager.add("u1", start, "recurring", true, minute, end);
+
+        await Promise.all([manager.edit("u1", 0, start + minute), manager.edit("u1", 0, null, 2 * minute)]);
+
+        const stored = await manager.remind_db.fetchById(reminder.id);
+        expect(stored).toMatchObject({ start: start + minute, interval: 2 * minute, end });
+    });
+
+    test("applies the configured text limit and clamps it to the Discord message budget", async () => {
+        runtime.client.config.reminderMsgLimit = 3;
+        const custom = await createManager(false);
+        expect(custom.checkMessage("abc")).toBe("abc");
+        expect(() => custom.checkMessage("abcd")).toThrow("at most 3 characters");
+        expect(custom.checkMessage(null)).toBeNull();
+
+        runtime.client.config.reminderMsgLimit = 10000;
+        const capped = await createManager(false);
+        expect(capped.checkMessage("a".repeat(1500))).toHaveLength(1500);
+        expect(() => capped.checkMessage("a".repeat(1501))).toThrow("at most 1500 characters");
     });
 });

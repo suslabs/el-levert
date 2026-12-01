@@ -1,25 +1,28 @@
+import BaseLimiter from "./BaseLimiter.js";
+
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
-import BaseLimiter from "./BaseLimiter.js";
 
 function releaseUnrestricted() {}
 
 class QuotaLimiter extends BaseLimiter {
     static defaultValues = {
-        fallbackDelay: 1 / Util.durationSeconds.milli,
-        maxFallbackDelay: Util.durationSeconds.minute / Util.durationSeconds.milli,
+        fallbackDelay: Util.durationMillis.second,
+        maxFallbackDelay: Util.durationMillis.minute,
         sweepInterval: 0
     };
 
     constructor(fallbackDelay, maxFallbackDelay, options) {
-        super(
-            BaseLimiter.parseOptions([fallbackDelay, maxFallbackDelay], options, ["fallbackDelay", "maxFallbackDelay"])
-        );
+        options = BaseLimiter.parseOptions([fallbackDelay, maxFallbackDelay], options, [
+            "fallbackDelay",
+            "maxFallbackDelay"
+        ]);
+        super({ ...options, canExpire: item => !item.probing });
     }
 
     getActive(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.findItem(id, time);
+            item = this._store.get(id, time) ?? null;
 
         if (item === null || item.until <= time) {
             return null;
@@ -40,7 +43,7 @@ class QuotaLimiter extends BaseLimiter {
 
     getTimeToReset(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.findItem(id, time);
+            item = this._store.get(id, time) ?? null;
 
         if (item === null) {
             return 0;
@@ -55,14 +58,14 @@ class QuotaLimiter extends BaseLimiter {
 
     canRequest(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.findItem(id, time);
+            item = this._store.get(id, time) ?? null;
 
         return item === null || (item.until <= time && !item.probing);
     }
 
     limit(key, delay = null, data = null, now = Date.now()) {
         const id = this.constructor._getId(key) ?? BaseLimiter.defaultKey,
-            current = this.findItem(id, now);
+            current = this._store.get(id, now) ?? null;
 
         const remaining = current ? current.until - now : 0;
 
@@ -79,7 +82,7 @@ class QuotaLimiter extends BaseLimiter {
 
         if (resolvedDelay <= 0) {
             if (remaining <= 0 && current !== null) {
-                this.removeItem(id, now);
+                this._store.delete(id, now);
             }
 
             return 0;
@@ -88,13 +91,13 @@ class QuotaLimiter extends BaseLimiter {
         const extra = TypeTester.isObject(data) ? data : null,
             grace = this._getBackoffDelay(hits);
 
-        this.setItem(id, { ...extra, hits, until: now + resolvedDelay, probing: false }, resolvedDelay + grace, now);
+        this._store.set(id, { ...extra, hits, until: now + resolvedDelay, probing: false }, resolvedDelay + grace, now);
         return resolvedDelay;
     }
 
     acquire(key, now) {
         const [id, time] = this._resolveArgs(key, now),
-            item = this.findItem(id, time);
+            item = this._store.get(id, time) ?? null;
 
         if (item === null) {
             return releaseUnrestricted;
@@ -113,8 +116,8 @@ class QuotaLimiter extends BaseLimiter {
             released = true;
             item.probing = false;
 
-            if (this.findItem(id, now) === item && this._canClear(item, recovered, ...args)) {
-                this.removeItem(id, now);
+            if (this._store.get(id, now) === item && this._canClear(item, recovered, ...args)) {
+                this._store.delete(id, now);
             }
         };
     }
@@ -185,22 +188,14 @@ class QuotaLimiter extends BaseLimiter {
         }
     }
 
-    _isExpired(id, entry, now) {
-        if (entry.value.probing) {
-            return false;
-        }
-
-        return super._isExpired(id, entry, now);
-    }
-
     _pruneKey(id, now) {
-        const item = this.findItem(id, now);
+        const item = this._store.get(id, now) ?? null;
 
         if (item === null || item.probing || item.until > now) {
             return;
         }
 
-        this.removeItem(id, now);
+        this._store.delete(id, now);
     }
 }
 

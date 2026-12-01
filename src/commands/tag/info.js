@@ -130,7 +130,7 @@ class TagInfoCommand {
 
             const embed = new EmbedBuilder().setDescription(desc);
 
-            const embedLimits = ctx.handler != null ? ctx.handler.getLimits().embed : [DiscordUtil.embedCharLimit];
+            const embedLimits = getClient().replyDelivery.renderer.getLimits().embed;
 
             if (DiscordUtil.embedOverSizeLimit(embed, ...embedLimits)) {
                 const plainText = formatInfo(tag, info, false);
@@ -147,8 +147,9 @@ class TagInfoCommand {
             };
         }
 
-        const raw = mode === "raw",
-            info = await tag.getInfo(raw),
+        const raw = mode === "raw";
+
+        const info = await tag.getInfo(raw),
             infoJson = JSON.stringify(info, undefined, 4);
 
         if (infoJson.length + 10 > getClient().commandHandler.outCharLimit) {

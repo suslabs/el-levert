@@ -138,10 +138,6 @@ class Command extends TextCommand {
         return await getClient().permManager.maxLevel(userId);
     }
 
-    _getHelpSubcmds(context) {
-        return this.getSubcmds(context?.perm);
-    }
-
     _getSubcmdHelpBadge(subcmd, discord) {
         let label = null;
 

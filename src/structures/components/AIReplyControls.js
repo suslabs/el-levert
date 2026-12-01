@@ -1,6 +1,8 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
+import { ButtonStyle } from "discord.js";
 
-import InteractionComponent from "../interaction/components/InteractionComponent.js";
+import ButtonComponent from "./ButtonComponent.js";
+import ControlRowComponent from "./ControlRowComponent.js";
+import ReplyView from "../views/ReplyView.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
@@ -8,17 +10,12 @@ import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 
-class AIReplyControls extends InteractionComponent {
-    static customIdPrefix = "ai";
+class AIReplyControls {
     static cancelAction = "cancel";
     static followUpAction = "followup";
 
-    constructor(reply, options) {
-        super({
-            interactionMode: InteractionModes.authorOnly,
-            ...options
-        });
-
+    constructor(view, reply) {
+        this.view = view;
         this.reply = reply;
         this.followUps = [];
         this.conversation = null;
@@ -31,47 +28,42 @@ class AIReplyControls extends InteractionComponent {
     setFollowUps(followUps, conversation) {
         this.followUps = followUps;
         this.conversation = conversation;
-        this.session.interactionMode = getConfig().ai.followUpsAnyone
+        this.view.session.interactionMode = getConfig().ai.followUpsAnyone
             ? InteractionModes.anyone
             : InteractionModes.authorOnly;
     }
 
     renderCancelRow() {
-        const button = new ButtonBuilder()
-            .setCustomId(this.buildCustomId(AIReplyControls.cancelAction))
-            .setLabel("Cancel")
-            .setStyle(ButtonStyle.Danger);
+        const id = this.view.buildCustomId(AIReplyControls.cancelAction),
+            button = new ButtonComponent({ id, label: "Cancel", style: ButtonStyle.Danger });
 
-        return new ActionRowBuilder().addComponents(button);
+        return new ControlRowComponent([button]);
     }
 
-    renderFollowUpRow() {
-        if (!this.hasFollowUps) {
+    renderFollowUpRow(followUps = this.followUps) {
+        if (Util.empty(followUps)) {
             return [];
         }
 
-        const buttons = this.followUps.map((_, i) =>
-            new ButtonBuilder()
-                .setCustomId(this.buildCustomId(AIReplyControls.followUpAction, i))
-                .setLabel(String(i + 1))
-                .setStyle(ButtonStyle.Secondary)
-        );
+        const buttons = followUps.map((_, i) => {
+            const id = this.view.buildCustomId(AIReplyControls.followUpAction, i);
+            return new ButtonComponent({ id, label: String(i + 1) });
+        });
 
-        return [new ActionRowBuilder().addComponents(buttons)];
+        return [new ControlRowComponent(buttons)];
     }
 
     async handleInteraction(ctx) {
         const { componentId } = ctx.interactionContext;
 
-        if (componentId.prefix !== this.prefix) {
-            return false;
-        }
-
         switch (componentId.action) {
             case AIReplyControls.cancelAction:
-                return await this._handleCancel(ctx);
+                return (
+                    Util.empty(componentId.args) &&
+                    (await ctx.interactionContext.runAction(() => this._handleCancel(ctx)))
+                );
             case AIReplyControls.followUpAction:
-                return await this._handleFollowUp(ctx, componentId.args);
+                return Util.single(componentId.args) && (await this._handleFollowUp(ctx, Util.first(componentId.args)));
             default:
                 return false;
         }
@@ -83,12 +75,12 @@ class AIReplyControls extends InteractionComponent {
         }
 
         await this.reply.cancel();
-        await ctx.update(this.reply.view.renderCancelled());
+        await ctx.update(this.view.renderCancelled());
 
         return true;
     }
 
-    async _handleFollowUp(ctx, args) {
+    async _handleFollowUp(ctx, arg) {
         if (!this.hasFollowUps) {
             return false;
         } else if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
@@ -96,18 +88,29 @@ class AIReplyControls extends InteractionComponent {
             return true;
         }
 
-        const idx = Util.parseInt(Util.first(args)),
+        const idx = Util.parseInt(arg),
             question = this.followUps[idx] ?? null;
 
         if (question === null) {
             return false;
         }
 
+        const { session } = ctx.interactionContext;
+
+        if (session.hasPendingAction) {
+            await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+            return true;
+        }
+
+        return await ctx.interactionContext.runAction(() => this._answerFollowUp(ctx, question));
+    }
+
+    async _answerFollowUp(ctx, question) {
         const nextReply = new this.reply.constructor(ctx, this.conversation);
 
         if (nextReply.replace) {
             await nextReply.answer(question);
-            getClient().interactionHandler.unregisterSession(this.session.id);
+            this.view.closeSession();
         } else {
             await this._hideButtonsWhile(() => nextReply.answer(question));
         }
@@ -116,14 +119,16 @@ class AIReplyControls extends InteractionComponent {
     }
 
     async _hideButtonsWhile(callback) {
-        const msg = this.session.message,
-            hidden = msg.edit({ components: [] });
+        const { session } = this.view;
+
+        const delivery = getClient().replyDelivery;
+
+        await delivery.editMessage(session, { components: [] });
 
         try {
             return await callback();
         } finally {
-            await hidden;
-            await msg.edit({ components: this.renderFollowUpRow() });
+            await delivery.editMessage(session, new ReplyView(this.renderFollowUpRow()));
         }
     }
 }

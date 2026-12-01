@@ -1,3 +1,1 @@
-SELECT * FROM RevisionSubjects
-WHERE id = $id
-LIMIT 1;
+SELECT * FROM RevisionSubjects WHERE id = $id LIMIT 1;

@@ -40,12 +40,15 @@ async function getMembershipTarget(subject, ctx) {
 
     const parts = subject.split("/");
 
-    if (parts.length !== 2 || Util.empty(parts[0]) || Util.empty(parts[1])) {
+    if (parts.length !== 2) {
         return null;
     }
 
-    const userText = parts[0],
-        group = parts[1];
+    const [userText, group] = parts;
+
+    if (Util.empty(userText) || Util.empty(group)) {
+        return null;
+    }
 
     let userId = userText;
 

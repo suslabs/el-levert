@@ -24,7 +24,6 @@ const DefaultConfig = Object.freeze({
         max: DiscordUtil.embedCharLimit
     },
     maxFileSize: {
-        base: 0,
         limit: true,
         round: true,
         mult: Util.dataBytes.megabyte
@@ -37,113 +36,104 @@ const DefaultConfig = Object.freeze({
     commandRateLimitWindow: {
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
 
     minResponseTime: {
         limit: true,
-        max: 10 / Util.durationSeconds.milli,
+        max: 10 * Util.durationMillis.second,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
     globalTimeLimit: {
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
     commandWaitTime: {
-        base: 0,
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
     interactionTimeout: {
-        base: 1,
         min: 0,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
 
     vmInspector: {
         connectTimeout: {
-            base: 0,
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         userConnectTimeout: {
-            base: 0,
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         userActionTimeout: {
-            base: 0,
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         }
     },
 
     vmHttp: {
         maxUploadSize: {
-            base: 0,
             limit: true,
             round: true,
             mult: Util.dataBytes.megabyte
         },
         maxDownloadSize: {
-            base: 0,
             limit: true,
             round: true,
             mult: Util.dataBytes.megabyte
         },
         maxRequests: {
-            base: 0,
             limit: true,
             round: true
         },
         rateLimitWindow: {
-            base: 0,
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         }
     },
 
     timeLimit: {
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
     otherTimeLimit: {
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     },
 
     ai: {
         timeLimit: {
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         requestTimeout: {
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         modelCooldown: {
             limit: true,
             allowZero: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         maxModelCooldown: {
             limit: true,
             allowZero: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         },
         maxDownloadSize: {
             limit: true,
@@ -153,14 +143,14 @@ const DefaultConfig = Object.freeze({
         rateLimitWindow: {
             limit: true,
             round: true,
-            mult: 1 / Util.durationSeconds.milli
+            mult: Util.durationMillis.second
         }
     },
 
     reminderSendInterval: {
         limit: true,
         round: true,
-        mult: 1 / Util.durationSeconds.milli
+        mult: Util.durationMillis.second
     }
 });
 

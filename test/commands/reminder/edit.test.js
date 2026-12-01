@@ -75,7 +75,7 @@ describe("reminder edit command", () => {
         const command = getCommand(runtime, "reminder");
         const { items } = await runtime.client.reminderManager.list({ user: msg.author.id }, { all: true });
         const reminder = Util.first(items);
-        reminder.end = reminder.start + (10 * Util.durationSeconds.day) / Util.durationSeconds.milli;
+        reminder.end = reminder.start + 10 * Util.durationMillis.day;
         await runtime.client.reminderManager.remind_db.update(reminder);
 
         expect(await executeCommand(command, "edit 1 in 2 hours --every 1d", { msg })).toContain("Updated reminder");
@@ -91,7 +91,7 @@ describe("reminder edit command", () => {
         const command = getCommand(runtime, "reminder");
         const { items } = await runtime.client.reminderManager.list({ user: msg.author.id }, { all: true });
         const reminder = Util.first(items);
-        const day = Util.durationSeconds.day / Util.durationSeconds.milli;
+        const day = Util.durationMillis.day;
 
         reminder.start = Date.now() - day;
         reminder.interval = "1D";

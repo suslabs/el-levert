@@ -2,31 +2,53 @@ import { describe, expect, test, vi } from "vitest";
 
 import MessageDispatcher from "../../src/client/MessageDispatcher.js";
 
+import { addTag, cleanupRuntime, createCommandRuntime } from "../helpers/commandHarness.js";
+import { createDiscordMessage, defaultReplyValue } from "../helpers/discordStubs.js";
+
+import Util from "../../src/util/Util.js";
+
+function createDispatcher(dispatch, isBridgeBot = () => false) {
+    return new MessageDispatcher({
+        isBridgeBot,
+        handlerList: [
+            {
+                handlesMessages: true,
+                execute: msg => dispatch("execute", msg),
+                delete: msg => dispatch("delete", msg),
+                resubmit: msg => dispatch("resubmit", msg)
+            }
+        ]
+    });
+}
+
+function createGate() {
+    let resolve;
+    const promise = new Promise(done => {
+        resolve = done;
+    });
+    return { promise, resolve };
+}
+
 describe("MessageDispatcher", () => {
     test("skips non-bridge bot messages", async () => {
-        const executeAllHandlers = vi.fn();
-        const dispatcher = new MessageDispatcher({
-            isBridgeBot: vi.fn(() => false),
-            _executeAllHandlers: executeAllHandlers
-        });
+        const dispatch = vi.fn();
+        const dispatcher = createDispatcher(dispatch);
 
         const msg = { author: { id: "bot-1", bot: true } };
 
         expect(dispatcher.shouldProcess(msg)).toBe(false);
 
         await dispatcher.processCreate(msg);
-        expect(executeAllHandlers).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
     });
 
-    test("routes create, delete, and edit events through the configured handler executor", async () => {
-        const executeAllHandlers = vi.fn();
-        const dispatcher = new MessageDispatcher({
-            isBridgeBot: vi.fn(id => id === "bridge-bot"),
-            _executeAllHandlers: executeAllHandlers
-        });
+    test("routes create, delete, and edit events through the message handlers", async () => {
+        const dispatch = vi.fn();
+        const dispatcher = createDispatcher(dispatch, id => id === "bridge-bot");
 
-        const bridgeMsg = { author: { id: "bridge-bot", bot: true } };
+        const bridgeMsg = { id: "bridge-msg", author: { id: "bridge-bot", bot: true } };
         const userMsg = {
+            id: "msg",
             author: { id: "user-1", bot: false },
             content: "new command",
             createdTimestamp: Date.now(),
@@ -43,17 +65,13 @@ describe("MessageDispatcher", () => {
         await dispatcher.processDelete(userMsg);
         await dispatcher.processEdit(oldMsg, userMsg);
 
-        expect(executeAllHandlers).toHaveBeenNthCalledWith(1, "execute", bridgeMsg);
-        expect(executeAllHandlers).toHaveBeenNthCalledWith(2, "delete", userMsg);
-        expect(executeAllHandlers).toHaveBeenNthCalledWith(3, "resubmit", userMsg);
+        expect(dispatch).toHaveBeenNthCalledWith(1, "execute", bridgeMsg);
+        expect(dispatch).toHaveBeenNthCalledWith(2, "delete", userMsg);
+        expect(dispatch).toHaveBeenNthCalledWith(3, "resubmit", userMsg);
     });
 
     test("guards against ghost/partial message edits via shouldProcessEdit", async () => {
-        const executeAllHandlers = vi.fn();
-        const dispatcher = new MessageDispatcher({
-            isBridgeBot: vi.fn(() => false),
-            _executeAllHandlers: executeAllHandlers
-        });
+        const dispatcher = createDispatcher(vi.fn());
 
         const now = Date.now();
 
@@ -123,24 +141,23 @@ describe("MessageDispatcher", () => {
     });
 
     test("handles partial newMsg fetch resolution and rejection in processEdit", async () => {
-        const executeAllHandlers = vi.fn();
-        const dispatcher = new MessageDispatcher({
-            isBridgeBot: vi.fn(() => false),
-            _executeAllHandlers: executeAllHandlers
-        });
+        const dispatch = vi.fn();
+        const dispatcher = createDispatcher(dispatch);
 
         const now = Date.now();
 
         // Fetch throws (e.g. message deleted before fetch completes)
         const deletedPartialMsg = {
+            id: "partial",
             partial: true,
             fetch: vi.fn().mockRejectedValue(new Error("Unknown Message"))
         };
-        await dispatcher.processEdit(null, deletedPartialMsg);
-        expect(executeAllHandlers).not.toHaveBeenCalled();
+        await dispatcher.processEdit({ partial: true }, deletedPartialMsg);
+        expect(dispatch).not.toHaveBeenCalled();
 
         // Fetch succeeds and message passes guards
         const successfulFetchedMsg = {
+            id: "partial",
             author: { id: "user-1", bot: false },
             content: "fetched new",
             createdTimestamp: now,
@@ -148,10 +165,149 @@ describe("MessageDispatcher", () => {
             partial: false
         };
         const validPartialMsg = {
+            id: "partial",
             partial: true,
             fetch: vi.fn().mockResolvedValue(successfulFetchedMsg)
         };
         await dispatcher.processEdit({ content: "old" }, validPartialMsg);
-        expect(executeAllHandlers).toHaveBeenCalledWith("resubmit", successfulFetchedMsg);
+        expect(dispatch).toHaveBeenCalledWith("resubmit", successfulFetchedMsg);
+    });
+
+    test("keeps the first successful message handler and skips other handler types", async () => {
+        const skipped = { handlesMessages: false, execute: vi.fn() };
+        const first = { handlesMessages: true, execute: vi.fn().mockResolvedValue(false) };
+        const second = { handlesMessages: true, execute: vi.fn().mockResolvedValue(true) };
+        const last = { handlesMessages: true, execute: vi.fn() };
+
+        const dispatcher = new MessageDispatcher({
+            isBridgeBot: () => false,
+            handlerList: [skipped, first, second, last]
+        });
+
+        const msg = createDiscordMessage("command");
+        await dispatcher.processCreate(msg);
+
+        expect(skipped.execute).not.toHaveBeenCalled();
+        expect(first.execute).toHaveBeenCalledExactlyOnceWith(msg);
+        expect(second.execute).toHaveBeenCalledExactlyOnceWith(msg);
+        expect(last.execute).not.toHaveBeenCalled();
+    });
+
+    test("keeps the latest eligible pending edit even if its queue wait exceeds the edit delay", async () => {
+        const active = createGate();
+        const dispatch = vi.fn().mockReturnValueOnce(active.promise);
+        const dispatcher = createDispatcher(dispatch);
+
+        const msg = createDiscordMessage("original");
+        const firstEdit = { ...msg, content: "first", editedTimestamp: Date.now() };
+        const latestEdit = { ...firstEdit, content: "latest" };
+        const badFetch = {
+            id: msg.id,
+            partial: true,
+            fetch: vi.fn().mockRejectedValue(new Error("Unknown Message"))
+        };
+
+        const create = dispatcher.processCreate(msg);
+        const first = dispatcher.processEdit(msg, firstEdit);
+        const latest = dispatcher.processEdit(firstEdit, latestEdit);
+        const partial = dispatcher.processEdit(latestEdit, badFetch);
+        const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + Util.durationMillis.minute);
+
+        try {
+            active.resolve();
+            await Promise.all([create, first, latest, partial]);
+        } finally {
+            now.mockRestore();
+        }
+
+        expect(dispatch.mock.calls).toEqual([
+            ["execute", msg],
+            ["resubmit", latestEdit]
+        ]);
+    });
+
+    test("lets a deletion supersede an edit waiting on a partial fetch", async () => {
+        const fetch = createGate();
+        const dispatch = vi.fn();
+        const dispatcher = createDispatcher(dispatch);
+
+        const msg = createDiscordMessage("old");
+        const partial = { id: msg.id, partial: true, fetch: vi.fn(() => fetch.promise) };
+        const edit = dispatcher.processEdit(msg, partial);
+        const deletion = dispatcher.processDelete(msg);
+
+        expect(partial.fetch).toHaveBeenCalledOnce();
+        expect(dispatch).not.toHaveBeenCalled();
+        fetch.resolve({ ...msg, content: "new", editedTimestamp: Date.now() });
+        await Promise.all([edit, deletion]);
+
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith("delete", msg);
+    });
+
+    test("continues after a handler rejection and dispatches unrelated messages independently", async () => {
+        const active = createGate();
+        const dispatch = vi.fn().mockImplementationOnce(async () => {
+            await active.promise;
+            throw new Error("handler failed");
+        });
+        const dispatcher = createDispatcher(dispatch);
+
+        const msg = createDiscordMessage("original");
+        const other = createDiscordMessage("other", { id: "other-msg" });
+        const edit = { ...msg, content: "edited", editedTimestamp: Date.now() };
+
+        const failed = expect(dispatcher.processCreate(msg)).rejects.toThrow("handler failed");
+        const queued = dispatcher.processEdit(msg, edit);
+        await dispatcher.processCreate(other);
+
+        active.resolve();
+        await Promise.all([failed, queued]);
+
+        expect(dispatch.mock.calls).toEqual([
+            ["execute", msg],
+            ["execute", other],
+            ["resubmit", edit]
+        ]);
+    });
+
+    test("deletes the reply tracked by a command whose send was in flight at deletion", async () => {
+        const runtime = await createCommandRuntime({
+            loadHandlers: true,
+            config: { commandWaitTime: -1 }
+        });
+
+        const sending = createGate();
+        const sent = createGate();
+        const remove = vi.fn();
+
+        try {
+            await addTag(runtime, "alpha", "tag body");
+
+            const msg = createDiscordMessage("%tag alpha", {
+                reply: async data => {
+                    sending.resolve(data);
+                    await sent.promise;
+                    return { ...(await defaultReplyValue(data)), delete: remove };
+                }
+            });
+
+            const create = runtime.client.messageDispatcher.processCreate(msg);
+            await expect(sending.promise).resolves.toMatchObject({ content: "tag body" });
+
+            const queuedEdit = runtime.client.messageDispatcher.processEdit(msg, {
+                ...msg,
+                content: "%tag unknown",
+                editedTimestamp: Date.now()
+            });
+            const deletion = runtime.client.messageDispatcher.processDelete(msg);
+            sent.resolve();
+            await Promise.all([create, queuedEdit, deletion]);
+
+            expect(remove).toHaveBeenCalledOnce();
+            expect(runtime.client.commandHandler.getReply(msg)).toBeNull();
+        } finally {
+            sent.resolve();
+            await cleanupRuntime(runtime);
+        }
     });
 });

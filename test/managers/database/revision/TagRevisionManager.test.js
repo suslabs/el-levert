@@ -147,13 +147,9 @@ describe("TagRevisionManager", () => {
         const manager = await createManager();
 
         await manager.tag_db.quotaCreate("u1");
-        await manager.tag_db.add(
-            new Tag({
-                name: "unv",
-                body: "initial body",
-                owner: "u1"
-            })
-        );
+        const original = new Tag({ name: "unv", body: "initial body", owner: "u1" });
+        await manager.tag_db.add(original);
+        await manager.tag_db.quotaSet(original.owner, original.getSize(), 1);
 
         await manager.edit(await manager.fetch("unv"), "edited body", {}, true, { actor: "u1" });
 

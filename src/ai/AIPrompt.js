@@ -33,12 +33,11 @@ class AIPrompt {
             msgItems = sourceMsg === null ? [] : DiscordUtil.getAttachments(sourceMsg),
             replyItems = request.replyMsg === null ? [] : DiscordUtil.getAttachments(request.replyMsg);
 
-        const rawReplyText = request.replyMsg === null ? "" : AIPrompt._getReplyTextParts(request.replyMsg).join("\n"),
-            client = getClient();
+        const rawReplyText = request.replyMsg === null ? "" : AIPrompt._getReplyTextParts(request.replyMsg).join("\n");
 
         const [refreshedUrls, replyText] = await Promise.all([
-            client.refreshExpiredAttachmentUrls([...msgItems, ...replyItems].map(attach => attach.url)),
-            client.refreshAttachmentText(rawReplyText)
+            getClient().refreshExpiredAttachmentUrls([...msgItems, ...replyItems].map(attach => attach.url)),
+            getClient().refreshAttachmentText(rawReplyText)
         ]);
 
         const context = {

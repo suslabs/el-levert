@@ -188,6 +188,8 @@ describe("Benchmark", () => {
         const [min, max, avg, sum, result] = Benchmark.runFunction("bench", 2, value => value + 1, 4);
 
         expect([min, max, avg, sum, result]).toEqual([1, 2, 1.5, 3, 5]);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("bench - 2 runs"));
+        expect(logSpy).toHaveBeenCalledWith(
+            `bench - 2 runs | min: ${(1000).toLocaleString()}us | max: ${(2000).toLocaleString()}us | avg: ${(1500).toLocaleString()}us | total: 0.003s`
+        );
     });
 });

@@ -39,7 +39,7 @@ describe("MessageTracker", () => {
         expect(tracker.deleteReaction(msg, ":P")).toBe(":P");
         expect(tracker.deleteReaction(msg)).toEqual([":O"]);
         expect(tracker.deleteData(msg)).toBe(false);
-        expect(tracker.clearTrackedMsgs()).toBe(true);
+        expect(tracker.clear()).toBe(true);
     });
 
     test("prunes old entries and logs callback failures for tracked lists", async () => {
@@ -64,7 +64,7 @@ describe("MessageTracker", () => {
         expect(tracker.deleteReaction("missing")).toBeNull();
 
         const disabled = new ReactionTracker(0);
-        expect(disabled.clearTrackedMsgs()).toBe(false);
+        expect(disabled.clear()).toBe(false);
         expect(disabled.addReaction("x", ":)")).toBe(false);
     });
 });

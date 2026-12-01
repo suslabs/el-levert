@@ -75,20 +75,11 @@ describe("RateLimiter", () => {
         }
     });
 
-    test("supports construction with options object and static from", () => {
+    test("supports construction with an options object", () => {
         const limiter = new RateLimiter({ maxRequests: 5, window: 2000 });
 
         expect(limiter.maxRequests).toBe(5);
         expect(limiter.window).toBe(2000);
-
-        const fromInstance = RateLimiter.from(limiter);
-        expect(fromInstance).toBe(limiter);
-
-        const fromData = RateLimiter.from({ maxRequests: 10, window: 500 });
-        expect(fromData.maxRequests).toBe(10);
-        expect(fromData.window).toBe(500);
-
-        expect(RateLimiter.from(null, true)).toBeNull();
     });
 
     test("tracks multiple independent keys and object identifiers", () => {
@@ -107,16 +98,16 @@ describe("RateLimiter", () => {
         expect(limiter.check(userB, 300)).toBe(false);
 
         expect(limiter.size).toBe(2);
-        expect(limiter.has(userA, 300)).toBe(true);
-        expect(limiter.has("nonexistent", 300)).toBe(false);
+        expect(limiter.getCount(userA, 300)).toBeGreaterThan(0);
+        expect(limiter.getCount("nonexistent", 300)).toBe(0);
 
         expect(limiter.getRemaining(userA, 300)).toBe(0);
         expect(limiter.getCount(userA, 300)).toBe(2);
 
         // Reset userA only
         expect(limiter.reset(userA, 300)).toBe(true);
-        expect(limiter.has(userA, 300)).toBe(false);
-        expect(limiter.has(userB, 300)).toBe(true);
+        expect(limiter.getCount(userA, 300)).toBe(0);
+        expect(limiter.getCount(userB, 300)).toBeGreaterThan(0);
         expect(limiter.canRequest(userA, 300)).toBe(true);
     });
 
@@ -137,17 +128,16 @@ describe("RateLimiter", () => {
         expect(limiter.getTimeToReset("key1", 1101)).toBe(0);
     });
 
-    test("supports findItem, removeItem, and clear", () => {
+    test("resets one bucket and clears all request counts", () => {
         const limiter = new RateLimiter(5, 1000);
 
         limiter.check("item1", 100);
-        expect(limiter.findItem("item1", 100)).toEqual([100]);
-        expect(limiter.findItem("item2", 100)).toBeNull();
+        expect(limiter.getCount("item1", 100)).toBe(1);
+        expect(limiter.getCount("item2", 100)).toBe(0);
 
-        const removed = limiter.removeItem("item1", 100);
-        expect(removed).toEqual([100]);
-        expect(limiter.hasItem("item1", 100)).toBe(false);
-        expect(limiter.removeItem("nonexistent", 100)).toBeNull();
+        expect(limiter.reset("item1", 100)).toBe(true);
+        expect(limiter.getCount("item1", 100)).toBe(0);
+        expect(limiter.reset("nonexistent", 100)).toBe(false);
 
         limiter.check("a", 100);
         limiter.check("b", 100);
@@ -181,8 +171,8 @@ describe("RateLimiter", () => {
 
         // Pruning at 1150 will expire key1 (1150 - 1000 = 150 > 100), but keep key2 (200 > 150)
         limiter.prune(1150);
-        expect(limiter.has("key1", 1150)).toBe(false);
-        expect(limiter.has("key2", 1150)).toBe(true);
+        expect(limiter.getCount("key1", 1150)).toBe(0);
+        expect(limiter.getCount("key2", 1150)).toBe(1);
 
         // Pruning at 1300 will expire key2
         limiter.prune(1300);
@@ -192,7 +182,7 @@ describe("RateLimiter", () => {
     test("periodic sweep interval cleans up items and destroy stops the loop", () => {
         vi.useFakeTimers();
 
-        const interval = Util.durationSeconds.milli / Util.durationSeconds.milli;
+        const interval = Util.durationMillis.milli;
         const limiter = new RateLimiter(5, 5 * interval, { sweepInterval: interval });
 
         limiter.check("key1", Date.now());
@@ -202,7 +192,7 @@ describe("RateLimiter", () => {
         expect(limiter.size).toBe(0);
 
         expect(limiter.destroy()).toBeUndefined();
-        expect(limiter._sweepLoop.running).toBe(false);
+        expect(vi.getTimerCount()).toBe(0);
 
         vi.useRealTimers();
     });
@@ -219,9 +209,9 @@ describe("RateLimiter", () => {
 
         const unlimitedWindow = new RateLimiter(1, -1, { sweepInterval: 10 });
         expect(unlimitedWindow.unlimited).toBe(true);
-        expect(unlimitedWindow.enableSweep).toBe(false);
-        expect(unlimitedWindow._sweepLoop).toBeNull();
         expect(unlimitedWindow.check("user1")).toBe(true);
         expect(unlimitedWindow.check("user1")).toBe(true);
+        expect(unlimitedWindow.size).toBe(0);
+        unlimitedWindow.destroy();
     });
 });

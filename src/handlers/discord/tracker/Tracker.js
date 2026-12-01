@@ -2,34 +2,44 @@ import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import TimedStore from "../../../util/misc/TimedStore.js";
 
 import HandlerError from "../../../errors/HandlerError.js";
 
-class Tracker extends TimedStore {
+class Tracker {
     static itemName = "";
     static listNames = {};
 
-    constructor(enabled = true, options) {
-        options = ObjectUtil.guaranteeObject(options);
-        super(options);
-
+    constructor(enabled = true, store = new Map()) {
         if (!this.constructor._ready) {
-            this.destroy();
             throw new HandlerError("Tracker static initializer hasn't been run");
         }
 
-        this.enabled = enabled;
         this.enableTracking = enabled;
-        this.options = options;
+        this._store = store;
     }
 
-    findItem(id) {
+    get size() {
+        return this._store.size;
+    }
+
+    entries() {
+        return this._store.entries();
+    }
+
+    keys() {
+        return this._store.keys();
+    }
+
+    has(item) {
+        return this.enableTracking && this._store.has(this.constructor._getId(item));
+    }
+
+    findItem(item) {
         if (!this.enableTracking) {
             return null;
         }
 
-        return super.findItem(id);
+        return this._store.get(this.constructor._getId(item)) ?? null;
     }
 
     addItem(item) {
@@ -39,8 +49,24 @@ class Tracker extends TimedStore {
             return false;
         }
 
-        item = this.constructor._createItem(item);
-        return this.setItem(id, item, item.timeout ?? this.ttl, item.timestamp);
+        item = TypeTester.isObject(item) ? item : { id };
+        this._storeItem(id, item);
+        return true;
+    }
+
+    removeItem(item) {
+        if (!this.enableTracking) {
+            return null;
+        }
+
+        const id = this.constructor._getId(item),
+            stored = this._store.get(id);
+
+        if (typeof stored === "undefined") {
+            return null;
+        }
+
+        return this._store.delete(id) ? stored : null;
     }
 
     clear() {
@@ -48,7 +74,8 @@ class Tracker extends TimedStore {
             return false;
         }
 
-        return super.clear();
+        this._store.clear();
+        return true;
     }
 
     withItem(id, callback) {
@@ -58,7 +85,7 @@ class Tracker extends TimedStore {
 
         const itemName = this.constructor.itemName || "item";
 
-        if (this.hasItem(id)) {
+        if (this.has(id)) {
             throw new HandlerError(`${Util.capitalize(itemName)} already exists`, id);
         } else if (!this.addItem(id)) {
             return;
@@ -122,22 +149,10 @@ class Tracker extends TimedStore {
         return this.removeItem(triggerMsg) !== null;
     }
 
-    clearTrackedMsgs() {
-        return this.clear();
-    }
-
     static _ready = false;
 
-    static _createItem(item) {
-        if (TypeTester.isObject(item)) {
-            item.timestamp ??= Date.now();
-            return item;
-        }
-
-        return {
-            id: item,
-            timestamp: Date.now()
-        };
+    static _getId(item) {
+        return TypeTester.isObject(item) ? (item.id ?? item) : item;
     }
 
     static _createData(triggerId) {
@@ -176,7 +191,7 @@ class Tracker extends TimedStore {
     static _hasFunc(itemName) {
         const cap = Util.capitalize(itemName),
             func = function hasItem(id) {
-                return this.hasItem(id);
+                return this.has(id);
             };
 
         return {
@@ -212,7 +227,7 @@ class Tracker extends TimedStore {
     static _clearFunc(itemName) {
         const cap = Util.capitalize(itemName),
             func = function clearItems() {
-                return this.clearItems();
+                return this.clear();
             };
 
         return {
@@ -368,6 +383,10 @@ class Tracker extends TimedStore {
         return null;
     }
 
+    _storeItem(id, item) {
+        this._store.set(id, item);
+    }
+
     _getOrCreate(triggerId) {
         let data = this._getData(triggerId);
 
@@ -376,7 +395,7 @@ class Tracker extends TimedStore {
         }
 
         data = this.constructor._createData(triggerId);
-        this.setItem(triggerId, data);
+        this._storeItem(triggerId, data);
 
         return data;
     }
@@ -394,12 +413,13 @@ class Tracker extends TimedStore {
     }
 
     _editItem(triggerId, listName, oldItem, newItem) {
-        const data = this._getData(triggerId),
-            list = data?.[listName];
+        const data = this._getData(triggerId);
 
-        if (typeof list === "undefined") {
+        if (data === null) {
             return null;
         }
+
+        const list = data[listName];
 
         if (Array.isArray(newItem)) {
             const newItems = newItem,
@@ -422,12 +442,13 @@ class Tracker extends TimedStore {
     }
 
     _deleteItem(triggerId, listName, item) {
-        const data = this._getData(triggerId),
-            list = data?.[listName];
+        const data = this._getData(triggerId);
 
-        if (typeof list === "undefined") {
+        if (data === null) {
             return null;
         }
+
+        const list = data[listName];
 
         if (item == null) {
             const oldList = list;
@@ -435,7 +456,7 @@ class Tracker extends TimedStore {
 
             return [oldList, data];
         } else {
-            item = ArrayUtil.removeItem(list, item)[1];
+            [, item] = ArrayUtil.removeItem(list, item);
             return [item, data];
         }
     }

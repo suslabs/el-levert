@@ -1,8 +1,7 @@
 import TextCommandContext from "./TextCommandContext.js";
 
-import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import TypeTester from "../../../util/TypeTester.js";
 
 class CommandContext extends TextCommandContext {
     static defaultValues = {
@@ -36,19 +35,12 @@ class CommandContext extends TextCommandContext {
     ];
 
     constructor(data) {
-        data = ObjectUtil.guaranteeObject(data);
+        super(data);
 
-        // eslint-disable-next-line no-unused-vars, unused-imports/no-unused-vars
-        const { interaction, isInteraction, isAuthor, msg, ...rest } = data;
+        this.author ??= this.message?.author;
+        this.channel ??= this.message?.channel;
 
-        super(rest);
-        this.data = data;
-
-        this.message = this.message ?? data.msg ?? null;
-        this.author = this.author ?? this.message?.author;
-        this.channel = this.channel ?? this.message?.channel;
-
-        this._processingAborter = data._processingAborter ?? new AbortController();
+        this._processingAborter = this.data._processingAborter ?? new AbortController();
     }
 
     get msg() {
@@ -61,10 +53,6 @@ class CommandContext extends TextCommandContext {
 
     get isInteraction() {
         return this.interactionContext !== null;
-    }
-
-    get isAuthor() {
-        return this.data.isAuthor ?? this.interactionContext?.isAuthor ?? true;
     }
 
     get guildId() {
@@ -127,26 +115,28 @@ class CommandContext extends TextCommandContext {
     async reply(data, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (this.ephemeral) {
-            options.ephemeral ??= true;
+        if (this.ephemeral && options.ephemeral == null) {
+            options = { ...options, ephemeral: true };
         }
 
         this.markReplied();
 
         if (this.isInteraction) {
-            const reply = await this.interactionContext.reply(data, options);
-
-            if (
+            const track =
                 !options.ephemeral &&
-                TypeTester.isObject(reply) &&
-                Util.nonemptyString(reply.id) &&
-                this.handler !== null &&
-                this.handler.hasReplyTracker &&
                 this.msg !== null &&
                 this.command?.continueOnReply &&
-                this.handler.replyTracker.findTriggerId("reply", reply.id) === null
-            ) {
-                this.handler.replyTracker.addReply(this.msg, reply);
+                this.handler.hasReplyTracker;
+
+            const replyOptions = track ? { ...options, fetchMessage: true } : options,
+                reply = await this.interactionContext.reply(data, replyOptions);
+
+            if (track) {
+                for (const message of ArrayUtil.guaranteeArray(reply)) {
+                    if (this.handler.replyTracker.findTriggerId("reply", message.id) === null) {
+                        this.handler.replyTracker.addReply(this.msg, message);
+                    }
+                }
             }
 
             return reply;
@@ -175,11 +165,9 @@ class CommandContext extends TextCommandContext {
         }
     }
 
-    async deferUpdate(options) {
-        options = ObjectUtil.guaranteeObject(options);
-
+    async deferUpdate() {
         if (this.isInteraction) {
-            return await this.interactionContext.deferUpdate(options);
+            return await this.interactionContext.deferUpdate();
         }
     }
 

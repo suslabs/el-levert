@@ -1,12 +1,14 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
-
 import TagManager from "../../managers/database/TagManager.js";
 
-import Paginator from "../../structures/interaction/components/Paginator.js";
+import ContentComponent from "../../structures/components/ContentComponent.js";
+import Paginator from "../../structures/components/Paginator.js";
+import PageView from "../../structures/views/PageView.js";
+import ReplyView from "../../structures/views/ReplyView.js";
+
+import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-import PaginationUtil from "../../util/commands/PaginationUtil.js";
 
 class TagSearchCommand {
     static defaultResultLimit = TagManager.defaultSearchLimit;
@@ -24,7 +26,7 @@ class TagSearchCommand {
             requireArgs: true
         },
         arguments: [
-            ...PaginationUtil.getPaginationArguments({
+            ...Paginator.getArguments({
                 defaultLimit: TagSearchCommand.defaultResultLimit,
                 maxLimit: TagSearchCommand.maxResultLimit
             }),
@@ -57,7 +59,7 @@ class TagSearchCommand {
             }
         }
 
-        const paginationOpts = PaginationUtil.getPaginationOptions(ctx, {
+        const paginationOpts = Paginator.getOptions(ctx, {
             defaultLimit: TagSearchCommand.defaultResultLimit,
             maxLimit: TagSearchCommand.maxResultLimit
         });
@@ -114,25 +116,29 @@ class TagSearchCommand {
             count = Util.formatNumber(totalCount) + plus,
             header = `${getEmoji("info")} Found **${count}** similar tag${s}:`;
 
-        if (totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
+        if (paginationOpts.page === 1 && totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
             return `${header} **${results.join("**, **")}**`;
         }
 
-        return await new Paginator({
+        return await new PageView({
             initialData: {
                 items: results,
                 totalCount,
                 page: paginationOpts.page
             },
             limit: pageSize,
+            maxLimit: TagSearchCommand.maxResultLimit,
 
             fetch: async ({ page, limit, offset }) => {
-                return await getClient().tagManager.search(t_name, {}, { page, limit, offset });
+                const { results, totalCount } = await getClient().tagManager.search(
+                    t_name,
+                    {},
+                    { page, limit, offset }
+                );
+                return { items: results, totalCount };
             },
 
-            render: items => ({
-                content: `${header} **${items.join("**, **")}**`
-            }),
+            render: items => new ReplyView([new ContentComponent(`${header} **${items.join("**, **")}**`)]),
 
             dumpHeader: header,
             formatDump: async () => {

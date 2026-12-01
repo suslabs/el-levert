@@ -19,9 +19,8 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import CommandError from "../../errors/CommandError.js";
 
 class CommandParser {
-    static parseInvocation(raw, prefix = "") {
-        const content = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw,
-            trimmed = content.trim();
+    static parseInvocation(raw, content = raw) {
+        const trimmed = content.trim();
 
         if (Util.empty(trimmed)) {
             return null;

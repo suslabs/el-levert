@@ -5,7 +5,7 @@ import TypeTester from "../util/TypeTester.js";
 import PacketError from "../errors/PacketError.js";
 
 class PacketParser {
-    static parse(raw) {
+    static decode(raw) {
         let obj;
 
         try {
@@ -14,9 +14,15 @@ class PacketParser {
             throw new PacketError("Invalid control packet: invalid JSON payload", raw);
         }
 
-        if (!TypeTester.isObject(obj)) {
-            throw new PacketError("Invalid control packet: payload must be an object", obj);
-        } else if (typeof obj.op !== "number") {
+        if (!TypeTester.isPlainObject(obj)) {
+            throw new PacketError("Invalid packet: payload must be an object", obj);
+        }
+
+        return obj;
+    }
+
+    static parse(obj) {
+        if (typeof obj.op !== "number") {
             throw new PacketError("Invalid control packet: op must be a number", obj.op);
         }
 

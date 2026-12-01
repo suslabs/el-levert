@@ -43,6 +43,9 @@ describe("BaseCommand", () => {
         expect(parent.getSubcmdNames()).toEqual(["add"]);
         expect(parent.getSubcmds()).toEqual([sub]);
         expect(parent.matchesSubcmd("add")).toBe(true);
+        expect(sub.getSubcmd("add")).toBe(sub);
+        expect(sub.getSubcmdNames()).toEqual(["add"]);
+        expect(sub.getSubcmds()).toEqual([sub]);
 
         expect(
             await parent.execute(

@@ -252,4 +252,26 @@ describe("StreamOperatorRegistry", () => {
         expect(await StreamOperatorRegistry.execute("tail", input, 2)).toBe("4\n5");
         expect(await StreamOperatorRegistry.execute("tail", input, "-n 3")).toBe("3\n4\n5");
     });
+
+    test.each(["head", "tail"])("%s uses whole counts and handles empty input", async name => {
+        const lines = Array.from({ length: 12 }, (_, i) => String(i + 1));
+        const input = lines.join("\n");
+        const expected = (name === "head" ? lines.slice(0, 10) : lines.slice(-10)).join("\n");
+
+        for (const count of [undefined, "", "prefix2", "2.5", "-3", "-n 2 extra"]) {
+            expect(await StreamOperatorRegistry.execute(name, input, count)).toBe(expected);
+        }
+
+        expect(await StreamOperatorRegistry.execute(name, input, " -n 0 ")).toBe("");
+        expect(await StreamOperatorRegistry.execute(name, input, 0)).toBe("");
+        expect(await StreamOperatorRegistry.execute(name, input, "20")).toBe(input);
+        expect(await StreamOperatorRegistry.execute(name, "", "2")).toBe("");
+    });
+
+    test("composes head and tail with the same count contract", async () => {
+        const input = "one\ntwo\nthree\nfour";
+
+        await expect(StreamPipeline.parse("head 3 | tail -n 2 | upper").execute(input)).resolves.toBe("TWO\nTHREE");
+        await expect(StreamPipeline.parse("head 3 | tail 0 | upper").execute(input)).resolves.toBe("");
+    });
 });
