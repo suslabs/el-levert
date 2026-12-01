@@ -7,7 +7,7 @@ import CommandError from "../../../src/errors/CommandError.js";
 
 describe("CommandParser", () => {
     test("parseInvocation parses basic command text", () => {
-        const parsed = CommandParser.parseInvocation("!tag add alpha body", "!");
+        const parsed = CommandParser.parseInvocation("!tag add alpha body", "tag add alpha body");
 
         expect(parsed).toEqual({
             raw: "!tag add alpha body",
@@ -15,7 +15,7 @@ describe("CommandParser", () => {
             name: "tag",
             argsText: "add alpha body"
         });
-        expect(CommandParser.parseInvocation("!", "!")).toBeNull();
+        expect(CommandParser.parseInvocation("!", "")).toBeNull();
     });
 
     test("parses dashed options, quoted option values, and positional arguments", () => {

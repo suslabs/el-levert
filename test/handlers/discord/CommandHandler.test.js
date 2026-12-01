@@ -31,7 +31,7 @@ function createReplyCommandHarness(runtime, command, channelName) {
     runtime.client.commandManager = {
         isCommand: content => content.startsWith("%"),
         getCommand: content => {
-            const parsed = CommandParser.parseInvocation(content, "%");
+            const parsed = CommandParser.parseInvocation(content, content.slice(1));
             return [command, parsed.name, parsed.argsText, parsed];
         }
     };

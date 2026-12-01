@@ -33,7 +33,8 @@ class TextCommandManager extends BaseCommandManager {
             return [null, "", "", null];
         }
 
-        const parsed = CommandParser.parseInvocation(str, this.commandPrefix);
+        const content = this._getCommandContent(str, ...etc),
+            parsed = content == null ? null : CommandParser.parseInvocation(str, content);
 
         if (parsed === null) {
             return [null, "", "", null];
