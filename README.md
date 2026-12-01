@@ -119,6 +119,7 @@ Important groups of settings:
 - Tags and quotas: `maxTagNameLength`, `tagNameRegex`, `maxTagSize` (per-tag limits in kb for `text`, `script`, and `binary`), `maxQuota` (total storage quota in kb), `maxTagCount`
 - Reply and output limits: `outCharLimit`, `outLineLimit`, `embedCharLimit`, `embedLineLimit`
 - Major features: `enablePreviews`, `enableSed`, `enablePermissions`, `enableReminders`
+- AI reasoning uses `ai.thinkingLevel` and `ai.toolThinkingLevel` for Gemini. Set `ai.openrouterThinkingLevel` for OpenRouter, or set it to `null` to use each model's default.
 - Logging and file paths: log files, log level, debug log retention (`debugLogRetentionDays`, pruned at startup and on daily rotation), database path, command paths, Discord log settings
 
 ## Reactions config

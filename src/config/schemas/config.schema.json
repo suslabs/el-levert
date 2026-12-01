@@ -342,6 +342,10 @@
                 "toolThinkingLevel": {
                     "type": ["string", "null"]
                 },
+                "openrouterThinkingLevel": {
+                    "description": "Reasoning effort for OpenRouter models. Null uses the model's default.",
+                    "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null]
+                },
                 "maxSteps": {
                     "type": "integer",
                     "anyOf": [{ "const": -1 }, { "minimum": 1 }]

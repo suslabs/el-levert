@@ -1,4 +1,5 @@
 import AIProvider from "./AIProvider.js";
+import OpenRouterReasoning from "./OpenRouterReasoning.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
@@ -26,9 +27,14 @@ class OpenRouterProvider extends AIProvider {
     buildRequest(model, key, body, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const stream = options.stream ?? false;
+        const stream = options.stream ?? false,
+            thinkingLevel = options.thinkingLevel ?? null;
 
-        const data = { ...OpenRouterProvider._toChat(body), model, stream };
+        const data = { ...OpenRouterProvider._toChat(body, model), model, stream };
+
+        if (thinkingLevel !== null) {
+            data.reasoning = { effort: thinkingLevel };
+        }
 
         if (stream) {
             data.stream_options = { include_usage: true };
@@ -54,6 +60,8 @@ class OpenRouterProvider extends AIProvider {
         const parts = [],
             calls = [];
 
+        const reasoning = new OpenRouterReasoning();
+
         let usage = null;
 
         let finishReason = null,
@@ -76,13 +84,24 @@ class OpenRouterProvider extends AIProvider {
 
             finishReason = choice.finish_reason ?? finishReason;
 
-            OpenRouterProvider._addCallDeltas(calls, choice.delta.tool_calls ?? []);
+            const delta = choice.delta;
 
-            if (Util.nonemptyString(choice.delta.content)) {
-                const textParts = [{ text: choice.delta.content }];
+            if (delta == null) {
+                continue;
+            }
+
+            const thinking = reasoning.append(delta);
+
+            const toolDeltas = delta.tool_calls ?? [];
+            OpenRouterProvider._addCallDeltas(calls, toolDeltas);
+
+            if (Util.nonemptyString(delta.content)) {
+                const textParts = [{ text: delta.content }];
 
                 parts.push(...textParts);
                 await onParts(textParts);
+            } else if (thinking || !Util.empty(toolDeltas)) {
+                await onParts([]);
             }
         }
 
@@ -92,7 +111,8 @@ class OpenRouterProvider extends AIProvider {
             parts,
             finishReason: error === null ? OpenRouterProvider._getFinishReason(finishReason) : null,
             error,
-            usage: OpenRouterProvider._parseUsage(usage)
+            usage: OpenRouterProvider._parseUsage(usage),
+            providerData: Util.empty(calls) ? undefined : reasoning.getData()
         };
     }
 
@@ -136,9 +156,34 @@ class OpenRouterProvider extends AIProvider {
         return OpenRouterProvider._parseRateLimitReset(reset);
     }
 
+    isThinkingError(res) {
+        if (res.status !== httpStatusCodes.BAD_REQUEST) {
+            return false;
+        }
+
+        const raw = res.data?.error?.metadata?.raw,
+            providerError = ObjectUtil.parseJson(raw, { message: raw });
+
+        return [this.getErrorMessage(res), providerError?.error?.message, providerError?.message].some(
+            OpenRouterProvider._rejectsThinking
+        );
+    }
+
     static _minEpochMs = 1e12;
     static _freeTierSourceRegex = /free[_ -]?tier/i;
     static _freeLimitMessageRegex = /free-models-per-(?:day|min)/i;
+
+    static _thinkingParameterRegex = /\b(?:reasoning|thinking)[._ -]+(?:effort|level|parameter|config)\b/i;
+    static _thinkingRegex = /\b(?:reasoning|thinking)\b/i;
+    static _unsupportedRegex = /\b(?:unsupported|not supported|does not support|doesn't support)\b/i;
+
+    static _rejectsThinking(message) {
+        return (
+            Util.nonemptyString(message) &&
+            (OpenRouterProvider._thinkingParameterRegex.test(message) ||
+                (OpenRouterProvider._thinkingRegex.test(message) && OpenRouterProvider._unsupportedRegex.test(message)))
+        );
+    }
 
     static _getMetadataHeader(res, name) {
         const headers = res?.data?.error?.metadata?.headers;
@@ -208,7 +253,7 @@ class OpenRouterProvider extends AIProvider {
         return resetIn > 0 ? resetIn : null;
     }
 
-    static _toAssistantMessage(content, turnIdx) {
+    static _toAssistantMessage(content, turnIdx, model) {
         const calls = AIUtil.getCalls(content.parts),
             text = AIUtil.getText(content.parts);
 
@@ -220,6 +265,12 @@ class OpenRouterProvider extends AIProvider {
                 type: "function",
                 function: { name: call.name, arguments: JSON.stringify(call.args) }
             }));
+        }
+
+        const context = content.providerContext;
+
+        if (context?.provider === OpenRouterProvider.$name && context.model === model) {
+            Object.assign(message, context.data);
         }
 
         return [message];
@@ -244,15 +295,15 @@ class OpenRouterProvider extends AIProvider {
         return messages;
     }
 
-    static _toMessages(content, turnIdx) {
+    static _toMessages(content, turnIdx, model) {
         if (content.role === "model") {
-            return OpenRouterProvider._toAssistantMessage(content, turnIdx);
+            return OpenRouterProvider._toAssistantMessage(content, turnIdx, model);
         }
 
         return OpenRouterProvider._toUserMessages(content, turnIdx);
     }
 
-    static _toChat(body) {
+    static _toChat(body, model) {
         const messages = [],
             system = AIUtil.getText(body.systemInstruction?.parts ?? []);
 
@@ -261,7 +312,7 @@ class OpenRouterProvider extends AIProvider {
         }
 
         for (const [i, content] of body.contents.entries()) {
-            messages.push(...OpenRouterProvider._toMessages(content, i));
+            messages.push(...OpenRouterProvider._toMessages(content, i, model));
         }
 
         const chat = { messages },

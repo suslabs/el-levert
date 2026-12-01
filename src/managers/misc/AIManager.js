@@ -64,8 +64,6 @@ class AIManager extends Manager {
         this.timeLimit = Util.normalizeLimit(aiConfig.timeLimit);
         this.unlimitedTimeForAdmins = aiConfig.unlimitedTimeForAdmins;
 
-        this.thinkingLevel = aiConfig.thinkingLevel;
-        this.toolThinkingLevel = aiConfig.toolThinkingLevel ?? aiConfig.thinkingLevel;
         this.requestTimeout = Util.normalizeLimit(aiConfig.requestTimeout);
         this.maxToolOutput = aiConfig.maxToolOutput;
 
@@ -201,11 +199,17 @@ class AIManager extends Manager {
         const providers = new Map(),
             configuredProviders = new Set(parsedModels.map(spec => spec.provider));
 
+        const thinking = {
+            gemini: { thinkingLevel: config.thinkingLevel, toolThinkingLevel: config.toolThinkingLevel },
+            openrouter: { thinkingLevel: config.openrouterThinkingLevel }
+        };
+
         for (const [name, providerClass] of Object.entries(Providers)) {
             const keys = this.keys[name] ?? [];
 
             if (!Util.empty(keys)) {
-                providers.set(name, new providerClass(http, keys, { endpoint: config.endpoints[name] }));
+                const options = { endpoint: config.endpoints[name], ...thinking[name] };
+                providers.set(name, new providerClass(http, keys, options));
             } else if (
                 configuredProviders.has(name) ||
                 (Util.empty(configuredProviders) && name === AIManager.defaultProvider)

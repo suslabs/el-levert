@@ -18,10 +18,8 @@ async function seedConfigRoot(overrides = {}) {
         recursive: true
     });
 
-    const config = {
-        ...JSON.parse(await fs.readFile(path.join(repoRoot, "config/config.json"), "utf8")),
-        ...(overrides.config ?? {})
-    };
+    const defaults = JSON.parse(await fs.readFile(path.join(repoRoot, "config/config.json"), "utf8"));
+    const config = { ...defaults, ...overrides.config, ai: { ...defaults.ai, ...overrides.config?.ai } };
     const reactions = {
         ...JSON.parse(await fs.readFile(path.join(repoRoot, "config/reactions.json"), "utf8")),
         ...(overrides.reactions ?? {})
@@ -68,6 +66,7 @@ describe("loadConfig", () => {
 
         const out = await loadConfig(console);
         expect(out).toHaveProperty("config");
+        expect(out.config.ai.openrouterThinkingLevel).toBe("high");
         expect(out).toHaveProperty("reactions");
         expect(Object.keys(out.modpacks)).toEqual(["nfu", "susy"]);
         expect(out).not.toHaveProperty("auth");
@@ -80,6 +79,19 @@ describe("loadConfig", () => {
 
         const out = await loadSeededConfig();
         expect(out.modpacks.susy.modes).toEqual(["normal"]);
+    });
+
+    test("allows model defaults for OpenRouter reasoning", async () => {
+        await seedConfigRoot({ config: { ai: { openrouterThinkingLevel: null } } });
+
+        const out = await loadSeededConfig();
+        expect(out.config.ai.openrouterThinkingLevel).toBeNull();
+    });
+
+    test("rejects an unknown OpenRouter reasoning effort", async () => {
+        await seedConfigRoot({ config: { ai: { openrouterThinkingLevel: "maximum" } } });
+
+        await expect(loadSeededConfig()).resolves.toBeNull();
     });
 
     test.each([

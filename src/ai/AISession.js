@@ -371,7 +371,9 @@ class AISession {
 
             if (hasCalls) {
                 const responses = await this._runCalls(calls);
-                this.contents.push({ role: "model", parts: res.parts }, { role: "user", parts: responses });
+
+                const turn = { role: "model", parts: res.parts, providerContext: res.providerContext };
+                this.contents.push(turn, { role: "user", parts: responses });
             } else if (canAnswer) {
                 return await this._finish(res.finishReason);
             }
@@ -433,7 +435,7 @@ class AISession {
         return await aiManager.router.stream(body, this.state, {
             timeLeft: this.timeLeft,
             signal: this.signal,
-            thinkingLevel: final ? aiManager.thinkingLevel : aiManager.toolThinkingLevel,
+            toolStep: !final,
             onParts: parts => {
                 this._streamText += AIUtil.getText(parts);
             },

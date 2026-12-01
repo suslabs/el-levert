@@ -121,6 +121,7 @@
         ],
         "thinkingLevel": "high",
         "toolThinkingLevel": "high",
+        "openrouterThinkingLevel": "high",
         "maxSteps": -1,
         "quickMaxSteps": 3,
         "timeLimit": 45,

@@ -1023,14 +1023,16 @@ describe("a command", () => {
         expect(description).not.toContain("test-key");
     });
 
-    test("falls back to an OpenRouter model that can call tools", async () => {
+    test("falls back to OpenRouter with its own thinking level and preserves reasoning across tool calls", async () => {
         const chat = (...events) => ({
             headers: { "content-type": "text/event-stream" },
             body: [...events.map(event => `data: ${JSON.stringify(event)}\n\n`), "data: [DONE]\n\n"].join("")
         });
 
+        const reasoning = { type: "reasoning.encrypted", data: "opaque-test-data", index: 0 };
         const replies = [
             chat(
+                { choices: [{ delta: { reasoning_details: [reasoning] } }] },
                 {
                     choices: [
                         {
@@ -1061,7 +1063,7 @@ describe("a command", () => {
         const requests = [];
 
         await setup([{ statusCode: 503, json: { error: { message: "High demand." } } }], {
-            ai: { models: ["test-model", "openrouter:vendor/model:free"] },
+            ai: { models: ["test-model", "openrouter:vendor/model:free"], openrouterThinkingLevel: "high" },
             auth: { geminiKey: "test-key", openrouterKey: "sk-or-test" },
             routes: {
                 "POST /api/v1/chat/completions": ({ body, req }) => {
@@ -1079,6 +1081,10 @@ describe("a command", () => {
             ["Bearer sk-or-test", "vendor/model:free"],
             ["Bearer sk-or-test", "vendor/model:free"]
         ]);
+
+        expect(requests.map(request => request.body.reasoning)).toEqual([{ effort: "high" }, { effort: "high" }]);
+        const assistant = requests[1].body.messages.find(message => message.role === "assistant");
+        expect(assistant.reasoning_details).toEqual([reasoning]);
 
         const toolMessage = requests[1].body.messages.find(message => message.role === "tool");
         expect(toolMessage.tool_call_id).toBe("or1");
