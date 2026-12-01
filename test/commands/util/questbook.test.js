@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { afterEach, describe, expect, test } from "vitest";
 
 import { ButtonStyle } from "discord.js";
@@ -315,9 +317,13 @@ describe("questbook command", () => {
         );
     });
 
-    test("loads a questbook split into BetterQuesting folder files from a repository", async () => {
+    test("loads a folder questbook after a quest file connection resets", async () => {
         const folder = "config/betterquesting/DefaultQuests",
             raw = "/raw/owner/pack/main";
+
+        const treePath = "/api/owner/pack/git/trees/main";
+        const questPath = `${raw}/${folder}/Quests/3/81.json`;
+        let questRequests = 0;
 
         const questFile = (id, key, prereqs, tasks) => ({
             json: {
@@ -329,7 +335,7 @@ describe("questbook command", () => {
         });
 
         server = await createHttpStubServer({
-            "GET /api/owner/pack/git/trees/main": () => ({
+            [treePath]: () => ({
                 json: {
                     tree: [
                         { type: "blob", path: `${folder}/QuestLines/3.json` },
@@ -347,13 +353,28 @@ describe("questbook command", () => {
                     "quests:9": { "0:10": { "id:3": 81 }, "1:10": { "id:3": 82 } }
                 }
             }),
-            [`GET ${raw}/${folder}/Quests/3/81.json`]: () =>
-                questFile(81, "pack.db.81", [82], {
+            [questPath]: async ({ req, res }) => {
+                questRequests++;
+
+                if (questRequests === 1) {
+                    req.socket.destroy();
+                    return;
+                } else if (questRequests === 2) {
+                    const partial = '{"questID:3":';
+                    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": partial.length + 1 });
+                    res.write(partial);
+                    await delay(0.03 * Util.durationMillis.second);
+                    res.destroy();
+                    return;
+                }
+
+                return questFile(81, "pack.db.81", [82], {
                     "0:10": {
                         "taskID:8": "bq_standard:retrieval",
                         "requiredItems:9": { "0:10": item("gregtech:meta_item_1", 173) }
                     }
-                }),
+                });
+            },
             [`GET ${raw}/${folder}/Quests/3/82.json`]: () => questFile(82, "pack.db.82", [], {}),
             [`GET ${raw}/lang/en_us.lang`]: () => ({
                 body: [
@@ -385,8 +406,12 @@ describe("questbook command", () => {
             }
         });
 
-        const command = getCommand(runtime, "questbook");
+        expect(questRequests).toBe(3);
+        const requests = server.state.requests.map(request => request.pathname);
+        expect(requests.filter(path => path === treePath)).toHaveLength(1);
+        expect(requests.filter(path => path === `${raw}/${folder}/Quests/3/82.json`)).toHaveLength(1);
 
+        const command = getCommand(runtime, "questbook");
         const out = await renderCommandReply(runtime, command, "1");
         expect(Util.first(out.embeds)).toEqual({
             author: { name: "You know what to do. (3 - Moving Mountains)" },

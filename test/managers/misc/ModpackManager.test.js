@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import Util from "../../../src/util/Util.js";
+
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
 
@@ -72,10 +74,18 @@ describe("ModpackManager", () => {
         ).rejects.toThrow("Server guild-1 is set up for both Nomifactory CEu and Supersymmetry");
     });
 
-    test("loads every questbook mode of a pack", async () => {
+    test("loads every mode after respecting the server's retry delay", async () => {
+        const expertRequests = [];
+
         server = await createHttpStubServer({
             "GET /normal.json": () => ({ json: questbook }),
-            "GET /expert.json": () => ({ json: questbook })
+            "GET /expert.json": () => {
+                expertRequests.push(performance.now());
+
+                return expertRequests.length === 1
+                    ? { statusCode: 503, headers: { "Retry-After": "1" } }
+                    : { json: questbook };
+            }
         });
 
         runtime = await createCommandRuntime();
@@ -93,13 +103,22 @@ describe("ModpackManager", () => {
 
         expect(book.get("1", "normal").title).toBe("Iron Age");
         expect(book.get("1", "expert").title).toBe("Iron Age");
+        expect(expertRequests).toHaveLength(2);
+        const [first, second] = expertRequests;
+        expect(second - first).toBeGreaterThanOrEqual(0.9 * Util.durationMillis.second);
+        expect(server.state.requests.map(request => request.pathname)).toEqual([
+            "/normal.json",
+            "/expert.json",
+            "/expert.json"
+        ]);
     });
 
-    test("drops a questbook that fails to load and keeps the rest of the pack", async () => {
-        server = await createHttpStubServer({
-            "GET /normal.json": () => ({ json: questbook }),
-            "GET /expert.json": () => ({ statusCode: 500 })
-        });
+    test.each([
+        { statusCode: 404, attempts: 1 },
+        { statusCode: 503, attempts: 3 },
+        { statusCode: 429, headers: { "Retry-After": "60" }, attempts: 1 }
+    ])("drops a questbook after $attempts failed HTTP $statusCode requests and keeps the pack", async failure => {
+        server = await createHttpStubServer({ "/normal.json": () => failure });
 
         runtime = await createCommandRuntime();
         const error = vi.spyOn(runtime.client.logger, "error");
@@ -109,7 +128,7 @@ describe("ModpackManager", () => {
                 title: "Test Pack",
                 guilds: ["guild-1"],
                 recipes: { searchUrls: [`${server.url}/search`], shotUrl: "x", siteUrl: "y" },
-                questbook: { normal: `${server.url}/normal.json`, expert: `${server.url}/expert.json` }
+                questbook: { normal: `${server.url}/normal.json` }
             }
         });
 
@@ -117,6 +136,7 @@ describe("ModpackManager", () => {
 
         expect(pack.questbook).toBeNull();
         expect(pack.recipes).not.toBeNull();
+        expect(server.state.requests).toHaveLength(failure.attempts);
         expect(error).toHaveBeenCalledWith("Couldn't load the Test Pack questbook:", expect.any(Error));
     });
 });

@@ -1,3 +1,4 @@
+import QuestbookHttpClient from "./QuestbookHttpClient.js";
 import QuestbookParser from "../../parsers/questbook/QuestbookParser.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -8,11 +9,13 @@ class BetterQuestingSource {
     }
 
     async fetch(http, timeout) {
+        const client = new QuestbookHttpClient(http, timeout);
+
         const books = new Map();
 
         for (const [mode, url] of Object.entries(this.urls)) {
-            const res = await http.request({ url, responseType: "json", timeout });
-            books.set(mode, QuestbookParser.parse(res.data));
+            const raw = await client.get(url);
+            books.set(mode, QuestbookParser.parse(raw));
         }
 
         return books;

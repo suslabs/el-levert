@@ -1,3 +1,6 @@
+import { setMaxListeners } from "node:events";
+
+import QuestbookHttpClient from "./QuestbookHttpClient.js";
 import QuestbookParser from "../../parsers/questbook/QuestbookParser.js";
 
 import PackModes from "../../structures/PackModes.js";
@@ -31,33 +34,43 @@ class BetterQuestingFolderSource {
     }
 
     async fetch(http, timeout) {
-        const paths = await this._listFiles(http, timeout);
+        const client = new QuestbookHttpClient(http, timeout),
+            paths = await this._listFiles(client);
 
-        const [lang, lines, quests] = await Promise.all([
-            this._get(http, this.lang, "text", timeout).then(QuestbookParser.parseLang),
-            this._getAll(http, paths.lines, timeout),
-            this._getAll(http, paths.quests, timeout)
-        ]);
+        const aborter = new AbortController();
 
-        const raw = {
-            "questLines:9": BetterQuestingFolderSource._toList(
-                lines.sort((a, b) => (a["order:3"] ?? 0) - (b["order:3"] ?? 0))
-            ),
-            "questDatabase:9": BetterQuestingFolderSource._toList(quests)
-        };
+        setMaxListeners(2 * BetterQuestingFolderSource.batchSize + 1, aborter.signal);
 
-        return new Map([[PackModes.normal, QuestbookParser.parse(raw, lang)]]);
+        try {
+            const [lang, lines, quests] = await Promise.all([
+                client.get(`${this.fileBase}/${this.lang}`, "text", aborter.signal).then(QuestbookParser.parseLang),
+                this._getAll(client, paths.lines, aborter.signal),
+                this._getAll(client, paths.quests, aborter.signal)
+            ]);
+
+            const raw = {
+                "questLines:9": BetterQuestingFolderSource._toList(
+                    lines.sort((a, b) => (a["order:3"] ?? 0) - (b["order:3"] ?? 0))
+                ),
+                "questDatabase:9": BetterQuestingFolderSource._toList(quests)
+            };
+
+            return new Map([[PackModes.normal, QuestbookParser.parse(raw, lang)]]);
+        } catch (err) {
+            aborter.abort();
+            throw err;
+        }
     }
 
     static _toList(entries) {
         return Object.fromEntries(entries.map((entry, i) => [`${i}:10`, entry]));
     }
 
-    async _listFiles(http, timeout) {
-        const res = await http.request({ url: this.treeUrl, responseType: "json", timeout });
+    async _listFiles(client) {
+        const { tree } = await client.get(this.treeUrl);
 
         const prefix = `${this.folder}/`,
-            files = res.data.tree.filter(entry => entry.type === "blob" && entry.path.startsWith(prefix));
+            files = tree.filter(entry => entry.type === "blob" && entry.path.startsWith(prefix));
 
         const relative = files.map(entry => entry.path.slice(prefix.length)).filter(path => path.endsWith(".json"));
 
@@ -67,7 +80,7 @@ class BetterQuestingFolderSource {
         };
     }
 
-    async _getAll(http, paths, timeout) {
+    async _getAll(client, paths, signal) {
         const batches = ArrayUtil.split(paths, (_, i) => Math.floor(i / BetterQuestingFolderSource.batchSize)).filter(
             batch => !Util.empty(batch)
         );
@@ -76,16 +89,13 @@ class BetterQuestingFolderSource {
 
         for (const batch of batches) {
             results.push(
-                ...(await Promise.all(batch.map(path => this._get(http, `${this.folder}/${path}`, "json", timeout))))
+                ...(await Promise.all(
+                    batch.map(path => client.get(`${this.fileBase}/${this.folder}/${path}`, "json", signal))
+                ))
             );
         }
 
         return results;
-    }
-
-    async _get(http, path, responseType, timeout) {
-        const res = await http.request({ url: `${this.fileBase}/${path}`, responseType, timeout });
-        return res.data;
     }
 }
 
