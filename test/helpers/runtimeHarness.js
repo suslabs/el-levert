@@ -80,7 +80,6 @@ function buildDefaultConfig(tempDir, overrides = {}) {
         enableAI: false,
         ai: {
             name: "Test Rabbit",
-            packName: "Test Pack",
             icon: "https://example.test/icon.png",
             promptsPath: path.join(repoRoot, "src/ai/prompts"),
             endpoints: { gemini: "http://127.0.0.1:1/v1beta", openrouter: "http://127.0.0.1:1/api/v1" },
@@ -232,9 +231,9 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
                     }
                 ]
             },
-            questbookManager: {
-                enabled: !Util.empty(Object.keys(client.questbooks)),
-                args: [true, client.questbooks]
+            modpackManager: {
+                enabled: !Util.empty(Object.keys(client.modpacks)),
+                args: [true, client.modpacks]
             },
             aiManager: {
                 enabled: config.enableAI,
@@ -261,13 +260,13 @@ async function createRuntime(options = {}) {
 
     const config = buildDefaultConfig(tempDir, options.config),
         reactions = buildDefaultReactions(options.reactions),
-        questbooks = options.questbooks ?? {},
+        modpacks = options.modpacks ?? {},
         auth = buildDefaultAuth(options.auth);
 
     const client = new LevertClient(auth, {
         config,
         reactions,
-        questbooks
+        modpacks
     });
 
     silenceLogger(client.logger);
@@ -340,7 +339,7 @@ async function writeConfigFiles(runtime, configs = {}) {
     const files = {
         "config.json": configs.config ?? runtime.client.config,
         "reactions.json": configs.reactions ?? runtime.client.reactions,
-        "questbooks.json": configs.questbooks ?? runtime.client.questbooks,
+        "modpacks.json": configs.modpacks ?? runtime.client.modpacks,
         "auth.json": configs.auth ?? {
             owner: runtime.client.owner,
             token: "test-token"

@@ -1,0 +1,107 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "modpacks",
+    "title": "Modpacks",
+    "type": "object",
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "title": {
+                "type": "string",
+                "minLength": 1
+            },
+            "version": {
+                "type": "string",
+                "minLength": 1
+            },
+            "guilds": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "pattern": "^\\d{17,20}$"
+                },
+                "uniqueItems": true
+            },
+            "modes": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": ["normal", "expert"]
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "default": ["normal"]
+            },
+            "recipes": {
+                "type": "object",
+                "properties": {
+                    "searchUrls": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "minItems": 1
+                    },
+                    "shotUrl": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "siteUrl": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "cardTimeout": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                    }
+                },
+                "required": ["searchUrls", "shotUrl", "siteUrl"],
+                "additionalProperties": false
+            },
+            "questbook": {
+                "type": "object",
+                "oneOf": [
+                    {
+                        "properties": {
+                            "normal": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "expert": {
+                                "type": "string",
+                                "minLength": 1
+                            }
+                        },
+                        "required": ["normal"],
+                        "additionalProperties": false
+                    },
+                    {
+                        "properties": {
+                            "repo": {
+                                "type": "string",
+                                "pattern": "^[^/\\s]+/[^/\\s]+$"
+                            },
+                            "branch": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "folder": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "lang": {
+                                "type": "string",
+                                "minLength": 1
+                            }
+                        },
+                        "required": ["repo", "branch", "folder", "lang"],
+                        "additionalProperties": false
+                    }
+                ]
+            }
+        },
+        "required": ["title", "guilds"],
+        "additionalProperties": false
+    }
+}

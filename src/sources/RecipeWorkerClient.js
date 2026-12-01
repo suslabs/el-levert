@@ -1,30 +1,32 @@
-import PackSource from "./PackSource.js";
-
+import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import HTMLUtil from "../util/misc/HTMLUtil.js";
 import { isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../util/vm/HTTPUtil.js";
 
-import AIError from "../errors/AIError.js";
+import ModpackError from "../errors/ModpackError.js";
 
-class NomiCodexClient extends PackSource {
-    static renderWait = 8;
+class RecipeWorkerClient {
+    static cardTimeout = 11;
 
     static notFoundError = "not found";
 
     constructor(http, options) {
         options = ObjectUtil.guaranteeObject(options);
-        super(http, options);
+
+        this.http = http;
 
         this.searchUrls = options.searchUrls;
         this.shotUrl = options.shotUrl;
+        this.siteUrl = options.siteUrl;
+
+        this.cardTimeout = (options.cardTimeout ?? RecipeWorkerClient.cardTimeout) / Util.durationSeconds.milli;
     }
 
-    async search(query, options) {
+    async search(query, mode, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const mode = options.mode ?? this.mode,
-            uses = options.uses ?? false;
+        const uses = options.uses ?? false;
 
         const timeout = options.timeout ?? 0;
 
@@ -42,26 +44,23 @@ class NomiCodexClient extends PackSource {
             }
         }
 
-        throw new AIError("The recipe search is unavailable right now");
+        throw new ModpackError("The recipe search is unavailable right now");
     }
 
-    async renderCard(itemId, idx, options) {
+    async renderCard(itemId, idx, mode, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const mode = options.mode ?? this.mode,
-            machine = options.machine ?? null,
+        const machine = options.machine ?? null,
             theme = options.theme ?? null,
             use = options.use ?? null;
 
-        const timeout = options.timeout ?? 0;
+        const timeout = options.timeout ?? this.cardTimeout;
 
         const params = {
             item: itemId,
             mode,
             r: idx + 1,
-            sel: "card",
-            format: "json",
-            wait: NomiCodexClient.renderWait
+            format: "json"
         };
 
         if (use !== null) {
@@ -82,10 +81,14 @@ class NomiCodexClient extends PackSource {
         });
 
         if (HTTPUtil.getHost(res.data?.abs) === null) {
-            throw new AIError("Couldn't render the recipe card");
+            throw new ModpackError("Couldn't render the recipe card");
         }
 
         return res.data.abs;
+    }
+
+    getItemUrl(itemId) {
+        return `${this.siteUrl}/?item=${encodeURIComponent(itemId)}`;
     }
 
     async _fetchSearch(url, params, timeout) {
@@ -105,4 +108,4 @@ class NomiCodexClient extends PackSource {
     }
 }
 
-export default NomiCodexClient;
+export default RecipeWorkerClient;

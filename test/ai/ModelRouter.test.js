@@ -12,6 +12,46 @@ import Util from "../../src/util/Util.js";
 const second = Util.durationMillis.second;
 
 describe("ModelRouter", () => {
+    test("retries an OpenRouter thinking rejection with model defaults for the rest of the request", async () => {
+        const http = {
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({
+                    status: 400,
+                    data: {
+                        error: {
+                            message: "Provider returned error",
+                            metadata: { raw: '{"error":{"message":"Unsupported reasoning_effort: high"}}' }
+                        }
+                    }
+                })
+                .mockResolvedValue({
+                    status: 200,
+                    data: { choices: [{ message: { content: "ok" } }] }
+                })
+        };
+        const provider = new OpenRouterProvider(http, ["sk-1"], {
+            endpoint: "https://openrouter.test/api/v1",
+            thinkingLevel: "high"
+        });
+        const providers = new Map([["openrouter", provider]]);
+        const model = ModelRouter.parseModel("openrouter:vendor/model", ["openrouter"], "openrouter");
+        const router = new ModelRouter(http, providers, [model]);
+        const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
+        const state = router.createState();
+
+        await expect(router.generate(body, state)).resolves.toMatchObject({ parts: [{ text: "ok" }] });
+        await router.generate(body, state, { toolStep: true });
+        await router.generate(body, router.createState());
+
+        expect(http.request.mock.calls.map(([req]) => [req.data.model, req.data.reasoning])).toEqual([
+            ["vendor/model", { effort: "high" }],
+            ["vendor/model", undefined],
+            ["vendor/model", undefined],
+            ["vendor/model", { effort: "high" }]
+        ]);
+    });
+
     test("skips remaining free models when an OpenRouter key hits an account free-tier limit", async () => {
         const http = {
             request: vi

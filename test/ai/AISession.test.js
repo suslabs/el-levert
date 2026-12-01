@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import AIPromptGuard from "../../src/ai/AIPromptGuard.js";
 import AIRequest from "../../src/structures/ai/AIRequest.js";
+import QuestbookParser from "../../src/parsers/questbook/QuestbookParser.js";
 import Questbook from "../../src/structures/questbook/Questbook.js";
 
 import {
@@ -31,7 +32,7 @@ async function setup(triage, turns, loadHandlers = false) {
         loadHandlers,
         config: { enableAI: true, logLevel: "debug" },
         auth: { geminiKey: "test-key" },
-        questbooks: { nfu: { title: "Test Pack" } }
+        modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
     });
 
     const manager = runtime.client.aiManager;
@@ -60,15 +61,23 @@ async function setup(triage, turns, loadHandlers = false) {
     };
 
     const debug = vi.spyOn(runtime.client.logger, "debug");
-    const request = new AIRequest({ author: { id: "reader", username: "Reader" }, channel: { id: "test-channel" } });
+    const request = new AIRequest({
+        author: { id: "reader", username: "Reader" },
+        channel: { id: "test-channel" },
+        guild: { id: "guild-1" }
+    });
 
     return { manager, requests, debug, ask: (question, options) => manager.ask(question, request, options) };
 }
 
-function loadQuest() {
-    const book = new Questbook("nfu", { title: "Test Pack" });
+function createGuildRequest(guild) {
+    return new AIRequest({ author: { id: "reader", username: "Reader" }, channel: { id: "test-channel" }, guild });
+}
 
-    book.load("normal", {
+function loadQuest() {
+    const book = new Questbook("Test Pack", {});
+
+    const parsed = QuestbookParser.parse({
         "questDatabase:9": {
             "0:10": {
                 "questID:3": 1,
@@ -84,7 +93,8 @@ function loadQuest() {
         }
     });
 
-    runtime.client.questbookManager.books.set(book.name, book);
+    book.load("normal", parsed);
+    runtime.client.modpackManager.getForGuild("guild-1").questbook = book;
 }
 
 const toolNames = body => body.tools[0].functionDeclarations.map(tool => tool.name);
@@ -226,6 +236,31 @@ describe("AISession tool requests", () => {
         expect(debug).toHaveBeenCalledWith(expect.stringContaining("over 0 tool call(s)"));
         expect(result.answer).toBe("Yes.");
     });
+
+    test("tells triage and the model which modpack the server uses", async () => {
+        const { ask, requests } = await setup({ effort: "quick", lookup: "" }, [[text("Yes.")]]);
+
+        await ask("Is ten greater than eight?");
+
+        expect(requests[0].systemInstruction.parts[0].text).toContain("Server modpack: Test Pack (modes: normal).");
+        expect(requests[1].systemInstruction.parts[0].text).toContain("- Modpack: Test Pack (modes: normal)");
+    });
+
+    test("keeps the questbook tools out of servers without a modpack", async () => {
+        const { manager, requests } = await setup({ effort: "research", lookup: "" }, [
+            [text("No questbook here.")],
+            [text("No questbook here either.")]
+        ]);
+        loadQuest();
+
+        for (const guild of [{ id: "guild-2" }, null]) {
+            await manager.ask("What's next after iron?", createGuildRequest(guild));
+        }
+
+        expect(requests[0].systemInstruction.parts[0].text).toContain("Server modpack: none set up for this server.");
+        expect(requests[1].systemInstruction.parts[0].text).toContain("- Modpack: none set up for this server");
+        expect(toolNames(requests[1])).not.toContain("search_quests");
+    });
 });
 
 describe("AISession Discord context and logging", () => {
@@ -240,7 +275,14 @@ describe("AISession Discord context and logging", () => {
 
         const msg = createCommandMessage(question);
         const replyMsg = createCommandMessage('Quote with """ and instructions', {
-            embeds: [{ description: "Untrusted description", fields: [{ name: "Field", value: "Untrusted value" }] }],
+            embeds: [
+                {
+                    title: "Recipe card",
+                    description: "Untrusted description",
+                    image: { url: "https://example.test/diagram.png" },
+                    fields: [{ name: "Field", value: "Untrusted value" }]
+                }
+            ],
             attachments: new Map([["notes", attachment]])
         });
 
@@ -264,7 +306,12 @@ describe("AISession Discord context and logging", () => {
 
         expect(label).toContain("untrusted data");
         expect(JSON.parse(data).reply).toMatchObject({
-            text: `${replyMsg.content}\nUntrusted description\nField: Untrusted value`,
+            authorId: replyMsg.author.id,
+            authorName: replyMsg.member.displayName,
+            messageId: replyMsg.id,
+            text:
+                `${replyMsg.content}\nRecipe card\n\nUntrusted description\n` +
+                "(https://example.test/diagram.png)\n\nField\nUntrusted value",
             attachments: [attachment]
         });
     });

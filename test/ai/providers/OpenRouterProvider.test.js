@@ -52,6 +52,7 @@ describe("OpenRouterProvider", () => {
             model: "google/gemma:free",
             stream: true,
             stream_options: { include_usage: true },
+            reasoning: { effort: "low" },
             tool_choice: "auto",
             tools: [{ type: "function", function: { name: "search_recipes" } }]
         });
@@ -73,6 +74,18 @@ describe("OpenRouterProvider", () => {
             { role: "tool", tool_call_id: "call_1_0", content: '{"found":true}' },
             { role: "user", content: [{ type: "text", text: "Tools are no longer available." }] }
         ]);
+    });
+
+    test("uses the model's default reasoning when the level is omitted or null", () => {
+        const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
+
+        expect(provider.buildRequest("vendor/model", "key", body).data).not.toHaveProperty("reasoning");
+        expect(provider.buildRequest("vendor/model", "key", body, { thinkingLevel: null }).data).not.toHaveProperty(
+            "reasoning"
+        );
+        expect(provider.buildRequest("vendor/model", "key", body, { thinkingLevel: "none" }).data.reasoning).toEqual({
+            effort: "none"
+        });
     });
 
     test("requires the named tool when the session requests a specific call", () => {
@@ -122,8 +135,69 @@ describe("OpenRouterProvider", () => {
             parts: [{ text: "Hel" }, { text: "lo" }, { functionCall: { id: "c1", name: "unit", args: { value: 1 } } }],
             finishReason: "STOP",
             error: null,
-            usage: { tokens: 42, cached: 10, reasoning: 0 }
+            usage: { tokens: 42, cached: 10, reasoning: 0 },
+            providerData: { reasoning: "hidden" }
         });
+    });
+
+    test("reassembles signed reasoning blocks and replays them only to the same model", async () => {
+        const text = (str, signature = null) => ({ type: "reasoning.text", index: 0, text: str, signature });
+        const encrypted = { type: "reasoning.encrypted", index: 0, data: "opaque" };
+        const summary = str => ({ type: "reasoning.summary", index: 0, summary: str });
+        const reasoning = detail => ({ choices: [{ delta: { reasoning_details: [detail] } }] });
+        const activity = [];
+
+        const out = await provider.readStream(
+            sse([
+                reasoning(text("First ")),
+                reasoning(text("block", "sig-1")),
+                reasoning(text("Second block", "sig-2")),
+                reasoning(encrypted),
+                reasoning(summary("Two ")),
+                reasoning(summary("parts")),
+                {
+                    choices: [
+                        {
+                            delta: {
+                                tool_calls: [{ index: 0, id: "c1", function: { name: "tool", arguments: "{}" } }]
+                            },
+                            finish_reason: "tool_calls"
+                        }
+                    ]
+                }
+            ]),
+            parts => activity.push(parts)
+        );
+
+        expect(activity).toEqual(Array.from({ length: 7 }, () => []));
+        expect(out.parts).toEqual([{ functionCall: { id: "c1", name: "tool", args: {} } }]);
+
+        const details = [text("First block", "sig-1"), text("Second block", "sig-2"), encrypted, summary("Two parts")];
+        const body = {
+            contents: [
+                {
+                    role: "model",
+                    parts: out.parts,
+                    providerContext: { provider: "openrouter", model: "vendor/model", data: out.providerData }
+                },
+                { role: "user", parts: [{ functionResponse: { id: "c1", name: "tool", response: { ok: true } } }] }
+            ]
+        };
+        const replay = provider.buildRequest("vendor/model", "key", body).data.messages;
+        expect(Util.first(replay).reasoning_details).toEqual(details);
+        expect(Util.last(replay)).toMatchObject({ role: "tool", tool_call_id: "c1" });
+        expect(Util.first(provider.buildRequest("vendor/other", "key", body).data.messages)).not.toHaveProperty(
+            "reasoning_details"
+        );
+    });
+
+    test("only identifies bad requests about thinking settings", () => {
+        const fails = (status, message) => provider.isThinkingError({ status, data: { error: { message } } });
+
+        expect(fails(400, "This model does not support reasoning")).toBe(true);
+        expect(fails(400, "Invalid reasoning.effort")).toBe(true);
+        expect(fails(400, "Missing reasoning_details for tool call")).toBe(false);
+        expect(fails(429, "This model does not support reasoning")).toBe(false);
     });
 
     test("reports interrupted streams and reads retry headers", async () => {

@@ -17,7 +17,6 @@ class ReadQuestTool extends QuestTool {
         parameters: ToolParams.object(
             {
                 ids: ToolParams.stringArray("Quest IDs from search_quests."),
-                book: ToolParams.string("Questbook name from the runtime context (default: the first one)."),
                 expert: ToolParams.boolean("Use the expert (hard) mode questbook.")
             },
             ["ids"]
@@ -38,10 +37,10 @@ class ReadQuestTool extends QuestTool {
             throw new AIError("ids are required");
         }
 
-        const questbook = this.getQuestbook(args.book),
-            mode = questbook.getMode(session.resolveExpert(args.expert));
+        const pack = session.modpack,
+            mode = pack.getMode(session.resolveExpert(args.expert));
 
-        return { quests: ids.map(id => this._formatQuest(questbook, id, mode)) };
+        return { quests: ids.map(id => this._formatQuest(pack.questbook, id, mode)) };
     }
 
     _formatQuest(questbook, id, mode) {

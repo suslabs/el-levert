@@ -97,7 +97,6 @@
         "name": "Large Language Rabbit",
         "icon": null,
         "promptsPath": "./src/ai/prompts",
-        "packName": "Nomifactory CEu",
         "endpoints": {
             "gemini": "https://generativelanguage.googleapis.com/v1beta",
             "openrouter": "https://openrouter.ai/api/v1"
@@ -120,8 +119,9 @@
             "openrouter:particle-ai/particle-1:free",
             "openrouter:nvidia/nemotron-3.5-super-vl:free"
         ],
-        "thinkingLevel": "medium",
-        "toolThinkingLevel": "medium",
+        "thinkingLevel": "high",
+        "toolThinkingLevel": "high",
+        "openrouterThinkingLevel": "high",
         "maxSteps": -1,
         "quickMaxSteps": 3,
         "timeLimit": 45,

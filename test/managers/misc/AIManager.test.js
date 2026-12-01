@@ -107,20 +107,13 @@ describe("AIManager", () => {
         expect(manager.tools.get("search_web", new AISession({}))).toBeNull();
     });
 
-    test("renders the configured pack name in the answer and triage prompts", async () => {
-        const packName = "Example Craft: Expert";
-
-        runtime = await createCommandRuntime({
-            config: { enableAI: true, ai: { packName } },
-            auth: { geminiKey: "test-key" }
-        });
+    test("loads the answer and triage prompts without template placeholders", async () => {
+        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
 
         const { prompt, triage } = runtime.client.aiManager;
 
-        expect(prompt.instructions).toContain(packName);
-        expect(triage.instructions).toContain(packName);
-        expect(prompt.instructions).not.toContain("{{packName}}");
-        expect(triage.instructions).not.toContain("{{packName}}");
+        expect(prompt.instructions).not.toContain("{{");
+        expect(triage.instructions).not.toContain("{{");
     });
 
     test("offers quick questions only the tools that answer general facts and members", async () => {
@@ -267,10 +260,11 @@ describe("AIManager", () => {
         const manager = runtime.client.aiManager;
         const { default: AIConversation } = await import("../../../src/structures/ai/AIConversation.js");
 
-        const initial = new AIConversation({ msg: { id: "q1" }, replyMsg: { id: "ctx1" } }).addTurn("Hello", {
-            answer: "World",
-            expert: true
-        });
+        const initial = new AIConversation({ replyMsg: { id: "ctx1" } }).addTurn(
+            "Hello",
+            { answer: "World", expert: true },
+            null
+        );
 
         expect(manager.saveConversation("reply-1", initial)).toBe(true);
         expect(manager.getConversation("reply-1")).toBe(initial);

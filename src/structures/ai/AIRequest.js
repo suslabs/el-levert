@@ -1,26 +1,28 @@
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class AIRequest {
-    static fromCommand(ctx, conversation = null) {
+    static fromContext(ctx, replyMsg) {
+        const interaction = ctx.interaction;
+
+        if (interaction !== null) {
+            return new AIRequest({
+                author: interaction.user,
+                member: interaction.member,
+                channel: interaction.channel,
+                guild: interaction.guild,
+                guildId: interaction.guildId,
+                replyMsg
+            });
+        }
+
         return new AIRequest({
             author: ctx.author,
             member: ctx.msg.member,
             channel: ctx.channel,
             guild: ctx.guild,
+            guildId: ctx.guildId,
             msg: ctx.msg,
-            rootMsg: ctx.msg,
-            replyMsg: ctx.previousContext === null ? ctx.replyMsg : (conversation?.rootRequest.replyMsg ?? null)
-        });
-    }
-
-    static fromInteraction(interaction, commandContext = null, conversation = null) {
-        return new AIRequest({
-            author: interaction.user,
-            member: interaction.member,
-            channel: interaction.channel,
-            guild: interaction.guild,
-            rootMsg: conversation?.rootRequest.msg ?? commandContext?.msg ?? null,
-            replyMsg: conversation?.rootRequest.replyMsg ?? null
+            replyMsg
         });
     }
 
@@ -32,14 +34,10 @@ class AIRequest {
 
         this.channel = data.channel;
         this.guild = data.guild ?? null;
+        this.guildId = data.guildId ?? this.guild?.id ?? null;
 
         this.msg = data.msg ?? null;
-        this.rootMsg = data.rootMsg ?? this.msg;
         this.replyMsg = data.replyMsg ?? null;
-    }
-
-    get guildId() {
-        return this.guild?.id ?? null;
     }
 
     get hasMessage() {

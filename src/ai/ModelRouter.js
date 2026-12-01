@@ -37,7 +37,6 @@ class ModelRouter {
         this.providers = providers;
         this.models = models;
 
-        this.thinkingLevel = options.thinkingLevel;
         this.requestTimeout = Util.normalizeLimit(options.requestTimeout);
         this.redactLogText = options.redactLogText ?? LoggerUtil.redactText;
 
@@ -75,8 +74,16 @@ class ModelRouter {
     }
 
     async stream(body, state, options) {
-        const { parts, finishReason } = await this._send(body, state, options, true);
-        return { parts, finishReason };
+        const { parts, finishReason, providerData } = await this._send(body, state, options, true);
+
+        if (typeof providerData === "undefined") {
+            return { parts, finishReason };
+        }
+
+        const spec = this._getSpec(state),
+            providerContext = { provider: spec.provider, model: spec.name, data: providerData };
+
+        return { parts, finishReason, providerContext };
     }
 
     static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
@@ -193,9 +200,12 @@ class ModelRouter {
                 return onParts(parts);
             };
 
-        const signal = options.signal ?? null,
-            preferredLevel = options.thinkingLevel ?? this.thinkingLevel,
-            thinkingLevel = state.noThinking.has(spec.id) ? null : preferredLevel;
+        const signal = options.signal ?? null;
+
+        const toolStep = options.toolStep ?? false,
+            thinkingLevel = state.noThinking.has(spec.id)
+                ? null
+                : this._getProviderFor(spec).getThinkingLevel(toolStep);
 
         const requestOptions = {
             stream,

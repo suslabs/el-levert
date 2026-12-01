@@ -18,18 +18,28 @@ async function seedConfigRoot(overrides = {}) {
         recursive: true
     });
 
-    const config = {
-        ...JSON.parse(await fs.readFile(path.join(repoRoot, "config/config.json"), "utf8")),
-        ...(overrides.config ?? {})
-    };
+    const defaults = JSON.parse(await fs.readFile(path.join(repoRoot, "config/config.json"), "utf8"));
+    const config = { ...defaults, ...overrides.config, ai: { ...defaults.ai, ...overrides.config?.ai } };
     const reactions = {
         ...JSON.parse(await fs.readFile(path.join(repoRoot, "config/reactions.json"), "utf8")),
         ...(overrides.reactions ?? {})
     };
+    const modpacks =
+        overrides.modpacks ?? JSON.parse(await fs.readFile(path.join(repoRoot, "config/modpacks.json"), "utf8"));
 
     await fs.writeFile(path.join(tempRoot, "config/config.json"), JSON.stringify(config, null, 4));
     await fs.writeFile(path.join(tempRoot, "config/reactions.json"), JSON.stringify(reactions, null, 4));
-    await fs.cp(path.join(repoRoot, "config/questbooks.json"), path.join(tempRoot, "config/questbooks.json"));
+    await fs.writeFile(path.join(tempRoot, "config/modpacks.json"), JSON.stringify(modpacks, null, 4));
+}
+
+async function loadSeededConfig() {
+    globalThis.projRoot = tempRoot;
+    globalThis.projRootUrl = pathToFileURL(tempRoot).href;
+
+    vi.resetModules();
+    const { loadConfig } = await import("../../src/config/loadConfig.js");
+
+    return await loadConfig(console);
 }
 
 beforeEach(async () => {
@@ -56,9 +66,64 @@ describe("loadConfig", () => {
 
         const out = await loadConfig(console);
         expect(out).toHaveProperty("config");
+        expect(out.config.ai.openrouterThinkingLevel).toBe("high");
         expect(out).toHaveProperty("reactions");
-        expect(Object.keys(out.questbooks)).toEqual(["nfu"]);
+        expect(Object.keys(out.modpacks)).toEqual(["nfu", "susy"]);
         expect(out).not.toHaveProperty("auth");
+    });
+
+    test("fills in the default modpack modes", async () => {
+        await seedConfigRoot({
+            modpacks: { susy: { title: "Supersymmetry", guilds: ["123456789012345678"] } }
+        });
+
+        const out = await loadSeededConfig();
+        expect(out.modpacks.susy.modes).toEqual(["normal"]);
+    });
+
+    test("allows model defaults for OpenRouter reasoning", async () => {
+        await seedConfigRoot({ config: { ai: { openrouterThinkingLevel: null } } });
+
+        const out = await loadSeededConfig();
+        expect(out.config.ai.openrouterThinkingLevel).toBeNull();
+    });
+
+    test("rejects an unknown OpenRouter reasoning effort", async () => {
+        await seedConfigRoot({ config: { ai: { openrouterThinkingLevel: "maximum" } } });
+
+        await expect(loadSeededConfig()).resolves.toBeNull();
+    });
+
+    test.each([
+        ["a non-numeric server id", { title: "Pack", guilds: ["guild-1"] }],
+        ["a missing server list", { title: "Pack" }],
+        ["an unknown mode", { title: "Pack", guilds: [], modes: ["hard"] }],
+        ["a recipe source without search urls", { title: "Pack", guilds: [], recipes: { shotUrl: "x", siteUrl: "y" } }],
+        [
+            "a card timeout that isn't positive",
+            {
+                title: "Pack",
+                guilds: [],
+                recipes: { searchUrls: ["x"], shotUrl: "x", siteUrl: "y", cardTimeout: 0 }
+            }
+        ],
+        ["a questbook without a normal mode", { title: "Pack", guilds: [], questbook: { expert: "x" } }],
+        [
+            "a questbook folder without a lang file",
+            { title: "Pack", guilds: [], questbook: { repo: "owner/pack", branch: "main", folder: "quests" } }
+        ],
+        [
+            "a questbook repository that isn't owner/name",
+            { title: "Pack", guilds: [], questbook: { repo: "pack", branch: "main", folder: "q", lang: "l" } }
+        ],
+        [
+            "a questbook mixing a repository and mode urls",
+            { title: "Pack", guilds: [], questbook: { repo: "o/p", branch: "m", folder: "q", lang: "l", normal: "y" } }
+        ],
+        ["an unknown questbook field", { title: "Pack", guilds: [], questbook: { normal: "x", urls: {} } }]
+    ])("rejects a modpack with %s", async (_, pack) => {
+        await seedConfigRoot({ modpacks: { pack } });
+        await expect(loadSeededConfig()).resolves.toBeNull();
     });
 
     test("returns null when a real loader fails", async () => {

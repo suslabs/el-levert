@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
 import Util from "../../../src/util/Util.js";
 
@@ -9,6 +9,7 @@ import createHttpStubServer from "../../helpers/httpStubServer.js";
 const item = { id: "ingotSteel", name: "Steel Ingot", types: ["Blast Furnace"] };
 const use = { n: "<b>Steel Plate</b>", t: "Forge Hammer", e: 16, d: 56, x: "LV", i: "Steel Ingot (3)" };
 const card = "https://example.test/card.png";
+const siteUrl = "https://sayaisha.github.io/NomiCodex";
 const recipes = Array.from({ length: 12 }, (_, i) => ({
     idx: i + 15,
     type: "Blast Furnace",
@@ -78,31 +79,53 @@ beforeAll(async () => {
                     return { json: { item, recipes, uses: [use], mode } };
             }
         },
-        "/card": ({ url }) =>
-            url.searchParams.get("item") === "ingotHotSteel" ? { statusCode: 503 } : { json: { abs: card } }
-    });
-    runtime = await createCommandRuntime({ loadHandlers: true });
+        "/card": async ({ url }) => {
+            if (url.searchParams.get("item") === "ingotHotSteel") {
+                return { statusCode: 503 };
+            } else if (url.searchParams.get("r") === "18") {
+                await new Promise(resolve => setTimeout(resolve, 300 * Util.durationMillis.milli));
+            }
 
-    const { default: NomiCodexClient } = await import("../../../src/sources/NomiCodexClient.js");
-    const { default: HTTPUtil } = await import("../../../src/util/vm/HTTPUtil.js");
-    const command = getCommand(runtime, "rp");
-    command.source = new NomiCodexClient(HTTPUtil.createAxiosClient({ allowLocalhostRequests: true }), {
-        searchUrls: [`${server.url}/search`],
-        shotUrl: `${server.url}/card`
+            return { json: { abs: card } };
+        }
     });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
     server.state.requests.length = 0;
+    runtime = await createRecipeRuntime();
 });
+
+afterEach(async () => await cleanupRuntime(runtime));
 
 afterAll(async () => {
-    try {
-        await cleanupRuntime(runtime);
-    } finally {
-        await server?.close();
-    }
+    await server?.close();
 });
+
+function createRecipeRuntime({ cardTimeout, modes = ["normal", "expert"] } = {}) {
+    return createCommandRuntime({
+        loadHandlers: true,
+        modpacks: {
+            nfu: {
+                title: "NomiFactory CEu",
+                version: "1.7.7",
+                guilds: ["guild-1"],
+                modes,
+                recipes: {
+                    searchUrls: [`${server.url}/search`],
+                    shotUrl: `${server.url}/card`,
+                    siteUrl,
+                    cardTimeout
+                }
+            }
+        }
+    });
+}
+
+async function reloadRuntime(options) {
+    await cleanupRuntime(runtime);
+    runtime = await createRecipeRuntime(options);
+}
 
 function buttons(msg) {
     return msg.components.flatMap(row => row.toJSON().components);
@@ -114,8 +137,8 @@ function params(path) {
         .map(req => Object.fromEntries(new URLSearchParams(req.search)));
 }
 
-async function send(input) {
-    const msg = createDiscordMessage(input, { id: `recipe-${++sequence}` });
+async function send(input, guildId = "guild-1") {
+    const msg = createDiscordMessage(input, { id: `recipe-${++sequence}`, guildId });
     const handler = runtime.client.commandHandler;
     await handler.execute(msg);
 
@@ -187,14 +210,18 @@ test("opens a numbered use directly with the requested mode and theme", async ()
     const out = await send("%rp steel ingot --uses 1 --expert --light");
     expect(params("/search")).toEqual([{ q: "steel ingot", mode: "expert", uses: "1" }]);
     expect(params("/card")).toEqual([
-        expect.objectContaining({
+        {
             item: item.id,
             r: "1",
             mode: "expert",
+            format: "json",
             view: "uses",
             theme: "light",
-            out: "Steel Plate"
-        })
+            type: "Forge Hammer",
+            out: "Steel Plate",
+            eu: "16",
+            dur: "56"
+        }
     ]);
 
     const embed = Util.first(out.embeds);
@@ -220,7 +247,7 @@ test("keeps the pack footer and shows the visible range on paged uses", async ()
 
     const detail = await press(Util.first(buttons(second)), second);
     expect(Util.first(detail.embeds).image.url).toBe(card);
-    expect(Util.first(detail.embeds).description).toContain("_use 11 of 12 • expert mode_");
+    expect(Util.first(detail.embeds).description).toContain("_use 11 of 12_");
 });
 
 test("preserves the hot ingot step and keeps recipe text when the card request fails", async () => {
@@ -270,4 +297,42 @@ test("keeps tier numbers, overflow files, and the explicit page and dump options
     expect(dump.content).toBe("");
     expect(Util.first(dump.embeds).title).toBe("Steel Ingot");
     expect(Util.first(dump.embeds).description).toContain("`12` Blast Furnace");
+});
+
+test("uses the configured card timeout for a slow recipe worker", async () => {
+    await reloadRuntime({ cardTimeout: 0.1 });
+    const early = Util.first((await send("%rp steel 3")).embeds);
+    expect(early.image).toBeUndefined();
+    expect(early.description).toContain(`:link: <${siteUrl}/?item=ingotSteel>`);
+
+    await reloadRuntime({ cardTimeout: 2 });
+    const waited = Util.first((await send("%rp steel 3")).embeds);
+    expect(waited.image.url).toBe(card);
+    expect(waited.description).not.toContain(":link:");
+});
+
+test("only answers in servers with a configured recipe worker", async () => {
+    for (const guildId of ["guild-2", null]) {
+        const out = await send("%rp steel", guildId);
+        expect(Util.first(out.embeds).description).toBe(":information_source: Recipes aren't set up for this server.");
+    }
+
+    expect(params("/search")).toEqual([]);
+});
+
+test("uses normal mode and hides the expert option for packs without expert mode", async () => {
+    await reloadRuntime({ modes: ["normal"] });
+    const help = await send("%rp");
+    expect(Util.first(help.embeds).description).not.toContain("`--expert`");
+
+    const out = await send("%rp steel --expert");
+    expect(Util.first(out.embeds).footer.text).toBe("NomiFactory CEu 1.7.7");
+    expect(params("/search")).toEqual([{ q: "steel", mode: "normal" }]);
+});
+
+test("does not load the command when no modpack has recipes", async () => {
+    await cleanupRuntime(runtime);
+    runtime = await createCommandRuntime({ modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } } });
+
+    expect(() => getCommand(runtime, "rp")).toThrow();
 });

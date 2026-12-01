@@ -1,6 +1,6 @@
 import QuestbookParser from "../../parsers/questbook/QuestbookParser.js";
-
-import PackModes from "../PackModes.js";
+import BetterQuestingSource from "../../sources/questbook/BetterQuestingSource.js";
+import BetterQuestingFolderSource from "../../sources/questbook/BetterQuestingFolderSource.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -8,7 +8,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import BM25Index from "../../util/search/BM25Index.js";
 import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
-import QuestbookError from "../../errors/QuestbookError.js";
+import ModpackError from "../../errors/ModpackError.js";
 
 class Questbook {
     static fieldWeights = {
@@ -26,23 +26,15 @@ class Questbook {
     static fuzzyRank = 3;
     static minCoverage = 0.5;
 
-    constructor(name, data) {
-        data = ObjectUtil.guaranteeObject(data);
-
-        this.name = name;
-        this.title = data.title ?? name;
-        this.urls = data.urls ?? {};
+    constructor(title, config) {
+        this.title = title;
+        this.source = Questbook._createSource(ObjectUtil.guaranteeObject(config));
 
         this.books = new Map();
     }
 
-    getMode(expert) {
-        return expert ? PackModes.expert : PackModes.normal;
-    }
-
-    load(mode, raw) {
-        const parsed = QuestbookParser.parse(raw),
-            quests = Questbook._createQuests(parsed);
+    load(mode, parsed) {
+        const quests = Questbook._createQuests(parsed);
 
         this.books.set(mode, Questbook._createBook(quests, parsed.packVersion));
         return quests.length;
@@ -92,6 +84,12 @@ class Questbook {
         }
 
         return null;
+    }
+
+    static _createSource(config) {
+        return typeof config.repo === "undefined"
+            ? new BetterQuestingSource(config)
+            : new BetterQuestingFolderSource(config);
     }
 
     static _wordRegex = /[^\p{L}\p{N}]+/u;
@@ -169,28 +167,35 @@ class Questbook {
         return Util.empty(reqs) ? type : `${type}: ${reqs.join(", ")}`;
     }
 
-    static _createQuest(quest, chapters) {
-        const tasks = quest.tasks.map(Questbook._formatTask);
+    static _createQuest(quest, chapters, numbers) {
+        const tasks = quest.tasks.map(Questbook._formatTask),
+            id = numbers.get(quest.id);
 
         return {
-            id: quest.id,
-            title: Util.nonemptyString(quest.name) ? quest.name : `Quest ${quest.id}`,
+            id,
+            title: Util.nonemptyString(quest.name) ? quest.name : `Quest ${id}`,
             chapter: chapters.join(", "),
             keywords: tasks.join(" "),
             text: QuestbookParser.stripFormatting(quest.desc),
             markdown: QuestbookParser.formatMarkdown(quest.desc),
             logic: quest.logic,
             tasks,
-            prereqs: quest.prereqs.map(prereq => prereq.id)
+            prereqs: quest.prereqs.map(prereq => numbers.get(prereq.id)).filter(prereq => typeof prereq === "string")
         };
+    }
+
+    static _numberQuests(quests) {
+        const ordered = [...quests].sort((a, b) => Number(a.id) - Number(b.id));
+        return new Map(ordered.map((quest, i) => [quest.id, String(i + 1)]));
     }
 
     static _createQuests(book) {
         const chapters = Questbook._getChapters(book.lines);
 
-        return book.quests
-            .filter(quest => chapters.has(quest.id))
-            .map(quest => Questbook._createQuest(quest, chapters.get(quest.id)));
+        const quests = book.quests.filter(quest => chapters.has(quest.id)),
+            numbers = Questbook._numberQuests(quests);
+
+        return quests.map(quest => Questbook._createQuest(quest, chapters.get(quest.id), numbers));
     }
 
     static _createBook(quests, version) {
@@ -214,7 +219,7 @@ class Questbook {
         const book = this.books.get(mode);
 
         if (typeof book === "undefined") {
-            throw new QuestbookError(`The ${this.title} questbook has no ${mode} mode`, { name: this.name, mode });
+            throw new ModpackError(`The ${this.title} questbook has no ${mode} mode`, { mode });
         }
 
         return book;

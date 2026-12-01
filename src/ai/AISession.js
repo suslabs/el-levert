@@ -29,7 +29,6 @@ class AISession {
 
     static maxHistoryTurns = 8;
     static maxTurnLength = 2000;
-    static triageTurns = 3;
 
     static lookupNote =
         "Automatic lookup, already done for you (don't repeat these searches). Answer from the results that match what was asked:";
@@ -45,6 +44,7 @@ class AISession {
             timeLimit = Util.normalizeLimit(options.timeLimit ?? aiManager.timeLimit);
 
         this.request = request;
+        this.modpack = getClient().modpackManager?.getForGuild(request.guildId) ?? null;
 
         this.history = history;
         this.onProgress = onProgress;
@@ -113,7 +113,7 @@ class AISession {
             return await this._finish(null);
         }
 
-        const prompt = aiManager.prompt.build(this.request, aiManager.tools.getNames(this), this.effort);
+        const prompt = aiManager.prompt.build(this.request, this.modpack, aiManager.tools.getNames(this), this.effort);
         this.systemInstruction = { parts: [{ text: prompt }] };
 
         return await this._respond();
@@ -198,24 +198,32 @@ class AISession {
     }
 
     async _setQuestion(question) {
-        const aiManager = getClient().aiManager,
-            promptGuard = aiManager.promptGuard;
-
-        const history = await Promise.all(
-            this.history.slice(-AISession.maxHistoryTurns).map(async turn => {
-                const rawText = promptGuard.contains(turn.text) ? AIPromptGuard.refusal : turn.text,
-                    text = Util.trimString(await getClient().refreshAttachmentText(rawText), AISession.maxTurnLength);
-
-                return { role: turn.role, parts: [{ text }] };
-            })
-        );
-
-        const [refreshedQuestion, discordContext] = await Promise.all([
+        const [history, refreshedQuestion, discordContext] = await Promise.all([
+            Promise.all(this.history.slice(-AISession.maxHistoryTurns).map(turn => this._buildHistoryTurn(turn))),
             getClient().refreshAttachmentText(question),
-            aiManager.prompt.buildDiscordContext(this.request)
+            getClient().aiManager.prompt.buildDiscordContext(this.request)
         ]);
 
         this.contents = [...history, { role: "user", parts: [{ text: refreshedQuestion }, { text: discordContext }] }];
+    }
+
+    async _buildHistoryTurn(turn) {
+        const { prompt, promptGuard } = getClient().aiManager;
+
+        const rawText = promptGuard.contains(turn.text) ? AIPromptGuard.refusal : turn.text;
+
+        const [text, context] = await Promise.all([
+            getClient().refreshAttachmentText(rawText),
+            Util.empty(turn.attachments) ? null : prompt.buildAttachmentContext(turn.attachments)
+        ]);
+
+        const parts = [{ text: Util.trimString(text, AISession.maxTurnLength) }];
+
+        if (context !== null) {
+            parts.push({ text: context });
+        }
+
+        return { role: turn.role, parts };
     }
 
     async _triage() {
@@ -224,7 +232,7 @@ class AISession {
         const startTime = Date.now();
 
         try {
-            const triage = await aiManager.triage.classify(this, this.contents.slice(-AISession.triageTurns)),
+            const triage = await aiManager.triage.classify(this, this.contents),
                 lookup = triage.lookup === null ? "" : `, looking up "${aiManager.redactLogText(triage.lookup)}"`;
 
             getLogger().debug(`AI question sorted as ${triage.effort}${lookup} in ${AIUtil.formatElapsed(startTime)}.`);
@@ -363,7 +371,9 @@ class AISession {
 
             if (hasCalls) {
                 const responses = await this._runCalls(calls);
-                this.contents.push({ role: "model", parts: res.parts }, { role: "user", parts: responses });
+
+                const turn = { role: "model", parts: res.parts, providerContext: res.providerContext };
+                this.contents.push(turn, { role: "user", parts: responses });
             } else if (canAnswer) {
                 return await this._finish(res.finishReason);
             }
@@ -425,7 +435,7 @@ class AISession {
         return await aiManager.router.stream(body, this.state, {
             timeLeft: this.timeLeft,
             signal: this.signal,
-            thinkingLevel: final ? aiManager.thinkingLevel : aiManager.toolThinkingLevel,
+            toolStep: !final,
             onParts: parts => {
                 this._streamText += AIUtil.getText(parts);
             },

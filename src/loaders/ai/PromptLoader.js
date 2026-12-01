@@ -16,8 +16,6 @@ class PromptLoader extends DirectoryLoader {
             fileExtension: ".txt",
             fileLoaderClass: PromptFileLoader
         });
-
-        this.variables = ObjectUtil.guaranteeObject(options.variables);
     }
 
     get prompts() {

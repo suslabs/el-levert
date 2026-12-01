@@ -20,16 +20,24 @@ class AIProvider {
         }
 
         options = ObjectUtil.guaranteeObject(options);
-        this.options = options;
+
+        const thinkingLevel = options.thinkingLevel ?? null,
+            toolThinkingLevel = options.toolThinkingLevel ?? thinkingLevel;
 
         this.http = http;
         this.keys = keys;
 
         this.endpoint = options.endpoint;
+        this.thinkingLevel = thinkingLevel;
+        this.toolThinkingLevel = toolThinkingLevel;
     }
 
     get name() {
         return this.constructor.$name;
+    }
+
+    getThinkingLevel(toolStep) {
+        return toolStep ? this.toolThinkingLevel : this.thinkingLevel;
     }
 
     getQuotaKeys(model, keyIdx) {

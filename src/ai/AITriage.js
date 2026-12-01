@@ -1,3 +1,4 @@
+import AIPrompt from "./AIPrompt.js";
 import AIToolPolicy from "./AIToolPolicy.js";
 
 import AIEfforts from "../structures/ai/AIEfforts.js";
@@ -49,7 +50,9 @@ class AITriage {
             names = aiManager.tools.getRegisteredNames(),
             triageTools = aiManager.tools.getTriageTools();
 
-        const instructions = `${this.instructions}\n\nRegistered tool names: ${names.join(", ")}.`,
+        const modpack = AIPrompt.formatModpack(session.modpack);
+
+        const instructions = `${this.instructions}\n\nServer modpack: ${modpack}.\nRegistered tool names: ${names.join(", ")}.`,
             responseSchema = AITriage._buildSchema(triageTools);
 
         const text = await session.generateText({

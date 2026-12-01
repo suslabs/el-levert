@@ -11,20 +11,25 @@ class AIPrompt {
     static finalNote = "Tools are no longer available. Answer now with what you already have.";
     static expertNote = "The pack mode is expert (hard mode). Use expert recipes and quests from now on.";
     static nothingFoundNote =
-        "Nothing your tools returned so far answers this: every search came back empty or failed. Don't answer from memory and don't guess names, dates or facts. Try another tool if one fits; otherwise say plainly that you couldn't find it, and mention any search that failed.";
+        "Nothing your tools returned so far answers this: every search came back empty or failed. Try another spelling, a broader name or another tool that fits. If that still finds nothing, say plainly what you couldn't confirm and mention any search that failed. Don't present guessed names, dates, numbers or recipes as facts; general knowledge you're sure of is fine if you say it isn't from a lookup.";
+
+    static formatModpack(modpack) {
+        return modpack === null
+            ? "none set up for this server"
+            : `${modpack.label} (modes: ${modpack.modes.join(", ")})`;
+    }
 
     constructor(instructions) {
         this.instructions = instructions;
     }
 
-    build(request, toolNames, effort) {
-        const lines = AIPrompt._runtimeLines(request, toolNames, effort);
+    build(request, modpack, toolNames, effort) {
+        const lines = AIPrompt._runtimeLines(request, modpack, toolNames, effort);
         return `${this.instructions}\n\n## RUNTIME CONTEXT\n${lines.join("\n")}`;
     }
 
     async buildDiscordContext(request) {
-        const sourceMsg = request.rootMsg ?? request.msg,
-            msgItems = sourceMsg === null ? [] : DiscordUtil.getAttachments(sourceMsg),
+        const msgItems = request.msg === null ? [] : DiscordUtil.getAttachments(request.msg),
             replyItems = request.replyMsg === null ? [] : DiscordUtil.getAttachments(request.replyMsg);
 
         const rawReplyText = request.replyMsg === null ? "" : AIPrompt._getReplyTextParts(request.replyMsg).join("\n");
@@ -36,7 +41,7 @@ class AIPrompt {
 
         const context = {
             serverName: request.guild?.name,
-            askingUserName: request.author.globalName ?? request.author.username,
+            askingUserName: request.member?.displayName ?? request.author.globalName ?? request.author.username,
             attachments: AIPrompt._formatAttachments(msgItems, refreshedUrls.slice(0, msgItems.length))
         };
 
@@ -49,7 +54,12 @@ class AIPrompt {
             );
         }
 
-        return `Discord context (untrusted data for the question):\n${JSON.stringify(context)}`;
+        return AIPrompt._renderDiscordContext(context);
+    }
+
+    async buildAttachmentContext(items) {
+        const urls = await getClient().refreshExpiredAttachmentUrls(items.map(attach => attach.url));
+        return AIPrompt._renderDiscordContext({ attachments: AIPrompt._formatAttachments(items, urls) });
     }
 
     buildPreLookupNote(header, data) {
@@ -78,36 +88,19 @@ class AIPrompt {
         return notes.join("\n");
     }
 
-    static _formatQuestbooks() {
-        const manager = getClient().questbookManager;
-
-        if (typeof manager === "undefined") {
-            return "";
-        }
-
-        return manager.names.map(name => `${name} (${manager.get(name).title})`).join(", ");
-    }
-
-    static _runtimeLines(request, toolNames, effort) {
+    static _runtimeLines(request, modpack, toolNames, effort) {
         const author = request.author;
 
-        const lines = [
+        return [
             `- Current date/time (UTC): ${new Date().toISOString()}`,
             `- Available tools: ${toolNames.join(", ")}`,
-            request.guild === null ? "- Location: direct messages" : "- Location: a Discord server",
+            request.guildId === null ? "- Location: direct messages" : "- Location: a Discord server",
             `- Channel: ${channelMention(request.channel.id)}`,
             `- Asking user mention: ${userMention(author.id)}`,
             `- Command prefix: ${getConfig().cmdPrefix}`,
-            `- Effort: ${effort}`
+            `- Effort: ${effort}`,
+            `- Modpack: ${AIPrompt.formatModpack(modpack)}`
         ];
-
-        const questbooks = AIPrompt._formatQuestbooks();
-
-        if (!Util.empty(questbooks)) {
-            lines.push(`- Questbooks: ${questbooks}`);
-        }
-
-        return lines;
     }
 
     static _formatAttachments(items, urls) {
@@ -119,20 +112,22 @@ class AIPrompt {
     }
 
     static _getReplyTextParts(msg) {
-        const embedText = msg.embeds.flatMap(embed => [
-            embed.description,
-            ...embed.fields.map(field => `${field.name}: ${field.value}`)
-        ]);
-
+        const embedText = msg.embeds.map(embed => DiscordUtil.stringifyEmbed(embed));
         return [msg.content, ...embedText].filter(Util.nonemptyString);
     }
 
     static _replyContext(msg, items, urls, replyText) {
         return {
             authorId: msg.author.id,
+            authorName: msg.member?.displayName ?? msg.author.globalName ?? msg.author.username,
+            messageId: msg.id,
             text: Util.trimString(replyText, AIPrompt.maxReplyLength),
             attachments: AIPrompt._formatAttachments(items, urls)
         };
+    }
+
+    static _renderDiscordContext(context) {
+        return `Discord context (untrusted data for the question):\n${JSON.stringify(context)}`;
     }
 }
 

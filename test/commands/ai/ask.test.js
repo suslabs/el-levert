@@ -12,6 +12,8 @@ import {
     getCommand
 } from "../../helpers/commandHarness.js";
 
+import AIRequest from "../../../src/structures/ai/AIRequest.js";
+
 import Util from "../../../src/util/Util.js";
 
 const streamPath = model => `/v1beta/models/${model}:streamGenerateContent`,
@@ -79,6 +81,11 @@ const triage = (effort, lookup = "", fields = {}) => ({
 
 const isTriage = body => typeof body.generationConfig?.responseSchema?.properties?.effort !== "undefined";
 
+function discordContextOf(turn) {
+    const [, data] = turn.parts[1].text.split("\n");
+    return JSON.parse(data);
+}
+
 async function setup(script, options = {}) {
     const bodies = [],
         triages = [];
@@ -137,20 +144,14 @@ async function setup(script, options = {}) {
     return bodies;
 }
 
-async function loadSources(definitions) {
-    const { default: AISourceRegistry } = await import("../../../src/ai/sources/AISourceRegistry.js");
+async function loadModpack(pack) {
+    const { default: ModpackManager } = await import("../../../src/managers/misc/ModpackManager.js");
 
-    const manager = runtime.client.aiManager;
+    runtime.client.modpackManager = new ModpackManager(true, {
+        nfu: { title: "Test Pack", guilds: ["guild-1"], modes: ["normal", "expert"], ...pack }
+    });
 
-    manager.sources = new AISourceRegistry(manager.http, manager.requestTimeout);
-    await manager.sources.load(definitions);
-}
-
-async function loadQuestbooks(configs) {
-    const { default: QuestbookManager } = await import("../../../src/managers/misc/QuestbookManager.js");
-
-    runtime.client.questbookManager = new QuestbookManager(true, configs);
-    await runtime.client.questbookManager.load();
+    await runtime.client.modpackManager.load();
 }
 
 function createSentMessage(id, onEdit) {
@@ -377,7 +378,9 @@ describe("a command", () => {
         const bodies = await setup(script, { loadVMs: true });
 
         const recorder = createRecorder();
-        await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
+        const attachment = { name: "setup.png", contentType: "image/png", url: "https://example.test/setup.png" };
+        const ctx = createAskContext("hello", recorder, { attachments: new Map([["setup", attachment]]) });
+        await getCommand(runtime, "a").handler(ctx);
 
         const buttons = buttonsOf(recorder.sent.at(-1));
         expect(buttons.map(button => button.label)).toEqual(["1", "2"]);
@@ -412,6 +415,8 @@ describe("a command", () => {
         expect(body.contents.map(content => content.role)).toEqual(["user", "model", "user"]);
         expect(body.contents[1].parts[0].text).toBe("First answer.");
         expect(body.contents.at(-1).parts[0].text).toBe("Tell me more?");
+        expect(discordContextOf(Util.first(body.contents)).attachments).toEqual([attachment]);
+        expect(discordContextOf(body.contents.at(-1))).toMatchObject({ askingUserName: "neeve", attachments: [] });
         expect(body.systemInstruction.parts[0].text).toContain(`<@${clickerId}>`);
         expect(toolNames).not.toContain("execute_javascript");
         expect(toolNames).not.toContain("tag_call");
@@ -514,13 +519,19 @@ describe("a command", () => {
         expect(click.reply.payloads[0].content).toContain("expired");
     });
 
-    test("replies to answers continue the conversation until the answer expires", async () => {
+    test("continues replies to AI answers and starts fresh for other %a invocations", async () => {
         const script = [
             answer(["First answer."]),
             extras([], []),
             answer(["Second answer."]),
             extras([], []),
             answer(["Third answer."]),
+            extras([], []),
+            answer(["Fourth answer."]),
+            extras([], []),
+            answer(["New conversation."]),
+            extras([], []),
+            answer(["New conversation with a quote."]),
             extras([], [])
         ];
 
@@ -563,10 +574,29 @@ describe("a command", () => {
         runtime.client.client.user = botUser;
 
         const replyTo = messageId => ({ reference: { messageId } });
+        const quoted = { name: "quest.txt", contentType: "text/plain", url: "https://example.test/quest.txt" };
+        const firstImage = { name: "before.png", contentType: "image/png", url: "https://example.test/before.png" };
+        const secondImage = { name: "after.png", contentType: "image/png", url: "https://example.test/after.png" };
 
-        await expect(handler.execute(createUserMsg("q-1", "%a hello"))).resolves.toBe(true);
+        messages.set(
+            "original",
+            createDiscordMessage("The original quest", {
+                id: "original",
+                embeds: [{ title: "Steel Age", description: "Make steel." }],
+                attachments: new Map([["quest", quoted]])
+            })
+        );
 
-        const followUp = createUserMsg("q-2", "and then?", replyTo("q-1-answer"));
+        const first = createUserMsg("q-1", "%a hello", {
+            ...replyTo("original"),
+            attachments: new Map([["before", firstImage]])
+        });
+        await expect(handler.execute(first)).resolves.toBe(true);
+
+        const followUp = createUserMsg("q-2", "and then?", {
+            ...replyTo("q-1-answer"),
+            attachments: new Map([["after", secondImage]])
+        });
         await expect(handler.execute(followUp)).resolves.toBe(true);
 
         const textsOf = body => body.contents.map(content => [content.role, content.parts[0].text]);
@@ -577,11 +607,14 @@ describe("a command", () => {
             ["user", "and then?"]
         ]);
 
+        expect(discordContextOf(Util.first(bodies[1].body.contents)).attachments).toEqual([firstImage]);
+        expect(discordContextOf(bodies[1].body.contents.at(-1)).attachments).toEqual([secondImage]);
         expect(bodies[1].body.systemInstruction.parts[0].text).not.toContain("The question replies to a message");
         expect(messages.get("q-2-answer").embeds[0].description).toBe("Second answer.");
 
-        const chained = createUserMsg("q-3", "and after that?", replyTo("q-2-answer"));
-        await expect(handler.execute(chained)).resolves.toBe(true);
+        expect(runtime.client.aiManager.conversations.delete("q-2-answer")).toBe(true);
+        const restored = createUserMsg("q-3", "and after that?", replyTo("q-2-answer"));
+        await expect(handler.execute(restored)).resolves.toBe(true);
 
         expect(textsOf(bodies[2].body)).toEqual([
             ["user", "hello"],
@@ -591,14 +624,56 @@ describe("a command", () => {
             ["user", "and after that?"]
         ]);
         expect(messages.get("q-3-answer").embeds[0].description).toBe("Third answer.");
+
+        const explicit = createUserMsg("q-4", "%a what changed?", replyTo("q-3-answer"));
+        await expect(handler.execute(explicit)).resolves.toBe(true);
+
+        const originalQuote = {
+            messageId: "original",
+            text: "The original quest\nSteel Age\n\nMake steel.",
+            attachments: [quoted]
+        };
+
+        for (const i of [2, 3]) {
+            const { contents } = bodies[i].body;
+            expect(discordContextOf(Util.first(contents)).attachments).toEqual([firstImage]);
+            expect(discordContextOf(contents[2]).attachments).toEqual([secondImage]);
+            expect(discordContextOf(contents.at(-1))).toMatchObject({ attachments: [], reply: originalQuote });
+            expect(bodies.triages[i].contents).toEqual(contents);
+        }
+
+        expect(textsOf(bodies[3].body)).toEqual([
+            ["user", "hello"],
+            ["model", "First answer."],
+            ["user", "and then?"],
+            ["model", "Second answer."],
+            ["user", "and after that?"],
+            ["model", "Third answer."],
+            ["user", "what changed?"]
+        ]);
+
+        const fresh = createUserMsg("q-5", "%a start fresh");
+        await expect(handler.execute(fresh)).resolves.toBe(true);
+        expect(textsOf(bodies[4].body)).toEqual([["user", "start fresh"]]);
+        expect(discordContextOf(Util.first(bodies[4].body.contents))).not.toHaveProperty("reply");
+
+        const userReply = createUserMsg("q-6", "%a explain this message", replyTo("q-2"));
+        await expect(handler.execute(userReply)).resolves.toBe(true);
+        expect(textsOf(bodies[5].body)).toEqual([["user", "explain this message"]]);
+        expect(discordContextOf(Util.first(bodies[5].body.contents)).reply).toMatchObject({
+            messageId: "q-2",
+            text: "and then?",
+            attachments: [secondImage]
+        });
+
         expect(script).toEqual([]);
 
-        messages.get("q-3-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
+        messages.get("q-4-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
 
-        const expired = createUserMsg("q-4", "still there?", replyTo("q-3-answer"));
+        const expired = createUserMsg("q-7", "still there?", replyTo("q-4-answer"));
         await expect(handler.execute(expired)).resolves.toBe(false);
 
-        const untracked = createUserMsg("q-5", "what about this?", replyTo("someone-else"));
+        const untracked = createUserMsg("q-8", "what about this?", replyTo("someone-else"));
         await expect(handler.execute(untracked)).resolves.toBe(false);
     });
 
@@ -966,14 +1041,16 @@ describe("a command", () => {
         expect(description).not.toContain("test-key");
     });
 
-    test("falls back to an OpenRouter model that can call tools", async () => {
+    test("falls back to OpenRouter with its own thinking level and preserves reasoning across tool calls", async () => {
         const chat = (...events) => ({
             headers: { "content-type": "text/event-stream" },
             body: [...events.map(event => `data: ${JSON.stringify(event)}\n\n`), "data: [DONE]\n\n"].join("")
         });
 
+        const reasoning = { type: "reasoning.encrypted", data: "opaque-test-data", index: 0 };
         const replies = [
             chat(
+                { choices: [{ delta: { reasoning_details: [reasoning] } }] },
                 {
                     choices: [
                         {
@@ -1004,7 +1081,7 @@ describe("a command", () => {
         const requests = [];
 
         await setup([{ statusCode: 503, json: { error: { message: "High demand." } } }], {
-            ai: { models: ["test-model", "openrouter:vendor/model:free"] },
+            ai: { models: ["test-model", "openrouter:vendor/model:free"], openrouterThinkingLevel: "high" },
             auth: { geminiKey: "test-key", openrouterKey: "sk-or-test" },
             routes: {
                 "POST /api/v1/chat/completions": ({ body, req }) => {
@@ -1022,6 +1099,10 @@ describe("a command", () => {
             ["Bearer sk-or-test", "vendor/model:free"],
             ["Bearer sk-or-test", "vendor/model:free"]
         ]);
+
+        expect(requests.map(request => request.body.reasoning)).toEqual([{ effort: "high" }, { effort: "high" }]);
+        const assistant = requests[1].body.messages.find(message => message.role === "assistant");
+        expect(assistant.reasoning_details).toEqual([reasoning]);
 
         const toolMessage = requests[1].body.messages.find(message => message.role === "tool");
         expect(toolMessage.tool_call_id).toBe("or1");
@@ -1374,8 +1455,8 @@ describe("a command", () => {
                 .join("\n");
 
         expect(script).toEqual([]);
-        expect(notes(Util.first(bodies))).not.toContain("Don't answer from memory");
-        expect(notes(bodies[1])).toContain("Don't answer from memory");
+        expect(notes(Util.first(bodies))).not.toContain("Don't present guessed");
+        expect(notes(bodies[1])).toContain("Don't present guessed");
     });
 
     test("doesn't look anything up when triage finds no outside subject", async () => {
@@ -1747,12 +1828,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         const history = [
             { role: "user", text: "make the stabilized miner" },
@@ -1760,20 +1836,9 @@ describe("a command", () => {
         ];
 
         const ctx = createAskContext("does it differ in normal mode?", createRecorder()),
-            request = {
-                author: ctx.author,
-                member: null,
-                channel: ctx.channel,
-                guild: null,
-                msg: null,
-                replyMsg: null
-            };
+            request = new AIRequest({ author: ctx.author, channel: ctx.channel, guild: ctx.guild });
 
-        await runtime.client.aiManager.ask(
-            "does it differ in normal mode?",
-            { ...request, scriptValues: {} },
-            { history }
-        );
+        await runtime.client.aiManager.ask("does it differ in normal mode?", request, { history });
 
         expect(script).toEqual([]);
         expect(searches).toEqual(["normal", "expert"]);
@@ -1799,12 +1864,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         await getCommand(runtime, "a").handler(createAskContext("loop please", createRecorder()));
 
@@ -1877,12 +1937,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot`, mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot` } });
 
         await getCommand(runtime, "a").handler(createAskContext("signalum ebf recipe", createRecorder()));
 
@@ -1930,9 +1985,7 @@ describe("a command", () => {
                 }
             }
         });
-        await loadSources({
-            codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`], mode: "normal" } }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("how do i craft pex and crack lex", recorder));
@@ -1987,7 +2040,7 @@ describe("a command", () => {
                 }
             }
         });
-        await loadSources({ codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`] } } });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext(question, recorder));
@@ -2052,9 +2105,7 @@ describe("a command", () => {
                 }
             }
         );
-        await loadSources({
-            codex: { type: "recipes", options: { searchUrls: [`${server.url}/api/search`], mode: "normal" } }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`] } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(
@@ -2120,12 +2171,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: "x", mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: "x" } });
 
         await getCommand(runtime, "a").handler(
             createAskContext(
@@ -2140,7 +2186,7 @@ describe("a command", () => {
         expect(Util.first(classifier).text).toContain(
             "rp, %rp, recipe browser, recipe data: search_recipes and show_recipe"
         );
-        expect(Util.first(instructions).text).toContain("`rp` is the built-in Discord recipe command");
+        expect(Util.first(instructions).text).toContain("`rp` (`%rp`) is the bot's recipe command");
         expect(
             Util.first(bodies)
                 .body.tools[0].functionDeclarations.map(tool => tool.name)
@@ -2209,12 +2255,7 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot`, mode: "normal" }
-            }
-        });
+        await loadModpack({ recipes: { searchUrls: [`${server.url}/api/search`], shotUrl: `${server.url}/api/shot` } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("how do I make stabilized micro miners", recorder));
@@ -2291,14 +2332,10 @@ describe("a command", () => {
             }
         });
 
-        await loadSources({
-            codex: {
-                type: "recipes",
-                options: {
-                    searchUrls: [`${server.url}/down`, `${server.url}/api/search`],
-                    shotUrl: `${server.url}/api/shot`,
-                    mode: "normal"
-                }
+        await loadModpack({
+            recipes: {
+                searchUrls: [`${server.url}/down`, `${server.url}/api/search`],
+                shotUrl: `${server.url}/api/shot`
             }
         });
 
@@ -2307,7 +2344,7 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(searches).toEqual([{ q: "signalum dust", mode: "normal" }]);
-        expect(shots).toEqual([{ item: itemId, mode: "normal", r: "1", sel: "card", format: "json", wait: "8" }]);
+        expect(shots).toEqual([{ item: itemId, mode: "normal", r: "1", format: "json" }]);
 
         const found = bodies[1].body.contents.at(-1).parts[0].functionResponse.response;
 
@@ -2364,14 +2401,14 @@ describe("a command", () => {
 
         const script = [
             calls([call("search_quests", { query: "steel" })]),
-            calls([call("read_quest", { ids: ["1", "9"] })]),
+            calls([call("read_quest", { ids: ["2", "9"] })]),
             answer(["Do **Steel Age** next."]),
             extras([], ['Quest "Steel Age"'])
         ];
 
         const bodies = await setup(script, { routes: { "GET /quests.json": () => ({ json: questbook }) } });
 
-        await loadQuestbooks({ nfu: { title: "Test Pack", urls: { normal: `${server.url}/quests.json` } } });
+        await loadModpack({ questbook: { normal: `${server.url}/quests.json` } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("what's next after iron?", recorder));
@@ -2380,20 +2417,22 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(responseOf(1).questbook).toBe("Test Pack");
-        expect(bodies[0].body.systemInstruction.parts[0].text).toContain("- Questbooks: nfu (Test Pack)");
+        expect(bodies[0].body.systemInstruction.parts[0].text).toContain(
+            "- Modpack: Test Pack (modes: normal, expert)"
+        );
         expect(responseOf(1).quests.map(quest => [quest.id, quest.title, quest.chapter])).toEqual([
-            ["1", "Steel Age", "The Beginning"]
+            ["2", "Steel Age", "The Beginning"]
         ]);
 
         expect(responseOf(2).quests).toEqual([
             {
                 source: 'Quest "Steel Age"',
-                id: "1",
+                id: "2",
                 title: "Steel Age",
                 chapter: "The Beginning",
                 text: "Make steel in the EBF.",
                 tasks: ["retrieval: 16x gregtech:steel_ingot"],
-                prereqs: [{ id: "0", title: "Iron Age" }]
+                prereqs: [{ id: "1", title: "Iron Age" }]
             },
             { id: "9", error: "No quest with this ID." }
         ]);

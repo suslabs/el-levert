@@ -36,6 +36,20 @@ describe("GeminiProvider", () => {
         expect(thinking.data.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
     });
 
+    test("keeps native model parts when switching to Gemini", () => {
+        const parts = [{ text: "Answer", thoughtSignature: "gemini-signature" }];
+        const contents = [
+            {
+                role: "model",
+                parts,
+                providerContext: { provider: "openrouter", model: "vendor/model", data: { reasoning: "opaque" } }
+            }
+        ];
+
+        const request = provider.buildRequest("gemini", "key", { contents });
+        expect(request.data.contents).toEqual([{ role: "model", parts }]);
+    });
+
     test("reads the retry delay Google sends", () => {
         expect(
             GeminiProvider.getRetryDelay(quotaError("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "39s"))

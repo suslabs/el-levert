@@ -181,4 +181,39 @@ describe("QuestbookParser", () => {
         expect(QuestbookParser.stripFormatting("§6Gold§r and §lbold")).toBe("Gold and bold");
         expect(QuestbookParser.stripFormatting(null)).toBe("");
     });
+
+    test("reads lang files and translates quest and chapter keys", () => {
+        const lang = QuestbookParser.parseLang(
+            ["# comment", "", "pack.db.1.title=§aSteel Age", "pack.db.1.desc=Line one.%nLine two.", "broken line"].join(
+                "\r\n"
+            )
+        );
+
+        expect(lang).toEqual(
+            new Map([
+                ["pack.db.1.title", "§aSteel Age"],
+                ["pack.db.1.desc", "Line one.\nLine two."]
+            ])
+        );
+
+        const book = QuestbookParser.parse(
+            {
+                "questDatabase:9": {
+                    "0:10": {
+                        "questID:3": 1,
+                        ...props({ "name:8": "pack.db.1.title", "desc:8": "pack.db.1.desc" })
+                    },
+                    "1:10": { "questID:3": 2, ...props({ "name:8": "Untranslated" }) }
+                },
+                "questLines:9": { "0:10": { "lineID:3": 0, ...props({ "name:8": "pack.db.1.title" }) } }
+            },
+            lang
+        );
+
+        expect(book.quests.map(quest => [quest.name, quest.desc])).toEqual([
+            ["Steel Age", "Line one.\nLine two."],
+            ["Untranslated", ""]
+        ]);
+        expect(book.lines[0].name).toBe("Steel Age");
+    });
 });

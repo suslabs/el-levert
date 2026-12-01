@@ -1,15 +1,13 @@
-import NomiCodexClient from "../../sources/NomiCodexClient.js";
-import Sources from "../../sources/Sources.js";
+import Modpack from "../../structures/modpack/Modpack.js";
 import ListDetail from "../../structures/views/ListDetail.js";
 import Paginator from "../../structures/components/Paginator.js";
 import RecipeView from "../../structures/views/RecipeView.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
-import AIError from "../../errors/AIError.js";
+import ModpackError from "../../errors/ModpackError.js";
 
 const flags = Object.freeze({
     "--uses": "uses",
@@ -53,10 +51,10 @@ class RecipeCommand {
         name: "rp",
         category: "util",
         args: "<item> [machine] [--uses] [--expert] [--light] [--list] [--page <num>] [--limit <num>] [--all]",
-        description: "Looks up Nomifactory CEu recipes and item uses in NomiCodex.",
+        description: "Looks up recipes and item uses for this server's modpack.",
         usage: `- Add a machine name to filter results.
 - --uses: Find recipes that consume the item.
-- --expert: Look up expert mode recipes.
+- --expert: Look up expert mode recipes (packs with an expert mode).
 - --light: Use the light theme for cards.
 - --list: Always show the result list.
 - --page <num>: Page number of results (default: 1).
@@ -72,28 +70,33 @@ class RecipeCommand {
     };
 
     load() {
-        this.source = new NomiCodexClient(HTTPUtil.createAxiosClient(), Sources.nomiCodex.options);
+        return Modpack.isConfigured(getClient().modpacks, "recipes");
     }
 
     async handler(ctx) {
+        const pack = getClient().modpackManager.getForGuild(ctx.guildId);
+
+        if (pack?.recipes == null) {
+            return RecipeView.notice(`${getEmoji("info")} Recipes aren't set up for this server.`);
+        }
+
         const args = parseQuery(ctx.arg("parts"));
 
         if (Util.empty(args.query)) {
-            return RecipeView.help(`${this.prefix}${this.name}`);
+            return RecipeView.help(`${this.prefix}${this.name}`, pack);
         }
 
-        const mode = this.source.getMode(args.expert);
-
         try {
-            const data = await this.source.search(args.query, {
-                mode,
+            const mode = pack.getMode(args.expert);
+
+            const data = await pack.recipes.search(args.query, mode, {
                 uses: args.uses,
                 timeout: RecipeCommand.searchTimeout
             });
 
-            return await new RecipeView(this.source, data, { ...args, mode }).reply(ctx);
+            return await new RecipeView(pack, data, { ...args, mode }).reply(ctx);
         } catch (err) {
-            if (!(err instanceof AIError)) {
+            if (!(err instanceof ModpackError)) {
                 throw err;
             }
 

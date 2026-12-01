@@ -27,7 +27,7 @@ class QuestbookView {
             return this.renderDetail(Util.first(quests));
         }
 
-        const usage = inlineCode(`${command} ${this.book.name} <id>`),
+        const usage = inlineCode(`${command} <id>`),
             header = `${getEmoji("info")} Found **${Util.formatNumber(quests.length)}** quests.`,
             caption = `${header} Click one or use ${usage}:`;
 

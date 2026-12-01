@@ -39,10 +39,10 @@ describe("loadBotConfig", () => {
                 }
             }
         }));
-        vi.doMock("../../src/loaders/config/QuestbooksLoader.js", () => ({
-            default: class QuestbooksLoader {
+        vi.doMock("../../src/loaders/config/ModpacksLoader.js", () => ({
+            default: class ModpacksLoader {
                 constructor() {
-                    this.name = "questbooks";
+                    this.name = "modpacks";
                 }
 
                 async load() {
@@ -76,7 +76,7 @@ describe("loadBotConfig", () => {
                 configs: {
                     config: expect.any(Object),
                     reactions: expect.any(Object),
-                    questbooks: {}
+                    modpacks: {}
                 }
             })
         );

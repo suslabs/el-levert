@@ -1,7 +1,7 @@
 import { AxiosError } from "axios";
 import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
 
-import NomiCodexClient from "../../sources/NomiCodexClient.js";
+import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
 import ListDetail from "./ListDetail.js";
 import ReplyView from "./ReplyView.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
@@ -9,6 +9,7 @@ import EmbedComponent from "../components/EmbedComponent.js";
 import Paginator from "../components/Paginator.js";
 
 import { OverclockingValues } from "../OverclockingValues.js";
+import PackModes from "../PackModes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
@@ -18,7 +19,7 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import HTMLUtil from "../../util/misc/HTMLUtil.js";
 
-import AIError from "../../errors/AIError.js";
+import ModpackError from "../../errors/ModpackError.js";
 
 function formatText(html, limit) {
     const str = HTMLUtil.stripTags(html);
@@ -51,16 +52,19 @@ function formatVariants(recipe, limit) {
 }
 
 class RecipeView {
-    static cardTimeout = 11 * Util.durationMillis.second;
     static color = 0xa78bfa;
-    static siteUrl = "https://sayaisha.github.io/NomiCodex";
-    static packVersion = "NomiFactory CEu 1.7.7";
 
     static notice(description) {
         return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(description))]);
     }
 
-    static help(command) {
+    static help(command, pack) {
+        const options = ["`--light` light card", "`--list` always list"];
+
+        if (pack.hasMode(PackModes.expert)) {
+            options.unshift("`--expert` hard mode");
+        }
+
         return RecipeView.notice(
             [
                 "**Search & view**",
@@ -71,7 +75,7 @@ class RecipeView {
                 `${inlineCode(`${command} <item> --uses`)} — recipes that consume the item`,
                 "",
                 "**Options**",
-                "`--expert` hard mode • `--light` light card • `--list` always list",
+                options.join(" • "),
                 "",
                 "**Pagination**",
                 `${inlineCode("--page <num>")}, ${inlineCode("--limit <num>")}, ${inlineCode("--all")}`
@@ -79,7 +83,7 @@ class RecipeView {
         );
     }
 
-    constructor(source, data, options) {
+    constructor(pack, data, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const query = options.query ?? "",
@@ -88,10 +92,10 @@ class RecipeView {
         const uses = options.uses ?? false,
             list = options.list ?? false;
 
-        const mode = options.mode ?? source.mode,
+        const mode = options.mode ?? PackModes.normal,
             light = options.light ?? false;
 
-        this.source = source;
+        this.pack = pack;
         this.data = data;
         this.query = query;
         this.number = number;
@@ -101,13 +105,13 @@ class RecipeView {
         this.theme = light ? "light" : null;
 
         this.label = this.uses ? "Use" : "Recipe";
-        this.footer = `${RecipeView.packVersion} • ${this.mode} mode`;
+        this.footer = pack.hasMode(PackModes.expert) ? `${pack.label} • ${this.mode} mode` : pack.label;
     }
 
     async reply(ctx) {
         const { item, error } = this.data;
 
-        if (error === NomiCodexClient.notFoundError || item == null) {
+        if (error === RecipeWorkerClient.notFoundError || item == null) {
             return RecipeView.notice(
                 `:mag: No item found for ${inlineCode(formatText(this.query, 200))}${this._alternatives()}`
             );
@@ -286,15 +290,15 @@ class RecipeView {
 
     async _getCardUrl(entry, itemId, number) {
         try {
-            return await this.source.renderCard(entry.itemId ?? itemId, this.uses ? 0 : (entry.idx ?? number - 1), {
-                mode: this.mode,
+            const idx = this.uses ? 0 : (entry.idx ?? number - 1);
+
+            return await this.pack.recipes.renderCard(entry.itemId ?? itemId, idx, this.mode, {
                 theme: this.theme,
                 machine: entry.idx == null ? this.data.machineFilter : null,
-                use: this.uses ? entry : null,
-                timeout: RecipeView.cardTimeout
+                use: this.uses ? entry : null
             });
         } catch (err) {
-            if (err instanceof AIError || err instanceof AxiosError) {
+            if (err instanceof ModpackError || err instanceof AxiosError) {
                 return null;
             }
 
@@ -309,16 +313,14 @@ class RecipeView {
 
         const name = bold(formatText(item.name, 200)),
             separator = this.uses ? " " : " — ",
-            position = italic(
-                `${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()} • ${this.mode} mode`
-            );
+            position = italic(`${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()}`);
 
         const url = await this._getCardUrl(entry, item.id, number);
 
         let description = `${name}${separator}${this._describeEntry(entry)}\n${position}`;
 
         if (url === null && !this.uses) {
-            const link = hideLinkEmbed(`${RecipeView.siteUrl}/?item=${encodeURIComponent(item.id)}`);
+            const link = hideLinkEmbed(this.pack.recipes.getItemUrl(item.id));
             description += `\n:link: ${link}`;
         }
 

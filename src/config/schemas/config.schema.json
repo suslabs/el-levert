@@ -307,11 +307,6 @@
                     "type": "string",
                     "minLength": 1
                 },
-                "packName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
-                },
                 "promptsPath": {
                     "type": "string",
                     "minLength": 1
@@ -346,6 +341,10 @@
                 },
                 "toolThinkingLevel": {
                     "type": ["string", "null"]
+                },
+                "openrouterThinkingLevel": {
+                    "description": "Reasoning effort for OpenRouter models. Null uses the model's default.",
+                    "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null]
                 },
                 "maxSteps": {
                     "type": "integer",
@@ -400,7 +399,6 @@
             "required": [
                 "name",
                 "icon",
-                "packName",
                 "promptsPath",
                 "endpoints",
                 "models",
