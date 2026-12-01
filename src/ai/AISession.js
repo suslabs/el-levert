@@ -29,7 +29,6 @@ class AISession {
 
     static maxHistoryTurns = 8;
     static maxTurnLength = 2000;
-    static triageTurns = 3;
 
     static lookupNote =
         "Automatic lookup, already done for you (don't repeat these searches). Answer from the results that match what was asked:";
@@ -199,24 +198,32 @@ class AISession {
     }
 
     async _setQuestion(question) {
-        const aiManager = getClient().aiManager,
-            promptGuard = aiManager.promptGuard;
-
-        const history = await Promise.all(
-            this.history.slice(-AISession.maxHistoryTurns).map(async turn => {
-                const rawText = promptGuard.contains(turn.text) ? AIPromptGuard.refusal : turn.text,
-                    text = Util.trimString(await getClient().refreshAttachmentText(rawText), AISession.maxTurnLength);
-
-                return { role: turn.role, parts: [{ text }] };
-            })
-        );
-
-        const [refreshedQuestion, discordContext] = await Promise.all([
+        const [history, refreshedQuestion, discordContext] = await Promise.all([
+            Promise.all(this.history.slice(-AISession.maxHistoryTurns).map(turn => this._buildHistoryTurn(turn))),
             getClient().refreshAttachmentText(question),
-            aiManager.prompt.buildDiscordContext(this.request)
+            getClient().aiManager.prompt.buildDiscordContext(this.request)
         ]);
 
         this.contents = [...history, { role: "user", parts: [{ text: refreshedQuestion }, { text: discordContext }] }];
+    }
+
+    async _buildHistoryTurn(turn) {
+        const { prompt, promptGuard } = getClient().aiManager;
+
+        const rawText = promptGuard.contains(turn.text) ? AIPromptGuard.refusal : turn.text;
+
+        const [text, context] = await Promise.all([
+            getClient().refreshAttachmentText(rawText),
+            Util.empty(turn.attachments) ? null : prompt.buildAttachmentContext(turn.attachments)
+        ]);
+
+        const parts = [{ text: Util.trimString(text, AISession.maxTurnLength) }];
+
+        if (context !== null) {
+            parts.push({ text: context });
+        }
+
+        return { role: turn.role, parts };
     }
 
     async _triage() {
@@ -225,7 +232,7 @@ class AISession {
         const startTime = Date.now();
 
         try {
-            const triage = await aiManager.triage.classify(this, this.contents.slice(-AISession.triageTurns)),
+            const triage = await aiManager.triage.classify(this, this.contents),
                 lookup = triage.lookup === null ? "" : `, looking up "${aiManager.redactLogText(triage.lookup)}"`;
 
             getLogger().debug(`AI question sorted as ${triage.effort}${lookup} in ${AIUtil.formatElapsed(startTime)}.`);

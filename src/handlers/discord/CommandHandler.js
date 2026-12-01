@@ -111,12 +111,25 @@ class CommandHandler extends MessageHandler {
         }
     }
 
-    async _resolveInvocation(msg) {
+    async _resolveInvocation(msg, checkReplyExpiry = true) {
         if (getClient().commandManager.isCommand(msg.content, msg)) {
-            return this._resolveCommandInvocation(msg);
-        } else {
-            return await this._resolveReplyInvocation(msg);
+            const invocation = this._resolveCommandInvocation(msg);
+
+            if (invocation === null || !invocation.command.continueOnReply) {
+                return invocation;
+            }
+
+            const previousContext = await this._resolvePreviousContext(msg, checkReplyExpiry);
+
+            if (previousContext?.command === invocation.command) {
+                invocation.previousContext = previousContext;
+            }
+
+            return invocation;
         }
+
+        const previousContext = await this._resolvePreviousContext(msg, checkReplyExpiry);
+        return this._createReplyInvocation(msg, previousContext);
     }
 
     _resolveCommandInvocation(msg) {
@@ -133,49 +146,20 @@ class CommandHandler extends MessageHandler {
         };
     }
 
-    async _resolveReplyInvocation(msg) {
-        const trigger = await this._fetchReplyTrigger(msg);
-
-        if (trigger === null) {
-            return null;
-        }
-
-        const replyMsg = await this._resolveReplyMsg(msg);
-
-        if (this._isReplyExpired(replyMsg)) {
-            return null;
-        }
-
-        const previousContext = await this._restoreContext(trigger);
-        return this._createReplyInvocation(msg, previousContext);
-    }
-
     async _fetchReplyTrigger(msg) {
         const triggerId = this.replyTracker.findTriggerId("reply", msg.reference?.messageId);
         return triggerId === null ? null : await getClient().fetchMessage(msg.channelId, triggerId);
     }
 
-    async _restoreContext(msg) {
-        let invocation;
-
-        if (getClient().commandManager.isCommand(msg.content, msg)) {
-            invocation = this._resolveCommandInvocation(msg);
-        } else {
-            invocation = await this._restoreReplyInvocation(msg);
-        }
-
-        return invocation === null ? null : await this._createContext(msg, invocation);
-    }
-
-    async _restoreReplyInvocation(msg) {
+    async _resolvePreviousContext(msg, checkReplyExpiry) {
         const trigger = await this._fetchReplyTrigger(msg);
 
-        if (trigger === null) {
+        if (trigger === null || (checkReplyExpiry && this._isReplyExpired(await this._resolveReplyMsg(msg)))) {
             return null;
         }
 
-        const previousContext = await this._restoreContext(trigger);
-        return this._createReplyInvocation(msg, previousContext);
+        const invocation = await this._resolveInvocation(trigger, false);
+        return invocation === null ? null : await this._createContext(trigger, invocation);
     }
 
     _createReplyInvocation(msg, previousContext) {

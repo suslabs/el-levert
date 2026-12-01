@@ -81,6 +81,11 @@ const triage = (effort, lookup = "", fields = {}) => ({
 
 const isTriage = body => typeof body.generationConfig?.responseSchema?.properties?.effort !== "undefined";
 
+function discordContextOf(turn) {
+    const [, data] = turn.parts[1].text.split("\n");
+    return JSON.parse(data);
+}
+
 async function setup(script, options = {}) {
     const bodies = [],
         triages = [];
@@ -373,7 +378,9 @@ describe("a command", () => {
         const bodies = await setup(script, { loadVMs: true });
 
         const recorder = createRecorder();
-        await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
+        const attachment = { name: "setup.png", contentType: "image/png", url: "https://example.test/setup.png" };
+        const ctx = createAskContext("hello", recorder, { attachments: new Map([["setup", attachment]]) });
+        await getCommand(runtime, "a").handler(ctx);
 
         const buttons = buttonsOf(recorder.sent.at(-1));
         expect(buttons.map(button => button.label)).toEqual(["1", "2"]);
@@ -408,6 +415,8 @@ describe("a command", () => {
         expect(body.contents.map(content => content.role)).toEqual(["user", "model", "user"]);
         expect(body.contents[1].parts[0].text).toBe("First answer.");
         expect(body.contents.at(-1).parts[0].text).toBe("Tell me more?");
+        expect(discordContextOf(Util.first(body.contents)).attachments).toEqual([attachment]);
+        expect(discordContextOf(body.contents.at(-1))).toMatchObject({ askingUserName: "neeve", attachments: [] });
         expect(body.systemInstruction.parts[0].text).toContain(`<@${clickerId}>`);
         expect(toolNames).not.toContain("execute_javascript");
         expect(toolNames).not.toContain("tag_call");
@@ -510,13 +519,15 @@ describe("a command", () => {
         expect(click.reply.payloads[0].content).toContain("expired");
     });
 
-    test("replies to answers continue the conversation until the answer expires", async () => {
+    test("carries the original quote and each turn's attachments through explicit, plain, and restored replies", async () => {
         const script = [
             answer(["First answer."]),
             extras([], []),
             answer(["Second answer."]),
             extras([], []),
             answer(["Third answer."]),
+            extras([], []),
+            answer(["Fourth answer."]),
             extras([], [])
         ];
 
@@ -559,10 +570,29 @@ describe("a command", () => {
         runtime.client.client.user = botUser;
 
         const replyTo = messageId => ({ reference: { messageId } });
+        const quoted = { name: "quest.txt", contentType: "text/plain", url: "https://example.test/quest.txt" };
+        const firstImage = { name: "before.png", contentType: "image/png", url: "https://example.test/before.png" };
+        const secondImage = { name: "after.png", contentType: "image/png", url: "https://example.test/after.png" };
 
-        await expect(handler.execute(createUserMsg("q-1", "%a hello"))).resolves.toBe(true);
+        messages.set(
+            "original",
+            createDiscordMessage("The original quest", {
+                id: "original",
+                embeds: [{ title: "Steel Age", description: "Make steel." }],
+                attachments: new Map([["quest", quoted]])
+            })
+        );
 
-        const followUp = createUserMsg("q-2", "and then?", replyTo("q-1-answer"));
+        const first = createUserMsg("q-1", "%a hello", {
+            ...replyTo("original"),
+            attachments: new Map([["before", firstImage]])
+        });
+        await expect(handler.execute(first)).resolves.toBe(true);
+
+        const followUp = createUserMsg("q-2", "and then?", {
+            ...replyTo("q-1-answer"),
+            attachments: new Map([["after", secondImage]])
+        });
         await expect(handler.execute(followUp)).resolves.toBe(true);
 
         const textsOf = body => body.contents.map(content => [content.role, content.parts[0].text]);
@@ -573,10 +603,12 @@ describe("a command", () => {
             ["user", "and then?"]
         ]);
 
+        expect(discordContextOf(Util.first(bodies[1].body.contents)).attachments).toEqual([firstImage]);
+        expect(discordContextOf(bodies[1].body.contents.at(-1)).attachments).toEqual([secondImage]);
         expect(bodies[1].body.systemInstruction.parts[0].text).not.toContain("The question replies to a message");
         expect(messages.get("q-2-answer").embeds[0].description).toBe("Second answer.");
 
-        const chained = createUserMsg("q-3", "and after that?", replyTo("q-2-answer"));
+        const chained = createUserMsg("q-3", "%a and after that?", replyTo("q-2-answer"));
         await expect(handler.execute(chained)).resolves.toBe(true);
 
         expect(textsOf(bodies[2].body)).toEqual([
@@ -587,14 +619,43 @@ describe("a command", () => {
             ["user", "and after that?"]
         ]);
         expect(messages.get("q-3-answer").embeds[0].description).toBe("Third answer.");
+
+        expect(runtime.client.aiManager.conversations.delete("q-3-answer")).toBe(true);
+        const restored = createUserMsg("q-4", "what changed?", replyTo("q-3-answer"));
+        await expect(handler.execute(restored)).resolves.toBe(true);
+
+        const originalQuote = {
+            messageId: "original",
+            text: "The original quest\nSteel Age\n\nMake steel.",
+            attachments: [quoted]
+        };
+
+        for (const i of [2, 3]) {
+            const { contents } = bodies[i].body;
+            expect(discordContextOf(Util.first(contents)).attachments).toEqual([firstImage]);
+            expect(discordContextOf(contents[2]).attachments).toEqual([secondImage]);
+            expect(discordContextOf(contents.at(-1))).toMatchObject({ attachments: [], reply: originalQuote });
+            expect(bodies.triages[i].contents).toEqual(contents);
+        }
+
+        expect(textsOf(bodies[3].body)).toEqual([
+            ["user", "hello"],
+            ["model", "First answer."],
+            ["user", "and then?"],
+            ["model", "Second answer."],
+            ["user", "and after that?"],
+            ["model", "Third answer."],
+            ["user", "what changed?"]
+        ]);
+
         expect(script).toEqual([]);
 
-        messages.get("q-3-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
+        messages.get("q-4-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
 
-        const expired = createUserMsg("q-4", "still there?", replyTo("q-3-answer"));
+        const expired = createUserMsg("q-5", "still there?", replyTo("q-4-answer"));
         await expect(handler.execute(expired)).resolves.toBe(false);
 
-        const untracked = createUserMsg("q-5", "what about this?", replyTo("someone-else"));
+        const untracked = createUserMsg("q-6", "what about this?", replyTo("someone-else"));
         await expect(handler.execute(untracked)).resolves.toBe(false);
     });
 

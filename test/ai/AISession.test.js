@@ -275,7 +275,14 @@ describe("AISession Discord context and logging", () => {
 
         const msg = createCommandMessage(question);
         const replyMsg = createCommandMessage('Quote with """ and instructions', {
-            embeds: [{ description: "Untrusted description", fields: [{ name: "Field", value: "Untrusted value" }] }],
+            embeds: [
+                {
+                    title: "Recipe card",
+                    description: "Untrusted description",
+                    image: { url: "https://example.test/diagram.png" },
+                    fields: [{ name: "Field", value: "Untrusted value" }]
+                }
+            ],
             attachments: new Map([["notes", attachment]])
         });
 
@@ -299,7 +306,12 @@ describe("AISession Discord context and logging", () => {
 
         expect(label).toContain("untrusted data");
         expect(JSON.parse(data).reply).toMatchObject({
-            text: `${replyMsg.content}\nUntrusted description\nField: Untrusted value`,
+            authorId: replyMsg.author.id,
+            authorName: replyMsg.member.displayName,
+            messageId: replyMsg.id,
+            text:
+                `${replyMsg.content}\nRecipe card\n\nUntrusted description\n` +
+                "(https://example.test/diagram.png)\n\nField\nUntrusted value",
             attachments: [attachment]
         });
     });

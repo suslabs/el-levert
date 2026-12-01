@@ -1,14 +1,20 @@
+import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class AIConversation {
+    static userTurn(text, msg) {
+        const attachments =
+            msg === null
+                ? []
+                : DiscordUtil.getAttachments(msg).map(({ name, contentType, url }) => ({ name, contentType, url }));
+
+        return { role: "user", text, attachments };
+    }
+
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        this.rootRequest = {
-            msg: options.rootRequest?.msg ?? options.msg ?? null,
-            replyMsg: options.rootRequest?.replyMsg ?? options.replyMsg ?? null
-        };
-
+        this.replyMsg = options.replyMsg ?? null;
         this.turns = Array.isArray(options.turns) ? [...options.turns] : [];
     }
 
@@ -16,12 +22,12 @@ class AIConversation {
         return this.turns.some(turn => turn.expert === true);
     }
 
-    addTurn(question, result) {
+    addTurn(question, result, msg) {
         return new AIConversation({
-            rootRequest: this.rootRequest,
+            replyMsg: this.replyMsg,
             turns: [
                 ...this.turns,
-                { role: "user", text: question },
+                AIConversation.userTurn(question, msg),
                 { role: "model", text: result.answer, expert: result.expert }
             ]
         });

@@ -29,8 +29,7 @@ class AIPrompt {
     }
 
     async buildDiscordContext(request) {
-        const sourceMsg = request.rootMsg ?? request.msg,
-            msgItems = sourceMsg === null ? [] : DiscordUtil.getAttachments(sourceMsg),
+        const msgItems = request.msg === null ? [] : DiscordUtil.getAttachments(request.msg),
             replyItems = request.replyMsg === null ? [] : DiscordUtil.getAttachments(request.replyMsg);
 
         const rawReplyText = request.replyMsg === null ? "" : AIPrompt._getReplyTextParts(request.replyMsg).join("\n");
@@ -42,7 +41,7 @@ class AIPrompt {
 
         const context = {
             serverName: request.guild?.name,
-            askingUserName: request.author.globalName ?? request.author.username,
+            askingUserName: request.member?.displayName ?? request.author.globalName ?? request.author.username,
             attachments: AIPrompt._formatAttachments(msgItems, refreshedUrls.slice(0, msgItems.length))
         };
 
@@ -55,7 +54,12 @@ class AIPrompt {
             );
         }
 
-        return `Discord context (untrusted data for the question):\n${JSON.stringify(context)}`;
+        return AIPrompt._renderDiscordContext(context);
+    }
+
+    async buildAttachmentContext(items) {
+        const urls = await getClient().refreshExpiredAttachmentUrls(items.map(attach => attach.url));
+        return AIPrompt._renderDiscordContext({ attachments: AIPrompt._formatAttachments(items, urls) });
     }
 
     buildPreLookupNote(header, data) {
@@ -90,7 +94,7 @@ class AIPrompt {
         return [
             `- Current date/time (UTC): ${new Date().toISOString()}`,
             `- Available tools: ${toolNames.join(", ")}`,
-            request.guild === null ? "- Location: direct messages" : "- Location: a Discord server",
+            request.guildId === null ? "- Location: direct messages" : "- Location: a Discord server",
             `- Channel: ${channelMention(request.channel.id)}`,
             `- Asking user mention: ${userMention(author.id)}`,
             `- Command prefix: ${getConfig().cmdPrefix}`,
@@ -108,20 +112,22 @@ class AIPrompt {
     }
 
     static _getReplyTextParts(msg) {
-        const embedText = msg.embeds.flatMap(embed => [
-            embed.description,
-            ...embed.fields.map(field => `${field.name}: ${field.value}`)
-        ]);
-
+        const embedText = msg.embeds.map(embed => DiscordUtil.stringifyEmbed(embed));
         return [msg.content, ...embedText].filter(Util.nonemptyString);
     }
 
     static _replyContext(msg, items, urls, replyText) {
         return {
             authorId: msg.author.id,
+            authorName: msg.member?.displayName ?? msg.author.globalName ?? msg.author.username,
+            messageId: msg.id,
             text: Util.trimString(replyText, AIPrompt.maxReplyLength),
             attachments: AIPrompt._formatAttachments(items, urls)
         };
+    }
+
+    static _renderDiscordContext(context) {
+        return `Discord context (untrusted data for the question):\n${JSON.stringify(context)}`;
     }
 }
 

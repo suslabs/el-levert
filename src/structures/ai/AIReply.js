@@ -24,35 +24,33 @@ class AIReply {
         const turns = [];
 
         let previous = ctx.previousContext,
-            answerMsg = ctx.replyMsg,
-            rootRequest = { msg: ctx.msg, replyMsg: ctx.replyMsg };
+            replyMsg = ctx.replyMsg;
 
         while (previous !== null) {
-            turns.unshift(
-                { role: "user", text: previous.argsText },
-                {
+            if (replyMsg !== null) {
+                turns.unshift({
                     role: "model",
-                    text: AIReplyView.getAnswerText(answerMsg),
-                    expert: AIReplyView.isExpertAnswer(answerMsg)
-                }
-            );
+                    text: AIReplyView.getAnswerText(replyMsg),
+                    expert: AIReplyView.isExpertAnswer(replyMsg)
+                });
+            }
 
-            rootRequest = { msg: previous.msg, replyMsg: previous.replyMsg };
-            answerMsg = previous.replyMsg;
+            const question = (previous.arg("question") ?? "").trim();
+            turns.unshift(AIConversation.userTurn(question, previous.msg));
+
+            replyMsg = previous.replyMsg;
             previous = previous.previousContext;
         }
 
-        return new AIConversation({ rootRequest, turns });
+        return new AIConversation({ replyMsg, turns });
     }
 
     constructor(ctx, conversation = null) {
-        conversation ??= ctx.isInteraction ? new AIConversation() : AIReply.resolveConversation(ctx);
+        conversation ??= AIReply.resolveConversation(ctx);
 
         this.ctx = ctx;
         this.conversation = conversation;
-        this.request = ctx.isInteraction
-            ? AIRequest.fromInteraction(ctx.interaction, ctx.interactionContext.session.context, conversation)
-            : AIRequest.fromCommand(ctx, conversation);
+        this.request = AIRequest.fromContext(ctx, conversation.replyMsg);
 
         this.replace = ctx.isInteraction && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
 
@@ -157,7 +155,7 @@ class AIReply {
             return null;
         }
 
-        const updatedConversation = this.conversation.addTurn(question, result);
+        const updatedConversation = this.conversation.addTurn(question, result, this.request.msg);
 
         const msg = await this.updater.finish(this.view.renderResult(result));
 

@@ -89,7 +89,7 @@ describe("CommandHandler", () => {
         await expect(handler.execute(question)).resolves.toBe(true);
 
         const firstAnswer = messages.get("answer-question-1"),
-            followUp = createMessage("and then?", "question-2", firstAnswer);
+            followUp = createMessage("%conversation and then?", "question-2", firstAnswer);
         await expect(handler.execute(followUp)).resolves.toBe(true);
 
         firstAnswer.createdTimestamp = Date.now() - handler.replyTimeout - 1;

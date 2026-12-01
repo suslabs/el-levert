@@ -260,10 +260,11 @@ describe("AIManager", () => {
         const manager = runtime.client.aiManager;
         const { default: AIConversation } = await import("../../../src/structures/ai/AIConversation.js");
 
-        const initial = new AIConversation({ msg: { id: "q1" }, replyMsg: { id: "ctx1" } }).addTurn("Hello", {
-            answer: "World",
-            expert: true
-        });
+        const initial = new AIConversation({ replyMsg: { id: "ctx1" } }).addTurn(
+            "Hello",
+            { answer: "World", expert: true },
+            null
+        );
 
         expect(manager.saveConversation("reply-1", initial)).toBe(true);
         expect(manager.getConversation("reply-1")).toBe(initial);
