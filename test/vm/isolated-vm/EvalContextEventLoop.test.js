@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import "../../../setupGlobals.js";
+
+import Util from "../../../src/util/Util.js";
 
 import { createDiscordMessage } from "../../helpers/discordStubs.js";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
@@ -102,21 +104,32 @@ describe("EvalContext event loop", () => {
         ).resolves.toEqual(["timeout,microtask", null]);
     });
 
-    test("clears pending timers on dispose", async () => {
+    test("cancels pending host timeouts and intervals on dispose", async () => {
         const evalContext = await createContext();
+        const delay = Util.durationMillis.minute;
 
-        await evalContext.runScript(`
-            globalThis.timerRan = false;
-            setTimeout(() => {
-                globalThis.timerRan = true;
-            }, 25);
-            "scheduled";
-        `);
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 
-        evalContext.dispose();
+        try {
+            const initial = vi.getTimerCount();
 
-        await new Promise(resolve => setTimeout(resolve, 40));
-        expect(evalContext.eventLoop).toBeUndefined();
+            await expect(
+                evalContext.runScript(`
+                    setTimeout(() => {}, ${delay});
+                    setInterval(() => {}, ${delay});
+                    "scheduled";
+                `)
+            ).resolves.toEqual(["scheduled", null]);
+
+            expect(vi.getTimerCount()).toBe(initial + 2);
+
+            evalContext.dispose();
+
+            expect(vi.getTimerCount()).toBe(initial);
+            expect(evalContext.eventLoop).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("validates timer callbacks", async () => {
