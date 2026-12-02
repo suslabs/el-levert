@@ -99,6 +99,23 @@ describe("SedHandler", () => {
             })
         );
     });
+
+    test("reports a missing target when the replied-to message was deleted", async () => {
+        runtime.client.fetchMessage = async () => null;
+
+        const msg = createDiscordMessage("sed/foo/bar/", {
+            type: MessageType.Reply,
+            reference: { messageId: "deleted" },
+            reply: vi.fn(async data => data)
+        });
+
+        await expect(handler.execute(msg)).resolves.toBe(true);
+        expect(msg.reply).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: expect.stringContaining("No matching message found")
+            })
+        );
+    });
 });
 
 describe("Merged Branch Coverage", () => {

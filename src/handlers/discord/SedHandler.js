@@ -237,27 +237,20 @@ class SedHandler extends MessageHandler {
     async _resolveTarget(msg, rules, singleRule) {
         const mergedRegex = singleRule ? Util.first(rules)[0] : RegexUtil.getMergedRegex(rules.map(rule => rule[0]));
 
-        let sedMsg, content;
+        const isReply = msg.type === MessageType.Reply,
+            sedMsg = isReply
+                ? await getClient().fetchMessage(msg.channel.id, msg.reference.messageId)
+                : await this._fetchMatch(msg.channel.id, mergedRegex, msg.id);
 
-        if (msg.type === MessageType.Reply) {
-            sedMsg = await getClient().fetchMessage(msg.channel.id, msg.reference.messageId);
-            content = sedMsg.content;
-
-            if (!mergedRegex.test(content)) {
-                throw new HandlerError("No matching text found", {
-                    regex: mergedRegex,
-                    content
-                });
-            }
-        } else {
-            sedMsg = await this._fetchMatch(msg.channel.id, mergedRegex, msg.id);
-            content = sedMsg?.content;
-
-            if (typeof content === "undefined") {
-                throw new HandlerError("No matching message found", {
-                    regex: mergedRegex
-                });
-            }
+        if (sedMsg === null) {
+            throw new HandlerError("No matching message found", {
+                regex: mergedRegex
+            });
+        } else if (isReply && !mergedRegex.test(sedMsg.content)) {
+            throw new HandlerError("No matching text found", {
+                regex: mergedRegex,
+                content: sedMsg.content
+            });
         }
 
         return sedMsg;
