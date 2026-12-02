@@ -1,4 +1,4 @@
-import { ChannelType } from "discord.js";
+import { Attachment, ChannelType, Collection } from "discord.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import HandlerError from "../../../src/errors/HandlerError.js";
 import { createDiscordMessage } from "../../helpers/discordStubs.js";
@@ -37,6 +37,34 @@ describe("PreviewHandler", () => {
         expect(handler.removeLink(content)).not.toContain(
             "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678"
         );
+    });
+
+    test("links attachments that Discord returns without a media type", async () => {
+        const url = "https://example.com/data.bin";
+        const attachment = new Attachment({
+            id: "1",
+            filename: "data.bin",
+            size: 12,
+            url,
+            proxy_url: url
+        });
+
+        runtime.client.fetchMessage = async () =>
+            createDiscordMessage("", {
+                attachments: new Collection([[attachment.id, attachment]]),
+                author: {
+                    displayName: "Poster",
+                    displayAvatarURL: () => "https://example.com/avatar.png"
+                }
+            });
+
+        const msg = createDiscordMessage(
+            "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678"
+        );
+
+        const embed = await handler.generatePreview(msg, msg.content);
+        expect(embed.data.description).toContain(`[[Attachment (data.bin)]](${url})`);
+        expect(embed.data.image).toBeUndefined();
     });
 
     test("generates embeds from fetched messages and handles execution errors", async () => {

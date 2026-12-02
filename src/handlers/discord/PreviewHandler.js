@@ -57,7 +57,7 @@ class PreviewHandler extends MessageHandler {
             let attach = prevMsg.attachments.first(),
                 attachType = "";
 
-            switch (Util.first(Util.splitAt(attach.contentType, "/"))) {
+            switch (Util.splitAt(attach.contentType ?? "", "/")[0]) {
                 case "image":
                     attachType = "Image";
                     image = attach.url;
