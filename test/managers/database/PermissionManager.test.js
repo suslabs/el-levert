@@ -158,6 +158,28 @@ describe("PermissionManager", () => {
         expect(membership.snapshot).toMatchObject({ user: "123", group: "guides" });
     });
 
+    test("keeps owner-only commands available to the owner with permissions disabled", async () => {
+        const manager = await createManager(false);
+        const Command = (await import("../../../src/structures/command/Command.js")).default;
+
+        class OwnerCommand extends Command {
+            handler(ctx) {
+                return ctx.perm;
+            }
+        }
+
+        const command = new OwnerCommand({ name: "owner", ownerOnly: true });
+
+        expect(await manager.fetch("owner-id")).toEqual([OwnerGroup]);
+        expect(await manager.maxLevel("other-user")).toBe(manager.getLevels().default);
+        await expect(command.execute({ message: { author: { id: "owner-id" } } })).resolves.toBe(
+            manager.getLevels().owner
+        );
+        await expect(command.execute({ message: { author: { id: "other-user" } } })).resolves.toContain(
+            "Only the bot owner"
+        );
+    });
+
     test("covers disabled and error paths without mocking the database layer", async () => {
         const manager = await createManager();
 

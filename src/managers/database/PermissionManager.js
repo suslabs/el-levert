@@ -208,10 +208,10 @@ class PermissionManager extends DBManager {
     }
 
     async fetch(id) {
-        if (!this.enabled) {
-            return [DisabledGroup];
-        } else if (id === this.owner.user) {
+        if (this.isOwner(id)) {
             return [OwnerGroup];
+        } else if (!this.enabled) {
+            return [DisabledGroup];
         }
 
         return await this.perm_db.fetch(id);
@@ -263,10 +263,6 @@ class PermissionManager extends DBManager {
     }
 
     async maxLevel(id) {
-        if (!this.enabled) {
-            return this.disabledLevel;
-        }
-
         const groups = Array.isArray(id) ? id : await this.fetch(id);
 
         if (groups === null || Util.empty(groups)) {
