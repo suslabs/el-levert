@@ -82,11 +82,13 @@ class HttpRequestTool extends WebTool {
             throw new AIError("This URL returned an HTML web page; use fetch_web_page", res.status);
         }
 
+        const body = this._parseBody(String(res.data ?? ""), contentType);
+
         return {
             source: url,
             status: res.status,
             contentType,
-            body: this._parseBody(String(res.data ?? ""), contentType)
+            body
         };
     }
 

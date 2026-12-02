@@ -148,7 +148,8 @@ class AIReply {
                 err = new AIError(AIPromptGuard.refusal);
             }
 
-            return await this.updater.finish(this.view.renderError(err));
+            const view = this.view.renderError(err);
+            return await this.updater.finish(view);
         }
 
         if (this.cancelled) {
@@ -157,7 +158,8 @@ class AIReply {
 
         const updatedConversation = this.conversation.addTurn(question, result, this.request.msg);
 
-        const msg = await this.updater.finish(this.view.renderResult(result));
+        const view = this.view.renderResult(result),
+            msg = await this.updater.finish(view);
 
         if (Util.nonemptyString(msg?.id)) {
             aiManager.saveConversation(msg.id, updatedConversation);

@@ -74,14 +74,9 @@ class WebsocketCommandHandler extends Handler {
     static _reply(socket, packet, status, data) {
         packet = WebsocketCommandHandler._normalizePacket(packet);
 
-        return socket.send(
-            JSON.stringify({
-                id: packet.id,
-                op: packet.op,
-                status,
-                data
-            })
-        );
+        const payload = JSON.stringify({ id: packet.id, op: packet.op, status, data });
+
+        return socket.send(payload);
     }
 
     _getCommand(packet) {

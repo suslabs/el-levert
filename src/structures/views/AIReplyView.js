@@ -106,7 +106,10 @@ class AIReplyView extends InteractiveView {
         );
 
         const rows = this.controls.renderFollowUpRow(result.followUps);
-        return this._createPayload(AIReplyView._addImages(embed, result.images), [...attachments, ...rows]);
+
+        const embeds = AIReplyView._addImages(embed, result.images);
+
+        return this._createPayload(embeds, [...attachments, ...rows]);
     }
 
     renderCooldown(waitTime) {

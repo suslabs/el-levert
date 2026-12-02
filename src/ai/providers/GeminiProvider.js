@@ -49,12 +49,13 @@ class GeminiProvider extends AIProvider {
 
         const method = stream ? GeminiProvider.streamMethod : GeminiProvider.generateMethod;
 
-        const contents = body.contents.map(({ providerContext: _, ...content }) => content);
+        const contents = body.contents.map(({ providerContext: _, ...content }) => content),
+            data = GeminiProvider._withThinking({ ...body, contents }, thinkingLevel);
 
         return {
             url: HTTPUtil.joinUrl(this.endpoint, "models", `${encodeURIComponent(model)}:${method}`),
             headers: { "content-type": "application/json", "x-goog-api-key": key },
-            data: GeminiProvider._withThinking({ ...body, contents }, thinkingLevel)
+            data
         };
     }
 

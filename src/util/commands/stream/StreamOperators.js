@@ -90,7 +90,9 @@ async function unembed(input, args, msg, options) {
 
     const { embedOptions } = options;
 
-    const embedded = stringifyEmbeds(extractEmbeds(ObjectUtil.parseJson(input, input)), embedOptions);
+    const data = ObjectUtil.parseJson(input, input),
+        embeds = extractEmbeds(data),
+        embedded = stringifyEmbeds(embeds, embedOptions);
 
     if (!Util.empty(embedded)) {
         return embedded;

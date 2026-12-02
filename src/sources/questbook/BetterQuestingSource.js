@@ -14,8 +14,10 @@ class BetterQuestingSource {
         const books = new Map();
 
         for (const [mode, url] of Object.entries(this.urls)) {
-            const raw = await client.get(url);
-            books.set(mode, QuestbookParser.parse(raw));
+            const raw = await client.get(url),
+                parsed = QuestbookParser.parse(raw);
+
+            books.set(mode, parsed);
         }
 
         return books;

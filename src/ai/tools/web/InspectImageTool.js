@@ -32,18 +32,21 @@ class InspectImageTool extends WebTool {
     async execute(args, session) {
         const { url, mimeType, data } = await this.fetchImage(args.url, session);
 
-        const question = Util.nonemptyString(args.question) ? ` Focus on: ${args.question}` : "",
-            description = await session.generateText({
-                contents: [
-                    {
-                        role: "user",
-                        parts: [
-                            { inlineData: { mimeType, data: data.toString("base64") } },
-                            { text: getClient().aiManager.prompts.inspectImage + question }
-                        ]
-                    }
-                ]
-            });
+        const question = Util.nonemptyString(args.question) ? ` Focus on: ${args.question}` : "";
+
+        const body = {
+            contents: [
+                {
+                    role: "user",
+                    parts: [
+                        { inlineData: { mimeType, data: data.toString("base64") } },
+                        { text: getClient().aiManager.prompts.inspectImage + question }
+                    ]
+                }
+            ]
+        };
+
+        const description = await session.generateText(body);
 
         return {
             source: url,

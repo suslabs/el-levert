@@ -61,14 +61,10 @@ class TagDumpCommand {
                 }
             }
 
-            return DiscordUtil.getFileAttach(
-                JSON.stringify(
-                    tags.map(tag => tag.getData()),
-                    undefined,
-                    spaces
-                ),
-                "tags.json"
-            );
+            const data = tags.map(tag => tag.getData()),
+                json = JSON.stringify(data, undefined, spaces);
+
+            return DiscordUtil.getFileAttach(json, "tags.json");
         }
 
         const format = tags.join(inline ? "," : "\n");

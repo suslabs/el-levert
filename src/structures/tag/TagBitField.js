@@ -15,19 +15,14 @@ class TagBitField extends BitField {
     }
 
     static query(data = null) {
-        if (data === null) {
-            return {
-                $types: JSON.stringify(this._getTypeData().map(type => Util.bytesToHex(type)))
-            };
-        }
+        const flag = data === null || data instanceof TagBitField ? data : this.from(data);
 
-        const flag = data instanceof TagBitField ? data : this.from(data);
+        const types =
+            flag === null || flag.isEmpty()
+                ? this._getTypeData().map(type => Util.bytesToHex(type))
+                : this._getQueryTypes(flag);
 
-        return {
-            $types: JSON.stringify(
-                flag.isEmpty() ? this._getTypeData().map(type => Util.bytesToHex(type)) : this._getQueryTypes(flag)
-            )
-        };
+        return { $types: JSON.stringify(types) };
     }
 
     static filter(names, include = true) {

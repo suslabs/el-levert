@@ -57,7 +57,8 @@ class BetterQuestingFolderSource {
                 "questDatabase:9": BetterQuestingFolderSource._toList(quests)
             };
 
-            return new Map([[PackModes.normal, QuestbookParser.parse(raw, lang)]]);
+            const parsed = QuestbookParser.parse(raw, lang);
+            return new Map([[PackModes.normal, parsed]]);
         } catch (err) {
             aborter.abort();
             throw err;

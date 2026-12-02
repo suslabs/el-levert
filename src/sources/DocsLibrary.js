@@ -32,12 +32,17 @@ class DocsLibrary {
 
     async load(timeout) {
         for (const file of this.files) {
-            this._addSections(MarkdownParser.splitSections(await fs.readFile(file, "utf8")));
+            const text = await fs.readFile(file, "utf8"),
+                sections = MarkdownParser.splitSections(text);
+
+            this._addSections(sections);
         }
 
         for (const [title, url] of Object.entries(this.urls)) {
-            const res = await this.http.request({ url, responseType: "text", timeout });
-            this._addSections(DocsLibrary._splitCode(title, String(res.data)));
+            const res = await this.http.request({ url, responseType: "text", timeout }),
+                sections = DocsLibrary._splitCode(title, String(res.data));
+
+            this._addSections(sections);
         }
     }
 

@@ -37,9 +37,10 @@ class ShowRecipeTool extends RecipeTool {
             throw new AIError("itemId and a recipe idx from search_recipes are required");
         }
 
-        const pack = session.modpack;
+        const pack = session.modpack,
+            mode = pack.getMode(session.resolveExpert(args.expert));
 
-        const card = await pack.recipes.renderCard(itemId, args.idx, pack.getMode(session.resolveExpert(args.expert)), {
+        const card = await pack.recipes.renderCard(itemId, args.idx, mode, {
             timeout: session.toolTimeout()
         });
 

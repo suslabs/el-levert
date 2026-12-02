@@ -38,16 +38,16 @@ class AIAnswerParser {
 
         const lists = AIAnswerParser._parseLists(text.slice(idx + AIAnswerParser.marker.length));
 
-        return {
-            answer,
-            followUps: ArrayUtil.unique(AIUtil.cleanList(lists.followUps).map(AIAnswerParser._formatFollowUp)).slice(
-                0,
-                AIAnswerParser.maxFollowUps
-            ),
-            sources: AIUtil.cleanList(lists.sources)
-                .filter(source => ledger.has(source))
-                .slice(0, AIAnswerParser.maxSources)
-        };
+        const followUps = ArrayUtil.unique(AIUtil.cleanList(lists.followUps).map(AIAnswerParser._formatFollowUp)).slice(
+            0,
+            AIAnswerParser.maxFollowUps
+        );
+
+        const sources = AIUtil.cleanList(lists.sources)
+            .filter(source => ledger.has(source))
+            .slice(0, AIAnswerParser.maxSources);
+
+        return { answer, followUps, sources };
     }
 
     static _formatFollowUp(followUp) {

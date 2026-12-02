@@ -338,10 +338,8 @@ class OpenRouterProvider extends AIProvider {
     }
 
     static _toCallPart(call) {
-        const functionCall = {
-            name: call.name,
-            args: Util.empty(call.args) ? {} : ObjectUtil.parseJson(call.args, {})
-        };
+        const args = Util.empty(call.args) ? {} : ObjectUtil.parseJson(call.args, {}),
+            functionCall = { name: call.name, args };
 
         if (call.id !== null) {
             functionCall.id = call.id;
