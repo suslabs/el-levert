@@ -2,7 +2,7 @@
     "nfu": {
         "title": "Nomifactory CEu",
         "version": "1.7.7",
-        "guilds": ["927050775073534012"],
+        "guilds": ["*", "927050775073534012"],
         "modes": ["normal", "expert"],
         "recipes": {
             "searchUrls": ["https://nomi-codex.vercel.app/api/search"],

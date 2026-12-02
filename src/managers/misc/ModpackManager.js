@@ -13,6 +13,7 @@ class ModpackManager extends Manager {
     static loadPriority = 3;
 
     static requestTimeout = 30 * Util.durationMillis.second;
+    static wildcardGuild = "*";
 
     constructor(enabled, configs) {
         super(enabled);
@@ -31,7 +32,21 @@ class ModpackManager extends Manager {
     }
 
     getForGuild(guildId) {
-        return this.guilds.get(guildId) ?? null;
+        if (guildId != null) {
+            const pack = this.guilds.get(guildId);
+
+            if (typeof pack !== "undefined") {
+                return pack;
+            }
+        }
+
+        return this.guilds.get(ModpackManager.wildcardGuild) ?? null;
+    }
+
+    static _formatServerLabel(id) {
+        return id === ModpackManager.wildcardGuild
+            ? `Default modpack (${ModpackManager.wildcardGuild})`
+            : `Server ${id}`;
     }
 
     _addGuilds(pack) {
@@ -39,7 +54,10 @@ class ModpackManager extends Manager {
             const other = this.guilds.get(id);
 
             if (typeof other !== "undefined") {
-                throw new ModpackError(`Server ${id} is set up for both ${other.title} and ${pack.title}`, { id });
+                throw new ModpackError(
+                    `${ModpackManager._formatServerLabel(id)} is set up for both ${other.title} and ${pack.title}`,
+                    { id }
+                );
             }
 
             this.guilds.set(id, pack);

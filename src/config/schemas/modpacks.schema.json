@@ -18,7 +18,7 @@
                 "type": "array",
                 "items": {
                     "type": "string",
-                    "pattern": "^\\d{17,20}$"
+                    "pattern": "^(\\*|\\d{17,20})$"
                 },
                 "uniqueItems": true
             },

@@ -69,12 +69,13 @@ describe("loadConfig", () => {
         expect(out.config.ai.openrouterThinkingLevel).toBe("high");
         expect(out).toHaveProperty("reactions");
         expect(Object.keys(out.modpacks)).toEqual(["nfu", "susy"]);
+        expect(out.modpacks.nfu.guilds[0]).toBe("*");
         expect(out).not.toHaveProperty("auth");
     });
 
     test("fills in the default modpack modes", async () => {
         await seedConfigRoot({
-            modpacks: { susy: { title: "Supersymmetry", guilds: ["123456789012345678"] } }
+            modpacks: { susy: { title: "Supersymmetry", guilds: ["*", "123456789012345678"] } }
         });
 
         const out = await loadSeededConfig();

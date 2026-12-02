@@ -72,6 +72,29 @@ describe("ModpackManager", () => {
                 susy: { title: "Supersymmetry", guilds: ["guild-1"] }
             })
         ).rejects.toThrow("Server guild-1 is set up for both Nomifactory CEu and Supersymmetry");
+
+        await expect(
+            loadManager({
+                nfu: { title: "Nomifactory CEu", guilds: ["*"] },
+                susy: { title: "Supersymmetry", guilds: ["*"] }
+            })
+        ).rejects.toThrow("Default modpack (*) is set up for both Nomifactory CEu and Supersymmetry");
+    });
+
+    test("uses the wildcard pack as a fallback while letting explicit guilds override it", async () => {
+        runtime = await createCommandRuntime({
+            modpacks: {
+                nfu: { title: "Nomifactory CEu", guilds: ["*", "guild-1"] },
+                susy: { title: "Supersymmetry", guilds: ["guild-3"] }
+            }
+        });
+
+        const manager = runtime.client.modpackManager;
+
+        expect(manager.getForGuild("guild-1").name).toBe("nfu");
+        expect(manager.getForGuild("guild-3").name).toBe("susy");
+        expect(manager.getForGuild("other-guild").name).toBe("nfu");
+        expect(manager.getForGuild(null).name).toBe("nfu");
     });
 
     test("loads every mode after respecting the server's retry delay", async () => {
