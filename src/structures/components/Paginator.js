@@ -59,7 +59,7 @@ class Paginator {
             defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
             maxLimit = options.maxLimit ?? 50;
 
-        const { results } = ctx.parseArgs();
+        const results = ctx.parseArgs().results;
 
         const all = options.all ?? results.get(allName)?.value ?? false;
 
@@ -109,7 +109,8 @@ class Paginator {
     static async dumpAll(ctx, spec) {
         spec = ObjectUtil.guaranteeObject(spec);
 
-        const { items } = await Paginator.fetchPageData(spec, { page: 1, limit: Infinity, offset: 0, all: true }, ctx);
+        const result = await Paginator.fetchPageData(spec, { page: 1, limit: Infinity, offset: 0, all: true }, ctx),
+            items = result.items;
 
         if (Util.empty(items)) {
             return spec.emptyMessage ?? `${getEmoji("info")} Found no results.`;
@@ -221,7 +222,7 @@ class Paginator {
             return false;
         }
 
-        const { action } = componentId;
+        const action = componentId.action;
 
         if (action === "jump" && !interaction.isModalSubmit()) {
             await ctx.showModal(this._createJumpModal(view.session));

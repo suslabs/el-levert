@@ -66,7 +66,7 @@ class ListDetail extends InteractiveView {
     }
 
     async handleInteraction(ctx) {
-        const { componentId } = ctx.interactionContext;
+        const componentId = ctx.interactionContext.componentId;
 
         switch (componentId.prefix) {
             case Picker.customIdPrefix:

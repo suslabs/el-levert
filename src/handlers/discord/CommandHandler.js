@@ -78,7 +78,7 @@ class CommandHandler extends MessageHandler {
     async _executeInvocation(msg, invocation, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const { command } = invocation;
+        const command = invocation.command;
 
         const executeMain = async () => {
             if (await this.checkRateLimit(msg)) {

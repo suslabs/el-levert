@@ -17,8 +17,8 @@ beforeEach(async () => {
         auth: { geminiKey: "test-key" }
     });
 
-    const { default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js");
-    ({ default: AIReplyView } = await import("../../../src/structures/views/AIReplyView.js"));
+    const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
+    AIReplyView = (await import("../../../src/structures/views/AIReplyView.js")).default;
 
     view = new AIReplyView(null, runtime.client.replyDelivery.renderer);
     view.createSession(new CommandContext({ message: createDiscordMessage("%ask query") }), {
@@ -95,7 +95,7 @@ describe("AIReplyView", () => {
                 })
             );
 
-        const { embeds } = payload;
+        const embeds = payload.embeds;
 
         expect(embeds.map(embed => [embed.url, embed.image.url])).toEqual([
             [images[0], images[0]],
@@ -199,7 +199,7 @@ describe("AIReplyView", () => {
     test("preserves bold in follow-ups and binds their buttons to the session", () => {
         const question = "Show me the **Distillation Tower** recipes for **Crude Oil**?";
         const followUps = [question, "Two_?"];
-        const { id } = view.session;
+        const id = view.session.id;
 
         const payload = render(
             view.renderResult({

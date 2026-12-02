@@ -37,7 +37,7 @@ async function loadSeededConfig() {
     globalThis.projRootUrl = pathToFileURL(tempRoot).href;
 
     vi.resetModules();
-    const { loadConfig } = await import("../../src/config/loadConfig.js");
+    const loadConfig = (await import("../../src/config/loadConfig.js")).loadConfig;
 
     return await loadConfig(console);
 }

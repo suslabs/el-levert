@@ -24,7 +24,7 @@ beforeEach(async () => {
         loadVMs: false
     });
     ({ default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js"));
-    ({ default: SnoozePrompt } = await import("../../../src/structures/views/SnoozePrompt.js"));
+    SnoozePrompt = (await import("../../../src/structures/views/SnoozePrompt.js")).default;
     msg = createCommandMessage("%reminder snooze");
 });
 
@@ -66,7 +66,7 @@ describe("reminder snooze command", () => {
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
-        const { session } = prompt;
+        const session = prompt.session;
 
         expect(session.context).toBeInstanceOf(CommandContext);
         expect(session.message).toBe(sent);
@@ -105,7 +105,7 @@ describe("reminder snooze command", () => {
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
-        const { session } = prompt;
+        const session = prompt.session;
         const interaction = createDiscordInteraction(`snooze:5m:${session.id}`, {
             user: createDiscordUser({ id: "intruder-user" }),
             message: sent
@@ -129,7 +129,7 @@ describe("reminder snooze command", () => {
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
-        const { session } = prompt;
+        const session = prompt.session;
         const customButtonInteraction = createDiscordInteraction(`snooze:custom:${session.id}`, {
             user: msg.author,
             message: sent

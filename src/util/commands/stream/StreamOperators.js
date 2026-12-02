@@ -88,7 +88,7 @@ async function resolveMessageFromUrl(text) {
 async function unembed(input, args, msg, options) {
     options = ObjectUtil.guaranteeObject(options);
 
-    const { embedOptions } = options;
+    const embedOptions = options.embedOptions;
 
     const data = ObjectUtil.parseJson(input, input),
         embeds = extractEmbeds(data),

@@ -69,9 +69,8 @@ class MessageDispatcher {
     }
 
     _enqueue(action, msg, prepare = null) {
-        const { id } = msg;
-
-        const current = this._pending.get(id);
+        const id = msg.id,
+            current = this._pending.get(id);
 
         if (current?.deleted) {
             return Promise.resolve();

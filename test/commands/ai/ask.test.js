@@ -145,7 +145,7 @@ async function setup(script, options = {}) {
 }
 
 async function loadModpack(pack) {
-    const { default: ModpackManager } = await import("../../../src/managers/misc/ModpackManager.js");
+    const ModpackManager = (await import("../../../src/managers/misc/ModpackManager.js")).default;
 
     runtime.client.modpackManager = new ModpackManager(true, {
         nfu: { title: "Test Pack", guilds: ["guild-1"], modes: ["normal", "expert"], ...pack }
@@ -635,7 +635,7 @@ describe("a command", () => {
         };
 
         for (const i of [2, 3]) {
-            const { contents } = bodies[i].body;
+            const contents = bodies[i].body.contents;
             expect(discordContextOf(Util.first(contents)).attachments).toEqual([firstImage]);
             expect(discordContextOf(contents[2]).attachments).toEqual([secondImage]);
             expect(discordContextOf(contents.at(-1))).toMatchObject({ attachments: [], reply: originalQuote });
@@ -1762,7 +1762,7 @@ describe("a command", () => {
         handler.globalTimeLimit = timeout;
 
         const recorder = createRecorder();
-        const { msg } = createAskContext("slow question", recorder);
+        const msg = createAskContext("slow question", recorder).msg;
         await expect(handler.execute(msg)).resolves.toBe(true);
 
         expect(stayedTracked).toBe(true);
@@ -1780,7 +1780,7 @@ describe("a command", () => {
         });
 
         const recorder = createRecorder();
-        const { msg } = createAskContext("slow question", recorder);
+        const msg = createAskContext("slow question", recorder).msg;
         await expect(runtime.client.commandHandler.execute(msg)).resolves.toBe(true);
 
         expect(script).toEqual([]);
@@ -1791,7 +1791,7 @@ describe("a command", () => {
         await setup([], { ai: { timeLimit: 1 } });
 
         const recorder = createRecorder();
-        const { msg } = createAskContext("slow question", recorder);
+        const msg = createAskContext("slow question", recorder).msg;
         await expect(runtime.client.commandHandler.execute(msg)).resolves.toBe(true);
 
         expect(embedOf(recorder.sent.at(-1)).description).toContain("Ran out of time.");

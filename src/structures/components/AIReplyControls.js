@@ -95,7 +95,7 @@ class AIReplyControls {
             return false;
         }
 
-        const { session } = ctx.interactionContext;
+        const session = ctx.interactionContext.session;
 
         if (session.hasPendingAction) {
             await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
@@ -119,7 +119,7 @@ class AIReplyControls {
     }
 
     async _hideButtonsWhile(callback) {
-        const { session } = this.view;
+        const session = this.view.session;
 
         const delivery = getClient().replyDelivery;
 

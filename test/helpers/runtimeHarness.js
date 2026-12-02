@@ -204,7 +204,7 @@ function buildDefaultManagers() {
 }
 
 async function loadRuntimeManagers(client, Managers, config, auth) {
-    const { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
+    const ModuleUtil = (await import("../../src/util/misc/ModuleUtil.js")).default;
     await ModuleUtil.resolveBarrel(Managers);
 
     await client.loadComponents(
@@ -257,10 +257,10 @@ async function createRuntime(options = {}) {
     vi.resetModules();
     await import("../../setupGlobals.js");
 
-    const { LevertClient } = await import("../../src/LevertClient.js"),
-        { default: Managers } = await import("../../src/managers/index.js"),
-        { default: VMs } = await import("../../src/vm/index.js"),
-        { default: ModuleUtil } = await import("../../src/util/misc/ModuleUtil.js");
+    const LevertClient = (await import("../../src/LevertClient.js")).LevertClient,
+        Managers = (await import("../../src/managers/index.js")).default,
+        VMs = (await import("../../src/vm/index.js")).default,
+        ModuleUtil = (await import("../../src/util/misc/ModuleUtil.js")).default;
 
     const config = buildDefaultConfig(tempDir, options.config),
         reactions = buildDefaultReactions(options.reactions),

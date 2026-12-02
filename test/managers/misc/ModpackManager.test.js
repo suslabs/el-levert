@@ -32,7 +32,7 @@ const questbook = {
 };
 
 async function loadManager(modpacks) {
-    const { default: ModpackManager } = await import("../../../src/managers/misc/ModpackManager.js");
+    const ModpackManager = (await import("../../../src/managers/misc/ModpackManager.js")).default;
 
     const manager = new ModpackManager(true, modpacks);
     await manager.load();

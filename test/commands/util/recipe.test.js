@@ -29,9 +29,10 @@ let sequence = 0;
 beforeAll(async () => {
     server = await createHttpStubServer({
         "/broken-search": () => ({ json: "Recipe worker unavailable" }),
-        "/search": ({ url }) => {
-            const query = url.searchParams.get("q"),
-                mode = url.searchParams.get("mode");
+        "/search": request => {
+            const params = request.url.searchParams;
+            const query = params.get("q"),
+                mode = params.get("mode");
 
             switch (query) {
                 case "steel navigation":
@@ -80,10 +81,12 @@ beforeAll(async () => {
                     return { json: { item, recipes, uses: [use], mode } };
             }
         },
-        "/card": async ({ url }) => {
-            if (url.searchParams.get("item") === "ingotHotSteel") {
+        "/card": async request => {
+            const params = request.url.searchParams;
+
+            if (params.get("item") === "ingotHotSteel") {
                 return { statusCode: 503 };
-            } else if (url.searchParams.get("r") === "18") {
+            } else if (params.get("r") === "18") {
                 await new Promise(resolve => setTimeout(resolve, 300 * Util.durationMillis.milli));
             }
 

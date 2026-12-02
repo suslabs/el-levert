@@ -119,14 +119,14 @@ class InteractiveView extends ReplyView {
 
     async destroy(disableComponents = true) {
         if (this.session !== null) {
-            const { session } = this;
+            const session = this.session;
             this.closeSession();
             await session.destroy(disableComponents);
         }
     }
 
     _handleInteraction(ctx) {
-        const { prefix } = ctx.interactionContext.componentId,
+        const prefix = ctx.interactionContext.componentId.prefix,
             routes = this.constructor.routePrefixes,
             matches = routes === null ? prefix === this.prefix : routes.has(prefix);
 

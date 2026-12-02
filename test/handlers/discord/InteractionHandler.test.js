@@ -18,7 +18,7 @@ let PageView;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
-    ({ default: PageView } = await import("../../../src/structures/views/PageView.js"));
+    PageView = (await import("../../../src/structures/views/PageView.js")).default;
     handler = runtime.client.interactionHandler;
 
     const command = getCommand(runtime, "tag").getSubcmd("list");
@@ -94,7 +94,7 @@ describe("InteractionHandler", () => {
 
         const paginator = createPager(100);
         const sent = await paginator.send(ctx);
-        const { session } = paginator;
+        const session = paginator.session;
         const next = paginator.buildCustomId("next");
 
         now = start + 60;

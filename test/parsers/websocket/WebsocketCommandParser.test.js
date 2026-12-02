@@ -77,7 +77,7 @@ describe("WebsocketCommandParser", () => {
 
         class Child extends Reader {}
 
-        const { read } = new Child({ prefix: "inherited" });
+        const read = new Child({ prefix: "inherited" }).read;
         expect(read("value")).toEqual(["inherited", "value"]);
     });
 });

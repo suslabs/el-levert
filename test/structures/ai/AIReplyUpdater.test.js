@@ -19,7 +19,7 @@ function createContext() {
 
 beforeAll(async () => {
     runtime = await createRuntime({ loadManagers: false, loadVMs: false });
-    ({ default: AIReplyUpdater } = await import("../../../src/structures/ai/AIReplyUpdater.js"));
+    AIReplyUpdater = (await import("../../../src/structures/ai/AIReplyUpdater.js")).default;
 });
 
 afterAll(async () => {

@@ -196,7 +196,8 @@ class ReminderManager extends DBManager {
         });
 
         this._clearOccurrence(result.current);
-        const { edited } = result;
+
+        const edited = result.edited;
         getLogger().info(`Updated reminder: ${index} for user: ${user} starting: ${edited.start}.`);
         return edited;
     }

@@ -18,13 +18,13 @@ let AttachmentComponent, ContentComponent, EmbedComponent, ListDetail, PageView,
 
 beforeAll(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true, config: { maxFileSize: 32 * Util.dataBytes.megabyte } });
-    ({ default: AttachmentComponent } = await import("../../../src/structures/components/AttachmentComponent.js"));
-    ({ default: ContentComponent } = await import("../../../src/structures/components/ContentComponent.js"));
-    ({ default: EmbedComponent } = await import("../../../src/structures/components/EmbedComponent.js"));
-    ({ default: ListDetail } = await import("../../../src/structures/views/ListDetail.js"));
-    ({ default: PageView } = await import("../../../src/structures/views/PageView.js"));
-    ({ default: Paginator } = await import("../../../src/structures/components/Paginator.js"));
-    ({ default: ReplyView } = await import("../../../src/structures/views/ReplyView.js"));
+    AttachmentComponent = (await import("../../../src/structures/components/AttachmentComponent.js")).default;
+    ContentComponent = (await import("../../../src/structures/components/ContentComponent.js")).default;
+    EmbedComponent = (await import("../../../src/structures/components/EmbedComponent.js")).default;
+    ListDetail = (await import("../../../src/structures/views/ListDetail.js")).default;
+    PageView = (await import("../../../src/structures/views/PageView.js")).default;
+    Paginator = (await import("../../../src/structures/components/Paginator.js")).default;
+    ReplyView = (await import("../../../src/structures/views/ReplyView.js")).default;
     handler = runtime.client.interactionHandler;
     command = getCommand(runtime, "tag").getSubcmd("list");
 });
@@ -214,7 +214,7 @@ describe("Paginator", () => {
 
     test("uses the configured display budget for previews and exports", async () => {
         const ctx = context();
-        const { renderer } = runtime.client.replyDelivery;
+        const renderer = runtime.client.replyDelivery.renderer;
         const previous = renderer.getLimits().embed;
         renderer.setLimits({ embedCharLimit: 50 });
 
@@ -374,8 +374,7 @@ describe("ListDetail", () => {
     });
 
     test("binds an acknowledged private fork to its own response webhook", async () => {
-        const { default: InteractionContext } =
-            await import("../../../src/structures/interaction/InteractionContext.js");
+        const InteractionContext = (await import("../../../src/structures/interaction/InteractionContext.js")).default;
         const list = new ListDetail({
             items: ["first", "second"],
             limit: 1,

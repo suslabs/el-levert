@@ -93,7 +93,7 @@ async function loadQuest() {
     };
 
     server = await createHttpStubServer({ "/quests.json": () => ({ json: raw }) });
-    const { default: Questbook } = await import("../../src/structures/questbook/Questbook.js");
+    const Questbook = (await import("../../src/structures/questbook/Questbook.js")).default;
     const pack = runtime.client.modpackManager.getForGuild("guild-1");
 
     await pack.sources.load({

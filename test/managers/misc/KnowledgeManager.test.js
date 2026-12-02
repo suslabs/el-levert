@@ -11,9 +11,9 @@ afterEach(async () => {
 test("loads global sources independently of the AI manager", async () => {
     runtime = await createRuntime({ loadManagers: false });
 
-    const { default: KnowledgeManager } = await import("../../../src/managers/misc/KnowledgeManager.js");
-    const { default: Sources } = await import("../../../src/sources/Sources.js");
-    const { default: KnowledgeSourceTypes } = await import("../../../src/sources/KnowledgeSourceTypes.js");
+    const KnowledgeManager = (await import("../../../src/managers/misc/KnowledgeManager.js")).default;
+    const Sources = (await import("../../../src/sources/Sources.js")).default;
+    const KnowledgeSourceTypes = (await import("../../../src/sources/KnowledgeSourceTypes.js")).default;
     const { gregtech, wikipedia } = Sources;
 
     await runtime.client.loadComponents(
@@ -22,7 +22,7 @@ test("loads global sources independently of the AI manager", async () => {
         { knowledgeManager: [true, { definitions: { gregtech, wikipedia } }] }
     );
 
-    const { sources } = runtime.client.knowledgeManager;
+    const sources = runtime.client.knowledgeManager.sources;
     const docs = sources.get(KnowledgeSourceTypes.gameDocs);
     const wiki = sources.get(KnowledgeSourceTypes.wiki);
 

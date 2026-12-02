@@ -100,7 +100,7 @@ class DiscordUpload {
 
             return { stream: source, length: 0 };
         } else if (!DiscordUpload._isLink(source)) {
-            const { size } = await stat(source),
+            const size = (await stat(source)).size,
                 stream = size <= remaining ? createReadStream(source, { signal }) : null;
 
             return { stream, length: size };

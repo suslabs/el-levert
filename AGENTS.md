@@ -9,6 +9,8 @@ When writing code, make sure to respect the repo code style: **NO replacement is
 
 Apply semantic declaration grouping to source code. Related variables are good candidates when their connection is easy to see. Multiline initializers, such as a substantial request object or callback, can make that connection harder to follow. Use separate declarations and a blank line when that reads better in context. Keep embed construction in its own declaration block, separate from the message header and other reply fields. In tests, keep the setup and assertions easy to follow without imposing source declaration grouping.
 
+Use direct access when binding a single object property, such as `const command = invocation.command`. Use object destructuring to unpack related fields together. Array and tuple destructuring can bind a single element, such as `const [prompts] = await loader.load()`.
+
 Preserve debugger inspection points for meaningful intermediate results. Keep a constructed schema, parsed external input, or prepared request or reply in a named local when it needs to be inspected before the next stage consumes it. For example, build `responseSchema` before assembling the AI request and use it by name in `generationConfig`. A value used once can still need that local. Keep simple field values and straightforward expressions inline, and apply this rule case by case.
 
 ordering:

@@ -97,7 +97,7 @@ describe("questbook command", () => {
 
     test("shows a quest by exact name or id with requirements in a field", async () => {
         const command = await setup();
-        const { renderer } = runtime.client.replyDelivery;
+        const renderer = runtime.client.replyDelivery.renderer;
 
         const out = renderer.render(await executeCommand(command, "steel age"));
         expect(out.content).toBeUndefined();
@@ -253,7 +253,7 @@ describe("questbook command", () => {
 
     test("uses the same quest export for typed page overflow and bulk output", async () => {
         const command = await setup();
-        const { renderer } = runtime.client.replyDelivery;
+        const renderer = runtime.client.replyDelivery.renderer;
         renderer.setLimits({ embedCharLimit: 50 });
 
         const page = await executeCommand(command, "steel", { handler: runtime.client.commandHandler });

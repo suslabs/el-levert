@@ -188,8 +188,8 @@ describe("AIManager", () => {
             return filePath;
         };
 
-        const { sources } = runtime.client.knowledgeManager;
-        const { tools } = runtime.client.aiManager;
+        const sources = runtime.client.knowledgeManager.sources;
+        const tools = runtime.client.aiManager.tools;
         const section = { title: "Inline reference", text: "A custom backend result" };
 
         try {
@@ -229,7 +229,7 @@ describe("AIManager", () => {
             expect(sources.get("gameDocs").name).toBe("backup");
             expect(sources.get("wiki")).toBeNull();
 
-            const { default: AISession } = await import("../../../src/ai/AISession.js");
+            const AISession = (await import("../../../src/ai/AISession.js")).default;
             const session = new AISession({});
 
             await expect(tools.execute("search_script_docs", { query: "custom" }, session)).resolves.toEqual({

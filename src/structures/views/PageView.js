@@ -21,8 +21,8 @@ class PageView extends InteractiveView {
         return await this.paginator.handleInteraction(this, ctx);
     }
 
-    _cloneView({ page }) {
-        return new PageView(this.paginator.forkSpec(page));
+    _cloneView(options) {
+        return new PageView(this.paginator.forkSpec(options.page));
     }
 }
 

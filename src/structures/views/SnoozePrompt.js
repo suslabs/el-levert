@@ -111,7 +111,7 @@ class SnoozePrompt extends InteractiveView {
     }
 
     async _snooze(ctx, duration) {
-        const { user } = ctx.interactionContext;
+        const user = ctx.interactionContext.user;
         const snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
         await this.destroy(true);
 

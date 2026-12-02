@@ -12,7 +12,7 @@ import RateLimiter from "../../../util/misc/RateLimiter.js";
 
 import VMError from "../../../errors/VMError.js";
 
-const { ExternalCopy } = ivm;
+const ExternalCopy = ivm.ExternalCopy;
 
 let fakeAxios = null,
     rateLimiter = null;

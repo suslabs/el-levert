@@ -18,7 +18,7 @@ let MessageLimitTypes;
 let getEmoji;
 
 function getRenderer() {
-    const { renderer } = runtime.client.replyDelivery;
+    const renderer = runtime.client.replyDelivery.renderer;
     renderer.useConfigLimits = true;
     renderer.setLimits({
         outCharLimit: 5,
@@ -53,7 +53,7 @@ beforeEach(async () => {
     });
 
     ({ default: MessageHandler } = await import("../../../src/handlers/discord/MessageHandler.js"));
-    ({ default: MessageLimitTypes } = await import("../../../src/client/reply/MessageLimitTypes.js"));
+    MessageLimitTypes = (await import("../../../src/client/reply/MessageLimitTypes.js")).default;
     ({ getEmoji } = await import("../../../src/LevertClient.js"));
 });
 
@@ -630,8 +630,8 @@ describe("MessageHandler", () => {
     });
 
     test("enforces aggregate embed size after assembling a typed view", async () => {
-        const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
-        const { default: EmbedComponent } = await import("../../../src/structures/components/EmbedComponent.js");
+        const ReplyView = (await import("../../../src/structures/views/ReplyView.js")).default;
+        const EmbedComponent = (await import("../../../src/structures/components/EmbedComponent.js")).default;
         const renderer = getRenderer();
 
         const embeds = Array.from({ length: 3 }, () => Object.freeze({ description: "x".repeat(2100) }));
@@ -658,11 +658,10 @@ describe("MessageHandler", () => {
     });
 
     test("rejects duplicated and foreign action IDs in assembled controls", async () => {
-        const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
-        const { default: ButtonComponent } = await import("../../../src/structures/components/ButtonComponent.js");
-        const { default: ControlRowComponent } =
-            await import("../../../src/structures/components/ControlRowComponent.js");
-        const { renderer } = runtime.client.replyDelivery;
+        const ReplyView = (await import("../../../src/structures/views/ReplyView.js")).default;
+        const ButtonComponent = (await import("../../../src/structures/components/ButtonComponent.js")).default;
+        const ControlRowComponent = (await import("../../../src/structures/components/ControlRowComponent.js")).default;
+        const renderer = runtime.client.replyDelivery.renderer;
 
         const button = new ButtonComponent({ id: "page:next:owned", label: "Next" });
         const row = new ControlRowComponent([button]);
@@ -677,16 +676,16 @@ describe("MessageHandler", () => {
         const server = await createHttpStubServer({
             "/small.bin": () => Buffer.from([1, 2, 3]),
             "/declared.bin": () => ({ headers: { "content-length": "16" }, body: Buffer.alloc(16) }),
-            "/chunked.bin": ({ res }) => {
-                res.write(Buffer.alloc(8));
-                res.end(Buffer.alloc(8));
+            "/chunked.bin": request => {
+                request.res.write(Buffer.alloc(8));
+                request.res.end(Buffer.alloc(8));
             }
         });
 
         try {
-            const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
-            const { default: AttachmentComponent } =
-                await import("../../../src/structures/components/AttachmentComponent.js");
+            const ReplyView = (await import("../../../src/structures/views/ReplyView.js")).default;
+            const AttachmentComponent = (await import("../../../src/structures/components/AttachmentComponent.js"))
+                .default;
             const delivery = runtime.client.replyDelivery;
             delivery.renderer.setLimits({ maxFileSize: 10 });
 
