@@ -5,10 +5,11 @@ class CommandInfo extends TextCommandInfo {
         ...TextCommandInfo.defaultValues,
         allowed: 0,
         ownerOnly: false,
-        continueOnReply: false
+        continueOnReply: false,
+        disableTimeout: false
     };
 
-    static dataProps = [...TextCommandInfo.dataProps, "allowed", "ownerOnly", "continueOnReply"];
+    static dataProps = [...TextCommandInfo.dataProps, "allowed", "ownerOnly", "continueOnReply", "disableTimeout"];
 }
 
 export default CommandInfo;

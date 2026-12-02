@@ -1742,7 +1742,36 @@ describe("a command", () => {
         expect(refreshes.flat()).toContain(canonicalMedia);
     });
 
-    test("admins have no time limit when unlimitedTimeForAdmins is on", async () => {
+    test("uses the AI session deadline when the global command deadline is shorter", async () => {
+        const script = [answer(["Finished the answer."]), extras([], [])];
+        const timeout = 5 * Util.durationMillis.milli;
+        let stayedTracked = false;
+
+        await setup(script, {
+            triage: async () => {
+                const tracker = runtime.client.commandHandler.userTracker;
+                await tracker.sweepItems(Date.now() + Util.durationMillis.day);
+                stayedTracked = tracker.hasUser(askerId);
+
+                await Util.delay(2 * timeout);
+                return triage("research");
+            }
+        });
+
+        const handler = runtime.client.commandHandler;
+        handler.globalTimeLimit = timeout;
+
+        const recorder = createRecorder();
+        const { msg } = createAskContext("slow question", recorder);
+        await expect(handler.execute(msg)).resolves.toBe(true);
+
+        expect(stayedTracked).toBe(true);
+        expect(handler.userTracker.hasUser(askerId)).toBe(false);
+        expect(script).toEqual([]);
+        expect(embedOf(recorder.sent.at(-1)).description).toContain("Finished the answer.");
+    });
+
+    test("admins have no session deadline when unlimitedTimeForAdmins is on", async () => {
         const script = [answer(["Took a while."]), extras([], [])];
 
         await setup(script, {
@@ -1750,18 +1779,20 @@ describe("a command", () => {
             auth: { geminiKey: "test-key", owner: askerId }
         });
 
-        const ctx = createAskContext("slow question", createRecorder());
-        await getCommand(runtime, "a").handler(ctx);
+        const recorder = createRecorder();
+        const { msg } = createAskContext("slow question", recorder);
+        await expect(runtime.client.commandHandler.execute(msg)).resolves.toBe(true);
 
         expect(script).toEqual([]);
-        expect(ctx.timeoutDisabled).toBe(true);
+        expect(embedOf(recorder.sent.at(-1)).description).toContain("Took a while.");
     });
 
     test("other users still run out of time", async () => {
         await setup([], { ai: { timeLimit: 1 } });
 
         const recorder = createRecorder();
-        await getCommand(runtime, "a").handler(createAskContext("slow question", recorder));
+        const { msg } = createAskContext("slow question", recorder);
+        await expect(runtime.client.commandHandler.execute(msg)).resolves.toBe(true);
 
         expect(embedOf(recorder.sent.at(-1)).description).toContain("Ran out of time.");
     });

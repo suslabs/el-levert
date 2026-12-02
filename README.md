@@ -654,6 +654,7 @@ Usage:
 - Answers list the sources they used and a few follow-up questions. Click a number to ask that follow-up.
 - Reply to an answer without a command to keep the conversation going.
 - There's a cooldown on how often you can ask. Admins and the bot owner skip it.
+- The AI session uses `ai.timeLimit` for the overall answer deadline. With `ai.unlimitedTimeForAdmins` enabled, admins are exempt from that deadline.
 
 The assistant answers recipe and quest questions from the modpack set up for the server it's asked in (see `config/modpacks.json`). In servers without a pack, and in direct messages, it doesn't offer those lookups.
 

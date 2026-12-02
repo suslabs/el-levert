@@ -78,9 +78,9 @@ class CommandHandler extends MessageHandler {
     async _executeInvocation(msg, invocation, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const executeMain = async () => {
-            const command = invocation.command;
+        const { command } = invocation;
 
+        const executeMain = async () => {
             if (await this.checkRateLimit(msg)) {
                 return false;
             }
@@ -93,8 +93,10 @@ class CommandHandler extends MessageHandler {
             return true;
         };
 
+        const user = command.disableTimeout ? { id: msg.author.id, timeout: -1 } : msg.author.id;
+
         try {
-            return await this.userTracker.withUser(msg.author.id, executeMain);
+            return await this.userTracker.withUser(user, executeMain);
         } catch (err) {
             switch (err.name) {
                 case "HandlerError":
@@ -303,7 +305,9 @@ class CommandHandler extends MessageHandler {
     }
 
     async _runCommandWithTimeout(cmd, context, timeoutError) {
-        return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, this.globalTimeLimit, {
+        const timeout = cmd.disableTimeout ? -1 : this.globalTimeLimit;
+
+        return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, timeout, {
             timeoutControls: ({ clearTimer }) => context.setDisableTimeoutHook(clearTimer)
         });
     }

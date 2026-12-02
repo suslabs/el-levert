@@ -76,13 +76,7 @@ class AIReply {
             return await this.ctx.reply(this.view.renderCooldown(waitTime), { ephemeral: true });
         }
 
-        const unlimitedTime = isAdmin && aiManager.unlimitedTimeForAdmins;
-
-        if (unlimitedTime) {
-            this.ctx.disableTimeout();
-        }
-
-        const timeLimit = unlimitedTime ? -1 : aiManager.timeLimit;
+        const timeLimit = isAdmin && aiManager.unlimitedTimeForAdmins ? -1 : aiManager.timeLimit;
 
         let keepSession = false;
 
