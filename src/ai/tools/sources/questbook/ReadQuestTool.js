@@ -37,10 +37,10 @@ class ReadQuestTool extends QuestTool {
             throw new AIError("ids are required");
         }
 
-        const pack = session.modpack,
-            mode = pack.getMode(session.resolveExpert(args.expert));
+        const questbook = this.getSource(session),
+            mode = session.modpack.getMode(session.resolveExpert(args.expert));
 
-        return { quests: ids.map(id => this._formatQuest(pack.questbook, id, mode)) };
+        return { quests: ids.map(id => this._formatQuest(questbook, id, mode)) };
     }
 
     _formatQuest(questbook, id, mode) {

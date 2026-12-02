@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import DocsLibrary from "../../../src/sources/DocsLibrary.js";
+
 import AIEfforts from "../../../src/structures/ai/AIEfforts.js";
 
 import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
@@ -163,6 +165,18 @@ describe("AIManager", () => {
     });
 
     test("loads the highest priority source of each type and falls back when one fails", async () => {
+        class InlineDocs {
+            constructor(http, { name, sections }) {
+                this.http = http;
+                this.name = name;
+                this.sections = sections;
+            }
+
+            search(query, limit) {
+                return this.sections.filter(section => section.text.includes(query)).slice(0, limit);
+            }
+        }
+
         runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
 
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ai-docs-"));
@@ -174,36 +188,54 @@ describe("AIManager", () => {
             return filePath;
         };
 
-        const { default: AISourceRegistry } = await import("../../../src/ai/sources/AISourceRegistry.js");
-        const registry = new AISourceRegistry(runtime.client.aiManager.http, 1000);
+        const { sources } = runtime.client.knowledgeManager;
+        const { tools } = runtime.client.aiManager;
+        const section = { title: "Inline reference", text: "A custom backend result" };
 
         try {
-            await registry.load({
+            await expect(sources.load({ missing: { type: "wiki" } })).rejects.toThrow(
+                'Knowledge source "missing" must have a backend class'
+            );
+
+            await sources.load({
                 low: {
                     type: "scriptDocs",
+                    ref: DocsLibrary,
                     priority: 1,
                     options: { name: "low", files: [await file("a.md", "## A\na")] }
                 },
                 high: {
                     type: "scriptDocs",
+                    ref: InlineDocs,
                     priority: 5,
-                    options: { name: "high", files: [await file("b.md", "## B\nb")] }
+                    options: { name: "high", sections: [section] }
                 },
                 broken: {
                     type: "gameDocs",
+                    ref: DocsLibrary,
                     priority: 9,
                     options: { name: "broken", files: [path.join(dir, "missing.md")] }
                 },
                 backup: {
                     type: "gameDocs",
+                    ref: DocsLibrary,
                     priority: 2,
                     options: { name: "backup", files: [await file("c.md", "## C\nc")] }
                 }
             });
 
-            expect(registry.get("scriptDocs").name).toBe("high");
-            expect(registry.get("gameDocs").name).toBe("backup");
-            expect(registry.get("recipes")).toBeNull();
+            expect(sources.get("scriptDocs")).toBeInstanceOf(InlineDocs);
+            expect(sources.get("scriptDocs").http).toBe(sources.http);
+            expect(sources.get("gameDocs").name).toBe("backup");
+            expect(sources.get("wiki")).toBeNull();
+
+            const { default: AISession } = await import("../../../src/ai/AISession.js");
+            const session = new AISession({});
+
+            await expect(tools.execute("search_script_docs", { query: "custom" }, session)).resolves.toEqual({
+                query: "custom",
+                sections: [section]
+            });
         } finally {
             await fs.rm(dir, { recursive: true, force: true });
         }

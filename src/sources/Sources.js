@@ -1,10 +1,14 @@
 import { fileURLToPath } from "node:url";
 
-import AISourceTypes from "../structures/ai/AISourceTypes.js";
+import WikiClient from "./WikiClient.js";
+import DocsLibrary from "./DocsLibrary.js";
+
+import KnowledgeSourceTypes from "./KnowledgeSourceTypes.js";
 
 const Sources = Object.freeze({
     wikipedia: {
-        type: AISourceTypes.wiki,
+        type: KnowledgeSourceTypes.wiki,
+        ref: WikiClient,
         priority: 1,
         options: {
             name: "Wikipedia",
@@ -15,7 +19,8 @@ const Sources = Object.freeze({
     },
 
     gregtech: {
-        type: AISourceTypes.gameDocs,
+        type: KnowledgeSourceTypes.gameDocs,
+        ref: DocsLibrary,
         priority: 2,
         options: {
             name: "GregTech CEu reference",
@@ -24,7 +29,8 @@ const Sources = Object.freeze({
     },
 
     scriptDocs: {
-        type: AISourceTypes.scriptDocs,
+        type: KnowledgeSourceTypes.scriptDocs,
+        ref: DocsLibrary,
         priority: 1,
         options: {
             name: "script and CanvasKit docs",

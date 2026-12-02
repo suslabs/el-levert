@@ -36,10 +36,9 @@ class SearchQuestsTool extends QuestTool {
     execute(args, session) {
         const query = this.requireString(args, "query");
 
-        const pack = session.modpack,
-            questbook = pack.questbook;
+        const questbook = this.getSource(session);
 
-        const mode = pack.getMode(session.resolveExpert(args.expert)),
+        const mode = session.modpack.getMode(session.resolveExpert(args.expert)),
             limit = this.getLimit(args);
 
         const quests = questbook.search(query, mode, limit);

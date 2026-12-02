@@ -1,6 +1,8 @@
+import KnowledgeSourceRegistry from "../../sources/KnowledgeSourceRegistry.js";
 import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
 import Questbook from "../questbook/Questbook.js";
 
+import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
 import PackModes from "../PackModes.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -10,7 +12,7 @@ class Modpack {
         return Object.values(configs).some(data => typeof data[part] !== "undefined");
     }
 
-    constructor(name, data, http) {
+    constructor(name, data, http, timeout) {
         data = ObjectUtil.guaranteeObject(data);
 
         const title = data.title ?? name,
@@ -26,8 +28,28 @@ class Modpack {
         this.guilds = guilds;
         this.modes = modes;
 
-        this.recipes = typeof data.recipes === "undefined" ? null : new RecipeWorkerClient(http, data.recipes);
-        this.questbook = typeof data.questbook === "undefined" ? null : new Questbook(title, data.questbook);
+        this.sources = new KnowledgeSourceRegistry(http, timeout);
+        this._definitions = {};
+
+        if (typeof data.recipes !== "undefined") {
+            this._definitions[`${title} recipe worker`] = {
+                type: KnowledgeSourceTypes.recipes,
+                ref: RecipeWorkerClient,
+                options: data.recipes
+            };
+        }
+
+        if (typeof data.questbook !== "undefined") {
+            this._definitions[`${title} questbook`] = {
+                type: KnowledgeSourceTypes.questbook,
+                ref: Questbook,
+                options: { title, config: data.questbook }
+            };
+        }
+    }
+
+    async load() {
+        await this.sources.load(this._definitions);
     }
 
     get label() {

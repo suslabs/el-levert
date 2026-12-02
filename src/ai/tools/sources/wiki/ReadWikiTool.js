@@ -1,7 +1,7 @@
 import SourceTool from "../SourceTool.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
-import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
+import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
 
 import ToolParams from "../../../../util/ai/ToolParams.js";
 import AIUtil from "../../../../util/ai/AIUtil.js";
@@ -24,17 +24,19 @@ class ReadWikiTool extends SourceTool {
 
     static quick = true;
 
-    static sourceType = AISourceTypes.wiki;
+    static sourceType = KnowledgeSourceTypes.wiki;
 
     getStatus(args) {
-        return `Reading "${this.formatArg(args.title)}" on ${this.source.name}`;
+        return `Reading "${this.formatArg(args.title)}" on ${this.getSource().name}`;
     }
 
     async execute(args, session) {
-        const title = this.requireString(args, "title"),
-            language = this.source.getLanguage(args.language);
+        const title = this.requireString(args, "title");
 
-        const article = await this.source.read(title, { language, timeout: session.toolTimeout() });
+        const source = this.getSource(),
+            language = source.getLanguage(args.language);
+
+        const article = await source.read(title, { language, timeout: session.toolTimeout() });
         return { source: article.url, title: article.title, ...AIUtil.pageText(article.text, args) };
     }
 }

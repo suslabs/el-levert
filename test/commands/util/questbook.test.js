@@ -291,7 +291,7 @@ describe("questbook command", () => {
             modpacks: { pack: { title: "Pack", guilds: ["guild-1"], questbook: { normal: `${server.url}/ids.json` } } }
         });
 
-        const book = runtime.client.modpackManager.getForGuild("guild-1").questbook;
+        const book = runtime.client.modpackManager.getForGuild("guild-1").sources.get("questbook");
 
         expect(["1", "2", "3", "4"].map(id => book.get(id, "normal").title)).toEqual([
             "Quest 20",
@@ -420,7 +420,8 @@ describe("questbook command", () => {
             footer: { text: "Supersymmetry questbook" }
         });
 
-        const quest = runtime.client.modpackManager.getForGuild("guild-1").questbook.get("1", "normal");
+        const book = runtime.client.modpackManager.getForGuild("guild-1").sources.get("questbook");
+        const quest = book.get("1", "normal");
         expect(quest.tasks).toEqual(["retrieval: 1x gregtech:meta_item_1:173"]);
 
         await expect(renderCommandReply(runtime, command, "you know what")).resolves.toMatchObject({

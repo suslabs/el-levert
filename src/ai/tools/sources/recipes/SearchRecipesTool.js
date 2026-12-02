@@ -327,9 +327,10 @@ class SearchRecipesTool extends RecipeTool {
     }
 
     async _search(query, uses, session, expert) {
-        const pack = session.modpack;
+        const recipes = this.getSource(session),
+            mode = session.modpack.getMode(expert);
 
-        return await pack.recipes.search(query, pack.getMode(expert), {
+        return await recipes.search(query, mode, {
             uses,
             timeout: session.toolTimeout()
         });

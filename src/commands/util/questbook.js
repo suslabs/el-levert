@@ -2,6 +2,8 @@ import Modpack from "../../structures/modpack/Modpack.js";
 import QuestbookView from "../../structures/views/QuestbookView.js";
 import Paginator from "../../structures/components/Paginator.js";
 
+import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
+
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
@@ -35,17 +37,16 @@ class QuestbookCommand {
     };
 
     load() {
-        return Modpack.isConfigured(getClient().modpacks, "questbook");
+        return Modpack.isConfigured(getClient().modpacks, KnowledgeSourceTypes.questbook);
     }
 
     async handler(ctx) {
-        const pack = getClient().modpackManager.getForGuild(ctx.guildId);
+        const pack = getClient().modpackManager.getForGuild(ctx.guildId),
+            book = pack?.sources.get(KnowledgeSourceTypes.questbook) ?? null;
 
-        if (pack?.questbook == null) {
+        if (book === null) {
             return `${getEmoji("info")} A questbook isn't set up for this server.`;
         }
-
-        const book = pack.questbook;
 
         const query = (ctx.arg("query") ?? "").trim();
 

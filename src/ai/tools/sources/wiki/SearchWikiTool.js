@@ -2,7 +2,7 @@ import SourceTool from "../SourceTool.js";
 import ReadWikiTool from "./ReadWikiTool.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
-import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
+import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
 
 import { getClient } from "../../../../LevertClient.js";
 
@@ -28,7 +28,7 @@ class SearchWikiTool extends SourceTool {
 
     static quick = true;
 
-    static sourceType = AISourceTypes.wiki;
+    static sourceType = KnowledgeSourceTypes.wiki;
 
     static maxCalls = 3;
 
@@ -39,16 +39,18 @@ class SearchWikiTool extends SourceTool {
     static lookupSpec = Object.freeze({ order: 1 });
 
     getStatus(args) {
-        return `Searching ${this.source.name} for "${this.formatArg(args.query)}"`;
+        return `Searching ${this.getSource().name} for "${this.formatArg(args.query)}"`;
     }
 
     async execute(args, session) {
         const query = this.requireString(args, "query");
 
-        const language = this.source.getLanguage(args.language),
+        const source = this.getSource();
+
+        const language = source.getLanguage(args.language),
             limit = this.getLimit(args);
 
-        const results = await this.source.search(query, { language, limit, timeout: session.toolTimeout() });
+        const results = await source.search(query, { language, limit, timeout: session.toolTimeout() });
         return { query, language, results };
     }
 

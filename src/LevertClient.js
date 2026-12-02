@@ -584,6 +584,19 @@ class LevertClient extends DiscordClient {
     }
 
     async _loadManagers() {
+        let knowledge = false;
+
+        if (this.config.enableAI) {
+            const ai = this.config.ai;
+
+            const http = {
+                allowLocalhostRequests: ai.allowLocalhostRequests,
+                maxDownloadSize: ai.maxDownloadSize
+            };
+
+            knowledge = [true, { timeout: ai.requestTimeout, http }];
+        }
+
         await this.loadComponents("managers", Managers, {
             tagManager: [],
             permManager: [this.config.enablePermissions],
@@ -605,6 +618,7 @@ class LevertClient extends DiscordClient {
                     }
                 ]
             },
+            knowledgeManager: knowledge,
             modpackManager: {
                 enabled: !Util.empty(Object.keys(this.modpacks)),
                 args: [true, this.modpacks]

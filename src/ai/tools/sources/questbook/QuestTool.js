@@ -1,9 +1,9 @@
-import AITool from "../../AITool.js";
+import ModpackSourceTool from "../ModpackSourceTool.js";
 
-class QuestTool extends AITool {
-    isAvailable(session) {
-        return session.modpack?.questbook != null;
-    }
+import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
+
+class QuestTool extends ModpackSourceTool {
+    static sourceType = KnowledgeSourceTypes.questbook;
 
     formatSource(quest) {
         return `Quest "${quest.title}"`;

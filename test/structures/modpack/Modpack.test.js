@@ -2,8 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import Modpack from "../../../src/structures/modpack/Modpack.js";
 import RecipeWorkerClient from "../../../src/sources/RecipeWorkerClient.js";
-import Questbook from "../../../src/structures/questbook/Questbook.js";
-import BetterQuestingSource from "../../../src/sources/questbook/BetterQuestingSource.js";
 
 import PackModes from "../../../src/structures/PackModes.js";
 
@@ -24,21 +22,18 @@ describe("Modpack", () => {
         expect(new Modpack("bare", {}, http).title).toBe("bare");
     });
 
-    test("only creates the recipe source and questbook it is configured with", () => {
-        const questbook = { normal: "x" };
-
-        const full = new Modpack("nfu", { title: "Test Pack", recipes, questbook }, http),
+    test("only registers configured sources in each pack", async () => {
+        const full = new Modpack("nfu", { title: "Test Pack", recipes }, http),
             empty = new Modpack("nfu", { title: "Test Pack" }, http);
 
-        expect(full.recipes).toBeInstanceOf(RecipeWorkerClient);
-        expect(full.recipes.http).toBe(http);
-        expect(full.questbook).toBeInstanceOf(Questbook);
-        expect(full.questbook.title).toBe("Test Pack");
-        expect(full.questbook.source).toBeInstanceOf(BetterQuestingSource);
-        expect(full.questbook.source.urls).toEqual({ normal: "x" });
+        await full.load();
+        await empty.load();
 
-        expect(empty.recipes).toBeNull();
-        expect(empty.questbook).toBeNull();
+        expect(full.sources.get("recipes")).toBeInstanceOf(RecipeWorkerClient);
+        expect(full.sources.get("recipes").http).toBe(http);
+        expect(full.sources.get("questbook")).toBeNull();
+        expect(empty.sources.get("recipes")).toBeNull();
+        expect(empty.sources.get("questbook")).toBeNull();
     });
 
     test("resolves the requested mode and ignores expert mode in packs without it", () => {
@@ -61,9 +56,10 @@ describe("Modpack", () => {
         expect(Modpack.isConfigured({}, "recipes")).toBe(false);
     });
 
-    test("builds the worker's item page link", () => {
+    test("builds the worker's item page link", async () => {
         const pack = new Modpack("nfu", { title: "Test Pack", recipes }, http);
-        expect(pack.recipes.getItemUrl("gregtech:meta_ingot@324")).toBe(
+        await pack.load();
+        expect(pack.sources.get("recipes").getItemUrl("gregtech:meta_ingot@324")).toBe(
             "https://worker.example/?item=gregtech%3Ameta_ingot%40324"
         );
     });

@@ -99,7 +99,7 @@ describe("ModpackManager", () => {
             }
         });
 
-        const book = manager.getForGuild("guild-1").questbook;
+        const book = manager.getForGuild("guild-1").sources.get("questbook");
 
         expect(book.get("1", "normal").title).toBe("Iron Age");
         expect(book.get("1", "expert").title).toBe("Iron Age");
@@ -138,14 +138,10 @@ describe("ModpackManager", () => {
             }
         });
 
-        expect(manager.getForGuild("guild-1").questbook).toBeNull();
+        expect(manager.getForGuild("guild-1").sources.get("questbook")).toBeNull();
         expect(server.state.requests.map(request => request.pathname)).toEqual([treePath]);
         expect(error).toHaveBeenCalledWith(
-            "Couldn't load the Test Pack questbook:",
-            expect.objectContaining({
-                name: "ModpackError",
-                message: "Incomplete questbook file listing for owner/pack"
-            })
+            "Couldn't load the Test Pack questbook (ModpackError: Incomplete questbook file listing for owner/pack)."
         );
     });
 
@@ -170,9 +166,9 @@ describe("ModpackManager", () => {
 
         const pack = manager.getForGuild("guild-1");
 
-        expect(pack.questbook).toBeNull();
-        expect(pack.recipes).not.toBeNull();
+        expect(pack.sources.get("questbook")).toBeNull();
+        expect(pack.sources.get("recipes")).not.toBeNull();
         expect(server.state.requests).toHaveLength(failure.attempts);
-        expect(error).toHaveBeenCalledWith("Couldn't load the Test Pack questbook:", expect.any(Error));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining("Couldn't load the Test Pack questbook"));
     });
 });

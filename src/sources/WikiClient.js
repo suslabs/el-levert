@@ -4,7 +4,7 @@ import ObjectUtil from "../util/ObjectUtil.js";
 import HTMLUtil from "../util/misc/HTMLUtil.js";
 import HTTPUtil from "../util/vm/HTTPUtil.js";
 
-import AIError from "../errors/AIError.js";
+import KnowledgeSourceError from "../errors/KnowledgeSourceError.js";
 
 class WikiClient {
     static apiPath = "w/api.php";
@@ -30,7 +30,7 @@ class WikiClient {
         const lang = String(language ?? this.language).toLowerCase();
 
         if (!WikiClient._languageRegex.test(lang)) {
-            throw new AIError(`Invalid ${this.name} language "${lang}"`);
+            throw new KnowledgeSourceError(`Invalid ${this.name} language "${lang}"`);
         }
 
         return lang;
@@ -88,7 +88,7 @@ class WikiClient {
         const page = Util.first(Object.values(data.pages ?? {}));
 
         if (typeof page === "undefined" || typeof page.missing !== "undefined") {
-            throw new AIError(`${this.name} article not found`);
+            throw new KnowledgeSourceError(`${this.name} article not found`);
         }
 
         return {

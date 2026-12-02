@@ -3,6 +3,8 @@ import ListDetail from "../../structures/views/ListDetail.js";
 import Paginator from "../../structures/components/Paginator.js";
 import RecipeView from "../../structures/views/RecipeView.js";
 
+import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
+
 import { getClient, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
@@ -70,13 +72,14 @@ class RecipeCommand {
     };
 
     load() {
-        return Modpack.isConfigured(getClient().modpacks, "recipes");
+        return Modpack.isConfigured(getClient().modpacks, KnowledgeSourceTypes.recipes);
     }
 
     async handler(ctx) {
-        const pack = getClient().modpackManager.getForGuild(ctx.guildId);
+        const pack = getClient().modpackManager.getForGuild(ctx.guildId),
+            recipes = pack?.sources.get(KnowledgeSourceTypes.recipes) ?? null;
 
-        if (pack?.recipes == null) {
+        if (recipes === null) {
             return RecipeView.notice(`${getEmoji("info")} Recipes aren't set up for this server.`);
         }
 
@@ -89,12 +92,12 @@ class RecipeCommand {
         try {
             const mode = pack.getMode(args.expert);
 
-            const data = await pack.recipes.search(args.query, mode, {
+            const data = await recipes.search(args.query, mode, {
                 uses: args.uses,
                 timeout: RecipeCommand.searchTimeout
             });
 
-            return await new RecipeView(pack, data, { ...args, mode }).reply(ctx);
+            return await new RecipeView(pack, recipes, data, { ...args, mode }).reply(ctx);
         } catch (err) {
             if (!(err instanceof ModpackError)) {
                 throw err;

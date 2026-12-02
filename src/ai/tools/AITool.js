@@ -18,6 +18,7 @@ class AITool {
         "UtilError",
         "TagError",
         "VMError",
+        "KnowledgeSourceError",
         "ModpackError",
         "OCError",
         "AxiosError"

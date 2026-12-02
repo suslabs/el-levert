@@ -1391,18 +1391,25 @@ describe("a command", () => {
 
         const manager = runtime.client.aiManager;
 
-        manager.sources.sources.set("wiki", {
-            name: "Wikipedia",
-            search: async query => {
+        class Wiki {
+            name = "Wikipedia";
+
+            async search(query) {
                 lookups.wiki.push(query);
                 return [{ title: "Tung Tung Tung Sahur", url: "https://en.wikipedia.org/wiki/Tung", snippet: "" }];
-            },
-            read: async title => {
+            }
+
+            async read(title) {
                 lookups.read.push(title);
                 return { title, url: "https://en.wikipedia.org/wiki/Tung", text: "An Italian brainrot meme." };
-            },
-            getLanguage: language => language ?? "en"
-        });
+            }
+
+            getLanguage(language) {
+                return language ?? "en";
+            }
+        }
+
+        await runtime.client.knowledgeManager.sources.load({ wikipedia: { type: "wiki", ref: Wiki } });
 
         vi.spyOn(manager.webSearcher, "search").mockImplementation(async query => {
             lookups.web.push(query);

@@ -83,7 +83,7 @@ class RecipeView {
         );
     }
 
-    constructor(pack, data, options) {
+    constructor(pack, recipes, data, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const query = options.query ?? "",
@@ -95,7 +95,7 @@ class RecipeView {
         const mode = options.mode ?? PackModes.normal,
             light = options.light ?? false;
 
-        this.pack = pack;
+        this.recipes = recipes;
         this.data = data;
         this.query = query;
         this.number = number;
@@ -292,7 +292,7 @@ class RecipeView {
         try {
             const idx = this.uses ? 0 : (entry.idx ?? number - 1);
 
-            return await this.pack.recipes.renderCard(entry.itemId ?? itemId, idx, this.mode, {
+            return await this.recipes.renderCard(entry.itemId ?? itemId, idx, this.mode, {
                 theme: this.theme,
                 machine: entry.idx == null ? this.data.machineFilter : null,
                 use: this.uses ? entry : null
@@ -320,7 +320,7 @@ class RecipeView {
         let description = `${name}${separator}${this._describeEntry(entry)}\n${position}`;
 
         if (url === null && !this.uses) {
-            const link = hideLinkEmbed(this.pack.recipes.getItemUrl(item.id));
+            const link = hideLinkEmbed(this.recipes.getItemUrl(item.id));
             description += `\n:link: ${link}`;
         }
 

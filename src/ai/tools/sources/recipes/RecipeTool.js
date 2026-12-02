@@ -1,9 +1,9 @@
-import AITool from "../../AITool.js";
+import ModpackSourceTool from "../ModpackSourceTool.js";
 
-class RecipeTool extends AITool {
-    isAvailable(session) {
-        return session.modpack?.recipes != null;
-    }
+import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
+
+class RecipeTool extends ModpackSourceTool {
+    static sourceType = KnowledgeSourceTypes.recipes;
 }
 
 export default RecipeTool;

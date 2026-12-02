@@ -5,8 +5,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import AIPromptGuard from "../../src/ai/AIPromptGuard.js";
 import AIRequest from "../../src/structures/ai/AIRequest.js";
-import QuestbookParser from "../../src/parsers/questbook/QuestbookParser.js";
-import Questbook from "../../src/structures/questbook/Questbook.js";
 
 import {
     cleanupRuntime,
@@ -15,12 +13,15 @@ import {
     createDiscordCommandContext,
     getCommand
 } from "../helpers/commandHarness.js";
+import createHttpStubServer from "../helpers/httpStubServer.js";
 
-let runtime;
+let runtime, server;
 
 afterEach(async () => {
     await cleanupRuntime(runtime);
+    await server?.close();
     runtime = null;
+    server = null;
 });
 
 const call = (name, args) => ({ functionCall: { name, args } });
@@ -74,10 +75,8 @@ function createGuildRequest(guild) {
     return new AIRequest({ author: { id: "reader", username: "Reader" }, channel: { id: "test-channel" }, guild });
 }
 
-function loadQuest() {
-    const book = new Questbook("Test Pack", {});
-
-    const parsed = QuestbookParser.parse({
+async function loadQuest() {
+    const raw = {
         "questDatabase:9": {
             "0:10": {
                 "questID:3": 1,
@@ -91,10 +90,19 @@ function loadQuest() {
                 "quests:9": { "0:10": { "id:3": 1 } }
             }
         }
-    });
+    };
 
-    book.load("normal", parsed);
-    runtime.client.modpackManager.getForGuild("guild-1").questbook = book;
+    server = await createHttpStubServer({ "/quests.json": () => ({ json: raw }) });
+    const { default: Questbook } = await import("../../src/structures/questbook/Questbook.js");
+    const pack = runtime.client.modpackManager.getForGuild("guild-1");
+
+    await pack.sources.load({
+        questbook: {
+            type: "questbook",
+            ref: Questbook,
+            options: { title: pack.title, config: { normal: `${server.url}/quests.json` } }
+        }
+    });
 }
 
 const toolNames = body => body.tools[0].functionDeclarations.map(tool => tool.name);
@@ -117,7 +125,7 @@ describe("AISession tool requests", () => {
             },
             turns
         );
-        loadQuest();
+        await loadQuest();
 
         const progress = [];
         const result = await ask("Use only the QB to tell me what Steel Age asks for", {
@@ -208,7 +216,7 @@ describe("AISession tool requests", () => {
     test("offers the questbook and other enabled tools through %a for an ordinary progression question", async () => {
         const turns = [[call("search_quests", { query: "Steel Age" })], [text("Steel Age asks for steel.")]];
         const { requests } = await setup({ effort: "research", lookup: "" }, turns, true);
-        loadQuest();
+        await loadQuest();
 
         const command = getCommand(runtime, "a");
         const ctx = createDiscordCommandContext(command, "What's next after iron?", {
@@ -251,7 +259,7 @@ describe("AISession tool requests", () => {
             [text("No questbook here.")],
             [text("No questbook here either.")]
         ]);
-        loadQuest();
+        await loadQuest();
 
         for (const guild of [{ id: "guild-2" }, null]) {
             await manager.ask("What's next after iron?", createGuildRequest(guild));

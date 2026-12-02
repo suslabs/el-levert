@@ -10,6 +10,7 @@ describe("managers index", () => {
             "commandManager",
             "gatewayManager",
             "inputManager",
+            "knowledgeManager",
             "modpackManager",
             "permManager",
             "reminderManager",

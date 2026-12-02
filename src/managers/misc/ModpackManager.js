@@ -3,8 +3,6 @@ import axios from "axios";
 import Manager from "../Manager.js";
 import Modpack from "../../structures/modpack/Modpack.js";
 
-import { getLogger } from "../../LevertClient.js";
-
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
@@ -25,13 +23,10 @@ class ModpackManager extends Manager {
 
     async load() {
         for (const [name, data] of Object.entries(this.configs)) {
-            const pack = new Modpack(name.toLowerCase(), data, axios);
+            const pack = new Modpack(name.toLowerCase(), data, axios, ModpackManager.requestTimeout);
 
             this._addGuilds(pack);
-
-            if (pack.questbook !== null) {
-                await this._loadQuestbook(pack);
-            }
+            await pack.load();
         }
     }
 
@@ -48,22 +43,6 @@ class ModpackManager extends Manager {
             }
 
             this.guilds.set(id, pack);
-        }
-    }
-
-    async _loadQuestbook(pack) {
-        const book = pack.questbook;
-
-        try {
-            const books = await book.source.fetch(axios, ModpackManager.requestTimeout);
-
-            for (const [mode, parsed] of books) {
-                const count = book.load(mode, parsed);
-                getLogger().info(`Loaded ${count} ${mode} quests for the ${pack.title} questbook.`);
-            }
-        } catch (err) {
-            getLogger().error(`Couldn't load the ${pack.title} questbook:`, err);
-            pack.questbook = null;
         }
     }
 }

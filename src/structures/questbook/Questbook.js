@@ -2,6 +2,8 @@ import QuestbookParser from "../../parsers/questbook/QuestbookParser.js";
 import BetterQuestingSource from "../../sources/questbook/BetterQuestingSource.js";
 import BetterQuestingFolderSource from "../../sources/questbook/BetterQuestingFolderSource.js";
 
+import { getLogger } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -26,18 +28,26 @@ class Questbook {
     static fuzzyRank = 3;
     static minCoverage = 0.5;
 
-    constructor(title, config) {
-        this.title = title;
-        this.source = Questbook._createSource(ObjectUtil.guaranteeObject(config));
+    constructor(http, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        this.http = http;
+        this.title = options.title;
+        this.source = Questbook._createSource(options.config);
 
         this.books = new Map();
     }
 
-    load(mode, parsed) {
-        const quests = Questbook._createQuests(parsed);
+    async load(timeout) {
+        const books = await this.source.fetch(this.http, timeout);
 
-        this.books.set(mode, Questbook._createBook(quests, parsed.packVersion));
-        return quests.length;
+        for (const [mode, parsed] of books) {
+            const quests = Questbook._createQuests(parsed),
+                book = Questbook._createBook(quests, parsed.packVersion);
+
+            this.books.set(mode, book);
+            getLogger().info(`Loaded ${quests.length} ${mode} quests for the ${this.title} questbook.`);
+        }
     }
 
     getVersion(mode) {

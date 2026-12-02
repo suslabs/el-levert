@@ -231,13 +231,17 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
                     }
                 ]
             },
+            knowledgeManager: {
+                enabled: config.enableAI,
+                args: [true, { definitions: {} }]
+            },
             modpackManager: {
                 enabled: !Util.empty(Object.keys(client.modpacks)),
                 args: [true, client.modpacks]
             },
             aiManager: {
                 enabled: config.enableAI,
-                args: [true, Managers.aiManager.getKeys(auth), {}]
+                args: [true, Managers.aiManager.getKeys(auth)]
             }
         },
         {

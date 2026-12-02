@@ -9,8 +9,6 @@ import AITriage from "../../ai/AITriage.js";
 import WebSearcher from "../../ai/search/WebSearcher.js";
 import PageReader from "../../ai/search/PageReader.js";
 import { loadStealthBrowser } from "../../ai/browser/index.js";
-import AISourceRegistry from "../../ai/sources/AISourceRegistry.js";
-import Sources from "../../sources/Sources.js";
 import PromptLoader from "../../loaders/ai/PromptLoader.js";
 
 import { getConfig, getLogger } from "../../LevertClient.js";
@@ -49,10 +47,9 @@ class AIManager extends Manager {
         );
     }
 
-    constructor(enabled, keys, sources = Sources) {
+    constructor(enabled, keys) {
         super(enabled);
 
-        this.sourceDefinitions = sources;
         this.keys = ObjectUtil.guaranteeObject(keys);
     }
 
@@ -121,9 +118,6 @@ class AIManager extends Manager {
         this.browser = await AIManager._loadBrowser(aiConfig.allowLocalhostRequests);
         this.pageReader = new PageReader(this.http, this.browser);
         this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
-
-        this.sources = new AISourceRegistry(this.http, aiConfig.requestTimeout);
-        await this.sources.load(this.sourceDefinitions);
 
         this.tools = new AIToolRegistry();
         await this.tools.load(this);

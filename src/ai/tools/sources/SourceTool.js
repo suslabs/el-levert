@@ -1,6 +1,6 @@
 import AITool from "../AITool.js";
 
-import AISourceTypes from "../../../structures/ai/AISourceTypes.js";
+import KnowledgeSourceTypes from "../../../sources/KnowledgeSourceTypes.js";
 
 import { getClient } from "../../../LevertClient.js";
 
@@ -12,17 +12,17 @@ class SourceTool extends AITool {
     constructor() {
         super();
 
-        if (!AISourceTypes.has(this.constructor.sourceType)) {
+        if (!KnowledgeSourceTypes.has(this.constructor.sourceType)) {
             throw new AIError("Source tool must have a valid source type");
         }
     }
 
-    get source() {
-        return getClient().aiManager.sources.get(this.constructor.sourceType);
+    getSource() {
+        return getClient().knowledgeManager.sources.get(this.constructor.sourceType);
     }
 
-    isAvailable() {
-        return this.source !== null;
+    isAvailable(session) {
+        return this.getSource(session) !== null;
     }
 }
 

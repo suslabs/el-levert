@@ -1,7 +1,7 @@
 import DocsTool from "./DocsTool.js";
 
 import AIPhases from "../../../../structures/ai/AIPhases.js";
-import AISourceTypes from "../../../../structures/ai/AISourceTypes.js";
+import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
 
 import ToolParams from "../../../../util/ai/ToolParams.js";
 
@@ -21,7 +21,7 @@ class SearchScriptDocsTool extends DocsTool {
         )
     };
 
-    static sourceType = AISourceTypes.scriptDocs;
+    static sourceType = KnowledgeSourceTypes.scriptDocs;
 }
 
 export default SearchScriptDocsTool;

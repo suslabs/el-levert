@@ -11,12 +11,12 @@ class DocsTool extends SourceTool {
     static sectionLength = 3000;
 
     getStatus(args) {
-        return `Searching the ${this.source.name} for "${this.formatArg(args.query)}"`;
+        return `Searching the ${this.getSource().name} for "${this.formatArg(args.query)}"`;
     }
 
     execute(args) {
         const query = this.requireString(args, "query"),
-            sections = this.source.search(query, this.getLimit(args));
+            sections = this.getSource().search(query, this.getLimit(args));
 
         return {
             query,
