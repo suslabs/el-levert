@@ -6,6 +6,7 @@ import LengthTypes from "../../src/util/LengthTypes.js";
 describe("ArrayUtil", () => {
     test("supports array creation, aggregation, sorting, and grouping", () => {
         expect(ArrayUtil.withLength(3, i => i * 2)).toEqual([0, 2, 4]);
+        expect(ArrayUtil.withLength(3, "x")).toEqual(["x", "x", "x"]);
         expect(ArrayUtil.guaranteeArray("x")).toEqual(["x"]);
         expect(ArrayUtil.guaranteeArray(["x"], 3)).toEqual(["x", undefined, undefined]);
         expect(ArrayUtil.guaranteeArray(null, null, true)).toEqual([]);
@@ -161,5 +162,45 @@ describe("ArrayUtil", () => {
         expect(ArrayUtil.compact(["a", null, "", 0, "b", false, undefined])).toEqual(["a", "b"]);
         expect(ArrayUtil.compact(null)).toEqual([]);
         expect(ArrayUtil.compact("only")).toEqual(["only"]);
+    });
+
+    test("mapBatch filters items, skips batch calls when empty, and scatters sync or async results", async () => {
+        expect(
+            ArrayUtil.mapBatch(
+                [],
+                () => true,
+                () => [],
+                false
+            )
+        ).toEqual([]);
+
+        let batchCalls = 0;
+        const skippedSync = ArrayUtil.mapBatch(
+            ["skip-a", "skip-b"],
+            () => false,
+            () => {
+                batchCalls++;
+                return [];
+            },
+            item => `${item}!`
+        );
+        expect(skippedSync).toEqual(["skip-a!", "skip-b!"]);
+        expect(batchCalls).toBe(0);
+
+        const syncOut = ArrayUtil.mapBatch(
+            ["owner", "u1", "u2"],
+            item => item !== "owner",
+            items => items.map(item => item === "u1"),
+            false
+        );
+        expect(syncOut).toEqual([false, true, false]);
+
+        const asyncOut = await ArrayUtil.mapBatch(
+            ["echo", "real-a", "real-b"],
+            item => item !== "echo",
+            async items => items.map(item => item === "real-b"),
+            true
+        );
+        expect(asyncOut).toEqual([true, false, true]);
     });
 });

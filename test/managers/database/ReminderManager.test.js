@@ -111,10 +111,7 @@ describe("ReminderManager", () => {
 
         expect(await manager.remove("nobody", 0, false)).toBeNull();
 
-        ReminderManager.areWeChecking = true;
-        const debugSpy = vi.spyOn(runtime.client.logger, "debug").mockImplementation(() => runtime.client.logger);
-        await manager._sendReminders();
-        expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining("No reminders"));
+        await expect(manager._sendReminders()).resolves.toBeUndefined();
 
         await manager.add("u7", now - 10, "due", false);
         const sendSpy = vi.fn(defaultReplyValue);

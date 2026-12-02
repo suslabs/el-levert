@@ -223,26 +223,12 @@ class PermissionManager extends DBManager {
         }
 
         if (Array.isArray(id)) {
-            const out = Array(id.length).fill(false),
-                checkIds = [],
-                checkIndexes = [];
-
-            for (const [idx, userId] of id.entries()) {
-                if (userId === this.owner.user) {
-                    continue;
-                }
-
-                checkIds.push(userId);
-                checkIndexes.push(idx);
-            }
-
-            const exists = await this.perm_db.userExists(checkIds);
-
-            for (const [idx, existsIndex] of checkIndexes.entries()) {
-                out[existsIndex] = exists[idx];
-            }
-
-            return out;
+            return await ArrayUtil.mapBatch(
+                id,
+                userId => userId !== this.owner.user,
+                ids => this.perm_db.userExists(ids),
+                false
+            );
         }
 
         if (id === this.owner.user) {
@@ -329,26 +315,12 @@ class PermissionManager extends DBManager {
                 name = name.map(groupName => this.checkName(groupName));
             }
 
-            const out = Array(name.length).fill(false),
-                checkNames = [],
-                checkIndexes = [];
-
-            for (const [idx, groupName] of name.entries()) {
-                if (groupName === OwnerGroup.name) {
-                    continue;
-                }
-
-                checkNames.push(groupName);
-                checkIndexes.push(idx);
-            }
-
-            const exists = await this.perm_db.groupExists(checkNames);
-
-            for (const [idx, existsIndex] of checkIndexes.entries()) {
-                out[existsIndex] = exists[idx];
-            }
-
-            return out;
+            return await ArrayUtil.mapBatch(
+                name,
+                groupName => groupName !== OwnerGroup.name,
+                names => this.perm_db.groupExists(names),
+                false
+            );
         } else if (validate) {
             name = this.checkName(name);
         }
@@ -362,20 +334,12 @@ class PermissionManager extends DBManager {
 
     async add(group, id, validate = false, options) {
         options = ObjectUtil.guaranteeObject(options);
-        group = Group.from(group, true);
-
-        if (group === null) {
-            throw new PermissionError("Group doesn't exist");
-        } else if (group.name === OwnerGroup.name) {
-            throw new PermissionError(`Can't add a user to the "${OwnerGroup.name}" group`, group.name);
-        } else if (validate) {
-            this.checkName(group.name);
-        }
+        group = this._resolveEditableGroup(group, `Can't add a user to the "${OwnerGroup.name}" group`, validate);
 
         const user = new User({ user: id });
 
         await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._requireStoredGroup(tx, group.name),
+            const current = await PermissionManager._requireStoredGroup(tx, group.name),
                 res = await tx.add(current, user);
 
             if (res.changes > 0) {
@@ -389,21 +353,14 @@ class PermissionManager extends DBManager {
 
     async remove(group, id, validate = false, options) {
         options = ObjectUtil.guaranteeObject(options);
-        group = Group.from(group, true);
-
-        if (group === null) {
-            throw new PermissionError("Group doesn't exist");
-        } else if (group.name === OwnerGroup.name) {
-            throw new PermissionError(`Can't remove a user from the "${OwnerGroup.name}" group`, group.name);
-        } else if (validate) {
-            this.checkName(group.name);
-        }
+        group = this._resolveEditableGroup(group, `Can't remove a user from the "${OwnerGroup.name}" group`, validate);
 
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._requireStoredGroup(tx, group.name),
-                res = await tx.remove(current, user),
+            const current = await PermissionManager._requireStoredGroup(tx, group.name);
+
+            const res = await tx.remove(current, user),
                 removed = res.changes > 0;
 
             if (removed) {
@@ -430,8 +387,9 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const groups = await tx.fetchUsersByUser(user.user),
-                res = await tx.removeAll(user),
+            const groups = await tx.fetchUsersByUser(user.user);
+
+            const res = await tx.removeAll(user),
                 removed = res.changes > 0;
 
             if (removed) {
@@ -489,23 +447,16 @@ class PermissionManager extends DBManager {
 
     async removeGroup(group, validate = false, options) {
         options = ObjectUtil.guaranteeObject(options);
-        group = Group.from(group, true);
-
-        if (group === null) {
-            throw new PermissionError("Group doesn't exist");
-        } else if (group.name === OwnerGroup.name) {
-            throw new PermissionError(`Can't remove the "${OwnerGroup.name}" group`, group.name);
-        } else if (validate) {
-            this.checkName(group.name);
-        }
+        group = this._resolveEditableGroup(group, `Can't remove the "${OwnerGroup.name}" group`, validate);
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._requireStoredGroup(tx, group.name);
+            const current = await PermissionManager._requireStoredGroup(tx, group.name);
 
             const revisions = this._revisionOptions(options);
 
             await this._writeGroup(current, null, tx, revisions);
             await this.revisions.recordGroupDelete(current, tx, revisions);
+
             return current;
         });
 
@@ -515,13 +466,7 @@ class PermissionManager extends DBManager {
 
     async updateGroup(group, newName, newLevel, validate, options) {
         options = ObjectUtil.guaranteeObject(options);
-        group = Group.from(group, true);
-
-        if (group === null) {
-            throw new PermissionError("Group doesn't exist");
-        } else if (group.name === OwnerGroup.name) {
-            throw new PermissionError(`Can't update the "${OwnerGroup.name}" group`, group.name);
-        }
+        group = this._resolveEditableGroup(group, `Can't update the "${OwnerGroup.name}" group`);
 
         validate = ObjectUtil.getBooleanOptions(validate, false, {
             validateProvided: false,
@@ -555,7 +500,7 @@ class PermissionManager extends DBManager {
         }
 
         const updated = await this.perm_db.transactionImmediate(async tx => {
-            const current = await this._requireStoredGroup(tx, group.name);
+            const current = await PermissionManager._requireStoredGroup(tx, group.name);
 
             if (newName !== null && newName === current.name) {
                 throw new PermissionError("Can't update group with the same name", current.name);
@@ -577,6 +522,7 @@ class PermissionManager extends DBManager {
 
             await this._writeGroup(current, next, tx, revisions);
             await this.revisions.recordGroupUpdate(current, next, tx, revisions);
+
             return next;
         });
 
@@ -753,7 +699,7 @@ class PermissionManager extends DBManager {
             await this.revisions.recordRevert(
                 target,
                 subject,
-                restored === null ? null : restored.getData(),
+                restored?.getData() ?? null,
                 changed,
                 tx,
                 this._revisionOptions({
@@ -770,6 +716,30 @@ class PermissionManager extends DBManager {
 
     static _groupNameRegex = /^[A-Za-z0-9\-_]+$/;
 
+    static async _requireStoredGroup(tx, name) {
+        const group = await tx.fetchGroup(name);
+
+        if (group === null) {
+            throw new PermissionError("Group doesn't exist", name);
+        }
+
+        return group;
+    }
+
+    _resolveEditableGroup(group, ownerErrorMsg, validate = false) {
+        group = Group.from(group, true);
+
+        if (group === null) {
+            throw new PermissionError("Group doesn't exist");
+        } else if (group.name === OwnerGroup.name) {
+            throw new PermissionError(ownerErrorMsg, group.name);
+        } else if (validate) {
+            this.checkName(group.name);
+        }
+
+        return group;
+    }
+
     _revisionOptions(options) {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -779,16 +749,6 @@ class PermissionManager extends DBManager {
             restores: options.restores,
             reason: options.reason
         });
-    }
-
-    async _requireStoredGroup(tx, name) {
-        const group = await tx.fetchGroup(name);
-
-        if (group === null) {
-            throw new PermissionError("Group doesn't exist", name);
-        }
-
-        return group;
     }
 
     async _writeGroup(before, after, tx, options) {

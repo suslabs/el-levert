@@ -7,7 +7,8 @@ import LengthTypes from "./LengthTypes.js";
 
 const ArrayUtil = Object.freeze({
     withLength: (length, callback) => {
-        return Array.from({ length }, (_, i) => callback(i));
+        const getValue = ArrayUtil._fallbackFunc(callback);
+        return Array.from({ length }, (_, i) => getValue(i));
     },
 
     guaranteeArray: (obj, length, nullEmpty = false) => {
@@ -23,6 +24,39 @@ const ArrayUtil = Object.freeze({
     },
 
     compact: array => ArrayUtil.guaranteeArray(array, null, true).filter(Boolean),
+
+    mapBatch: (array, shouldMap, mapBatch, fallback) => {
+        if (Util.empty(array)) {
+            return [];
+        }
+
+        const getFallback = ArrayUtil._fallbackFunc(fallback);
+
+        const out = Array(array.length),
+            targets = [],
+            indexes = [];
+
+        for (const [i, item] of array.entries()) {
+            if (shouldMap(item, i)) {
+                targets.push(item);
+                indexes.push(i);
+            } else {
+                out[i] = getFallback(item, i);
+            }
+        }
+
+        if (Util.empty(targets)) {
+            return out;
+        }
+
+        return Util.maybeAsyncThen(mapBatch(targets), mapped => {
+            for (const [i, outIdx] of indexes.entries()) {
+                out[outIdx] = mapped[i];
+            }
+
+            return out;
+        });
+    },
 
     guaranteeSet: obj => {
         if (obj instanceof Set) {
@@ -409,6 +443,9 @@ const ArrayUtil = Object.freeze({
             default:
                 return val => val;
         }
+    },
+    _fallbackFunc: fallback => {
+        return typeof fallback === "function" ? fallback : () => fallback;
     }
 });
 

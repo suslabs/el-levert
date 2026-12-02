@@ -143,12 +143,12 @@ class TagManager extends DBManager {
                 name = name.map(tagName => this.checkName(tagName));
             }
 
-            if (Util.empty(name)) {
-                return [];
-            }
-
-            const dbExists = await this.tag_db.exists(name);
-            return name.map((tagName, i) => FakeTagRegistry.has(tagName) || dbExists[i]);
+            return await ArrayUtil.mapBatch(
+                name,
+                tagName => !FakeTagRegistry.has(tagName),
+                names => this.tag_db.exists(names),
+                true
+            );
         } else if (validate) {
             name = this.checkName(name);
         }
@@ -162,7 +162,7 @@ class TagManager extends DBManager {
 
     async fetch(name, validate = false) {
         if (validate) {
-            this.checkName(name);
+            name = this.checkName(name);
         }
 
         if (FakeTagRegistry.has(name)) {
@@ -499,8 +499,9 @@ class TagManager extends DBManager {
     }
 
     async delete(tag, validate = false, options) {
-        const name = this._resolveTagName(tag, validate),
-            deleted = await this._mutateTag(name, () => null, options);
+        const name = this._resolveTagName(tag, validate);
+
+        const deleted = await this._mutateTag(name, () => null, options);
 
         getLogger().info(`Deleted tag: "${name}".`);
         return deleted;
@@ -575,10 +576,11 @@ class TagManager extends DBManager {
             }
 
             const previous = revisionId == null ? await this.revisions.fetchPrevious(target, tx) : target,
-                restored = this._getRevertedTag(subject, target, previous),
-                reverted = await this.revisions.countRevertsOf(target, tx);
+                restored = this._getRevertedTag(subject, target, previous);
 
             if (!mod) {
+                const reverted = await this.revisions.countRevertsOf(target, tx);
+
                 if (reverted > 0) {
                     throw new TagError("This tag edit has already been reverted");
                 }
@@ -955,7 +957,7 @@ class TagManager extends DBManager {
                 type,
                 language: options.language
             }),
-            hasMeta = !Util.empty(Object.keys(meta));
+            hasMeta = !Util.empty(meta);
 
         return new Tag({
             name: options.name ?? "dummy-tag",
@@ -965,6 +967,16 @@ class TagManager extends DBManager {
             aliasName: options.aliasName ?? options.alias,
             meta: hasMeta ? meta : undefined
         });
+    }
+
+    static async _requireStoredTag(tx, name) {
+        const tag = await tx.fetch(name);
+
+        if (tag === null) {
+            throw new TagError("Tag doesn't exist", name);
+        }
+
+        return tag;
     }
 
     _resolveUsageName(tag, rows, targetTag) {
@@ -1147,14 +1159,11 @@ class TagManager extends DBManager {
         options = ObjectUtil.guaranteeObject(options);
 
         const result = await this.tag_db.transactionImmediate(async tx => {
-            const before = name === null ? null : await tx.fetch(name);
+            const before = name === null ? null : await TagManager._requireStoredTag(tx, name);
 
-            if (name !== null && before === null) {
-                throw new TagError("Tag doesn't exist", name);
-            }
+            const after = await change(before, tx);
 
-            const after = await change(before, tx),
-                aliases = await this._writeTag(before, after, tx);
+            const aliases = await this._writeTag(before, after, tx);
 
             const revision = this._getRevisionOptions(options, (before ?? after).owner);
 
@@ -1167,6 +1176,7 @@ class TagManager extends DBManager {
             }
 
             await this._recordAliasUpdates(aliases, before?.name, tx, revision);
+
             return { before, after };
         });
 

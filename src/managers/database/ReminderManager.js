@@ -23,7 +23,6 @@ class ReminderManager extends DBManager {
     static loadPriority = 3;
 
     static defaultListLimit = 5;
-    static areWeChecking = false;
 
     constructor(enabled) {
         super(enabled, "reminder", "remind_db", ReminderDatabase);
@@ -192,6 +191,7 @@ class ReminderManager extends DBManager {
 
             const edited = current.clone({ start: nextStart, interval: nextInterval, end });
             await tx.update(edited);
+
             return { current, edited };
         });
 
@@ -312,10 +312,10 @@ class ReminderManager extends DBManager {
                     await tx.removeScheduled(reminder);
                 }
             });
-        }
 
-        for (const reminder of expired) {
-            this._clearOccurrence(reminder);
+            for (const reminder of expired) {
+                this._clearOccurrence(reminder);
+            }
         }
 
         return due;
@@ -450,18 +450,9 @@ class ReminderManager extends DBManager {
         Benchmark.startTiming("send_reminders");
 
         try {
-            if (ReminderManager.areWeChecking && getLogger().isDebugEnabled()) {
-                const label =
-                    this.sendInterval === -1
-                        ? "manual"
-                        : `${Util.round(this.sendInterval * Util.durationSeconds.milli, 1)}s`;
-                getLogger().debug(`Checking reminders... (${label})`);
-            }
-
             const reminders = await this.getPastReminders();
 
             if (Util.empty(reminders)) {
-                ReminderManager.areWeChecking && getLogger().debug("No reminders to send.");
                 Benchmark.stopTiming("send_reminders", null);
                 return;
             }
