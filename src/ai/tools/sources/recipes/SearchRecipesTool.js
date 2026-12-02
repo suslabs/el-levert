@@ -1,12 +1,10 @@
 import { bold, escapeMarkdown } from "discord.js";
 
 import RecipeTool from "./RecipeTool.js";
-
 import RecipeWorkerClient from "../../../../sources/RecipeWorkerClient.js";
 
 import { OverclockingValues } from "../../../../structures/OverclockingValues.js";
 import PackModes from "../../../../structures/PackModes.js";
-
 import AIPhases from "../../../../structures/ai/AIPhases.js";
 
 import { getClient } from "../../../../LevertClient.js";

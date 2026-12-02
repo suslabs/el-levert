@@ -28,6 +28,7 @@ let sequence = 0;
 
 beforeAll(async () => {
     server = await createHttpStubServer({
+        "/broken-search": () => ({ json: "Recipe worker unavailable" }),
         "/search": ({ url }) => {
             const query = url.searchParams.get("q"),
                 mode = url.searchParams.get("mode");
@@ -102,7 +103,7 @@ afterAll(async () => {
     await server?.close();
 });
 
-function createRecipeRuntime({ cardTimeout, modes = ["normal", "expert"] } = {}) {
+function createRecipeRuntime({ cardTimeout, modes = ["normal", "expert"], searchPaths = ["/search"] } = {}) {
     return createCommandRuntime({
         loadHandlers: true,
         modpacks: {
@@ -112,7 +113,7 @@ function createRecipeRuntime({ cardTimeout, modes = ["normal", "expert"] } = {})
                 guilds: ["guild-1"],
                 modes,
                 recipes: {
-                    searchUrls: [`${server.url}/search`],
+                    searchUrls: searchPaths.map(path => `${server.url}${path}`),
                     shotUrl: `${server.url}/card`,
                     siteUrl,
                     cardTimeout
@@ -309,6 +310,15 @@ test("uses the configured card timeout for a slow recipe worker", async () => {
     const waited = Util.first((await send("%rp steel 3")).embeds);
     expect(waited.image.url).toBe(card);
     expect(waited.description).not.toContain(":link:");
+});
+
+test("tries the next recipe worker when the first returns a non-object response", async () => {
+    await reloadRuntime({ searchPaths: ["/broken-search", "/search"] });
+
+    const out = await send("%rp steel --all");
+
+    expect(Util.first(out.embeds).title).toBe("Steel Ingot");
+    expect(server.state.requests.map(request => request.pathname)).toEqual(["/broken-search", "/search"]);
 });
 
 test("only answers in servers with a configured recipe worker", async () => {

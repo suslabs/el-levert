@@ -168,8 +168,9 @@ class Questbook {
     }
 
     static _createQuest(quest, chapters, numbers) {
-        const tasks = quest.tasks.map(Questbook._formatTask),
-            id = numbers.get(quest.id);
+        const id = numbers.get(quest.id);
+
+        const tasks = quest.tasks.map(Questbook._formatTask);
 
         return {
             id,

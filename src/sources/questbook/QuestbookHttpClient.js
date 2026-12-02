@@ -17,8 +17,8 @@ class QuestbookHttpClient {
 
         for (let i = 1; ; i++) {
             try {
-                const { data } = await this.http.request(request);
-                return data;
+                const res = await this.http.request(request);
+                return res.data;
             } catch (err) {
                 if (i === QuestbookHttpClient._maxAttempts || !QuestbookHttpClient._canRetry(err)) {
                     throw err;

@@ -113,6 +113,42 @@ describe("ModpackManager", () => {
         ]);
     });
 
+    test("rejects a truncated GitHub listing before downloading quest files", async () => {
+        const treePath = "/owner/pack/git/trees/main";
+        server = await createHttpStubServer({
+            [treePath]: () => ({
+                json: { tree: [{ type: "blob", path: "quests/Quests/1.json" }], truncated: true }
+            })
+        });
+
+        runtime = await createCommandRuntime();
+        const error = vi.spyOn(runtime.client.logger, "error");
+        const manager = await loadManager({
+            pack: {
+                title: "Test Pack",
+                guilds: ["guild-1"],
+                questbook: {
+                    repo: "owner/pack",
+                    branch: "main",
+                    folder: "quests",
+                    lang: "en_us.lang",
+                    apiBase: server.url,
+                    rawBase: server.url
+                }
+            }
+        });
+
+        expect(manager.getForGuild("guild-1").questbook).toBeNull();
+        expect(server.state.requests.map(request => request.pathname)).toEqual([treePath]);
+        expect(error).toHaveBeenCalledWith(
+            "Couldn't load the Test Pack questbook:",
+            expect.objectContaining({
+                name: "ModpackError",
+                message: "Incomplete questbook file listing for owner/pack"
+            })
+        );
+    });
+
     test.each([
         { statusCode: 404, attempts: 1 },
         { statusCode: 503, attempts: 3 },

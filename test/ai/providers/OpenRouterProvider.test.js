@@ -106,7 +106,7 @@ describe("OpenRouterProvider", () => {
         const out = await provider.readStream(
             sse([
                 { choices: [{ delta: { content: "Hel" } }] },
-                { choices: [{ delta: { content: "lo", reasoning: "hidden" } }] },
+                { choices: [{ delta: { content: "lo", reasoning: "hidden", reasoning_details: [] } }] },
                 {
                     choices: [
                         {

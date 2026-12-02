@@ -28,7 +28,7 @@
                     "type": "string",
                     "enum": ["normal", "expert"]
                 },
-                "minItems": 1,
+                "contains": { "const": "normal" },
                 "uniqueItems": true,
                 "default": ["normal"]
             },

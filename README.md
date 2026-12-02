@@ -189,7 +189,7 @@ If reactions are enabled, the file defines the bracket reactions and the word-tr
 
 - `title` and `version` name the pack in replies and in the AI prompts.
 - `guilds` lists the server IDs that use the pack. A server can belong to only one pack.
-- `modes` lists the pack modes (`normal`, `expert`). It defaults to `["normal"]`. In packs without an expert mode, `--expert` is left out of the help and ignored.
+- `modes` lists the pack modes. It defaults to `["normal"]` and must include `normal`. In packs without `expert`, the recipe command leaves `--expert` out of its reply help and ignores the flag.
 - `recipes` points at a recipe worker that answers NomiCodex's search and card requests; `/api/shot?format=json` answers once the card is rendered. `searchUrls` are tried in order. `cardTimeout` is how many seconds `%rp` waits for a recipe card before replying with text and a link instead (default 11). Raise it for workers whose first render of a card is slow.
 - `questbook` sets where the quests come from: either a map of each mode to a BetterQuesting `DefaultQuests.json` file, or, for packs like Supersymmetry that keep their questbook as a folder of quest files, the GitHub `repo` (`owner/name`), `branch`, quest `folder` and the `lang` file the quest text comes from. Both are parsed the same way.
 - `recipes` and `questbook` are both optional. `%rp` and `%qb` are only loaded when at least one pack sets them up.

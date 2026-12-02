@@ -9,6 +9,8 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
+import ModpackError from "../../errors/ModpackError.js";
+
 class BetterQuestingFolderSource {
     static apiBase = "https://api.github.com/repos";
     static rawBase = "https://raw.githubusercontent.com";
@@ -67,7 +69,12 @@ class BetterQuestingFolderSource {
     }
 
     async _listFiles(client) {
-        const { tree } = await client.get(this.treeUrl);
+        const data = await client.get(this.treeUrl),
+            { tree, truncated } = ObjectUtil.guaranteeObject(data);
+
+        if (truncated || !Array.isArray(tree)) {
+            throw new ModpackError(`Incomplete questbook file listing for ${this.repo}`);
+        }
 
         const prefix = `${this.folder}/`,
             files = tree.filter(entry => entry.type === "blob" && entry.path.startsWith(prefix));
@@ -88,11 +95,11 @@ class BetterQuestingFolderSource {
         const results = [];
 
         for (const batch of batches) {
-            results.push(
-                ...(await Promise.all(
-                    batch.map(path => client.get(`${this.fileBase}/${this.folder}/${path}`, "json", signal))
-                ))
+            const files = await Promise.all(
+                batch.map(path => client.get(`${this.fileBase}/${this.folder}/${path}`, "json", signal))
             );
+
+            results.push(...files);
         }
 
         return results;

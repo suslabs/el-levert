@@ -1,5 +1,6 @@
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import TypeTester from "../util/TypeTester.js";
 import HTMLUtil from "../util/misc/HTMLUtil.js";
 import { isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../util/vm/HTTPUtil.js";
@@ -20,7 +21,7 @@ class RecipeWorkerClient {
         this.shotUrl = options.shotUrl;
         this.siteUrl = options.siteUrl;
 
-        this.cardTimeout = (options.cardTimeout ?? RecipeWorkerClient.cardTimeout) / Util.durationSeconds.milli;
+        this.cardTimeout = (options.cardTimeout ?? RecipeWorkerClient.cardTimeout) * Util.durationMillis.second;
     }
 
     async search(query, mode, options) {
@@ -101,7 +102,7 @@ class RecipeWorkerClient {
                 validateStatus: () => true
             });
 
-            return isSuccessStatus(res.status) ? res.data : null;
+            return isSuccessStatus(res.status) && TypeTester.isPlainObject(res.data) ? res.data : null;
         } catch {
             return null;
         }

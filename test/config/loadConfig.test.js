@@ -98,6 +98,7 @@ describe("loadConfig", () => {
         ["a non-numeric server id", { title: "Pack", guilds: ["guild-1"] }],
         ["a missing server list", { title: "Pack" }],
         ["an unknown mode", { title: "Pack", guilds: [], modes: ["hard"] }],
+        ["only expert mode", { title: "Pack", guilds: [], modes: ["expert"] }],
         ["a recipe source without search urls", { title: "Pack", guilds: [], recipes: { shotUrl: "x", siteUrl: "y" } }],
         [
             "a card timeout that isn't positive",

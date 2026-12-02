@@ -8,9 +8,11 @@ class OpenRouterReasoning {
 
     append(delta) {
         const { reasoning, reasoning_details: details } = delta;
-        const hasText = Util.nonemptyString(reasoning);
 
-        if (Array.isArray(details)) {
+        const hasText = Util.nonemptyString(reasoning),
+            hasDetails = Array.isArray(details) && !Util.empty(details);
+
+        if (hasDetails) {
             this._details ??= [];
 
             for (const detail of details) {
@@ -22,7 +24,7 @@ class OpenRouterReasoning {
             this._text += reasoning;
         }
 
-        return hasText || !Util.empty(details);
+        return hasText || hasDetails;
     }
 
     getData() {

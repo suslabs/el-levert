@@ -14,7 +14,7 @@ class ModpackManager extends Manager {
     static $name = "modpackManager";
     static loadPriority = 3;
 
-    static requestTimeout = 30 / Util.durationSeconds.milli;
+    static requestTimeout = 30 * Util.durationMillis.second;
 
     constructor(enabled, configs) {
         super(enabled);
