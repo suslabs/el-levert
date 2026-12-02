@@ -24,6 +24,18 @@ describe("StreamPipeline", () => {
         expect(pipeline.steps[1].name).toBe("upper");
     });
 
+    test.each([
+        [String.raw`echo "path\\" | upper`, String.raw`"path\\"`],
+        [String.raw`echo 'path\\\' > tail' | upper`, String.raw`'path\\\' > tail'`]
+    ])("handles escaped backslashes and quotes in %s", (text, args) => {
+        const pipeline = StreamPipeline.parse(text);
+
+        expect(pipeline.steps.map(step => [step.name, step.args])).toEqual([
+            ["echo", args],
+            ["upper", ""]
+        ]);
+    });
+
     test("throws TagError on empty pipeline or empty step", () => {
         expect(() => StreamPipeline.parse("")).toThrow(TagError);
         expect(() => StreamPipeline.parse("   ")).toThrow(TagError);

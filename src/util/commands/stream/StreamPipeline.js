@@ -44,44 +44,33 @@ class StreamPipeline {
     static _splitPipeline(pipelineText) {
         const steps = [];
 
-        let current = "",
-            inQuotes = false,
-            quoteChar = "";
+        let start = 0;
+
+        let quoteChar = null;
 
         for (let i = 0; i < pipelineText.length; i++) {
             const char = pipelineText[i];
 
-            if (inQuotes) {
-                current += char;
-
-                if (char === quoteChar && pipelineText[i - 1] !== "\\") {
-                    inQuotes = false;
+            if (quoteChar !== null) {
+                if (char === "\\") {
+                    i++;
+                } else if (char === quoteChar) {
+                    quoteChar = null;
                 }
             } else if (char === '"' || char === "'") {
-                inQuotes = true;
                 quoteChar = char;
-                current += char;
             } else if (char === ">" || char === "|") {
-                const trimmed = current.trim();
-
-                if (Util.empty(trimmed)) {
-                    throw new TagError("Empty step in pipeline");
-                }
-
-                steps.push(trimmed);
-                current = "";
-            } else {
-                current += char;
+                steps.push(pipelineText.slice(start, i).trim());
+                start = i + 1;
             }
         }
 
-        const trimmed = current.trim();
+        steps.push(pipelineText.slice(start).trim());
 
-        if (Util.empty(trimmed)) {
+        if (steps.some(Util.empty)) {
             throw new TagError("Empty step in pipeline");
         }
 
-        steps.push(trimmed);
         return steps;
     }
 }
