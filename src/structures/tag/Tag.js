@@ -36,38 +36,14 @@ class Tag extends BaseStructure {
     static nullableDataProps = ["aliasName", "args", "body", "bin"];
 
     static emulatableFields = Object.freeze([
-        Object.freeze({
-            name: "name",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "aliasName",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "body",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "bin",
-            type: "object"
-        }),
-        Object.freeze({
-            name: "owner",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "args",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "type",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "language",
-            type: "string"
-        })
+        { name: "name", type: "string" },
+        { name: "aliasName", type: "string" },
+        { name: "body", type: "string" },
+        { name: "bin", type: "object" },
+        { name: "owner", type: "string" },
+        { name: "args", type: "string" },
+        { name: "type", type: "string" },
+        { name: "language", type: "string" }
     ]);
 
     static getFlag(names) {

@@ -10,11 +10,11 @@ function createEnum(definitions, modifier) {
         descriptors = {};
 
     if (!("keys" in obj)) {
-        descriptors.keys = { value: Object.freeze(keys) };
+        descriptors.keys = { value: keys };
     }
 
     if (!("values" in obj)) {
-        descriptors.values = { value: Object.freeze(values) };
+        descriptors.values = { value: values };
     }
 
     if (!("valid" in obj)) {

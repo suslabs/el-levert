@@ -144,127 +144,70 @@ class DiscordClient {
 
     static memberSearcher = createuFuzzySearch();
 
-    static emulatableUserFields = Object.freeze([
-        Object.freeze({
-            name: "id",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "username",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "globalName",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "bot",
-            type: "boolean"
-        })
-    ]);
+    static emulatableUserFields = [
+        { name: "id", type: "string" },
+        { name: "username", type: "string" },
+        { name: "globalName", type: "string" },
+        { name: "bot", type: "boolean" }
+    ];
 
-    static emulatableGuildFields = Object.freeze([
-        Object.freeze({
-            name: "id",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "name",
-            type: "string"
-        })
-    ]);
+    static emulatableGuildFields = [
+        { name: "id", type: "string" },
+        { name: "name", type: "string" }
+    ];
 
-    static emulatableChannelFields = Object.freeze([
-        Object.freeze({
-            name: "id",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "type",
-            type: "number"
-        }),
-        Object.freeze({
-            name: "name",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "lastMessageId",
-            type: "string"
-        })
-    ]);
+    static emulatableChannelFields = [
+        { name: "id", type: "string" },
+        { name: "type", type: "number" },
+        { name: "name", type: "string" },
+        { name: "lastMessageId", type: "string" }
+    ];
 
-    static emulatableMemberFields = Object.freeze([
-        Object.freeze({
-            name: "id",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "nick",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "roles",
-            type: "array"
-        })
-    ]);
+    static emulatableMemberFields = [
+        { name: "id", type: "string" },
+        { name: "nick", type: "string" },
+        { name: "roles", type: "array" }
+    ];
 
-    static emulatableMessageDataFields = Object.freeze([
-        Object.freeze({
-            name: "id",
-            type: "string"
-        }),
-        Object.freeze({
-            name: "type",
-            type: "number"
-        }),
-        Object.freeze({
-            name: "reactions",
-            type: "array"
-        }),
-        Object.freeze({
-            name: "attachments",
-            type: "array"
-        }),
-        Object.freeze({
-            name: "embeds",
-            type: "array"
-        }),
-        Object.freeze({
-            name: "mentions",
-            type: "any"
-        })
-    ]);
+    static emulatableMessageDataFields = [
+        { name: "id", type: "string" },
+        { name: "type", type: "number" },
+        { name: "reactions", type: "array" },
+        { name: "attachments", type: "array" },
+        { name: "embeds", type: "array" },
+        { name: "mentions", type: "any" }
+    ];
 
     static emulatableMessageFields = Object.freeze([
-        Object.freeze({
+        {
             name: "message",
             type: "object",
             cliPrefix: "msg",
             fields: this.emulatableMessageDataFields
-        }),
-        Object.freeze({
+        },
+        {
             name: "author",
             type: "object",
             cliPrefix: "author",
             fields: this.emulatableUserFields
-        }),
-        Object.freeze({
+        },
+        {
             name: "guild",
             type: "object",
             cliPrefix: "guild",
             fields: this.emulatableGuildFields
-        }),
-        Object.freeze({
+        },
+        {
             name: "channel",
             type: "object",
             cliPrefix: "channel",
             fields: this.emulatableChannelFields
-        }),
-        Object.freeze({
+        },
+        {
             name: "member",
             type: "object",
             fields: this.emulatableMemberFields
-        })
+        }
     ]);
 
     constructor(intents, partials) {

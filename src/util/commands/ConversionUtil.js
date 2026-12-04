@@ -6,7 +6,7 @@ import TypeTester from "../TypeTester.js";
 
 import UtilError from "../../errors/UtilError.js";
 
-const units = Object.freeze({
+const units = {
     factors: {
         rf: 1,
         eu: 4,
@@ -30,7 +30,7 @@ const units = Object.freeze({
         mb: " mB/t",
         b: " B/t"
     }
-});
+};
 
 {
     const voltageFactors = Object.fromEntries(

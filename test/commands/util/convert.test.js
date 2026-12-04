@@ -16,8 +16,9 @@ afterEach(async () => {
 });
 
 describe("convert command", () => {
-    test("exposes frozen unit conversion metadata", () => {
-        expect(Object.isFrozen(ConversionUtil.units)).toBe(true);
+    test("keeps unit conversion metadata inside a shallowly frozen utility", () => {
+        expect(Object.isFrozen(ConversionUtil)).toBe(true);
+        expect(Object.isFrozen(ConversionUtil.units)).toBe(false);
         expect(Object.isFrozen(ConversionUtil.units.factors)).toBe(false);
         expect(Object.isFrozen(ConversionUtil.units.dimensions)).toBe(false);
         expect(Object.isFrozen(ConversionUtil.units.suffixes)).toBe(false);

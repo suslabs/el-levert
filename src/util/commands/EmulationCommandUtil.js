@@ -16,22 +16,22 @@ import CaseUtil from "../misc/CaseUtil.js";
 import CommandError from "../../errors/CommandError.js";
 
 function makeObjectRule(properties, options) {
-    return Object.freeze({
+    return {
         type: "object",
         defaultValue: {},
         additionalProperties: false,
         properties,
         ...ObjectUtil.guaranteeObject(options)
-    });
+    };
 }
 
 function makeCliArg(name, options) {
-    return Object.freeze({
+    return {
         name,
         kind: CommandReaderKinds.option,
         aliases: [CaseUtil.toKebabCase(name)],
         ...ObjectUtil.guaranteeObject(options)
-    });
+    };
 }
 
 function makeFieldRule(field) {

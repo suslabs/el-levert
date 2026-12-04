@@ -8,31 +8,31 @@ import ParserError from "../../../errors/ParserError.js";
 class OverclockArgumentParser {
     static modes = OverclockingModes.values;
 
-    static baseFields = Object.freeze([
+    static baseFields = [
         { name: "eu", type: "number", required: true },
         { name: "duration", type: "duration", required: true }
-    ]);
+    ];
 
-    static parallelFields = Object.freeze([
+    static parallelFields = [
         { name: "parallel", type: "integer" },
         { name: "amperage", type: "integer" }
-    ]);
+    ];
 
-    static standardSchema = Object.freeze([
+    static standardSchema = [
         ...this.baseFields,
         { name: "chance", type: "number" },
         { name: "chanceBonus", type: "number" },
         ...this.parallelFields
-    ]);
+    ];
 
     static schemas = Object.freeze({
         [OverclockingModes.standard]: this.standardSchema,
-        [OverclockingModes.ebf]: Object.freeze([
+        [OverclockingModes.ebf]: [
             ...this.baseFields,
             { name: "recipeHeat", type: "integer", required: true },
             { name: "coilHeat", type: "integer", required: true },
             ...this.parallelFields
-        ]),
+        ],
         [OverclockingModes.lcr]: this.standardSchema,
         [OverclockingModes.ce]: this.standardSchema,
         [OverclockingModes.macerator]: this.standardSchema

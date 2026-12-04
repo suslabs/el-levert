@@ -296,7 +296,7 @@ let DiscordUtil = {
     },
 
     attachExpiryBufferMs: 5 * Util.durationMillis.minute,
-    attachSignatureKeys: Object.freeze(["ex", "is", "hm"]),
+    attachSignatureKeys: ["ex", "is", "hm"],
 
     _hasAttachSignature: info => {
         return info != null && DiscordUtil.attachSignatureKeys.every(key => Util.nonemptyString(info[key]));
@@ -642,7 +642,7 @@ let DiscordUtil = {
         return size + fieldsSize;
     },
 
-    embedLimits: Object.freeze({
+    embedLimits: {
         title: 256,
         description: 4096,
         author: 256,
@@ -651,7 +651,7 @@ let DiscordUtil = {
         fieldName: 256,
         fieldValue: 1024,
         total: 6000
-    }),
+    },
 
     getEmbedComponentsSize: (embed, options) => {
         options = ObjectUtil.guaranteeObject(options);

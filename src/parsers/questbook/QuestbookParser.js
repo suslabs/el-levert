@@ -7,7 +7,7 @@ import TypeTester from "../../util/TypeTester.js";
 import ParserError from "../../errors/ParserError.js";
 
 const QuestbookParser = Object.freeze({
-    prereqTypes: Object.freeze(["normal", "implicit", "hidden"]),
+    prereqTypes: ["normal", "implicit", "hidden"],
 
     _formattingRegex: /§./g,
     stripFormatting: str => {
@@ -17,12 +17,12 @@ const QuestbookParser = Object.freeze({
     _resetCode: "r",
     _whiteCode: "f",
 
-    _codeStyles: Object.freeze({
+    _codeStyles: {
         l: MarkdownStyles.bold,
         m: MarkdownStyles.strike,
         n: MarkdownStyles.underline,
         o: MarkdownStyles.italic
-    }),
+    },
 
     _bulletRegex: /^((?:\s|§.)*)\* /gm,
     _emptyFormatRegex: /(§[^r])+\s*§r/g,

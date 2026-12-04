@@ -2,7 +2,7 @@ import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
 
 const HTMLUtil = Object.freeze({
-    entities: Object.freeze({
+    entities: {
         amp: "&",
         lt: "<",
         gt: ">",
@@ -12,7 +12,7 @@ const HTMLUtil = Object.freeze({
         mdash: "—",
         ndash: "–",
         hellip: "…"
-    }),
+    },
 
     _entityRegex: /&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi,
     decodeEntities: str => {

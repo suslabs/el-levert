@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import createEnum from "../../src/util/createEnum.js";
 
 describe("createEnum", () => {
-    test("creates enum from object with frozen non-enumerable metadata", () => {
+    test("shallowly freezes an enum with non-enumerable metadata", () => {
         const Modes = createEnum({
             alpha: "a",
             beta: "b"
@@ -20,8 +20,8 @@ describe("createEnum", () => {
         // Precomputed metadata
         expect(Modes.keys).toEqual(["alpha", "beta"]);
         expect(Modes.values).toEqual(["a", "b"]);
-        expect(Object.isFrozen(Modes.keys)).toBe(true);
-        expect(Object.isFrozen(Modes.values)).toBe(true);
+        expect(Object.isFrozen(Modes.keys)).toBe(false);
+        expect(Object.isFrozen(Modes.values)).toBe(false);
 
         // Validation
         expect(Modes.valid).toBeInstanceOf(Set);

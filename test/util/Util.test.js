@@ -18,7 +18,8 @@ describe("Util", () => {
         expect(Util.durationMillis.second).toBe(1000);
         expect(Util.durationMillis.minute).toBe(60000);
         expect(Util.durationMillis.year).toBe(31536000000);
-        expect(Object.isFrozen(Util.durationMillis)).toBe(true);
+        expect(Object.isFrozen(Util)).toBe(true);
+        expect(Object.isFrozen(Util.durationMillis)).toBe(false);
     });
 
     test("parses numbers and booleans with defaults", () => {

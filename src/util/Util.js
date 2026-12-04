@@ -11,7 +11,7 @@ import ObjectUtil from "./ObjectUtil.js";
 import UtilError from "../errors/UtilError.js";
 
 let Util = {
-    durationSeconds: Object.freeze({
+    durationSeconds: {
         micro: 1 / 1_000_000,
         milli: 1 / 1000,
         second: 1,
@@ -21,15 +21,15 @@ let Util = {
         week: 604800,
         month: 2592000,
         year: 31536000
-    }),
+    },
 
-    dataBytes: Object.freeze({
+    dataBytes: {
         byte: 1,
         kilobyte: 1024,
         megabyte: 1048576,
         gigabyte: 1073741824,
         terabyte: 1099511627776
-    }),
+    },
 
     numbers: "0123456789",
     alphabet: "abcdefghijklmnopqrstuvwxyz",
@@ -913,7 +913,7 @@ let Util = {
         return formatted.join(", ");
     },
 
-    durationNames: Object.freeze({
+    durationNames: {
         micro: {
             fullName: "microsecond",
             fullNamePlural: "microseconds",
@@ -959,7 +959,7 @@ let Util = {
             fullNamePlural: "years",
             shortName: "y"
         }
-    }),
+    },
 
     duration: (delta, options) => {
         options = ObjectUtil.guaranteeObject(options);
@@ -983,7 +983,7 @@ let Util = {
         return Util.duration(delta, { format: true, short: true, largestOnly: true });
     },
 
-    _byteNames: Object.freeze({
+    _byteNames: {
         byte: {
             fullName: "byte",
             fullNamePlural: "bytes",
@@ -1009,7 +1009,7 @@ let Util = {
             fullNamePlural: "terabytes",
             shortName: "TB"
         }
-    }),
+    },
 
     formatSize: (size, options) => {
         options = ObjectUtil.guaranteeObject(options);
@@ -1076,10 +1076,8 @@ let Util = {
 };
 
 {
-    Util.durationMillis = Object.freeze(
-        Object.fromEntries(
-            Object.entries(Util.durationSeconds).map(([unit, seconds]) => [unit, seconds / Util.durationSeconds.milli])
-        )
+    Util.durationMillis = Object.fromEntries(
+        Object.entries(Util.durationSeconds).map(([unit, seconds]) => [unit, seconds / Util.durationSeconds.milli])
     );
 
     Util.alphabetUpper = Util.alphabet.toUpperCase();

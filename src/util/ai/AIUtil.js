@@ -44,11 +44,11 @@ const AIUtil = Object.freeze({
 
     normalizeQuery: query => query.trim().replace(/\s+/g, " ").toLowerCase(),
 
-    pageChars: Object.freeze({
+    pageChars: {
         default: 5000,
         min: 500,
         max: 8000
-    }),
+    },
 
     pageText: (text, options) => {
         options = ObjectUtil.guaranteeObject(options);

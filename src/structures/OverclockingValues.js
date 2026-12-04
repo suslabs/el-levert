@@ -1,6 +1,6 @@
 import OverclockingModes from "../util/commands/overclocking/OverclockingModes.js";
 
-const voltageNames = Object.freeze([
+const voltageNames = [
     "ULV",
     "LV",
     "MV",
@@ -16,7 +16,7 @@ const voltageNames = Object.freeze([
     "UXV",
     "OpV",
     "MAX"
-]);
+];
 
 const OverclockingValues = Object.freeze({
     ticksPerSecond: 20,
@@ -42,32 +42,30 @@ const OverclockingValues = Object.freeze({
 });
 
 const modeValues = Object.freeze({
-    [OverclockingModes.standard]: Object.freeze({
+    [OverclockingModes.standard]: {
         timeMultiplier: OverclockingValues.standardTimeMultiplier,
         chanceOffset: 0
-    }),
-    [OverclockingModes.lcr]: Object.freeze({
+    },
+    [OverclockingModes.lcr]: {
         timeMultiplier: OverclockingValues.perfectTimeMultiplier,
         chanceOffset: 0
-    }),
-    [OverclockingModes.ce]: Object.freeze({
+    },
+    [OverclockingModes.ce]: {
         timeMultiplier: OverclockingValues.ceTimeMultiplier,
         chanceOffset: 1
-    }),
-    [OverclockingModes.macerator]: Object.freeze({
+    },
+    [OverclockingModes.macerator]: {
         timeMultiplier: OverclockingValues.ceTimeMultiplier,
         chanceOffset: -1
-    })
+    }
 });
 
 const tiers = Object.freeze(
-    voltageNames.map((name, idx) =>
-        Object.freeze({
-            tier: idx,
-            name,
-            eu_threshold: OverclockingValues.baseEu * Math.pow(OverclockingValues.euMultiplier, idx)
-        })
-    )
+    voltageNames.map((name, idx) => ({
+        tier: idx,
+        name,
+        eu_threshold: OverclockingValues.baseEu * Math.pow(OverclockingValues.euMultiplier, idx)
+    }))
 );
 
 const tierByName = Object.freeze(Object.fromEntries(tiers.map(tier => [tier.name.toLowerCase(), tier.tier])));

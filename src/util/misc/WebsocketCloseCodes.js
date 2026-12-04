@@ -1,10 +1,10 @@
 import CaseUtil from "./CaseUtil.js";
 
 function defineCloseCode(code, name, reason) {
-    const info = Object.freeze({
+    const info = {
         name,
         reason: reason ?? CaseUtil.toWords(name, true)
-    });
+    };
 
     return [code, info];
 }
@@ -97,13 +97,13 @@ function getRangeCloseCodeInfo(code) {
 }
 
 function createCloseCodeRegistry(closeCodeInfo) {
-    closeCodeInfo = Object.freeze({
+    closeCodeInfo = {
         ...wsCloseCodeInfo,
         ...closeCodeInfo
-    });
+    };
 
-    const closeCodes = Object.freeze(
-        Object.fromEntries(Object.entries(closeCodeInfo).map(([code, info]) => [info.name, Number(code)]))
+    const closeCodes = Object.fromEntries(
+        Object.entries(closeCodeInfo).map(([code, info]) => [info.name, Number(code)])
     );
 
     const getCloseCodeInfo = code => {

@@ -341,7 +341,7 @@ const HTTPUtil = Object.freeze({
         httpStatusCodes.NOT_IMPLEMENTED
     ]),
 
-    imageSignatures: Object.freeze([
+    imageSignatures: [
         { mime: "image/png", offset: 0, bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
         { mime: "image/jpeg", offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) },
         { mime: "image/gif", offset: 0, bytes: Buffer.from("GIF8") },
@@ -353,7 +353,7 @@ const HTTPUtil = Object.freeze({
             extraOffset: 8,
             extraBytes: Buffer.from("WEBP")
         }
-    ]),
+    ],
 
     _matchesSignature: (buf, sig) => {
         if (buf.length < (sig.minLength ?? sig.offset + sig.bytes.length)) {

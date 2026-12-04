@@ -71,10 +71,10 @@ function slice(sorted, offset = 0, limit = null, options = {}) {
 function createuFuzzySearch(options = {}) {
     options = ObjectUtil.guaranteeObject(options);
 
-    const uFuzzyOptions = Object.freeze({
+    const uFuzzyOptions = {
         ...defaultUFuzzyOptions,
         ...options
-    });
+    };
 
     const uf = new uFuzzy(uFuzzyOptions);
 
