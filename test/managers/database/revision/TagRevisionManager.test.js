@@ -35,6 +35,31 @@ afterEach(async () => {
 });
 
 describe("TagRevisionManager", () => {
+    test("tracks binary changes once and restores the original bytes", async () => {
+        const manager = await createManager();
+        const original = Buffer.from([1, 2, 3]);
+        const edited = Buffer.from([4, 5, 6]);
+        const meta = { type: "binary" };
+        const tag = await manager.add("binary", original, "u1", meta, true, { actor: "u1" });
+        await manager.edit(tag, edited, meta, true, { actor: "u1" });
+
+        const subject = await manager.revisions.findSubject("binary");
+        const update = await manager.revisions.fetchLatest(subject);
+        const detail = await manager.auditDetail(update.id);
+
+        expect(detail.previous.snapshot).toMatchObject({ body: null, bin: original.toString("base64") });
+        expect(update.snapshot).toMatchObject({ body: null, bin: edited.toString("base64") });
+        expect(update.changed).toEqual(["bin"]);
+        expect(detail.diff).toEqual({ bin: { before: original, after: edited } });
+
+        await manager.revert("binary", null, "u1", { actor: "u1" });
+        expect((await manager.fetch("binary")).bin).toEqual(original);
+
+        const revert = await manager.revisions.fetchLatest(subject);
+        expect(revert.changed).toEqual(["bin"]);
+        expect(revert.snapshot).toMatchObject({ body: null, bin: original.toString("base64") });
+    });
+
     test("records tag lifecycle revisions and rename alias cascades", async () => {
         const manager = await createManager();
 

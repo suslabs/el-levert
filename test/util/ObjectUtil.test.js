@@ -110,6 +110,73 @@ describe("ObjectUtil", () => {
         expect(() => ObjectUtil.assign({}, {}, [])).toThrow("Invalid property options");
     });
 
+    test("assigns selected values by reference without reading skipped fields", () => {
+        const bytes = new Uint8Array([1, 2, 3]);
+        const checked = [];
+        let reads = 0;
+        const source = {
+            bytes,
+            get skipped() {
+                reads++;
+                return "unused";
+            }
+        };
+
+        const assigned = ObjectUtil.setValuesWithDefaults(
+            {},
+            source,
+            { bytes: null, skipped: null, label: "default" },
+            key => {
+                checked.push(key);
+                return key !== "skipped";
+            }
+        );
+
+        expect(assigned.bytes).toBe(bytes);
+        expect(assigned.label).toBe("default");
+        expect(assigned).not.toHaveProperty("skipped");
+        expect(reads).toBe(0);
+        expect(checked).toEqual(["bytes", "skipped", "label"]);
+    });
+
+    test("skips getter-only fields on targets without an object prototype", () => {
+        const target = Object.create(null, { value: { get: () => "computed" } });
+
+        ObjectUtil.setValuesWithDefaults(target, { value: "provided" }, { value: "fallback", label: "default" });
+
+        expect(target.value).toBe("computed");
+        expect(target.label).toBe("default");
+    });
+
+    test("uses native source lookup and copies symbols when filtering is off", () => {
+        const key = Symbol("source");
+        const source = Object.create({ inherited: "provided" });
+        Object.defineProperty(source, "hidden", { value: "provided" });
+        source[key] = "symbol value";
+        source.empty = null;
+
+        const defaults = { inherited: "fallback", hidden: "fallback", empty: "fallback" };
+
+        expect(ObjectUtil.setValuesWithDefaults({}, source, defaults, false)).toEqual({
+            [key]: "symbol value",
+            empty: "fallback"
+        });
+        expect(ObjectUtil.setValuesWithDefaults({}, source, defaults)).toEqual(defaults);
+    });
+
+    test("assigns a default once when a source field is null", () => {
+        const writes = [];
+        const target = {
+            set value(value) {
+                writes.push(value);
+            }
+        };
+
+        ObjectUtil.setValuesWithDefaults(target, { value: null }, { value: "fallback" });
+
+        expect(writes).toEqual(["fallback"]);
+    });
+
     test("wipes object entries synchronously and asynchronously", async () => {
         const sync = { a: 1, b: 2 };
         expect(ObjectUtil.wipeObject(sync, key => key === "a")).toBe(1);

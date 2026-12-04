@@ -173,6 +173,6 @@ describe("PermissionDatabase", () => {
         const revMigrationRows = Array.from(
             await loadedDb.db.all("SELECT id FROM revision_migrations ORDER BY id ASC;")
         ).map(row => row.id);
-        expect(revMigrationRows).toEqual([1, 2]);
+        expect(revMigrationRows).toEqual([1, 2, 3]);
     });
 });

@@ -72,43 +72,48 @@ const ObjectUtil = Object.freeze({
         return fallback;
     },
 
-    _isGetterOnly: (obj, key) => {
-        return (
-            TypeTester.isObject(obj) &&
-            typeof obj.__lookupGetter__ === "function" &&
-            typeof obj.__lookupGetter__(key) === "function" &&
-            typeof obj.__lookupSetter__(key) === "undefined"
-        );
-    },
+    _isGetterOnly: (obj, key) =>
+        typeof Object.prototype.__lookupGetter__.call(obj, key) === "function" &&
+        typeof Object.prototype.__lookupSetter__.call(obj, key) === "undefined",
 
     setValuesWithDefaults: (target, source, defaults = {}, filter = true) => {
         source = ObjectUtil.guaranteeObject(source);
 
-        const isFiltered = key => {
-            if (!filter) {
-                return false;
-            }
+        const defaultKeys = Object.keys(defaults);
 
-            return ObjectUtil._isGetterOnly(target, key) || (typeof filter === "function" && !filter(key));
-        };
+        let keys;
 
         if (filter) {
-            source = ObjectUtil.filterObject(source, key => !isFiltered(key));
+            keys = new Set([...Object.keys(source), ...defaultKeys]);
+        } else {
+            keys = defaultKeys.filter(key => source[key] == null);
+            Object.assign(target, source);
         }
 
-        const values = {};
+        const filterKey = typeof filter === "function" ? filter : null;
 
-        for (const [key, defaultValue] of Object.entries(defaults)) {
-            if (isFiltered(key)) {
-                continue;
+        for (const key of keys) {
+            let value;
+
+            if (filter) {
+                if (ObjectUtil._isGetterOnly(target, key) || (filterKey !== null && !filterKey(key))) {
+                    continue;
+                }
+
+                if (Object.prototype.propertyIsEnumerable.call(source, key)) {
+                    value = source[key];
+                }
             }
 
-            if (source[key] == null) {
-                values[key] = typeof defaultValue === "function" ? defaultValue : structuredClone(defaultValue);
+            if (value == null && Object.prototype.propertyIsEnumerable.call(defaults, key)) {
+                const fallback = defaults[key];
+                value = TypeTester.isObject(fallback) ? structuredClone(fallback) : fallback;
             }
+
+            target[key] = value;
         }
 
-        return Object.assign(target, source, values);
+        return target;
     },
 
     getBooleanOptions: (options, defaults = {}, objectDefaults = defaults) => {

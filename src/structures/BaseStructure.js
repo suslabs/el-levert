@@ -24,7 +24,7 @@ class BaseStructure {
 
     constructor(data) {
         data = ObjectUtil.guaranteeObject(data);
-        ObjectUtil.setValuesWithDefaults(this, data, this.constructor.defaultValues);
+        ObjectUtil.setValuesWithDefaults(this, data, this.constructor.defaultValues, this.constructor._dataFilter);
 
         delete this.getData;
         delete this.clone;
@@ -45,6 +45,8 @@ class BaseStructure {
         this._childShallowProps = proto.shallowProps;
         this.shallowProps = this._shallowProps.bind(this);
     }
+
+    static _dataFilter = true;
 
     _getData(prefix = "", nullable = true, props = undefined) {
         if (typeof props === "undefined") {

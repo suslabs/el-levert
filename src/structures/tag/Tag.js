@@ -143,50 +143,18 @@ class Tag extends BaseStructure {
 
     constructor(data) {
         data = ObjectUtil.guaranteeObject(data);
-
-        let aliasName = data.aliasName,
-            type = data.type,
-            meta = data.meta;
-
-        if (typeof data.hops === "string") {
-            const hopString = data.hops,
-                hops = hopString.split(Tag._hopsSeparator);
-
-            if (
-                !Util.nonemptyString(aliasName) &&
-                Util.single(hops) &&
-                Util.first(hops) !== data.name &&
-                Util.empty(data.body)
-            ) {
-                aliasName = hopString;
-            } else if (!Util.nonemptyString(aliasName)) {
-                aliasName = hops[1] ?? Tag.defaultValues.aliasName;
-            }
-        } else if (Array.isArray(data.hops) && !Util.nonemptyString(aliasName)) {
-            aliasName = data.hops[1] ?? Tag.defaultValues.aliasName;
-        }
-
-        delete data.hops;
-        delete data.meta;
-
         super(data);
 
-        this.aliasName = aliasName ?? this.aliasName;
+        this.aliasName = this._resolveAliasName(data.hops);
         this._fetched = false;
 
-        if (typeof type === "number") {
-            type = TagBitField.toUint8Array(type);
-        }
-
+        const type = typeof this.type === "number" ? TagBitField.toUint8Array(this.type) : this.type;
         this.type = TagBitField.from(type);
 
-        if (meta != null) {
-            this.setMeta(meta);
-        }
-
-        if (this.isBinary) {
-            this.bin = ArrayUtil.toBuffer(this.bin ?? this.body ?? []);
-            this.body = ArrayUtil.toUint8Array(this.bin);
+        if (data.meta != null) {
+            this.setMeta(data.meta);
+        } else if (this.isBinary) {
+            this._setBinaryBody();
         }
 
         if (this.isAlias) {
@@ -227,16 +195,12 @@ class Tag extends BaseStructure {
 
     setBody(body, meta) {
         this.body = body ?? this.constructor.defaultValues.body;
+        this.bin = null;
 
         if (meta != null) {
             this.setMeta(meta);
-        }
-
-        if (this.isBinary) {
-            this.bin = ArrayUtil.toBuffer(this.bin ?? this.body ?? []);
-            this.body = ArrayUtil.toUint8Array(this.bin);
-        } else {
-            this.bin = null;
+        } else if (this.isBinary) {
+            this._setBinaryBody();
         }
 
         return true;
@@ -303,8 +267,7 @@ class Tag extends BaseStructure {
         }
 
         if (type === "binary") {
-            this.bin = ArrayUtil.toBuffer(this.bin ?? this.body ?? []);
-            this.body = ArrayUtil.toUint8Array(this.bin);
+            this._setBinaryBody();
         } else if (this.bin != null) {
             this.bin = null;
             if (typeof this.body !== "string") {
@@ -392,6 +355,8 @@ class Tag extends BaseStructure {
 
         if (keepBody) {
             shallow.push("body", "bin");
+        } else if (this.isBinary) {
+            shallow.push("body");
         }
 
         return shallow;
@@ -625,6 +590,8 @@ class Tag extends BaseStructure {
 
     static _timeProps = ["registered", "lastEdited"];
 
+    static _dataFilter = key => key !== "hops" && key !== "meta";
+
     static _normalizeMetaValue(value, options) {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -776,6 +743,31 @@ class Tag extends BaseStructure {
     static {
         this._setupDefaultValues();
         this._registerFlagFuncs();
+    }
+
+    _resolveAliasName(hops) {
+        const fallback = this.constructor.defaultValues.aliasName;
+
+        if (Util.nonemptyString(this.aliasName)) {
+            return this.aliasName;
+        } else if (Array.isArray(hops)) {
+            return hops[1] ?? fallback;
+        } else if (typeof hops !== "string") {
+            return this.aliasName;
+        }
+
+        const [name, target] = hops.split(Tag._hopsSeparator, 2);
+
+        if (typeof target !== "undefined") {
+            return target;
+        }
+
+        return name !== this.name && Util.empty(this.body) ? name : fallback;
+    }
+
+    _setBinaryBody() {
+        this.bin = ArrayUtil.toBuffer(this.bin ?? this.body);
+        this.body = ArrayUtil.toUint8Array(this.bin);
     }
 
     _setAliasProps(hops, args, setAlias = true) {

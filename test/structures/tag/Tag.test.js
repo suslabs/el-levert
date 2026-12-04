@@ -160,12 +160,20 @@ describe("Tag", () => {
 
     test("reads scalar hop aliases back as aliases", () => {
         const alias = new Tag({ name: "alias", body: "", hops: "target" });
-        const bodyTag = new Tag({ name: "plain", body: "body", hops: "plain" });
+        const bodyTag = new Tag({ name: "plain", body: "body", hops: "target" });
+        const self = new Tag({ name: "plain", hops: "plain" });
 
         expect(alias.aliasName).toBe("target");
         expect(alias.hops).toEqual(["alias", "target"]);
         expect(bodyTag.aliasName).toBe("");
         expect(bodyTag.hops).toEqual(["plain"]);
+        expect(self.isAlias).toBe(false);
+    });
+
+    test("prefers an explicit alias over a hop target", () => {
+        const hops = ["source", "target"];
+        expect(new Tag({ name: "source", hops }).aliasName).toBe("target");
+        expect(new Tag({ name: "source", hops, aliasName: "explicit" }).aliasName).toBe("explicit");
     });
 
     test("formats owners, raw output, time info, and equality helpers", async () => {
@@ -276,7 +284,7 @@ describe("Tag", () => {
     });
 
     test("supports binary tags and hidden flags", async () => {
-        const binBytes = new Uint8Array([1, 2, 3, 4, 5]),
+        const binBytes = new Uint8Array([0, 1, 2, 3, 4, 5, 0]).subarray(1, 6),
             binaryTag = new Tag({
                 name: "bindata",
                 body: binBytes,
@@ -288,6 +296,9 @@ describe("Tag", () => {
         expect(binaryTag.isScript).toBe(false);
         expect(binaryTag.getScriptType()).toBe("binary");
         expect(binaryTag.body).toBeInstanceOf(Uint8Array);
+        expect(binaryTag.body.buffer).toBe(binBytes.buffer);
+        expect(binaryTag.bin.buffer).toBe(binBytes.buffer);
+        expect(binaryTag.bin.byteOffset).toBe(binBytes.byteOffset);
         expect(Array.from(binaryTag.body)).toEqual([1, 2, 3, 4, 5]);
         expect(binaryTag.format()).toBe("bindata (hidden)");
         expect(binaryTag.getSize()).toBe(5 / 1024);
@@ -328,6 +339,17 @@ describe("Tag", () => {
         textTag.unsetHidden();
         expect(textTag.isHidden).toBe(false);
         expect(textTag.format()).toBe("hello");
+    });
+
+    test("uses the new byte range when replacing a binary body", () => {
+        const tag = new Tag({ body: new Uint8Array([1]), meta: { type: "binary" } });
+        const bytes = new Uint8Array([0, 2, 3, 0]).subarray(1, 3);
+
+        tag.setBody(bytes, { type: "binary" });
+
+        expect(tag.bin).toEqual(Buffer.from([2, 3]));
+        expect(tag.body.buffer).toBe(bytes.buffer);
+        expect(tag.body.byteOffset).toBe(bytes.byteOffset);
     });
 
     test("clones tags with deep copied data and runtime properties", () => {

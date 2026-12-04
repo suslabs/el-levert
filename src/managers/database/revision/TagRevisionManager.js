@@ -85,8 +85,8 @@ class TagRevisionManager {
     getChanges(before, after, tx) {
         const manager = this._manager(tx);
 
-        const oldSnapshot = before === null ? null : manager.getSnapshot(before.getData()),
-            newSnapshot = after === null ? null : manager.getSnapshot(after.getData());
+        const oldSnapshot = before === null ? null : manager.getSnapshot(this._data(before)),
+            newSnapshot = after === null ? null : manager.getSnapshot(this._data(after));
 
         return Object.keys(manager.diff(oldSnapshot, newSnapshot));
     }
@@ -259,7 +259,13 @@ class TagRevisionManager {
 
     _data(tag) {
         tag = Tag.from(tag);
-        return tag.getData();
+        const data = tag.getData();
+
+        if (tag.isBinary) {
+            data.body = null;
+        }
+
+        return data;
     }
 
     _manager(tx) {

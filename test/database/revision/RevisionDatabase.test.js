@@ -171,6 +171,50 @@ describe("RevisionDatabase", () => {
         await db.close();
     });
 
+    test("migrates duplicate binary bodies without losing text-to-binary changes", async () => {
+        const db = createDb();
+        await db.create();
+        await db.load();
+
+        try {
+            const key = { name: "mixed" };
+            const subject = await db.createSubject("tag", key, {});
+            const snapshots = [
+                { body: "before", bin: null },
+                { body: { 0: 1 }, bin: "AQ==" },
+                { body: { 0: 2 }, bin: "Ag==" }
+            ];
+            const revisions = [];
+
+            for (const [i, data] of snapshots.entries()) {
+                revisions.push(
+                    await db.addRevision({
+                        target: "tag",
+                        subjectId: subject.id,
+                        operation: i === 0 ? "create" : "update",
+                        key,
+                        changed: i === 0 ? ["body"] : ["body", "bin"],
+                        snapshot: { ...key, ...data }
+                    })
+                );
+            }
+
+            await db.db.run("DELETE FROM revision_migrations WHERE id = 3;");
+            await db.load();
+
+            const [text, conversion, edit] = await Promise.all(
+                revisions.map(revision => db.fetchRevision(revision.id))
+            );
+            expect(text.snapshot).toMatchObject({ body: "before", bin: null });
+            expect(conversion.snapshot).toMatchObject({ body: null, bin: "AQ==" });
+            expect(conversion.changed).toEqual(["body", "bin"]);
+            expect(edit.snapshot).toMatchObject({ body: null, bin: "Ag==" });
+            expect(edit.changed).toEqual(["bin"]);
+        } finally {
+            await db.close();
+        }
+    });
+
     test("clears revision range without deleting earlier revisions on the same subject", async () => {
         const db = createDb("range_clear.sqlite");
         await db.create();
