@@ -1,5 +1,6 @@
 import { once } from "node:events";
 
+import { RESTJSONErrorCodes } from "discord.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import createHttpStubServer from "../../helpers/httpStubServer.js";
@@ -502,6 +503,71 @@ describe("a command", () => {
 
         expect(hidden).toEqual({ components: [] });
         expect(buttonsOf(restored).map(restoredButton => restoredButton.label)).toEqual(["1"]);
+    });
+
+    test.each([
+        ["a new reply", false],
+        ["a replacement", true]
+    ])("keeps the original controls when cooldown blocks %s", async (_, followUpsEditAnswer) => {
+        const script = [answer(["First answer."]), extras(["Tell me more"], [])];
+        const bodies = await setup(script, {
+            ai: { followUpsEditAnswer, maxRequests: 1, rateLimitWindow: Util.durationMillis.minute }
+        });
+
+        const recorder = createRecorder();
+        await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
+
+        const [button] = buttonsOf(recorder.sent.at(-1));
+        const handler = runtime.client.interactionHandler;
+        const sessionId = button.custom_id.split(":").at(-1);
+        const session = handler.getSession(sessionId);
+        const editCount = recorder.msg.payloads.length;
+        const click = createClick(button.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
+
+        await expect(handler.execute(click.interaction)).resolves.toBe(true);
+
+        expect(click.reply.payloads).toEqual([
+            expect.objectContaining({ ephemeral: true, content: expect.stringContaining("asking too fast") })
+        ]);
+        expect(bodies).toHaveLength(1);
+        expect(recorder.msg.payloads).toHaveLength(editCount);
+        expect(handler.getSession(sessionId)).toBe(session);
+    });
+
+    test.each([
+        ["the original session expires", null],
+        ["the original message is deleted", RESTJSONErrorCodes.UnknownMessage],
+        ["the original webhook token expires", RESTJSONErrorCodes.InvalidWebhookToken]
+    ])("finishes a follow-up when %s", async (_, code) => {
+        const script = [answer(["First answer."]), extras(["Tell me more"], []), answer(["More."]), extras([], [])];
+        await setup(script);
+
+        const recorder = createRecorder();
+        await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
+
+        const [button] = buttonsOf(recorder.sent.at(-1));
+        const handler = runtime.client.interactionHandler;
+        const session = handler.getSession(button.custom_id.split(":").at(-1));
+        const manager = runtime.client.aiManager;
+        const ask = manager.ask.bind(manager);
+
+        vi.spyOn(manager, "ask").mockImplementationOnce(async (...args) => {
+            if (code === null) {
+                session.timeout = Util.durationMillis.milli;
+                handler.tracker.refreshItem(session);
+                await Util.delay(session.timeout);
+            } else {
+                vi.spyOn(recorder.msg, "edit").mockRejectedValueOnce({ code });
+            }
+
+            return await ask(...args);
+        });
+
+        const click = createClick(button.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
+        await expect(handler.execute(click.interaction)).resolves.toBe(true);
+
+        expect(embedOf(click.reply.payloads.at(-1)).description).toBe("More.");
+        expect(recorder.msg.payloads.at(-1)).toEqual({ components: [] });
     });
 
     test("follow-up buttons on expired answers report that they expired", async () => {

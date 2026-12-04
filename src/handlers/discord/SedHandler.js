@@ -106,7 +106,8 @@ class SedHandler extends MessageHandler {
             getLogger().info(`${err.message}.`);
 
             const emoji = getEmoji(err.message.startsWith("No matching") ? "error" : "warn"),
-                errMsg = err.message + (err.ref?.i ? ` for expression ${bold(err.ref.i + 1)}.` : ".");
+                i = err.ref?.i,
+                errMsg = err.message + (typeof i === "number" ? ` for expression ${bold(i + 1)}.` : ".");
 
             await this.reply(msg, `${emoji} ${errMsg}\n${SedHandler.sedUsage}`);
             return true;

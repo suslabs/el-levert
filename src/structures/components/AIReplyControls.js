@@ -9,6 +9,7 @@ import InteractionModes from "../interaction/InteractionModes.js";
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
 class AIReplyControls {
     static cancelAction = "cancel";
@@ -105,31 +106,56 @@ class AIReplyControls {
         return await ctx.interactionContext.runAction(() => this._answerFollowUp(ctx, question));
     }
 
+    _isCurrentSession(session) {
+        return (
+            this.view.session === session &&
+            session.active &&
+            getClient().interactionHandler.getSession(session.id) === session
+        );
+    }
+
+    async _editButtons(session, data) {
+        try {
+            await getClient().replyDelivery.editMessage(session, data);
+            return true;
+        } catch (err) {
+            if (
+                isErrorCode("messageInaccessible", err) ||
+                isErrorCode("channelInaccessible", err) ||
+                isErrorCode("webhookInaccessible", err)
+            ) {
+                return false;
+            }
+
+            throw err;
+        }
+    }
+
     async _answerFollowUp(ctx, question) {
         const nextReply = new this.reply.constructor(ctx, this.conversation);
 
-        if (nextReply.replace) {
-            await nextReply.answer(question);
-            this.view.closeSession();
-        } else {
-            await this._hideButtonsWhile(() => nextReply.answer(question));
+        const session = ctx.interactionContext.session;
+
+        let hidden = false;
+
+        const onPublish = async () => {
+            if (nextReply.replace) {
+                this.view.closeSession();
+            } else if (this._isCurrentSession(session)) {
+                hidden = await this._editButtons(session, { components: [] });
+            }
+        };
+
+        try {
+            await nextReply.answer(question, onPublish);
+        } finally {
+            if (hidden && this._isCurrentSession(session)) {
+                const view = new ReplyView(this.renderFollowUpRow());
+                await this._editButtons(session, view);
+            }
         }
 
         return true;
-    }
-
-    async _hideButtonsWhile(callback) {
-        const session = this.view.session;
-
-        const delivery = getClient().replyDelivery;
-
-        await delivery.editMessage(session, { components: [] });
-
-        try {
-            return await callback();
-        } finally {
-            await delivery.editMessage(session, new ReplyView(this.renderFollowUpRow()));
-        }
     }
 }
 

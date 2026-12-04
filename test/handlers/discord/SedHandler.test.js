@@ -116,6 +116,19 @@ describe("SedHandler", () => {
             })
         );
     });
+
+    test("labels the first expression when it fails in a multi-expression command", async () => {
+        const msg = createDiscordMessage("sed/[/bar/ /foo/baz/", {
+            reply: vi.fn(async data => data)
+        });
+
+        await expect(handler.execute(msg)).resolves.toBe(true);
+        expect(msg.reply).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: expect.stringContaining("for expression **1**")
+            })
+        );
+    });
 });
 
 describe("Merged Branch Coverage", () => {

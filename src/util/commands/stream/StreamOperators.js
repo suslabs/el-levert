@@ -4,6 +4,7 @@ import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
 import ObjectUtil from "../../ObjectUtil.js";
 import DiscordUtil from "../../DiscordUtil.js";
+import { isErrorCode } from "../../discord/ErrorCodes.js";
 
 function echo(input, args) {
     if (typeof args === "string" && !Util.empty(args)) {
@@ -53,15 +54,15 @@ function stringifyEmbeds(embeds, options) {
         .join("\n\n");
 }
 
-async function fetchDiscordMessage(channelId, messageId) {
-    if (!Util.nonemptyString(channelId)) {
-        return null;
-    }
-
+async function fetchDiscordMessage(channelId, messageId, userId) {
     try {
-        return (await getClient()?.fetchMessage(channelId, messageId)) ?? null;
-    } catch {
-        return null;
+        return await getClient().fetchMessage(channelId, messageId, { checkAccess: true, user_id: userId });
+    } catch (err) {
+        if (isErrorCode("messageInaccessible", err)) {
+            return null;
+        }
+
+        throw err;
     }
 }
 
@@ -73,19 +74,19 @@ async function resolveReferencedMessage(msg) {
     }
 
     const cached = msg.channel?.messages.cache.get(refId);
-    return cached ?? (await fetchDiscordMessage(msg.channelId, refId));
+    return cached ?? (await fetchDiscordMessage(msg.channelId, refId, msg.author.id));
 }
 
-async function resolveMessageFromUrl(text) {
-    if (!Util.nonemptyString(text)) {
+async function resolveMessageFromUrl(text, msg) {
+    if (msg === null || !Util.nonemptyString(text)) {
         return null;
     }
 
     const match = Util.first(DiscordUtil.findMessageUrls(text));
-    return typeof match === "undefined" ? null : await fetchDiscordMessage(match.ch_id, match.msg_id);
+    return typeof match === "undefined" ? null : await fetchDiscordMessage(match.ch_id, match.msg_id, msg.author.id);
 }
 
-async function unembed(input, args, msg, options) {
+async function unembed(input, args, msg = null, options) {
     options = ObjectUtil.guaranteeObject(options);
 
     const embedOptions = options.embedOptions;
@@ -99,7 +100,7 @@ async function unembed(input, args, msg, options) {
     }
 
     const urlText = Util.nonemptyString(args) ? args : typeof input === "string" ? input : "",
-        urlMsg = await resolveMessageFromUrl(urlText);
+        urlMsg = await resolveMessageFromUrl(urlText, msg);
 
     const linked = stringifyEmbeds(urlMsg?.embeds, embedOptions);
 
@@ -107,7 +108,7 @@ async function unembed(input, args, msg, options) {
         return linked;
     }
 
-    if (msg != null) {
+    if (msg !== null) {
         let embeds = msg.embeds;
 
         if (Util.empty(embeds)) {

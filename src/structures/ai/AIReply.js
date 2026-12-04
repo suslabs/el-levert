@@ -65,7 +65,7 @@ class AIReply {
         return this.controller.signal.aborted;
     }
 
-    async answer(question, history = this.conversation.turns) {
+    async answer(question, onPublish) {
         const aiManager = getClient().aiManager;
 
         const userId = this.request.author.id,
@@ -81,7 +81,7 @@ class AIReply {
         let keepSession = false;
 
         try {
-            const msg = await this._run(question, history, timeLimit);
+            const msg = await this._run(question, timeLimit, onPublish);
             keepSession = this.view.hasFollowUps && msg !== null;
 
             return msg;
@@ -109,7 +109,7 @@ class AIReply {
         return permManager.allowed(perm, "admin");
     }
 
-    async _run(question, history, timeLimit) {
+    async _run(question, timeLimit, onPublish) {
         const aiManager = getClient().aiManager;
 
         const ownerId = this.request.author.id,
@@ -124,8 +124,12 @@ class AIReply {
         let result;
 
         try {
+            if (typeof onPublish === "function") {
+                await onPublish();
+            }
+
             result = await aiManager.ask(question, this.request, {
-                history,
+                history: this.conversation.turns,
                 timeLimit,
                 signal: this.controller.signal,
                 onProgress: session => this.updater.update(this.view.renderProgress(session))

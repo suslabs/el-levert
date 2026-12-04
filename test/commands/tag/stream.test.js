@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { ChannelType, Client } from "discord.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
     addTag,
@@ -99,6 +100,31 @@ describe("tag stream command and fake tag system", () => {
 
         const out3 = await executeCommand(command, "pipe source_tag | upper | lower", { msg });
         expect(out3.data).toBe("hello world");
+    });
+
+    test("unembed reads linked messages only with the invoking author's access", async () => {
+        const url = "https://discord.com/channels/@me/123456789012345678/234567890123456789";
+        const fetchMessage = vi.fn(async () => ({ embeds: [{ description: "Private embed text" }] }));
+        const channel = {
+            type: ChannelType.DM,
+            recipientId: "different-user",
+            isTextBased: () => true,
+            messages: { fetch: fetchMessage }
+        };
+        const discord = new Client({ intents: [] });
+        vi.spyOn(discord.channels, "fetch").mockResolvedValue(channel);
+        runtime.client.client = discord;
+        delete runtime.client.fetchMessage;
+
+        const command = getCommand(runtime, "tag");
+        const denied = await executeCommand(command, `stream unembed ${url}`, { msg });
+        expect(denied.data).toBe("");
+        expect(fetchMessage).not.toHaveBeenCalled();
+
+        channel.recipientId = msg.author.id;
+        const allowed = await executeCommand(command, `stream echo ${url} | unembed`, { msg });
+        expect(allowed.data).toBe("Private embed text");
+        expect(fetchMessage).toHaveBeenCalledTimes(1);
     });
 
     test("forwards input between tags in pipeline", async () => {
