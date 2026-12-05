@@ -5,37 +5,70 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import "../../../setupGlobals.js";
 
-import VMError from "../../../src/errors/VMError.js";
 import { VMErrors } from "../../../src/vm/isolated-vm/VMErrors.js";
 import InspectorModes from "../../../src/vm/isolated-vm/inspector/InspectorModes.js";
+
+import Util from "../../../src/util/Util.js";
+
+import VMError from "../../../src/errors/VMError.js";
+
 import { createDiscordChannel, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
 import { addTag } from "../../helpers/commandHarness.js";
+import createProtocolClient from "../../helpers/inspectorHarness.js";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-let runtime;
-let vm;
+function startInspectedRun(vm, name, script) {
+    let publish;
+    let release;
 
-beforeEach(async () => {
-    runtime = await createRuntime({
-        loadManagers: true,
-        config: {
-            enableEval: true,
-            vmInspector: { enable: false },
-            memLimit: 64,
-            timeLimit: 50
-        }
+    const info = new Promise(resolve => {
+        publish = resolve;
     });
 
-    vm = runtime.client.tagVM;
-}, 20000);
+    const attached = new Promise(resolve => {
+        release = resolve;
+    });
 
-afterEach(async () => {
-    await cleanupRuntime(runtime);
-    runtime = null;
-    vm = null;
-}, 20000);
+    const result = vm.runScript(
+        script,
+        { msg: createDiscordMessage(name, { author: createDiscordUser({ id: `${name}-user` }) }) },
+        {
+            enableInspector: true,
+            inspectorTitle: name,
+            onInspectorReady(session) {
+                publish(session);
+                return attached;
+            }
+        }
+    );
+
+    return { result, ready: Promise.race([info, result]), release };
+}
 
 describe("TagVM", () => {
+    let runtime;
+    let vm;
+
+    beforeEach(async () => {
+        runtime = await createRuntime({
+            loadManagers: true,
+            config: {
+                enableEval: true,
+                vmInspector: { enable: false },
+                memLimit: 64,
+                timeLimit: 50
+            }
+        });
+
+        vm = runtime.client.tagVM;
+    }, 20000);
+
+    afterEach(async () => {
+        await cleanupRuntime(runtime);
+        runtime = null;
+        vm = null;
+    }, 20000);
+
     test("executes real scripts through isolated-vm and constructs real eval contexts", async () => {
         const msg = createDiscordMessage("hello");
 
@@ -53,7 +86,10 @@ describe("TagVM", () => {
             vm.runScript("msg.author.guildId === msg.guildId && msg.author.displayName === 'alex'", { msg: guildMsg })
         ).resolves.toBe("true");
 
-        const context = await vm._getEvalContext({
+        const inspectorOptions = vm._getInspectorOptions({}, {}, null);
+        const context = vm._createContext({ memLimit: vm.memLimit, timeLimit: vm.timeLimit }, inspectorOptions);
+
+        await context.getIsolate({
             msg: createDiscordMessage("hello")
         });
 
@@ -63,25 +99,15 @@ describe("TagVM", () => {
         await expect(context.runScript("vm.timeRemaining() >= 0")).resolves.toEqual([true, null]);
         await expect(context.vmObjects.set("msg", Object, [{}])).rejects.toThrow("Object msg already exists");
 
-        context.dispose();
+        vm._disposeContext(context, null);
     });
 
-    test("uses the real reply path and still guards inspector-connected execution", async () => {
+    test("uses the real reply path", async () => {
         const msg = createDiscordMessage("hello");
 
         await expect(vm.runScript('msg.reply("hello from vm")', { msg })).resolves.toMatchObject({
             content: "hello from vm"
         });
-
-        vm.enableInspector = true;
-        vm.inspectorMode = InspectorModes.console;
-        vm._inspectorServer = {
-            getConsoleSession: () => null,
-            inspectorConnected: true
-        };
-
-        await expect(vm.runScript("1 + 1")).rejects.toThrow("Inspector is already connected.");
-        delete vm._inspectorServer;
     });
 
     test("logs reply data using hex formatting for binary attachments when debug is enabled", async () => {
@@ -176,31 +202,35 @@ describe("TagVM", () => {
         await expect(vm.runScript("util.executeTag('missing')", { msg })).rejects.toThrow("Tag missing doesn't exist");
     });
 
-    test("keeps concurrent scripts isolated while nested tags still see their parent", async () => {
+    test("passes the calling context to nested tags", async () => {
         const msg = createDiscordMessage("hello");
-
-        const first = vm.runScript("new Promise(resolve => setTimeout(() => resolve('first'), 5))", { msg }),
-            second = vm.runScript("new Promise(resolve => setTimeout(() => resolve('second'), 40))", { msg });
-
-        await expect(Promise.all([first, second])).resolves.toEqual(["first", "second"]);
 
         await addTag(runtime, "inner", "'inner'", "user-1", { type: "ivm" });
 
-        const parents = [],
-            getEvalContext = vm._getEvalContext.bind(vm);
+        const stacks = [];
+        const push = vm._pushContext.bind(vm);
 
-        vi.spyOn(vm, "_getEvalContext").mockImplementation(async (...args) => {
-            parents.push(args[2]);
-            return await getEvalContext(...args);
+        vi.spyOn(vm, "_pushContext").mockImplementation(context => {
+            push(context);
+            stacks.push({
+                parent: context.parent,
+                contexts: [...vm._contextStack.get(context.rootContext)],
+                logContent: context.logContent
+            });
         });
 
-        await expect(vm.runScript("(async () => await util.executeTagSafe('inner'))()", { msg })).resolves.toBe(
-            "inner"
-        );
+        await expect(
+            vm.runScript("(async () => await util.executeTagSafe('inner'))()", { msg }, { logContent: false })
+        ).resolves.toBe("inner");
 
-        expect(parents).toHaveLength(2);
-        expect(parents[0]).toBeNull();
-        expect(parents[1]).not.toBeNull();
+        const [root, nested] = stacks;
+        expect(root.parent).toBeUndefined();
+        expect(nested.parent).toBe(root.contexts[0]);
+        expect(nested.contexts).toHaveLength(2);
+        expect(nested.contexts[0]).toBe(root.contexts[0]);
+        expect(root.logContent).toBe(false);
+        expect(nested.logContent).toBe(false);
+        expect(vm._contextStack.has(root.contexts[0])).toBe(false);
     });
 
     test("bridges util message and user helpers through the vm", async () => {
@@ -461,4 +491,172 @@ describe("TagVM", () => {
         expect(thrownErr.stack).not.toContain("TagVM._handleScriptError");
         expect(thrownErr.stack).not.toContain("TagVM.runScript");
     });
+});
+
+describe("TagVM inspector sessions", () => {
+    let runtime;
+    let vm;
+
+    async function setup(mode) {
+        runtime = await createRuntime({
+            config: {
+                memLimit: 64,
+                timeLimit: 5 * Util.durationMillis.second,
+                vmInspector: {
+                    enable: true,
+                    enableUser: mode === InspectorModes.user,
+                    connectTimeout: Util.durationMillis.second,
+                    userConnectTimeout: Util.durationMillis.second
+                }
+            }
+        });
+
+        vm = runtime.client.tagVM;
+    }
+
+    afterEach(async () => {
+        await cleanupRuntime(runtime);
+        runtime = null;
+        vm = null;
+    }, 20000);
+
+    test("releases a user inspector session when isolate setup fails", async () => {
+        await setup(InspectorModes.user);
+        vm.memLimit = 1;
+
+        const msg = createDiscordMessage("hello");
+        const onInspectorReady = vi.fn();
+        const run = () => vm.runScript("1", { msg }, { enableInspector: true, onInspectorReady });
+
+        await expect(run()).rejects.toThrow("memoryLimit");
+        await expect(run()).rejects.toThrow("memoryLimit");
+        expect(onInspectorReady).not.toHaveBeenCalled();
+    }, 20000);
+
+    test("routes concurrent user inspectors to their own runs", async () => {
+        await setup(InspectorModes.user);
+        await addTag(runtime, "inspected-inner", "msg.content", "user-1", { type: "ivm" });
+
+        const first = startInspectedRun(vm, "first", "util.executeTagSafe('inspected-inner')");
+        const second = startInspectedRun(vm, "second", "msg.content");
+        const clients = [];
+
+        try {
+            const [infoA, infoB] = await Promise.all([first.ready, second.ready]);
+            expect(infoA.uuid).not.toBe(infoB.uuid);
+
+            const sessions = vm._inspectorServer._sessions;
+            const rootA = sessions.get(infoA.uuid)._getContext();
+            const rootB = sessions.get(infoB.uuid)._getContext();
+            expect(vm._contextStack.get(rootA)).toEqual([rootA]);
+            expect(vm._contextStack.get(rootB)).toEqual([rootB]);
+
+            const clientA = createProtocolClient(infoA.websocketUrl);
+            const clientB = createProtocolClient(infoB.websocketUrl);
+            clients.push(clientA, clientB);
+
+            await Promise.all([clientA.open(), clientB.open()]);
+            await expect(clientA.evaluate("msg.content")).resolves.toBe("first");
+            await expect(clientB.evaluate("msg.content")).resolves.toBe("second");
+
+            first.release();
+            await expect(first.result).resolves.toBe("first");
+            expect(vm._contextStack.has(rootA)).toBe(false);
+            expect(vm._contextStack.get(rootB)).toEqual([rootB]);
+
+            const res = await fetch(infoB.listUrl);
+            const targets = await res.json();
+            expect(targets.map(target => target.id)).toEqual([infoB.uuid]);
+
+            second.release();
+            await expect(second.result).resolves.toBe("second");
+            expect(vm._contextStack.has(rootB)).toBe(false);
+        } finally {
+            first.release();
+            second.release();
+
+            for (const client of clients) {
+                client.close();
+            }
+
+            await Promise.allSettled([first.result, second.result]);
+        }
+    }, 20000);
+
+    test("keeps the single console debugger attached when an older run finishes", async () => {
+        await setup(InspectorModes.console);
+
+        const server = vm._inspectorServer;
+        const session = server.getConsoleSession();
+        const disconnect = vi.spyOn(session, "_disconnectInspector");
+        const info = server.getSessionInfo(session);
+
+        let releaseFirst;
+        let releaseSecond;
+        const firstFetch = new Promise(resolve => {
+            releaseFirst = () => resolve(null);
+        });
+        const secondFetch = new Promise(resolve => {
+            releaseSecond = () => resolve(null);
+        });
+        const fetchMessage = vi.fn((_, id) => (id === "first" ? firstFetch : secondFetch));
+        runtime.client.fetchMessage = fetchMessage;
+
+        const run = name => {
+            const msg = createDiscordMessage(name, { author: createDiscordUser({ id: `${name}-user` }) });
+            return vm.runScript(`util.fetchMessage(null, "${name}"); msg.content`, { msg });
+        };
+
+        const first = run("first");
+        let second;
+        let client;
+
+        try {
+            await vi.waitFor(() => expect(session._inspectorContexts).toHaveLength(1));
+
+            client = createProtocolClient(info.websocketUrl);
+            await client.open();
+            await expect(client.evaluate("msg.content")).resolves.toBe("first");
+            await vi.waitFor(() =>
+                expect(fetchMessage).toHaveBeenCalledWith(
+                    expect.anything(),
+                    "first",
+                    expect.objectContaining({ user_id: "first-user" })
+                )
+            );
+
+            const rootA = session._getContext();
+            second = run("second");
+            await vi.waitFor(() =>
+                expect(fetchMessage).toHaveBeenCalledWith(
+                    expect.anything(),
+                    "second",
+                    expect.objectContaining({ user_id: "second-user" })
+                )
+            );
+
+            const rootB = session._getContext();
+            expect(vm._contextStack.get(rootA)).toEqual([rootA]);
+            expect(vm._contextStack.get(rootB)).toEqual([rootB]);
+            expect(server.getConsoleSession()).toBe(session);
+            const disconnections = disconnect.mock.calls.length;
+
+            releaseFirst();
+            await expect(first).resolves.toBe("first");
+
+            expect(disconnect).toHaveBeenCalledTimes(disconnections);
+            expect(session.inspectorConnected).toBe(true);
+            expect(vm._contextStack.has(rootA)).toBe(false);
+            expect(vm._contextStack.get(rootB)).toEqual([rootB]);
+
+            releaseSecond();
+            await expect(second).resolves.toBe("second");
+            expect(vm._contextStack.has(rootB)).toBe(false);
+        } finally {
+            releaseFirst();
+            releaseSecond();
+            client?.close();
+            await Promise.allSettled([first, second]);
+        }
+    }, 20000);
 });

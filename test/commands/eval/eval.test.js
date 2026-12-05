@@ -2,8 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import createHttpStubServer from "../../helpers/httpStubServer.js";
+
 import Util from "../../../src/util/Util.js";
+
+import createHttpStubServer from "../../helpers/httpStubServer.js";
+import { createDiscordUser } from "../../helpers/discordStubs.js";
 import {
     addAdmin,
     cleanupRuntime,
@@ -13,6 +16,26 @@ import {
     executeCommand
 } from "../../helpers/commandHarness.js";
 
+function createFetchGate() {
+    let enter, release;
+
+    const entered = new Promise(resolve => {
+        enter = resolve;
+    });
+    const response = new Promise(resolve => {
+        release = resolve;
+    });
+
+    return {
+        entered,
+        release: () => release(null),
+        fetch: () => {
+            enter();
+            return response;
+        }
+    };
+}
+
 let runtime;
 
 beforeEach(async () => {
@@ -21,7 +44,8 @@ beforeEach(async () => {
         config: {
             enableEval: true,
             enableOtherLangs: false,
-            enableVM2: false
+            enableVM2: false,
+            timeLimit: Util.durationMillis.second
         }
     });
 }, 30000);
@@ -70,6 +94,46 @@ describe("eval command", () => {
         });
 
         expect(out).toEqual({ data: "2", options: { useConfigLimits: true } });
+    });
+
+    test("keeps a longer eval running after an overlapping eval finishes", async () => {
+        const command = getCommand(runtime, "eval");
+        const gates = {
+            short: createFetchGate(),
+            long: createFetchGate()
+        };
+
+        runtime.client.fetchMessage = (_, id) => gates[id].fetch();
+
+        const run = name => {
+            const script = `util.fetchMessage(null, "${name}"); "${name}"`;
+            const msg = createCommandMessage(`%eval ${script}`, {
+                id: `${name}-command`,
+                author: createDiscordUser({ id: `${name}-user`, username: name })
+            });
+
+            return executeCommand(command, script, { msg });
+        };
+
+        const short = run("short");
+        let long;
+
+        try {
+            await expect(Promise.race([gates.short.entered, short])).resolves.toBeUndefined();
+
+            long = run("long");
+            await expect(Promise.race([gates.long.entered, long])).resolves.toBeUndefined();
+
+            gates.short.release();
+            await expect(short).resolves.toMatchObject({ data: "short" });
+
+            gates.long.release();
+            await expect(long).resolves.toMatchObject({ data: "long" });
+        } finally {
+            gates.short.release();
+            gates.long.release();
+            await Promise.allSettled([short, long]);
+        }
     });
 
     test("is absent when eval is disabled", async () => {

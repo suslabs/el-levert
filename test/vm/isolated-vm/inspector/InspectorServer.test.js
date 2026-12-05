@@ -5,9 +5,9 @@ import "../../../../setupGlobals.js";
 import net from "node:net";
 
 import ivm from "isolated-vm";
-import WebSocket from "ws";
 
 import InspectorModes from "../../../../src/vm/isolated-vm/inspector/InspectorModes.js";
+import createProtocolClient from "../../../helpers/inspectorHarness.js";
 
 const mocked = vi.hoisted(() => ({
     logger: {
@@ -54,88 +54,6 @@ async function waitForServer(url) {
     }
 
     throw new Error("Inspector server did not start in time");
-}
-
-function waitForSocketEvent(socket, event) {
-    return new Promise((resolve, reject) => {
-        socket.once(event, resolve);
-        socket.once("error", reject);
-    });
-}
-
-function createProtocolClient(url) {
-    const socket = new WebSocket(url),
-        pending = new Map(),
-        contexts = [],
-        contextWaiters = [];
-
-    let id = 0;
-
-    socket.on("message", data => {
-        const msg = JSON.parse(data.toString("utf-8"));
-
-        if (msg.id != null) {
-            pending.get(msg.id)?.(msg);
-            pending.delete(msg.id);
-            return;
-        }
-
-        if (msg.method !== "Runtime.executionContextCreated") {
-            return;
-        }
-
-        const context = msg.params.context;
-
-        if (context.name !== "<isolated-vm>") {
-            return;
-        }
-
-        contexts.push(context.id);
-        contextWaiters.shift()?.(context.id);
-    });
-
-    return {
-        socket,
-
-        async open() {
-            await waitForSocketEvent(socket, "open");
-        },
-
-        close() {
-            socket.close();
-        },
-
-        nextContext() {
-            return contexts.length > 0 ? contexts.shift() : new Promise(resolve => contextWaiters.push(resolve));
-        },
-
-        send(method, params) {
-            const msgId = ++id,
-                msg = {
-                    id: msgId,
-                    method,
-                    params
-                };
-
-            const res = new Promise(resolve => pending.set(msgId, resolve));
-            socket.send(JSON.stringify(msg));
-
-            return res;
-        }
-    };
-}
-
-async function evalLabel(client) {
-    await client.send("Runtime.enable");
-
-    const contextId = await client.nextContext(),
-        res = await client.send("Runtime.evaluate", {
-            contextId,
-            expression: "globalThis.__inspectorLabel",
-            returnByValue: true
-        });
-
-    return res.result.result.value;
 }
 
 async function createInspectorContext(label, sendReply) {
@@ -219,7 +137,19 @@ describe("InspectorServer", () => {
 
             try {
                 await client.open();
-                expect(await evalLabel(client)).toBe("console");
+                expect(await client.evaluate("globalThis.__inspectorLabel")).toBe("console");
+
+                const nestedContext = await createInspectorContext("nested", session.sendReply);
+
+                try {
+                    session.pushContext(nestedContext);
+                    expect(await client.evaluate("globalThis.__inspectorLabel")).toBe("nested");
+                } finally {
+                    session.popContext(nestedContext);
+                    nestedContext.dispose();
+                }
+
+                expect(await client.evaluate("globalThis.__inspectorLabel")).toBe("console");
             } finally {
                 client.close();
             }
@@ -278,7 +208,7 @@ describe("InspectorServer", () => {
 
             try {
                 await client.open();
-                expect(await evalLabel(client)).toBe("alpha");
+                expect(await client.evaluate("globalThis.__inspectorLabel")).toBe("alpha");
             } finally {
                 client.close();
             }

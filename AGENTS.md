@@ -99,6 +99,8 @@ Do not stop at the smallest patch when the affected design is flawed. Step back,
 Do not create parallel implementations of the same concept. Keep one source of truth for state, calculations, validation, and behavior; extend or replace the existing owner and migrate all consumers instead of adding duplicate helpers, flags, timestamps, or fallback paths.
 Never pre-initialize fields to `null` (or `undefined`) in a constructor if they are meant to be initialized straight away inside `load()` / `setup()`. Only initialize fields to `null` in constructors when `null` carries actual semantic or code state (such as lazy cache sentinels, active timer/connection handles, or conditionally unset callbacks).
 
+Use `null` for an explicitly empty slot in a contract that still applies. Leave a conditional field absent when the concept does not apply and use `delete` when a property ceases to be part of the object's state. For example, a root eval context has no `parent` field, and a nested context drops that field at disposal.
+
 Carry authorized work through completion. Continue investigating, implementing, auditing, and verifying until the requested behavior works and all known issues introduced by the work are resolved. Do not stop at a partial implementation or report unfinished work as the result when further progress is possible. If an external blocker makes completion impossible, state the blocker and what remains.
 
 ## Execution and completion

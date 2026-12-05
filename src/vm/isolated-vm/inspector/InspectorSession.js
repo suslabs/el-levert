@@ -122,27 +122,23 @@ class InspectorSession {
     };
 
     pushContext(context) {
-        this._disconnectInspector();
+        const previous = this._getContext();
+
         this._inspectorContexts.push(context);
-        this._connectInspector();
+        this._syncInspectorContext(previous);
     }
 
     popContext(context) {
-        this._disconnectInspector();
-
         const idx = this._inspectorContexts.lastIndexOf(context);
 
-        if (idx !== -1) {
-            this._inspectorContexts.splice(idx, 1);
-        }
-
-        if (!Util.empty(this._inspectorContexts)) {
-            this._connectInspector();
+        if (idx === -1) {
             return;
         }
 
-        this._closeSocket();
-        this.server?.onSessionEmpty(this);
+        const previous = this._getContext();
+
+        this._inspectorContexts.splice(idx, 1);
+        this._syncInspectorContext(previous);
     }
 
     attachSocket(socket) {
@@ -154,13 +150,15 @@ class InspectorSession {
         getLogger().debug("Inspector server: Recieved connection.");
         this._inspectorSocket = socket;
 
-        if (this._getContext() === null) {
+        const context = this._getContext();
+
+        if (context === null) {
             getLogger().info("No script is running. Disconnecting inspector.");
             this._closeSocket();
             return;
         }
 
-        this._connectInspector();
+        this._connectInspector(context);
 
         socket.on("error", err => {
             getLogger().error("Inspector websocket closing with error:", err);
@@ -211,10 +209,9 @@ class InspectorSession {
     }
 
     close() {
-        this._disconnectInspector();
+        this._disconnectInspector(this._getContext());
         this._closeSocket();
         this._inspectorContexts.length = 0;
-        this.clearActionTimeout();
     }
 
     _getContext() {
@@ -246,26 +243,34 @@ class InspectorSession {
         return Util.nonemptyString(host) ? host : `127.0.0.1:${this.server?.port ?? 80}`;
     }
 
-    _connectInspector() {
-        const context = this._getContext();
-
-        if (context === null || this._inspectorSocket === null) {
+    _connectInspector(context) {
+        if (this._inspectorSocket === null) {
             return;
         }
 
         context.inspector.onConnection();
     }
 
-    _disconnectInspector() {
-        const context = this._getContext();
-
+    _disconnectInspector(context) {
         this.clearActionTimeout();
+        context?.inspector.onDisconnect();
+    }
 
-        if (context === null) {
+    _syncInspectorContext(previous) {
+        const current = this._getContext();
+
+        if (current === previous) {
             return;
         }
 
-        context.inspector.onDisconnect();
+        this._disconnectInspector(previous);
+
+        if (current === null) {
+            this._closeSocket();
+            this.server?.onSessionEmpty(this);
+        } else {
+            this._connectInspector(current);
+        }
     }
 
     _closeSocket() {
@@ -291,7 +296,7 @@ class InspectorSession {
 
     _onSocketClosed() {
         this._inspectorSocket = null;
-        this._disconnectInspector();
+        this._disconnectInspector(this._getContext());
     }
 }
 

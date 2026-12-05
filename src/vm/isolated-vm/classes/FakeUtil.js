@@ -182,7 +182,7 @@ const FakeUtil = Object.freeze({
             throw new Error(`Tag ${name} doesn't exist`);
         }
 
-        return await getClient().tagManager.execute(tag, args, { msg }, { parentContext: context });
+        return await getClient().tagManager.execute(tag, args, { msg }, { context });
     },
 
     /* eslint-disable */

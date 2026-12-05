@@ -49,9 +49,14 @@ class EvalContext {
 
         this.logContent = options.logContent ?? true;
 
-        this.parent = options.parent ?? null;
         this.children = new Set();
-        this.parent?.children.add(this);
+
+        const parent = options.parent;
+
+        if (parent != null) {
+            this.parent = parent;
+            parent.children.add(this);
+        }
 
         this.vmObjects = new VMObjectRegistry();
 
@@ -66,7 +71,7 @@ class EvalContext {
     get rootContext() {
         let curr = this;
 
-        while (curr.parent != null) {
+        while (typeof curr.parent !== "undefined") {
             curr = curr.parent;
         }
 

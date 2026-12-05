@@ -21,9 +21,15 @@ async function createContext(options = {}) {
         }
     });
 
-    context = await runtime.client.tagVM._getEvalContext({
+    const EvalContext = (await import("../../../src/vm/isolated-vm/context/EvalContext.js")).default;
+    const { memLimit, timeLimit } = runtime.client.tagVM;
+
+    context = new EvalContext({ memLimit, timeLimit });
+
+    await context.getIsolate({
         msg: createDiscordMessage("event loop test")
     });
+
     return context;
 }
 

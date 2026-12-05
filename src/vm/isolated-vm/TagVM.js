@@ -41,14 +41,18 @@ class TagVM extends VM {
         this.inspectorMode = this._getInspectorMode();
 
         this.vmHttp = getConfig().vmHttp;
+
+        this._contextStack = new WeakMap();
     }
 
     async runScript(code, values, options) {
         values = ObjectUtil.guaranteeObject(values);
         options = ObjectUtil.guaranteeObject(options);
 
-        const parentContext = options.parentContext ?? null,
-            logContent = options.logContent ?? parentContext?.logContent ?? true;
+        const parent = options.context ?? null;
+        parent?.abortSignal.throwIfAborted();
+
+        const logContent = options.logContent ?? parent?.logContent ?? true;
 
         code = transpileScript(code, options);
 
@@ -56,62 +60,37 @@ class TagVM extends VM {
             TagVM._logUsage(code);
         }
 
-        const inspectorInfo = this._getInspectorInfo(values, options, parentContext);
+        const inspectorOptions = this._getInspectorOptions(values, options, parent);
 
-        if (inspectorInfo.enable) {
+        if (inspectorOptions.enable) {
             options.commandContext?.disableTimeout();
         }
 
-        if (
-            inspectorInfo.mode === InspectorModes.console &&
-            this._inspectorServer?.inspectorConnected &&
-            parentContext === null
-        ) {
-            getLogger().info("Can't run script: inspector is already connected.");
-            throw new VMError("Inspector is already connected.");
+        const contextOptions = {
+            memLimit: this.memLimit,
+            timeLimit: this.timeLimit,
+            logContent
+        };
+
+        if (parent !== null) {
+            contextOptions.parent = parent;
         }
+
+        const context = this._createContext(contextOptions, inspectorOptions);
 
         Benchmark.startTiming("vm_script");
 
-        let out,
-            outErr = null;
+        const [out, outErr] = await this._executeContext(context, code, values, options);
 
-        let context = null,
-            pushed = false;
+        TagVM._logFinished(inspectorOptions.enable);
 
-        try {
-            context = await this._getEvalContext(values, inspectorInfo, parentContext, logContent);
-
-            this._pushContext(context);
-            pushed = true;
-
-            if (inspectorInfo.createdSession) {
-                await options.onInspectorReady?.(this._inspectorServer.getSessionInfo(inspectorInfo.session));
-            }
-
-            [out, outErr] = await context.runScript(code);
-        } catch (err) {
-            outErr = err;
-        } finally {
-            if (pushed) {
-                this._popContext(context);
-            } else if (inspectorInfo.createdSession) {
-                this._inspectorServer.onSessionEmpty(inspectorInfo.session);
-            }
-
-            context?.dispose();
-        }
-
-        TagVM._logFinished(inspectorInfo.enable);
-
-        let dataType;
-        [out, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOutput(out);
+        const [data, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOutput(out);
 
         if (logContent) {
-            TagVM._logOutput(out, dataType);
+            TagVM._logOutput(data, dataType);
         }
 
-        return out;
+        return data;
     }
 
     load() {
@@ -179,38 +158,57 @@ class TagVM extends VM {
         this._inspectorServer = server;
     }
 
-    async _getEvalContext(values, inspectorInfo, parentContext, logContent) {
-        inspectorInfo = ObjectUtil.guaranteeObject(inspectorInfo, {
-            connectTimeout: 0,
-            enable: false,
-            session: null
-        });
+    _createContext(options, inspectorOptions) {
+        const context = new EvalContext(options, inspectorOptions);
 
-        const context = new EvalContext(
-            {
-                memLimit: this.memLimit,
-                timeLimit: this.timeLimit,
-                parent: parentContext,
-                logContent
-            },
-            {
-                connectTimeout: inspectorInfo.connectTimeout,
-                enable: inspectorInfo.enable,
-                inspectorSession: inspectorInfo.session,
-                sendReply: inspectorInfo.session?.sendReply
-            }
-        );
+        if (typeof context.parent === "undefined") {
+            this._contextStack.set(context, []);
+        }
 
-        await context.getIsolate(values);
         return context;
     }
 
     _pushContext(context) {
+        this._contextStack.get(context.rootContext).push(context);
         context.inspectorSession?.pushContext(context);
     }
 
-    _popContext(context) {
+    _popContext(context, stack) {
+        for (const child of context.children) {
+            this._popContext(child, stack);
+        }
+
+        const idx = stack.lastIndexOf(context);
+
+        if (idx === -1) {
+            return false;
+        }
+
+        stack.splice(idx, 1);
         context.inspectorSession?.popContext(context);
+
+        return true;
+    }
+
+    _disposeContext(context, ownedSession) {
+        if (context.abortSignal.aborted) {
+            return;
+        }
+
+        const root = context.rootContext,
+            stack = this._contextStack.get(root);
+
+        const popped = this._popContext(context, stack);
+
+        if (context === root) {
+            this._contextStack.delete(root);
+        }
+
+        if (ownedSession !== null && !popped) {
+            this._inspectorServer.onSessionEmpty(ownedSession);
+        }
+
+        context.dispose();
     }
 
     _getInspectorMode() {
@@ -221,65 +219,70 @@ class TagVM extends VM {
         return this.enableUserInspector ? InspectorModes.user : InspectorModes.console;
     }
 
-    _getInspectorInfo(values, options, parentContext) {
-        values = ObjectUtil.guaranteeObject(values);
-        options = ObjectUtil.guaranteeObject(options);
-
-        const parentSession = parentContext?.inspectorSession ?? null;
-
-        if (parentSession !== null) {
-            return {
-                connectTimeout: parentContext.inspector.connectTimeout,
-                createdSession: false,
-                enable: true,
-                mode: parentSession.mode,
-                session: parentSession
-            };
+    _getInspectorOptions(values, options, parent) {
+        if (parent?.inspectorSession != null) {
+            return parent.inspectorOptions;
         }
+
+        let inspectorSession = null,
+            connectTimeout = 0;
 
         switch (this.inspectorMode) {
             case InspectorModes.console:
-                return {
-                    connectTimeout: getConfig().vmInspector.connectTimeout,
-                    createdSession: false,
-                    enable: true,
-                    mode: InspectorModes.console,
-                    session: this._inspectorServer?.getConsoleSession() ?? null
-                };
+                inspectorSession = this._inspectorServer.getConsoleSession();
+                connectTimeout = getConfig().vmInspector.connectTimeout;
+                break;
             case InspectorModes.user:
-                if (!options.enableInspector) {
-                    break;
+                if (options.enableInspector) {
+                    inspectorSession = this._createUserInspectorSession(values, options);
+                    connectTimeout = getConfig().vmInspector.userConnectTimeout;
                 }
 
-                return {
-                    connectTimeout: getConfig().vmInspector.userConnectTimeout,
-                    createdSession: true,
-                    enable: true,
-                    mode: InspectorModes.user,
-                    session: this._createUserInspectorSession(values, options)
-                };
+                break;
         }
 
         return {
-            connectTimeout: 0,
-            createdSession: false,
-            enable: false,
-            mode: InspectorModes.off,
-            session: null
+            connectTimeout,
+            enable: inspectorSession !== null,
+            inspectorSession,
+            sendReply: inspectorSession?.sendReply
         };
     }
 
     _createUserInspectorSession(values, options) {
-        values = ObjectUtil.guaranteeObject(values);
-        options = ObjectUtil.guaranteeObject(options);
-
-        const userId = options.commandContext?.msg.author.id ?? values.msg?.author.id ?? null;
+        const userId = options.commandContext?.msg?.author.id ?? values.msg?.author.id ?? null;
 
         return this._inspectorServer.createUserSession({
             title: options.inspectorTitle,
             url: options.inspectorSourceUrl,
             userId
         });
+    }
+
+    async _executeContext(context, code, values, options) {
+        const session = context.inspectorSession;
+
+        const ownedSession =
+            session?.mode === InspectorModes.user && session !== context.parent?.inspectorSession ? session : null;
+
+        try {
+            await context.getIsolate(values);
+            context.abortSignal.throwIfAborted();
+            this._pushContext(context);
+
+            const onInspectorReady = options.onInspectorReady;
+
+            if (ownedSession !== null && typeof onInspectorReady === "function") {
+                const attachInfo = this._inspectorServer.getSessionInfo(ownedSession);
+                await onInspectorReady(attachInfo);
+            }
+
+            return await context.runScript(code);
+        } catch (err) {
+            return [undefined, err];
+        } finally {
+            this._disposeContext(context, ownedSession);
+        }
     }
 
     _handleScriptOutput(out) {
