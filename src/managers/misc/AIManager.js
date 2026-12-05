@@ -104,7 +104,7 @@ class AIManager extends Manager {
             sweepInterval: AIManager.conversationSweepInterval
         });
 
-        this.promptGuard = new AIPromptGuard(Object.values(this.prompts));
+        this.promptGuard = new AIPromptGuard(Object.values(this.prompts), getConfig().botName);
         const secrets = Object.values(this.keys).flat();
         this.redactLogText = text =>
             this.promptGuard.contains(text) ? "[redacted private prompt]" : LoggerUtil.redactText(text, secrets);

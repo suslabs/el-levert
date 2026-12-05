@@ -4,7 +4,7 @@ import WebSocket from "ws";
 
 import InspectorPacketParser from "./InspectorPacketParser.js";
 
-import { getLogger } from "../../../LevertClient.js";
+import { getConfig, getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
@@ -31,7 +31,7 @@ class InspectorSession {
         this.mode = options.mode ?? "";
         this.userId = options.userId ?? null;
 
-        this.title = options.title ?? `el-levert[${process.pid}]`;
+        this.title = options.title ?? `${getConfig().botName}[${process.pid}]`;
         this.description = options.description ?? "node.js instance";
         this.url = options.url ?? "file://";
 

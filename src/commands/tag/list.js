@@ -4,7 +4,7 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -19,7 +19,7 @@ function formatFullTags(tags) {
     const sections = [];
 
     if (!Util.empty(newTags)) {
-        sections.push(`EL LEVERT tags:
+        sections.push(`${getConfig().botName} tags:
 ${formatTagList(newTags)}`);
     }
 

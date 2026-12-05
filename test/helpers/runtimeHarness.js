@@ -14,6 +14,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
     const { vmInspector, vmHttp, ai, ...rest } = overrides;
 
     return {
+        botName: "Test Bot",
         dbPath: tempDir,
         commandsPath: path.join(repoRoot, "src/commands"),
         cliCommandsPath: path.join(repoRoot, "src/commands/cli"),

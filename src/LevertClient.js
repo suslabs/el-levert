@@ -33,8 +33,6 @@ let token = null,
     client = null;
 
 class LevertClient extends DiscordClient {
-    static loggerName = "El Levert";
-
     static minPriority = -999;
     static maxPriority = 999;
 
@@ -468,7 +466,7 @@ class LevertClient extends DiscordClient {
         const logFile = this.config.logFile,
             logLevel = this.config.logLevel;
 
-        const config = getDefaultLoggerConfig(LevertClient.loggerName, logFile, true, logLevel);
+        const config = getDefaultLoggerConfig(this.config.botName, logFile, true, logLevel);
         config.debugLogRetentionDays = this.config.debugLogRetentionDays;
         this.logger = createLogger(config);
         this._wrapEvent = wrapEvent.bind(undefined, this.logger);

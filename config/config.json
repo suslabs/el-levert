@@ -1,4 +1,5 @@
 {
+    "botName": "El Levert",
     "logFile": "./logs/bot.log",
     "importLogFile": "./logs/import.log",
     "eventsPath": "./src/events",

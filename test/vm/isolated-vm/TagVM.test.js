@@ -73,6 +73,7 @@ describe("TagVM", () => {
         const msg = createDiscordMessage("hello");
 
         await expect(vm.runScript("1 + 1", { msg })).resolves.toBe("2");
+        await expect(vm.runScript("util.env", { msg })).resolves.toBe(`Test Bot ${runtime.client.version}`);
         await expect(vm.runScript("const value: number = 2; value + 1", { msg }, { language: "ts" })).resolves.toBe(
             "3"
         );

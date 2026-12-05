@@ -18,6 +18,7 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../../src/LevertClient.js", () => ({
+    getConfig: () => ({ botName: "Test Bot" }),
     getLogger: () => mocked.logger
 }));
 
@@ -128,6 +129,7 @@ describe("InspectorServer", () => {
             expect(list).toHaveLength(1);
             expect(list[0]).toMatchObject({
                 id: session.uuid,
+                title: `Test Bot[${process.pid}]`,
                 type: "node"
             });
             expect(list[0].webSocketDebuggerUrl).toContain(`/${session.uuid}`);

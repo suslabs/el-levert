@@ -92,6 +92,7 @@ class AIPrompt {
         const author = request.author;
 
         return [
+            `- Bot name: ${getConfig().botName}`,
             `- Current date/time (UTC): ${new Date().toISOString()}`,
             `- Available tools: ${toolNames.join(", ")}`,
             request.guildId === null ? "- Location: direct messages" : "- Location: a Discord server",

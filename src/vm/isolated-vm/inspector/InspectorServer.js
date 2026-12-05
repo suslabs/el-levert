@@ -8,7 +8,7 @@ import InspectorSession from "./InspectorSession.js";
 
 import InspectorModes from "./InspectorModes.js";
 
-import { getLogger } from "../../../LevertClient.js";
+import { getConfig, getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
@@ -64,8 +64,7 @@ class InspectorServer {
 
         if (this.mode === InspectorModes.console) {
             this._consoleSession = this._createSession({
-                mode: InspectorModes.console,
-                title: `el-levert[${process.pid}]`
+                mode: InspectorModes.console
             });
 
             getLogger().info(`## Inspector:\n${this.inspectorUrl}`);
@@ -113,11 +112,13 @@ class InspectorServer {
             throw new VMError("User already has an active inspector session.");
         }
 
+        const botName = getConfig().botName;
+
         const session = this._createSession({
             actionTimeout: this.userInspectorActionTimeout,
-            description: `el-levert inspector session for ${userId}`,
+            description: `${botName} inspector session for ${userId}`,
             mode: InspectorModes.user,
-            title: options.title ?? `el-levert inspector [${userId}]`,
+            title: options.title ?? `${botName} inspector [${userId}]`,
             url: options.url ?? "file://",
             userId
         });

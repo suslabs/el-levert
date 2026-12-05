@@ -4,6 +4,10 @@
     "title": "Config",
     "type": "object",
     "properties": {
+        "botName": {
+            "type": "string",
+            "minLength": 1
+        },
         "logFile": {
             "type": "string"
         },
@@ -423,6 +427,7 @@
         }
     },
     "required": [
+        "botName",
         "logFile",
         "importLogFile",
         "eventsPath",

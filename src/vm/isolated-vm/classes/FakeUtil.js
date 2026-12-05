@@ -6,7 +6,7 @@ import FakeUser from "./FakeUser.js";
 
 import { VMErrors } from "../VMErrors.js";
 
-import { getClient } from "../../../LevertClient.js";
+import { getClient, getConfig } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
@@ -14,7 +14,7 @@ import ObjectUtil from "../../../util/ObjectUtil.js";
 const FakeUtil = Object.freeze({
     getInfo: _ => ({
         version: getClient().version,
-        env: `El Levert ${getClient().version}`,
+        env: `${getConfig().botName} ${getClient().version}`,
 
         timeLimit: getClient().tagVM.timeLimit,
         inspectorEnabled: getClient().tagVM.enableInspector,
