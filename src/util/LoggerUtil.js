@@ -94,9 +94,9 @@ const LoggerUtil = Object.freeze({
             status = err?.response?.status ?? err?.status ?? err?.ref?.status ?? err?.ref;
 
         const summary = Number.isInteger(status) && status >= 100 && status <= 599 ? `${type}, HTTP ${status}` : type,
-            message = Util.nonemptyString(err?.message) ? redactText(err.message) : "";
+            msg = Util.nonemptyString(err?.message) ? redactText(err.message) : "";
 
-        return Util.empty(message) ? summary : `${summary}: ${message}`;
+        return Util.empty(msg) ? summary : `${summary}: ${msg}`;
     },
 
     formatLog(str, splitLength = 80, maxLength = 1000, redactText = LoggerUtil.redactText) {

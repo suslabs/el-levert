@@ -118,18 +118,18 @@ class WebsocketCommandParser {
 
         const propName = path ? path.slice(1) : "unknown";
 
-        let message = `Validation error for field "${propName}": ${error.message}`;
+        let msg = `Validation error for field "${propName}": ${error.message}`;
 
         switch (error.keyword) {
             case "required":
-                message = `Missing required ${this.isResponse ? "response field" : "parameter"}: ${propName}`;
+                msg = `Missing required ${this.isResponse ? "response field" : "parameter"}: ${propName}`;
                 break;
             case "type":
-                message = `Invalid type for field "${propName}": ${error.message}`;
+                msg = `Invalid type for field "${propName}": ${error.message}`;
                 break;
         }
 
-        return new WebsocketCommandValidationIssue(error.keyword, message, {
+        return new WebsocketCommandValidationIssue(error.keyword, msg, {
             instancePath: path
         });
     }

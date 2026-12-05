@@ -71,8 +71,8 @@ class Loader {
 
     failure(err, loggerMsg, logLevel = "error") {
         if (typeof err === "string") {
-            const message = err.endsWith(".") ? Util.before(err, -1) : err;
-            err = new LoaderError(message);
+            const msg = err.endsWith(".") ? Util.before(err, -1) : err;
+            err = new LoaderError(msg);
         }
 
         if (this.throwOnFailure) {

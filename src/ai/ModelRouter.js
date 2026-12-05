@@ -235,8 +235,8 @@ class ModelRouter {
         const status = res?.status ?? null;
         state.lastStatus = status;
 
-        const message = res?.data?.error?.message,
-            note = Util.nonemptyString(message) ? `: ${this.redactLogText(message)}` : "";
+        const msg = res?.data?.error?.message,
+            note = Util.nonemptyString(msg) ? `: ${this.redactLogText(msg)}` : "";
 
         if (ModelRouter._isKeyRejected(status)) {
             this.rejectedKeys.set(ModelRouter._getProviderKeyId(spec.provider, keyIdx), status);
@@ -338,9 +338,9 @@ class ModelRouter {
 
     _createError(spec, res) {
         const provider = this._getProviderFor(spec),
-            message = this.redactLogText(provider.getErrorMessage(res));
+            msg = this.redactLogText(provider.getErrorMessage(res));
 
-        return new AIError(`${spec.id}: HTTP ${res.status} ${message}`.trim(), {
+        return new AIError(`${spec.id}: HTTP ${res.status} ${msg}`.trim(), {
             model: spec.id,
             status: res.status
         });

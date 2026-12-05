@@ -101,8 +101,8 @@ function executeRemote(sshClient, command) {
 
             stream.on("close", (code, signal) => {
                 if (code !== 0) {
-                    const message = stderr.trim() || `Remote command failed with exit code ${code}`;
-                    return reject(new Error(message));
+                    const msg = stderr.trim() || `Remote command failed with exit code ${code}`;
+                    return reject(new Error(msg));
                 }
 
                 resolve();
