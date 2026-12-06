@@ -868,6 +868,103 @@ Inspector behavior:
 - When user-facing sessions are enabled, users can start isolated sessions with `%eval debug (script)` and `%t debug (tag_name) [tag_args]`.
 - In user-inspector mode, the bot reply includes the DevTools and VS Code connection details.
 
+#### Signed VM HTTP requests
+
+With a signing key present, every HTTP or HTTPS request made by an isolated-vm script carries a signed JWT. User scripts choose the API endpoint and the receiving API decides which identities can access it.
+
+`vmHttp.requestAuth` points to the Ed25519 private PEM, relative to `config/` unless it is absolute. It defaults to `./http-sign-key.pem`. The loader reads the corresponding `.pub` file from the same directory. Local key files under `config/` are ignored by Git. A missing file produces a startup warning and leaves signing disabled. Set the option to `null` or `false` to disable signing explicitly.
+
+Generate the key pair with the setup command. It uses the configured path and can recreate a missing public key from an existing private key. Script authors can run `%eval key` to get the public PEM for their APIs.
+
+```sh
+npm run generate-http-keys
+```
+
+The VM adds these headers when signing is enabled. Each redirect hop gets a fresh JWT, timestamp, and request ID. Scripts can supply application credentials, including `Authorization`.
+
+| Header                   | Value                                                                   |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `X-Levert-Request-Auth`  | Ed25519-signed JWT valid for five minutes                               |
+| `X-Levert-Bot-Name`      | Configured `botName`, percent-encoded                                   |
+| `X-Leveret-Timestamp`    | UTC request time in ISO 8601 format                                     |
+| `X-Leveret-Request-Id`   | Unique ID for the request hop                                           |
+| `X-Leveret-Source`       | `eval` or `tag`                                                         |
+| `X-Leveret-Discord-User` | Discord command author ID, when available                               |
+| `X-Leveret-Tag`          | Executing tag name, percent-encoded, when a Discord tag run supplies it |
+| `X-Leveret-Tag-Owner`    | Executing tag owner ID, when available for that run                     |
+
+The token includes the following claims.
+
+| Claim           | Meaning                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `iss`           | The configured `botName`                                                                         |
+| `exp`, `jti`    | Expiration time in seconds and a unique request ID                                               |
+| `r`             | Base64url SHA-256 digest binding the HTTP method, URL, and raw body                              |
+| `s`             | `e` or `t` for the type of script that owns the isolate                                          |
+| `sub`, `t`, `o` | Verified Discord command author and, for a tag run with that author, the isolate's tag and owner |
+
+Emulated CLI or WebSocket identities are omitted. An API that authorizes Discord users should require `sub` and apply its own access policy. An isolated run has one signing identity. Inline `util.executeTag` code shares its caller's identity and globals. A nested `util.executeTagSafe` run has its own signing identity with the original command author and the nested tag's metadata.
+
+Authorize requests using the verified JWT claims. The separate headers are available for logging and existing consumers. Use `decodeURIComponent` for the bot name and tag name headers.
+
+##### Verify requests in Express
+
+Install `express` and `jose` in the receiving API. Save the PEM from `%eval key` as `http-sign-key.pub`. Set `issuer` to the bot's configured `botName` and `origin` to the public origin the script calls. Keep the body as raw bytes until after verification.
+
+```js
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+import express from "express";
+import { importSPKI, jwtVerify } from "jose";
+
+const issuer = "El Levert";
+const origin = "https://api.example.com";
+const publicKey = await importSPKI(await readFile("http-sign-key.pub", "utf8"), "EdDSA");
+const seenRequests = new Set();
+const app = express();
+
+app.post("/receive", express.raw({ type: () => true, inflate: false }), async (req, res) => {
+    let claims;
+
+    try {
+        const { payload } = await jwtVerify(req.get("X-Levert-Request-Auth"), publicKey, {
+            algorithms: ["EdDSA"],
+            typ: "levert-request+jwt",
+            issuer,
+            requiredClaims: ["exp", "jti", "r", "s"]
+        });
+        claims = payload;
+    } catch {
+        return res.sendStatus(401);
+    }
+
+    const url = new URL(origin + req.originalUrl);
+    const target = `${url.origin}${url.pathname}${url.search}`;
+    const bodyDigest = createHash("sha256")
+        .update(req.body ?? Buffer.alloc(0))
+        .digest("base64url");
+    const digest = createHash("sha256")
+        .update(`${req.method.toUpperCase()}\n${target}\n${bodyDigest}`)
+        .digest("base64url");
+
+    const remaining = claims.exp * 1000 - Date.now();
+
+    if (claims.r !== digest || typeof claims.jti !== "string" || remaining <= 0 || seenRequests.has(claims.jti)) {
+        return res.sendStatus(401);
+    }
+
+    seenRequests.add(claims.jti);
+    setTimeout(() => seenRequests.delete(claims.jti), remaining).unref();
+
+    return res.sendStatus(204);
+});
+
+app.listen(8080);
+```
+
+Use a shared store with an atomic insert and expiration for replay protection across workers. An endpoint restricted to particular users or tags should also check `sub`, `t`, and `o` against its own access policy.
+
 ### 2. `vm2` / NodeJS API
 
 This backend allows more advanced scripts than the pure JS API, including async flows and importing from the allowed module list.

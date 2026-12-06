@@ -1,21 +1,58 @@
-import BaseConfigLoader from "./BaseConfigLoader.js";
+import { createPublicKey } from "node:crypto";
+import path from "node:path";
 
+import BaseConfigLoader from "./BaseConfigLoader.js";
+import TextLoader from "../TextLoader.js";
+
+import configPaths from "../../config/configPaths.json" assert { type: "json" };
 import DefaultConfig from "../../config/DefaultConfig.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
+import FileUtil from "../../util/misc/FileUtil.js";
+
+import LoaderError from "../../errors/LoaderError.js";
+
+const disabledValues = [null, false];
 
 class ConfigLoader extends BaseConfigLoader {
     static formatContentGroup = "(?<content>)";
     static defaults = DefaultConfig;
 
+    static getHttpKeyPaths(keyPath) {
+        if (disabledValues.includes(keyPath)) {
+            return null;
+        }
+
+        const privatePath = FileUtil.resolve(configPaths.dir, keyPath ?? configPaths.httpPrivateKey),
+            { dir, name, ext } = path.parse(privatePath);
+
+        const publicExt = ".pub";
+
+        if (ext.toLowerCase() === publicExt) {
+            throw new LoaderError("The VM HTTP private key needs a different path from the public key", privatePath);
+        }
+
+        return {
+            private: privatePath,
+            public: path.join(dir, name + publicExt)
+        };
+    }
+
+    static validateHttpKeyPem(type, pem, filePath) {
+        if (!pem.startsWith(`-----BEGIN ${type.toUpperCase()} KEY-----`)) {
+            throw new LoaderError(`VM HTTP ${type} key must be a ${type} PEM`, filePath);
+        }
+    }
+
     constructor(logger, options) {
         super("config", logger, options);
     }
 
-    modify(config) {
+    async modify(config) {
         this._setBridgeBotConfig(config);
         this._setTagLimits(config);
+        await this._setRequestAuth(config);
     }
 
     _parseBridgeBotFormat(format) {
@@ -115,6 +152,63 @@ class ConfigLoader extends BaseConfigLoader {
         }
 
         return config;
+    }
+
+    async _loadHttpKey(type, filePath) {
+        const loader = new TextLoader(`VM HTTP ${type} key`, filePath, this.logger, {
+                encoding: configPaths.encoding
+            }),
+            [key] = await loader.load();
+
+        ConfigLoader.validateHttpKeyPem(type, key, filePath);
+
+        if (type === "private") {
+            return key;
+        }
+
+        try {
+            const publicKey = createPublicKey(key);
+            return publicKey.export({ type: "spki", format: "pem" });
+        } catch {
+            throw new LoaderError("Invalid VM HTTP public key", filePath);
+        }
+    }
+
+    async _setRequestAuth(config) {
+        const vmHttp = config.vmHttp;
+
+        vmHttp.signingEnabled = false;
+
+        delete vmHttp.httpPrivateKey;
+        delete vmHttp.httpPublicKey;
+
+        const paths = config.enableEval ? ConfigLoader.getHttpKeyPaths(vmHttp.requestAuth) : null;
+
+        if (paths === null) {
+            return;
+        }
+
+        const missingPaths = await Promise.all(
+            Object.values(paths).map(async filePath => ((await FileUtil.isFile(filePath)) ? null : filePath))
+        );
+        const missingPath = missingPaths.find(filePath => filePath !== null);
+
+        if (typeof missingPath !== "undefined") {
+            this.logger?.warn(`VM HTTP signing disabled. Key file not found: ${missingPath}`);
+            return;
+        }
+
+        const pending = [];
+
+        for (const type of ["public", "private"]) {
+            pending.push(this._loadHttpKey(type, paths[type]));
+        }
+
+        const [httpPublicKey, httpPrivateKey] = await Promise.all(pending);
+
+        vmHttp.httpPrivateKey = httpPrivateKey;
+        vmHttp.httpPublicKey = httpPublicKey;
+        vmHttp.signingEnabled = true;
     }
 }
 

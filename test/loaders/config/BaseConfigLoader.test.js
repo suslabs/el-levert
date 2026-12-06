@@ -15,6 +15,16 @@ describe("BaseConfigLoader", () => {
         expect(loader.data).toEqual({ modified: true });
     });
 
+    test("uses objects resolved by async modify hooks as loaded data", async () => {
+        const loader = Object.create(BaseConfigLoader.prototype);
+        loader.data = { original: true };
+        loader._childModify = () => Promise.resolve({ modified: true });
+
+        await loader._modify();
+
+        expect(loader.data).toEqual({ modified: true });
+    });
+
     test("applyDefaults applies descriptor constraints, arithmetic, and clamping", () => {
         const schema = {
             timeout: {

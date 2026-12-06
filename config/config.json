@@ -92,7 +92,8 @@
         "maxRequests": 20,
         "rateLimitWindow": 1,
         "allowLocalhostRequests": false,
-        "allowFilesystemRequests": false
+        "allowFilesystemRequests": false,
+        "requestAuth": "./http-sign-key.pem"
     },
     "ai": {
         "name": "Large Language Rabbit",

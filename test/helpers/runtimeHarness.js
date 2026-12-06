@@ -110,6 +110,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
             rateLimitWindow: 1000,
             allowLocalhostRequests: true,
             allowFilesystemRequests: false,
+            signingEnabled: false,
             ...vmHttp
         },
         outCharLimit: 1900,

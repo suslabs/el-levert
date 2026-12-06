@@ -2,8 +2,10 @@ import VM from "../VM.js";
 
 import EvalContext from "./context/EvalContext.js";
 import { initFakeAxios, resetFakeAxios } from "./classes/FakeHTTP.js";
+import VMRequestAuth from "./VMRequestAuth.js";
 
 import InspectorServer from "./inspector/InspectorServer.js";
+
 import InspectorModes from "./inspector/InspectorModes.js";
 
 import { getConfig, getLogger } from "../../LevertClient.js";
@@ -30,8 +32,8 @@ class TagVM extends VM {
 
     static logInspectorPackets = false;
 
-    constructor(enabled) {
-        super(enabled);
+    constructor(enabled, options) {
+        super(enabled, options);
 
         this.memLimit = getConfig().memLimit;
         this.timeLimit = getConfig().timeLimit;
@@ -41,8 +43,13 @@ class TagVM extends VM {
         this.inspectorMode = this._getInspectorMode();
 
         this.vmHttp = getConfig().vmHttp;
+        this.signingEnabled = this.options.signingEnabled ?? false;
 
         this._contextStack = new WeakMap();
+    }
+
+    get httpPublicKey() {
+        return this._requestAuth?.publicKey ?? null;
     }
 
     async runScript(code, values, options) {
@@ -62,14 +69,17 @@ class TagVM extends VM {
 
         const inspectorOptions = this._getInspectorOptions(values, options, parent);
 
+        const commandContext = options.commandContext;
+
         if (inspectorOptions.enable) {
-            options.commandContext?.disableTimeout();
+            commandContext?.disableTimeout();
         }
 
         const contextOptions = {
             memLimit: this.memLimit,
             timeLimit: this.timeLimit,
-            logContent
+            logContent,
+            requestUserId: commandContext?.author?.id
         };
 
         if (parent !== null) {
@@ -94,7 +104,8 @@ class TagVM extends VM {
     }
 
     load() {
-        initFakeAxios(this.vmHttp);
+        this._setupRequestAuth();
+        initFakeAxios(this.vmHttp, this._requestAuth);
 
         EvalContext.initFunctions();
         this._setupInspectorServer();
@@ -102,11 +113,10 @@ class TagVM extends VM {
 
     unload() {
         resetFakeAxios();
+        delete this._requestAuth;
 
-        if (typeof this._inspectorServer !== "undefined") {
-            this._inspectorServer.close();
-            delete this._inspectorServer;
-        }
+        this._inspectorServer?.close();
+        delete this._inspectorServer;
     }
 
     getDisabledMessage() {
@@ -136,6 +146,15 @@ class TagVM extends VM {
 
             getLogger().debug(`Returning ${dataType} ${desc}:${log}`);
         }
+    }
+
+    _setupRequestAuth() {
+        if (!this.enabled || !this.signingEnabled) {
+            return;
+        }
+
+        const { httpPrivateKey, httpPublicKey } = this.options;
+        this._requestAuth = new VMRequestAuth(getConfig().botName, httpPrivateKey, httpPublicKey);
     }
 
     _setupInspectorServer() {

@@ -30,7 +30,9 @@ import ClientError from "./errors/ClientError.js";
 
 let token = null,
     aiKeys = null,
-    client = null;
+    vmHttpPrivateKey;
+
+let client = null;
 
 class LevertClient extends DiscordClient {
     static minPriority = -999;
@@ -118,6 +120,7 @@ class LevertClient extends DiscordClient {
         this.owner = auth.owner;
 
         aiKeys = Managers.aiManager?.getKeys(auth) ?? {};
+        vmHttpPrivateKey = auth.httpPrivateKey;
     }
 
     loadComponents(groupName, barrel, ctorArgs, options) {
@@ -633,8 +636,10 @@ class LevertClient extends DiscordClient {
     }
 
     _loadVMs() {
+        const { signingEnabled, httpPublicKey } = this.config.vmHttp;
+
         const vmArgs = {
-            tagVM: [this.config.enableEval],
+            tagVM: [this.config.enableEval, { signingEnabled, httpPrivateKey: vmHttpPrivateKey, httpPublicKey }],
             tagVM2: [this.config.enableVM2],
             externalVM: this.config.enableOtherLangs ? [] : false
         };

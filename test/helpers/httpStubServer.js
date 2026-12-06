@@ -1,11 +1,12 @@
 import http from "node:http";
+import https from "node:https";
 
 function parseBody(req) {
     return new Promise((resolve, reject) => {
         const chunks = [];
 
         req.on("data", chunk => chunks.push(chunk));
-        req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+        req.on("end", () => resolve(Buffer.concat(chunks)));
         req.on("error", reject);
     });
 }
@@ -34,14 +35,18 @@ function closeServer(server) {
     });
 }
 
-async function createHttpStubServer(routes = {}) {
+async function createHttpStubServer(routes = {}, options = {}) {
+    const protocol = options.tls == null ? "http" : "https";
+
     const state = {
         requests: []
     };
 
-    const server = http.createServer(async (req, res) => {
-        const body = await parseBody(req),
-            url = new URL(req.url, "http://127.0.0.1");
+    const handleRequest = async (req, res) => {
+        const rawBody = await parseBody(req);
+
+        const body = rawBody.toString("utf8"),
+            url = new URL(req.url, `${protocol}://127.0.0.1`);
 
         state.requests.push({
             method: req.method,
@@ -64,6 +69,7 @@ async function createHttpStubServer(routes = {}) {
             res,
             url,
             body,
+            rawBody,
             state
         });
 
@@ -89,7 +95,10 @@ async function createHttpStubServer(routes = {}) {
         } else {
             res.end(out.body ?? "");
         }
-    });
+    };
+
+    const server =
+        options.tls == null ? http.createServer(handleRequest) : https.createServer(options.tls, handleRequest);
 
     await listenServer(server);
 
@@ -98,7 +107,7 @@ async function createHttpStubServer(routes = {}) {
     return {
         state,
         server,
-        url: `http://127.0.0.1:${address.port}`,
+        url: `${protocol}://127.0.0.1:${address.port}`,
         close: () => closeServer(server)
     };
 }

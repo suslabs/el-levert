@@ -1,10 +1,14 @@
 import ivm from "isolated-vm";
 
+import VMHttpAdapter from "../VMHttpAdapter.js";
+import VMRequestAuth from "../VMRequestAuth.js";
+
 import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import LoggerUtil from "../../../util/LoggerUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 
@@ -17,14 +21,21 @@ const ExternalCopy = ivm.ExternalCopy;
 let fakeAxios = null,
     rateLimiter = null;
 
-function initFakeAxios(options) {
+function initFakeAxios(options, requestAuth = null) {
     if (fakeAxios === null) {
         options = ObjectUtil.guaranteeObject(options);
 
         const limit = options.maxRequests ?? -1,
             window = options.rateLimitWindow ?? Util.durationMillis.second;
 
-        fakeAxios = HTTPUtil.createAxiosClient(options, VMError);
+        const client = HTTPUtil.createAxiosClient(options, VMError);
+
+        if (requestAuth !== null) {
+            const adapter = new VMHttpAdapter(client, requestAuth);
+            client.defaults.adapter = adapter.request.bind(adapter);
+        }
+
+        fakeAxios = client;
         rateLimiter = new RateLimiter(limit, window);
     }
 
@@ -65,6 +76,11 @@ const FakeHTTP = Object.freeze({
         }
 
         const reqConfig = VMUtil.makeRequestConfig(data, context);
+        reqConfig.requestIdentity = context?.requestIdentity;
+
+        if (typeof reqConfig.headers !== "undefined") {
+            reqConfig.headers = VMRequestAuth.stripHeaders(reqConfig.headers);
+        }
 
         let res = null,
             reqErr = null;
@@ -76,14 +92,16 @@ const FakeHTTP = Object.freeze({
                 throw err;
             }
 
+            const axiosError = TypeTester.className(err) === "AxiosError" || err.response != null,
+                msg = axiosError ? "Axios request error:" : "Script request error:";
+
             reqErr = err;
 
-            if (TypeTester.className(err) === "AxiosError" || err.response != null) {
-                getLogger().error("Axios request error:", err);
+            if (axiosError) {
                 res = err.response;
-            } else {
-                getLogger().error("Script request error:", err);
             }
+
+            getLogger().error(msg, LoggerUtil.formatErrorSummary(err));
         }
 
         const resData = VMUtil.getResponseData(res, reqErr, reqConfig);

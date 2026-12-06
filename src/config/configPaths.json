@@ -6,5 +6,6 @@
     "reactions": "reactions.json",
     "modpacks": "modpacks.json",
     "auth": "auth.json",
-    "authEnv": "auth.env"
+    "authEnv": "auth.env",
+    "httpPrivateKey": "./http-sign-key.pem"
 }

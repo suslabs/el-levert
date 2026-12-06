@@ -9,18 +9,18 @@ import config from "../../../config/config.json" assert { type: "json" };
 import configSchema from "../../../src/config/schemas/config.schema.json" assert { type: "json" };
 
 describe("ConfigLoader", () => {
-    test("enables the shipped shared bridge format when a bot is configured", () => {
+    test("enables the shipped shared bridge format when a bot is configured", async () => {
         const loader = new ConfigLoader(null);
         const data = structuredClone(config);
         data.bridgeBotIds = ["bridge"];
         loader.data = data;
-        loader._modify();
+        await loader.modify();
 
         expect(data.useBridgeBot).toBe(true);
         expect(data.bridgeBotExp.source).toContain("content1");
     });
 
-    test("clamps message limits and normalizes millisecond durations", () => {
+    test("clamps message limits and normalizes millisecond durations", async () => {
         const loader = new ConfigLoader(null);
 
         const config = {
@@ -52,7 +52,7 @@ describe("ConfigLoader", () => {
         };
 
         loader.data = config;
-        loader._modify();
+        await loader.modify();
 
         expect(config.outCharLimit).toBeGreaterThan(0);
         expect(config.outLineLimit).toBe(0);
@@ -75,20 +75,20 @@ describe("ConfigLoader", () => {
         expect(config.maxFileSize).toBe(15 * Util.dataBytes.megabyte);
     });
 
-    test("converts the configured interaction timeout while preserving zero", () => {
+    test("converts the configured interaction timeout while preserving zero", async () => {
         const loader = new ConfigLoader(null);
         const second = Util.durationMillis.second;
 
         loader.data = { interactionTimeout: config.interactionTimeout };
-        loader._modify();
+        await loader.modify();
         expect(loader.data.interactionTimeout).toBe(config.interactionTimeout * second);
 
         loader.data = { interactionTimeout: 0 };
-        loader._modify();
+        await loader.modify();
         expect(loader.data.interactionTimeout).toBe(0);
     });
 
-    test("clamps tag size, quota, and count limits while preserving -1 as unlimited", () => {
+    test("clamps tag size, quota, and count limits while preserving -1 as unlimited", async () => {
         const loader = new ConfigLoader(null);
 
         const config = {
@@ -102,7 +102,7 @@ describe("ConfigLoader", () => {
         };
 
         loader.data = config;
-        loader._modify();
+        await loader.modify();
 
         expect(config.maxTagSize.text).toBe(-1);
         expect(config.maxTagSize.script).toBe(-1);
@@ -115,7 +115,7 @@ describe("ConfigLoader", () => {
             maxTagCount: -10
         };
         loader.data = config2;
-        loader._modify();
+        await loader.modify();
 
         expect(config2.maxQuota).toBe(-1);
         expect(config2.maxTagCount).toBe(-1);
@@ -151,7 +151,7 @@ describe("ConfigLoader", () => {
             }
         };
         loader.data = disabled;
-        loader._modify();
+        await loader.modify();
 
         expect(disabled.maxFileSize).toBe(-1);
         expect(disabled.commandRateLimit).toBe(-1);
@@ -177,7 +177,7 @@ describe("ConfigLoader", () => {
         expect(disabled.ai.rateLimitWindow).toBe(-1);
     });
 
-    test("normalizes bridge bot formats into runtime regex config", () => {
+    test("normalizes bridge bot formats into runtime regex config", async () => {
         const logger = {
             warn: vi.fn()
         };
@@ -214,7 +214,7 @@ describe("ConfigLoader", () => {
         };
 
         loader.data = config;
-        loader._modify();
+        await loader.modify();
 
         expect(config.useBridgeBot).toBe(true);
         expect(config.individualBridgeBotFormats).toBe(true);

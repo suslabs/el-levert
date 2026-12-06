@@ -16,7 +16,7 @@ class FakeUser {
             id,
             bot: user.bot,
             system: user.system,
-            flags: user.flags.bitfield,
+            flags: user.flags?.bitfield ?? null,
             username: user.username,
             discriminator: user.discriminator,
             avatar: user.avatar,

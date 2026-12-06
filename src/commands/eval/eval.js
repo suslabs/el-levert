@@ -32,7 +32,7 @@ class EvalCommand {
         description:
             "Execute Javascript code in an isolated sandbox environment or run code in other languages using subcommands.",
         usage: "- <script>: Javascript code, a Discord file URL, or a file attachment.\n- --debug, -d: Enable debug inspector output and memory diagnostics.",
-        subcommands: ["c", "cpp", "py", "vm2", "langs"],
+        subcommands: ["c", "cpp", "py", "vm2", "langs", "key"],
         arguments: [
             {
                 name: "debug",
@@ -54,7 +54,7 @@ class EvalCommand {
 
         this.langNames = { ...langNames };
         this.subcommands.length = 0;
-        this.subcommands.push("langs");
+        this.subcommands.push("langs", "key");
 
         if (getConfig().enableOtherLangs) {
             this.subcommands.push("c", "cpp", "py");

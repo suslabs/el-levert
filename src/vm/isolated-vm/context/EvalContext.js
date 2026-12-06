@@ -214,8 +214,28 @@ class EvalContext {
         this._propertyMap = propertyMap;
     }
 
+    _setRequestIdentity(tag) {
+        const sub = this.options.requestUserId ?? this.parent?.requestIdentity.sub;
+
+        const hasTag = tag != null,
+            identity = { source: hasTag ? "tag" : "eval" };
+
+        if (Util.nonemptyString(sub)) {
+            identity.sub = sub;
+
+            if (hasTag) {
+                identity.tag = tag.name;
+                identity.tagOwner = tag.owner;
+            }
+        }
+
+        this.requestIdentity = identity;
+    }
+
     async _setupContext(values) {
         const { msg, tag, args, replyMsg } = values;
+
+        this._setRequestIdentity(tag);
 
         const context = await this.isolate.createContext({
             inspector: this.enableInspector

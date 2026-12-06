@@ -134,8 +134,10 @@ dist
 .vscode
 
 # Bot
-/config/auth.json
-/config/auth.env
+/config/*
+!/config/config.json
+!/config/modpacks.json
+!/config/reactions.json
 /db/
 
 # Other

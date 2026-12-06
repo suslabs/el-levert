@@ -51,7 +51,7 @@ class BaseConfigLoader extends JsonLoader {
             return status;
         }
 
-        this.modify();
+        await this.modify();
 
         return LoadStatus.successful;
     }
@@ -98,8 +98,9 @@ class BaseConfigLoader extends JsonLoader {
         }
 
         if (typeof this._childModify === "function") {
-            const modifiedConfig = this._childModify(this.data);
-            this.data = modifiedConfig ?? this.data;
+            return Util.maybeAsyncThen(this._childModify(this.data), config => {
+                this.data = config ?? this.data;
+            });
         }
     }
 }

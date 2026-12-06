@@ -292,6 +292,9 @@
                 },
                 "allowFilesystemRequests": {
                     "type": "boolean"
+                },
+                "requestAuth": {
+                    "oneOf": [{ "type": "string", "minLength": 1 }, { "enum": [false, null] }]
                 }
             },
             "required": [
