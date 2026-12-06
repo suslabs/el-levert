@@ -18,4 +18,17 @@ describe("StreamUtil", () => {
         await expect(StreamUtil.read(stream, 3)).rejects.toThrow("Stream exceeds maximum size");
         expect(stream.destroyed).toBe(true);
     });
+
+    test("keeps existing buffer chunks when reading a bounded stream", async () => {
+        const first = Buffer.from("ab");
+        const second = Buffer.from("cd");
+        const stream = Readable.from([first, second]);
+
+        const { chunks, size } = await StreamUtil.readChunks(stream, 4);
+
+        expect(chunks[0]).toBe(first);
+        expect(chunks[1]).toBe(second);
+        expect(size).toBe(4);
+        expect(stream.destroyed).toBe(true);
+    });
 });

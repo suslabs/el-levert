@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import fs from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,8 +11,6 @@ import Util from "../../src/util/Util.js";
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
 function buildDefaultConfig(tempDir, overrides = {}) {
-    const inspectorPort = overrides.inspectorPort ?? Math.floor(10000 + Math.random() * 50000);
-
     const { vmInspector, vmHttp, ai, ...rest } = overrides;
 
     return {
@@ -75,7 +75,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
             connectTimeout: 60000,
             userConnectTimeout: 30000,
             userActionTimeout: 300000,
-            port: inspectorPort,
+            port: overrides.inspectorPort ?? 0,
             ...vmInspector
         },
         enableAI: false,
@@ -252,6 +252,19 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
     );
 }
 
+async function getInspectorPort() {
+    const server = net.createServer();
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+
+    const port = server.address().port;
+    const closed = once(server, "close");
+    server.close();
+    await closed;
+
+    return port;
+}
+
 async function createRuntime(options = {}) {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-test-"));
 
@@ -267,6 +280,10 @@ async function createRuntime(options = {}) {
         reactions = buildDefaultReactions(options.reactions),
         modpacks = options.modpacks ?? {},
         auth = buildDefaultAuth(options.auth);
+
+    if (config.vmInspector.enable && config.vmInspector.port === 0) {
+        config.vmInspector.port = await getInspectorPort();
+    }
 
     const client = new LevertClient(auth, {
         config,

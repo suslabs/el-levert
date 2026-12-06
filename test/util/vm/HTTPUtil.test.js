@@ -1,9 +1,10 @@
 import http from "node:http";
 
-import { AxiosHeaders } from "axios";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import HTTPUtil from "../../../src/util/vm/HTTPUtil.js";
+
+import createHttpStubServer from "../../helpers/httpStubServer.js";
 
 describe("HTTPUtil", () => {
     test("joins URL parts, query parameters, and fragments", () => {
@@ -88,14 +89,44 @@ describe("HTTPUtil", () => {
             timeout: -1
         });
         expect(reqConfig.timeout).toBeUndefined();
+    });
 
-        const boundedClient = HTTPUtil.createAxiosClient({ maxUploadSize: 5 });
-        expect(() =>
-            boundedClient.interceptors.request.handlers[0].fulfilled({
-                data: "hello world",
-                headers: new AxiosHeaders()
-            })
-        ).toThrow("Request body exceeds maximum upload size of 5 bytes");
+    test("checks upload size after running the request transform once", async () => {
+        const client = HTTPUtil.createAxiosClient({ maxUploadSize: 5, allowLocalhostRequests: true });
+        const serialize = vi.fn(data => JSON.stringify(data));
+        const server = await createHttpStubServer({ "POST /": ({ body }) => body });
+
+        try {
+            await client.post(server.url, "é", { transformRequest: serialize });
+            expect(serialize).toHaveBeenCalledOnce();
+            expect(server.state.requests[0].body).toBe('"é"');
+
+            serialize.mockClear();
+            await expect(client.post(server.url, "éé", { transformRequest: serialize })).rejects.toThrow(
+                "Request body exceeds maximum upload size of 5 bytes"
+            );
+            expect(serialize).toHaveBeenCalledOnce();
+            expect(server.state.requests).toHaveLength(1);
+        } finally {
+            await server.close();
+        }
+    });
+
+    test("lets Axios enforce the upload limit on multipart data", async () => {
+        const client = HTTPUtil.createAxiosClient({ maxUploadSize: 512, allowLocalhostRequests: true });
+        const server = await createHttpStubServer({ "POST /": () => "ok" });
+
+        try {
+            await client.postForm(server.url, { text: "hello" });
+            expect(server.state.requests[0].body).toContain("hello");
+
+            await expect(client.postForm(server.url, { text: "a".repeat(512) })).rejects.toMatchObject({
+                code: "ERR_FR_MAX_BODY_LENGTH_EXCEEDED"
+            });
+            expect(server.state.requests).toHaveLength(1);
+        } finally {
+            await server.close();
+        }
     });
 
     test("builds queries, sniffs image MIME types, and decides HEAD fallback", () => {

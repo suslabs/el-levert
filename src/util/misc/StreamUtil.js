@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import UtilError from "../../errors/UtilError.js";
 
 const StreamUtil = Object.freeze({
-    read: async (stream, maxSize = Infinity) => {
+    readChunks: async (stream, maxSize = Infinity) => {
         const chunks = [];
         let size = 0;
 
@@ -19,10 +19,15 @@ const StreamUtil = Object.freeze({
                 chunks.push(data);
             }
 
-            return Buffer.concat(chunks, size);
+            return { chunks, size };
         } finally {
             stream.destroy();
         }
+    },
+
+    read: async (stream, maxSize = Infinity) => {
+        const { chunks, size } = await StreamUtil.readChunks(stream, maxSize);
+        return Buffer.concat(chunks, size);
     }
 });
 

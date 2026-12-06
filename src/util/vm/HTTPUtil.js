@@ -5,6 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import path from "node:path";
+import { Stream } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import axios from "axios";
@@ -285,25 +286,26 @@ const HTTPUtil = Object.freeze({
                 delete reqConfig.timeout;
             }
 
-            if (maxUploadSize === -1) {
+            if (maxUploadSize === -1 || reqConfig.signal?.aborted) {
                 return reqConfig;
             }
 
-            let size = 0;
+            reqConfig.cancelToken?.throwIfRequested();
 
-            if (reqConfig.data != null) {
-                const defaultTransform = axios.defaults.transformRequest,
-                    transformedData = defaultTransform.reduce(
-                        (data, func) => func(data, reqConfig.headers),
-                        reqConfig.data
-                    );
+            const transforms = ArrayUtil.guaranteeArray(reqConfig.transformRequest, undefined, true),
+                data = transforms.reduce(
+                    (data, transform) => transform.call(reqConfig, data, reqConfig.headers.normalize()),
+                    reqConfig.data
+                );
 
-                size = Util.getByteLength(transformedData);
-            }
+            const isStreamed = data instanceof Stream || data instanceof FormData || data instanceof Blob;
 
-            if (size > maxUploadSize) {
+            if (data && !isStreamed && Util.getByteLength(data) > maxUploadSize) {
                 throw new ErrorClass(`Request body exceeds maximum upload size of ${maxUploadSize} bytes`);
             }
+
+            reqConfig.data = data;
+            reqConfig.transformRequest = [];
 
             return reqConfig;
         });
