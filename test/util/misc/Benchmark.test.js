@@ -185,8 +185,10 @@ describe("Benchmark", () => {
         perfSpy.mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValueOnce(2).mockReturnValueOnce(4);
 
         const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-        const [min, max, avg, sum, result] = Benchmark.runFunction("bench", 2, value => value + 1, 4);
+        const cb = vi.fn(() => 5);
+        const [min, max, avg, sum, result] = Benchmark.runFunction("bench", 2, cb);
 
+        expect(cb.mock.calls).toEqual([[], []]);
         expect([min, max, avg, sum, result]).toEqual([1, 2, 1.5, 3, 5]);
         expect(logSpy).toHaveBeenCalledWith(
             `bench - 2 runs | min: ${(1000).toLocaleString()}us | max: ${(2000).toLocaleString()}us | avg: ${(1500).toLocaleString()}us | total: 0.003s`

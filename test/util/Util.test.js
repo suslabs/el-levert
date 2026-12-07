@@ -193,18 +193,62 @@ describe("Util", () => {
                 1
             )
         ).rejects.toThrow("boom");
+    });
 
-        expect(Util.maybeAsyncThen(2, value => value + 1)).toBe(3);
-        await expect(Util.maybeAsyncThen(Promise.resolve(2), value => value + 2)).resolves.toBe(4);
+    test("chains callback results and handles only failures from the initial callback", async () => {
+        const cbError = new Error("callback failed");
+        const fail = () => {
+            throw cbError;
+        };
+        const onRejected = vi.fn(err => err.message);
+
         expect(
             Util.maybeAsyncThen(
-                1,
-                () => {
-                    throw new Error("fail");
-                },
-                err => err.message
+                () => 2,
+                value => value + 1,
+                null
             )
-        ).toBe("fail");
+        ).toBe(3);
+        expect(Util.maybeAsyncThen(() => 2, null, null)).toBe(2);
+        await expect(
+            Util.maybeAsyncThen(
+                () => Promise.resolve(2),
+                value => value + 2
+            )
+        ).resolves.toBe(4);
+        expect(() => Util.maybeAsyncThen(fail, null, null)).toThrow(cbError);
+        expect(Util.maybeAsyncThen(fail, null, onRejected)).toBe("callback failed");
+        await expect(Util.maybeAsyncThen(() => Promise.reject(cbError), null, onRejected)).resolves.toBe(
+            "callback failed"
+        );
+
+        expect(() => Util.maybeAsyncThen(() => 2, fail, onRejected)).toThrow(cbError);
+        await expect(Util.maybeAsyncThen(() => Promise.resolve(2), fail, onRejected)).rejects.toBe(cbError);
+        expect(onRejected.mock.calls).toEqual([[cbError], [cbError]]);
+    });
+
+    test("finalizes sync and async callback results and allows cleanup to replace a failure", async () => {
+        const onFinally = vi.fn(() => "ignored");
+        const cbError = new Error("callback failed");
+        const finalError = new Error("cleanup failed");
+        const fail = () => {
+            throw cbError;
+        };
+
+        expect(Util.maybeAsyncFinally(() => "sync", onFinally)).toBe("sync");
+        expect(Util.maybeAsyncFinally(() => "sync", null)).toBe("sync");
+        expect(() => Util.maybeAsyncFinally(fail, onFinally)).toThrow(cbError);
+        await expect(Util.maybeAsyncFinally(() => Promise.reject(cbError), onFinally)).rejects.toBe(cbError);
+        expect(onFinally.mock.calls).toEqual([[], [], []]);
+
+        const thenable = { then: resolve => resolve("async") };
+        await expect(Util.maybeAsyncFinally(() => thenable, onFinally)).resolves.toBe("async");
+        await expect(
+            Util.maybeAsyncFinally(
+                () => "sync",
+                () => Promise.reject(finalError)
+            )
+        ).rejects.toBe(finalError);
     });
 
     test("allows timeout timers to be cleared externally", async () => {

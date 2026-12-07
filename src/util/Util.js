@@ -167,8 +167,9 @@ let Util = {
         }
     },
 
-    waitForCondition: (condition, timeoutError, timeout = 0, interval = 100) => {
-        let [_timeout, _interval] = [null, null];
+    waitForCondition: (cb, timeoutError, timeout = 0, interval = 100) => {
+        let _timeout = null,
+            _interval = null;
 
         if (timeout > 0) {
             if (typeof timeoutError === "string") {
@@ -179,12 +180,8 @@ let Util = {
         }
 
         const clearTimers = () => {
-            if (_timeout !== null) {
-                clearTimeout(_timeout);
-            }
-
+            clearTimeout(_timeout);
             clearInterval(_interval);
-
             _timeout = _interval = null;
         };
 
@@ -197,10 +194,10 @@ let Util = {
             }
 
             _interval = setInterval(() => {
-                let val = null;
+                let val = false;
 
                 try {
-                    val = !!condition();
+                    val = Boolean(cb());
                 } catch (err) {
                     clearTimers();
                     reject(err);
@@ -211,27 +208,51 @@ let Util = {
                 if (val) {
                     clearTimers();
                     resolve();
-
-                    return;
                 }
             }, interval);
         });
     },
 
-    maybeAsyncThen: (res, thenFn, errorFn) => {
-        if (TypeTester.isPromise(res)) {
-            return res.then(thenFn, errorFn);
-        }
+    maybeAsyncThen: (cb, onFulfilled, onRejected) => {
+        let res;
 
         try {
-            return typeof thenFn === "function" ? thenFn(res) : res;
+            res = cb();
         } catch (err) {
-            return typeof errorFn === "function"
-                ? errorFn(err)
-                : (() => {
-                      throw err;
-                  })();
+            if (typeof onRejected === "function") {
+                return onRejected(err);
+            }
+
+            throw err;
         }
+
+        if (TypeTester.isPromise(res)) {
+            return Promise.resolve(res).then(onFulfilled, onRejected);
+        }
+
+        return typeof onFulfilled === "function" ? onFulfilled(res) : res;
+    },
+
+    maybeAsyncFinally: (cb, onFinally) => {
+        let res;
+
+        try {
+            res = cb();
+        } catch (err) {
+            if (typeof onFinally !== "function") {
+                throw err;
+            }
+
+            return Util.maybeAsyncThen(onFinally, () => {
+                throw err;
+            });
+        }
+
+        if (TypeTester.isPromise(res)) {
+            return Promise.resolve(res).finally(onFinally);
+        }
+
+        return typeof onFinally === "function" ? Util.maybeAsyncThen(onFinally, () => res) : res;
     },
 
     stripSpaces: str => {

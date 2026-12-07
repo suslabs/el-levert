@@ -98,9 +98,12 @@ class BaseConfigLoader extends JsonLoader {
         }
 
         if (typeof this._childModify === "function") {
-            return Util.maybeAsyncThen(this._childModify(this.data), config => {
-                this.data = config ?? this.data;
-            });
+            return Util.maybeAsyncThen(
+                () => this._childModify(this.data),
+                config => {
+                    this.data = config ?? this.data;
+                }
+            );
         }
     }
 }

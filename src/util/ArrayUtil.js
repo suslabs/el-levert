@@ -49,13 +49,16 @@ const ArrayUtil = Object.freeze({
             return out;
         }
 
-        return Util.maybeAsyncThen(mapBatch(targets), mapped => {
-            for (const [i, outIdx] of indexes.entries()) {
-                out[outIdx] = mapped[i];
-            }
+        return Util.maybeAsyncThen(
+            () => mapBatch(targets),
+            mapped => {
+                for (const [i, outIdx] of indexes.entries()) {
+                    out[outIdx] = mapped[i];
+                }
 
-            return out;
-        });
+                return out;
+            }
+        );
     },
 
     guaranteeSet: obj => {
@@ -272,8 +275,9 @@ const ArrayUtil = Object.freeze({
             return [true, getRemoved()];
         }
 
-        return Util.maybeAsyncThen(callback(idx, array), shouldDelete =>
-            shouldDelete ? [true, getRemoved()] : [false, undefined]
+        return Util.maybeAsyncThen(
+            () => callback(idx, array),
+            shouldDelete => (shouldDelete ? [true, getRemoved()] : [false, undefined])
         );
     },
 

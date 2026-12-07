@@ -299,25 +299,9 @@ class Benchmark {
             const key = _this.getCount(name);
             _this.startTiming(key);
 
-            let res = null;
-
-            try {
-                res = func.apply(this, args);
-            } catch (err) {
-                _this.stopTiming(key);
-                throw err;
-            }
-
-            return Util.maybeAsyncThen(
-                res,
-                out => {
-                    _this.stopTiming(key);
-                    return out;
-                },
-                err => {
-                    _this.stopTiming(key);
-                    throw err;
-                }
+            return Util.maybeAsyncFinally(
+                () => func.apply(this, args),
+                () => _this.stopTiming(key)
             );
         };
     }
@@ -335,7 +319,7 @@ class Benchmark {
         return originalFunc;
     }
 
-    static runFunction(name, runs, func, ...args) {
+    static runFunction(name, runs, cb) {
         let result = null;
 
         let min = Number.MAX_VALUE,
@@ -344,7 +328,7 @@ class Benchmark {
 
         for (let i = 1; i <= runs; i++) {
             const t1 = performance.now(),
-                out = func(...args);
+                out = cb();
 
             const t2 = performance.now(),
                 elapsed = Util.timeDelta(t2, t1);

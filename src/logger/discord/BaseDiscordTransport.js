@@ -80,11 +80,14 @@ class BaseDiscordTransport extends Transport {
     close() {
         this.initialized = false;
 
-        return Util.maybeAsyncThen(this._sendLoop.stop(), () => {
-            if (typeof this.onClose === "function") {
-                return this.onClose();
+        return Util.maybeAsyncThen(
+            () => this._sendLoop.stop(),
+            () => {
+                if (typeof this.onClose === "function") {
+                    return this.onClose();
+                }
             }
-        });
+        );
     }
 
     static _disableCodes = [];

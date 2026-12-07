@@ -69,11 +69,7 @@ class TimedTracker extends Tracker {
 
         const onError = err => getLogger().error(`Error while destroying expired ${this.constructor.itemName}:`, err);
 
-        try {
-            return Util.maybeAsyncThen(item.destroy(true), null, onError);
-        } catch (err) {
-            onError(err);
-        }
+        return Util.maybeAsyncThen(() => item.destroy(true), null, onError);
     }
 }
 

@@ -268,14 +268,17 @@ class LevertClient extends DiscordClient {
             this[compName] = compInst;
         };
 
+        const loadComponent = ([compName, compInst]) => {
+            compLoading(compName);
+            return Util.maybeAsyncThen(
+                () => compInst.load(),
+                () => compLoaded(compName, compInst)
+            );
+        };
+
         loadingStarted();
 
-        const res = ArrayUtil.maybeAsyncForEach(compInstances, ([compName, compInst]) => {
-            compLoading(compName);
-            return Util.maybeAsyncThen(compInst.load(), _ => compLoaded(compName, compInst));
-        });
-
-        return Util.maybeAsyncThen(res, _ => loadingFinished());
+        return Util.maybeAsyncThen(() => ArrayUtil.maybeAsyncForEach(compInstances, loadComponent), loadingFinished);
     }
 
     unloadComponents(groupName, options) {
@@ -329,14 +332,20 @@ class LevertClient extends DiscordClient {
             delete this[compName];
         };
 
+        const unloadComponent = (compName, compInst) => {
+            compUnloading(compName);
+            return Util.maybeAsyncThen(
+                () => compInst.unload(),
+                () => compUnloaded(compName)
+            );
+        };
+
         unloadingStarted();
 
-        const res = ObjectUtil.wipeObject(this[groupInfo.collectionName], (compName, compInst) => {
-            compUnloading(compName);
-            return Util.maybeAsyncThen(compInst.unload(), _ => compUnloaded(compName, compInst));
-        });
-
-        return Util.maybeAsyncThen(res, _ => unloadingFinished());
+        return Util.maybeAsyncThen(
+            () => ObjectUtil.wipeObject(this[groupInfo.collectionName], unloadComponent),
+            unloadingFinished
+        );
     }
 
     checkComponent(groupName, compName, options) {

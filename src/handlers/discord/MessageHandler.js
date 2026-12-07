@@ -338,13 +338,16 @@ class MessageHandler extends Handler {
         const handleError = err => this._replyWithExecError(err, replyFunc, type, out);
 
         try {
-            const res = Util.maybeAsyncThen(this.delivery.renderer.prepare(data, options), payload => {
-                if (MessageHandler._isEmptyPayload(payload)) {
-                    return handleEmptyMessage(handleError);
-                }
+            const res = Util.maybeAsyncThen(
+                () => this.delivery.renderer.prepare(data, options),
+                payload => {
+                    if (MessageHandler._isEmptyPayload(payload)) {
+                        return handleEmptyMessage(handleError);
+                    }
 
-                return this.delivery.dispatch(replyFunc, payload, options);
-            });
+                    return this.delivery.dispatch(replyFunc, payload, options);
+                }
+            );
 
             return await MessageHandler._dispatchWithSignal(res, options);
         } catch (err) {

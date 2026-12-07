@@ -282,19 +282,22 @@ class DiscordReplyRenderer {
         const signal = options.signal,
             session = options.session ?? null;
 
-        return Util.maybeAsyncThen(this._upload.prepare(out.files, this._maxFileSize, signal), ({ files, size }) => {
-            if (files !== null) {
-                return { ...out, files };
+        return Util.maybeAsyncThen(
+            () => this._upload.prepare(out.files, this._maxFileSize, signal),
+            ({ files, size }) => {
+                if (files !== null) {
+                    return { ...out, files };
+                }
+
+                const warning = DiscordReplyRenderer._formatFileSizeOversized(size, this._maxFileSize);
+
+                if (session !== null) {
+                    throw new HandlerError(warning);
+                }
+
+                return { content: warning };
             }
-
-            const warning = DiscordReplyRenderer._formatFileSizeOversized(size, this._maxFileSize);
-
-            if (session !== null) {
-                throw new HandlerError(warning);
-            }
-
-            return { content: warning };
-        });
+        );
     }
 
     _renderView(data, options) {
