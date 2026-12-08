@@ -9,8 +9,6 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
-import CommandError from "../../errors/CommandError.js";
-
 class Command extends TextCommand {
     static infoClass = CommandInfo;
     static contextClass = CommandContext;
@@ -105,20 +103,6 @@ class Command extends TextCommand {
 
                 return await super.execute(context);
         }
-    }
-
-    async executeInteraction(context, interactionContext) {
-        if (typeof this.interactionHandler !== "function") {
-            throw new CommandError(`Command "${this.name}" has no interaction handler`);
-        }
-
-        const cmdContext = this.createContext(context);
-
-        if (interactionContext != null) {
-            cmdContext.interactionContext = interactionContext;
-        }
-
-        return await this.interactionHandler(cmdContext);
     }
 
     static async _getPermLevel(msg, options) {

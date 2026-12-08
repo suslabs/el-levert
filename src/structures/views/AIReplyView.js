@@ -344,7 +344,8 @@ class AIReplyView extends InteractiveView {
         const limit = AIReplyView._getDescriptionLimit(embed);
         embed.setDescription(AIReplyView._fitText(AIUtil.joinSections(statusText, preview), limit));
 
-        return this._createPayload([embed], [this.controls.renderCancelRow()]);
+        const rows = this.session.operation?.canCancel ? [this.controls.renderCancelRow()] : [];
+        return this._createPayload([embed], rows);
     }
 }
 

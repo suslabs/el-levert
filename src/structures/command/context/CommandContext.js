@@ -1,5 +1,7 @@
 import TextCommandContext from "./TextCommandContext.js";
+import InteractionCommandMessage from "../../interaction/InteractionCommandMessage.js";
 
+import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 
@@ -41,6 +43,8 @@ class CommandContext extends TextCommandContext {
         this.channel ??= this.message?.channel;
 
         this._processingAborter = this.data._processingAborter ?? new AbortController();
+
+        Object.defineProperty(this, "_operationStack", { value: null, writable: true, enumerable: false });
     }
 
     get msg() {
@@ -71,6 +75,34 @@ class CommandContext extends TextCommandContext {
         return this._processingAborter.signal.aborted;
     }
 
+    get operation() {
+        const stack = this._operationStack;
+        return stack === null ? null : (Util.last(stack)?.operation ?? null);
+    }
+
+    runOperation(operation, cb) {
+        const stack = this._getOperationStack(),
+            scope = { operation };
+
+        stack.push(scope);
+
+        return Util.maybeAsyncFinally(cb, () => {
+            ArrayUtil.removeItem(stack, scope);
+        });
+    }
+
+    runInteractionCommand(action) {
+        return this.interactionContext.handler.runCommand(this, action);
+    }
+
+    runIndependentInteraction(action) {
+        return this.interactionContext.handler.runIndependent(this, action);
+    }
+
+    runInteractionCancellation(action) {
+        return this.interactionContext.handler.runCancellation(this, action);
+    }
+
     clone(context, overrides) {
         overrides = ObjectUtil.guaranteeObject(overrides);
 
@@ -80,6 +112,10 @@ class CommandContext extends TextCommandContext {
         context.processingReplySent = overrides.processingReplySent ?? this.processingReplySent;
         context._processingAborter = overrides._processingAborter ?? this._processingAborter;
         context.interactionContext = overrides.interactionContext ?? this.interactionContext;
+
+        if (context.interactionContext === this.interactionContext) {
+            context._operationStack = this._getOperationStack();
+        }
 
         return context;
     }
@@ -104,12 +140,12 @@ class CommandContext extends TextCommandContext {
 
         this.processingReplySent = true;
 
-        return (
-            (await this.handler?.reply(this.msg, data, {
-                signal: this.processingSignal,
-                deleteOnAbort: true
-            })) ?? null
-        );
+        const reply = await this.handler?.reply(this.msg, data, {
+            signal: this.processingSignal,
+            deleteOnAbort: true
+        });
+
+        return reply ?? null;
     }
 
     async reply(data, options) {
@@ -125,6 +161,7 @@ class CommandContext extends TextCommandContext {
             const track =
                 !options.ephemeral &&
                 this.msg !== null &&
+                !(this.msg instanceof InteractionCommandMessage) &&
                 this.command?.continueOnReply &&
                 this.handler.hasReplyTracker;
 
@@ -181,11 +218,25 @@ class CommandContext extends TextCommandContext {
         options = ObjectUtil.guaranteeObject(options);
 
         this.markReplied();
+
+        if (this.isInteraction) {
+            return await this.interactionContext.update(data, options);
+        }
+
         return await this.handler?.editFromContext(this, data, options);
     }
 
     async deleteReply() {
+        if (this.isInteraction) {
+            return await this.interaction.deleteReply();
+        }
+
         return await this.handler?.deleteReplyFromContext(this);
+    }
+
+    _getOperationStack() {
+        this._operationStack ??= [];
+        return this._operationStack;
     }
 }
 

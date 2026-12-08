@@ -44,14 +44,7 @@ class Tracker {
 
     addItem(item) {
         const id = this.constructor._getId(item);
-
-        if (!this.enableTracking || id == null) {
-            return false;
-        }
-
-        item = TypeTester.isObject(item) ? item : { id };
-        this._storeItem(id, item);
-        return true;
+        return this._insertItem(id, item) !== null;
     }
 
     removeItem(item) {
@@ -78,34 +71,35 @@ class Tracker {
         return true;
     }
 
-    withItem(id, callback) {
+    withItem(item, callback, onBusy) {
         if (typeof callback !== "function") {
             throw new HandlerError("Callback function required");
         }
 
-        const itemName = this.constructor.itemName || "item";
+        const id = this.constructor._getId(item);
 
-        if (this.has(id)) {
-            throw new HandlerError(`${Util.capitalize(itemName)} already exists`, id);
-        } else if (!this.addItem(id)) {
+        if (this.enableTracking && this._store.has(id)) {
+            if (typeof onBusy === "function") {
+                return onBusy();
+            }
+
+            const itemName = this.constructor.itemName || "item";
+            throw new HandlerError(`${Util.capitalize(itemName)} already exists`, item);
+        }
+
+        const entry = this._insertItem(id, item);
+
+        if (entry === null) {
             return;
         }
 
-        let res = null;
+        const release = () => {
+            if (this._store.get(id) === entry) {
+                this._store.delete(id);
+            }
+        };
 
-        try {
-            res = callback();
-        } catch (err) {
-            this.removeItem(id);
-            throw err;
-        }
-
-        if (TypeTester.isPromise(res)) {
-            return res.finally(() => this.removeItem(id));
-        } else {
-            this.removeItem(id);
-            return res;
-        }
+        return Util.maybeAsyncFinally(callback, release);
     }
 
     getData(triggerMsg) {
@@ -238,8 +232,8 @@ class Tracker {
 
     static _withFunc(itemName) {
         const cap = Util.capitalize(itemName),
-            func = function withItem(id, callback) {
-                return this.withItem(id, callback);
+            func = function withItem(item, callback, onBusy) {
+                return this.withItem(item, callback, onBusy);
             };
 
         return {
@@ -381,6 +375,16 @@ class Tracker {
         }
 
         return null;
+    }
+
+    _insertItem(id, item) {
+        if (!this.enableTracking || id == null) {
+            return null;
+        }
+
+        item = TypeTester.isObject(item) ? item : { id };
+        this._storeItem(id, item);
+        return item;
     }
 
     _storeItem(id, item) {

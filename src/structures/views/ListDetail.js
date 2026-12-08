@@ -8,7 +8,6 @@ import Paginator from "../components/Paginator.js";
 import Picker from "../components/Picker.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
-import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 
@@ -66,13 +65,14 @@ class ListDetail extends InteractiveView {
     }
 
     async handleInteraction(ctx) {
-        const componentId = ctx.interactionContext.componentId;
+        const interactionContext = ctx.interactionContext,
+            componentId = interactionContext.componentId;
 
         switch (componentId.prefix) {
             case Picker.customIdPrefix:
-                return await ctx.interactionContext.runAction(() => this.picker.handleInteraction(ctx));
+                return await interactionContext.runAction(() => this.picker.handleInteraction(ctx));
             case ListDetail.customIdPrefix:
-                if (componentId.action === ListDetail.backAction && Util.empty(componentId.args)) {
+                if (componentId.action === ListDetail.backAction) {
                     return await this.paginator.refresh(this, ctx);
                 }
 

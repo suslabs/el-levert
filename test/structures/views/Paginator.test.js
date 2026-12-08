@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { EmbedBuilder } from "discord.js";
 
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
+import InteractionModes from "../../../src/structures/interaction/InteractionModes.js";
 
 import Util from "../../../src/util/Util.js";
 
@@ -255,6 +256,55 @@ describe("Paginator", () => {
 });
 
 describe("ListDetail", () => {
+    test("lets two busy users navigate a shared view and select a result", async () => {
+        const ctx = context();
+        const visitor = createDiscordUser({ id: "visitor" });
+        const list = new ListDetail({
+            items: ["one", "two", "three"],
+            limit: 1,
+            render: items => Util.first(items),
+            renderItem: item => `Detail ${item}`,
+            interactionMode: InteractionModes.anyone
+        });
+        const sent = await list.send(ctx);
+        const commandHandler = runtime.client.commandHandler;
+        const onBusy = vi.fn();
+
+        const useControls = async () => {
+            const nextId = pageId(sent, "next");
+            const ownerNext = createDiscordInteraction(nextId, { user: ctx.author, message: sent });
+            const visitorNext = createDiscordInteraction(nextId, { user: visitor, message: sent });
+            const resume = holdUpdate(ownerNext);
+            const navigation = Promise.all([handler.execute(ownerNext), handler.execute(visitorNext)]);
+
+            try {
+                expect(visitorNext.calls).toEqual([["deferUpdate"]]);
+                const jump = createDiscordInteraction(pageId(sent, "jump"), { user: visitor, message: sent });
+                await expect(handler.execute(jump)).resolves.toBe(true);
+                expect(jump.calls[0][0]).toBe("showModal");
+            } finally {
+                resume();
+            }
+
+            await expect(navigation).resolves.toEqual([true, true]);
+            expect(list.paginator.page).toBe(3);
+
+            const msg = list.session.message;
+            const pick = createDiscordInteraction(buttonId(msg, "1"), { user: visitor, message: msg });
+            await expect(handler.execute(pick)).resolves.toBe(true);
+            expect(list.session.message.content).toBe("Detail three");
+            expect(commandHandler.userTracker.hasUser(ctx.author.id)).toBe(true);
+            expect(commandHandler.userTracker.hasUser(visitor.id)).toBe(true);
+        };
+
+        await commandHandler.runForUser(
+            ctx.author.id,
+            () => commandHandler.runForUser(visitor.id, useControls, { onBusy }),
+            { onBusy }
+        );
+        expect(onBusy).not.toHaveBeenCalled();
+    });
+
     test("forks the root including its picker, keeps the original author, and shares attachment bytes", async () => {
         const bytes = Buffer.alloc(16 * Util.dataBytes.megabyte);
         const attachment = new AttachmentComponent(bytes, "data.bin");

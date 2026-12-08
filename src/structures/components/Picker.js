@@ -31,7 +31,10 @@ class Picker {
             nextChoices = new Map();
 
         const buttons = items.map((item, i) => {
-            const id = ComponentSession.createCustomId(Picker.customIdPrefix, i, session.id, revision);
+            const id = ComponentSession.createCustomId(Picker.customIdPrefix, "select", session.id, {
+                index: i,
+                revision
+            });
             nextChoices.set(id, item);
 
             return new ButtonComponent({ id, label: String(this._label(item, i)) });

@@ -1,0 +1,63 @@
+import { randomUUID } from "node:crypto";
+
+import Util from "../../util/Util.js";
+
+import CommandError from "../../errors/CommandError.js";
+
+class CommandOperation {
+    constructor(userId) {
+        this.userId = userId;
+
+        this.id = randomUUID();
+        this.active = false;
+
+        this._aborter = new AbortController();
+        this._acceptsCancellation = true;
+    }
+
+    get canCancel() {
+        return this.active && this._acceptsCancellation;
+    }
+
+    get signal() {
+        return this._aborter.signal;
+    }
+
+    run(cb) {
+        if (this.active || !this._acceptsCancellation) {
+            throw new CommandError("This operation has already been started");
+        }
+
+        this.active = true;
+
+        return Util.maybeAsyncFinally(
+            () => cb(this),
+            () => this.finish()
+        );
+    }
+
+    canCancelFor(userId) {
+        return this.canCancel && this.userId === userId;
+    }
+
+    requestCancellation(userId) {
+        if (!this.canCancelFor(userId)) {
+            return false;
+        }
+
+        this.closeCancellation();
+
+        this._aborter.abort();
+        return true;
+    }
+
+    closeCancellation() {
+        this._acceptsCancellation = false;
+    }
+
+    finish() {
+        this.active = this._acceptsCancellation = false;
+    }
+}
+
+export default CommandOperation;

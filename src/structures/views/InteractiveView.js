@@ -31,8 +31,8 @@ class InteractiveView extends ReplyView {
         this.session = null;
     }
 
-    buildCustomId(action, ...args) {
-        return ComponentSession.createCustomId(this.prefix, action, this.session.id, ...args);
+    buildCustomId(action, params) {
+        return ComponentSession.createCustomId(this.prefix, action, this.session.id, params);
     }
 
     createSession(ctx, overrides) {
@@ -111,18 +111,22 @@ class InteractiveView extends ReplyView {
     }
 
     closeSession() {
-        if (this.session !== null) {
-            getClient().interactionHandler.unregisterSession(this.session.id);
-            this.session = null;
-        }
+        this._detachSession()?.close();
     }
 
     async destroy(disableComponents = true) {
-        if (this.session !== null) {
-            const session = this.session;
-            this.closeSession();
-            await session.destroy(disableComponents);
+        await this._detachSession()?.destroy(disableComponents);
+    }
+
+    _detachSession() {
+        const session = this.session;
+
+        if (session !== null) {
+            getClient().interactionHandler.unregisterSession(session.id);
+            this.session = null;
         }
+
+        return session;
     }
 
     _handleInteraction(ctx) {
@@ -130,7 +134,11 @@ class InteractiveView extends ReplyView {
             routes = this.constructor.routePrefixes,
             matches = routes === null ? prefix === this.prefix : routes.has(prefix);
 
-        return matches ? this._childHandleInteraction.call(this, ctx) : false;
+        if (!matches) {
+            return false;
+        }
+
+        return this._childHandleInteraction.call(this, ctx);
     }
 }
 

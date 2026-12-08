@@ -10,7 +10,7 @@ class InteractionTracker extends TimedTracker {
     }
 
     constructor(sweepInterval = 30 * Util.durationMillis.second) {
-        super(sweepInterval);
+        super(sweepInterval, { canExpire: session => !session.operation?.active });
     }
 }
 

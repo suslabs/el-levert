@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import CommandOperation from "../../../../src/structures/command/CommandOperation.js";
 import BaseCommandContext from "../../../../src/structures/command/context/BaseCommandContext.js";
 import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
 import InteractionContext from "../../../../src/structures/interaction/InteractionContext.js";
@@ -105,6 +106,74 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(cloned.interaction).toBe(interaction);
         expect(cloned.author).toBe(mockMsg.author);
         expect(cloned.interactionContext.user).toBe(interaction.user);
+    });
+
+    test("shares the operation across same-run clones and isolates a new interaction", () => {
+        const ctx = new CommandContext({});
+        const subcommand = ctx.withArgs("second");
+        const textRun = new CommandOperation("author");
+        const clickRun = new CommandOperation("visitor");
+
+        ctx.runOperation(textRun, () => {
+            const interactionContext = new InteractionContext({ interaction: { user: { id: "visitor" } } });
+            const click = subcommand.clone({ interactionContext });
+
+            expect(subcommand.operation).toBe(textRun);
+            expect(Object.keys(click.data)).not.toContain("_operationStack");
+            expect(click.operation).toBeNull();
+
+            click.runOperation(clickRun, () => {
+                expect(click.withArgs("clicked").operation).toBe(clickRun);
+                expect(subcommand.operation).toBe(textRun);
+            });
+
+            expect(click.operation).toBeNull();
+        });
+
+        expect(ctx.operation).toBeNull();
+        expect(subcommand.operation).toBeNull();
+    });
+
+    test("restores the enclosing operation after nested work fails", async () => {
+        const ctx = new CommandContext({});
+        const child = ctx.withArgs("nested");
+        const outer = new CommandOperation("author");
+        const inner = new CommandOperation("author");
+        const err = new Error("nested work failed");
+
+        await ctx.runOperation(outer, async () => {
+            const pending = child.runOperation(inner, () => Promise.reject(err));
+            expect(ctx.operation).toBe(inner);
+            await expect(pending).rejects.toBe(err);
+            expect(child.operation).toBe(outer);
+        });
+
+        expect(child.operation).toBeNull();
+    });
+
+    test("restores only scopes that are still live when work settles out of order", async () => {
+        const ctx = new CommandContext({});
+        const child = ctx.withArgs("nested");
+        const outer = new CommandOperation("author");
+        const inner = new CommandOperation("author");
+        let finishOuter, finishInner;
+
+        const outerWork = new Promise(resolve => {
+            finishOuter = resolve;
+        });
+        const innerWork = new Promise(resolve => {
+            finishInner = resolve;
+        });
+        const outerRun = ctx.runOperation(outer, () => outerWork);
+        const innerRun = child.runOperation(inner, () => innerWork);
+
+        finishOuter();
+        await outerRun;
+        expect(ctx.operation).toBe(inner);
+
+        finishInner();
+        await innerRun;
+        expect(child.operation).toBeNull();
     });
 
     test("defaults reply visibility without modifying caller options", async () => {

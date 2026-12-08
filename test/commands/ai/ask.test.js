@@ -14,6 +14,7 @@ import {
 } from "../../helpers/commandHarness.js";
 
 import AIRequest from "../../../src/structures/ai/AIRequest.js";
+import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 
 import Util from "../../../src/util/Util.js";
 
@@ -128,6 +129,7 @@ async function setup(script, options = {}) {
         config: {
             enableAI: true,
             enableEval: options.loadVMs ?? false,
+            globalTimeLimit: options.globalTimeLimit,
             ai: {
                 endpoints: { gemini: `${server.url}/v1beta`, openrouter: `${server.url}/api/v1` },
                 models: options.models ?? ["test-model"],
@@ -355,7 +357,9 @@ describe("a command", () => {
         const [button] = buttonsOf(recorder.sent.at(-1));
 
         expect(button.label).toBe("1");
-        expect(button.custom_id).toMatch(/^ai:followup:0:/);
+        const route = ComponentSession.parseCustomId(button.custom_id);
+        expect(route).toMatchObject({ prefix: "ai", action: "followup" });
+        expect(route.params.get("index")).toBe("0");
     });
 
     test("answers without follow-ups have no buttons", async () => {
@@ -390,9 +394,10 @@ describe("a command", () => {
         );
 
         const clicker = createDiscordUser({ id: clickerId, username: "neeve" }),
-            sessionId = buttons[0].custom_id.split(":").at(-1);
+            sessionId = ComponentSession.parseCustomId(buttons[0].custom_id).sessionId;
 
-        const unknown = createClick(`ai:followup:5:${sessionId}`, clicker, recorder.msg);
+        const unknownId = ComponentSession.createCustomId("ai", "followup", sessionId, { index: 5 });
+        const unknown = createClick(unknownId, clicker, recorder.msg);
         await expect(runtime.client.interactionHandler.execute(unknown.interaction)).resolves.toBe(false);
 
         const handler = runtime.client.interactionHandler;
@@ -401,12 +406,12 @@ describe("a command", () => {
 
         await expect(
             Promise.all([handler.execute(click.interaction), handler.execute(overlap.interaction)])
-        ).resolves.toEqual([true, true]);
+        ).resolves.toEqual([true, false]);
         expect(bodies).toHaveLength(2);
         expect(overlap.reply.payloads).toEqual([
             expect.objectContaining({
                 ephemeral: true,
-                content: expect.stringContaining("A follow-up is already running")
+                content: expect.stringContaining("previous command")
             })
         ]);
 
@@ -467,7 +472,7 @@ describe("a command", () => {
         await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
 
         const [button] = buttonsOf(recorder.sent.at(-1)),
-            sessionId = button.custom_id.split(":").at(-1);
+            sessionId = ComponentSession.parseCustomId(button.custom_id).sessionId;
 
         const click = createClick(button.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
         await expect(runtime.client.interactionHandler.execute(click.interaction)).resolves.toBe(true);
@@ -519,7 +524,7 @@ describe("a command", () => {
 
         const [button] = buttonsOf(recorder.sent.at(-1));
         const handler = runtime.client.interactionHandler;
-        const sessionId = button.custom_id.split(":").at(-1);
+        const sessionId = ComponentSession.parseCustomId(button.custom_id).sessionId;
         const session = handler.getSession(sessionId);
         const editCount = recorder.msg.payloads.length;
         const click = createClick(button.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
@@ -547,7 +552,8 @@ describe("a command", () => {
 
         const [button] = buttonsOf(recorder.sent.at(-1));
         const handler = runtime.client.interactionHandler;
-        const session = handler.getSession(button.custom_id.split(":").at(-1));
+        const sessionId = ComponentSession.parseCustomId(button.custom_id).sessionId;
+        const session = handler.getSession(sessionId);
         const manager = runtime.client.aiManager;
         const ask = manager.ask.bind(manager);
 
@@ -577,7 +583,8 @@ describe("a command", () => {
         await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
 
         const [button] = buttonsOf(recorder.sent.at(-1));
-        runtime.client.interactionHandler.unregisterSession(button.custom_id.split(":").at(-1));
+        const sessionId = ComponentSession.parseCustomId(button.custom_id).sessionId;
+        runtime.client.interactionHandler.unregisterSession(sessionId);
 
         const click = createClick(button.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
         await expect(runtime.client.interactionHandler.execute(click.interaction)).resolves.toBe(false);
@@ -1598,24 +1605,53 @@ describe("a command", () => {
             }
         });
 
-        const recorder = createRecorder(),
-            running = getCommand(runtime, "a").handler(createAskContext("slow question", recorder));
+        const recorder = createRecorder();
+        const commandHandler = runtime.client.commandHandler;
+        const running = commandHandler.execute(createAskContext("slow question", recorder).msg);
 
         await vi.waitFor(() => expect(recorder.sent).toHaveLength(1));
+        expect(commandHandler.userTracker.hasUser(askerId)).toBe(true);
 
         const [cancel] = buttonsOf(recorder.sent[0]);
         expect(cancel.label).toBe("Cancel");
+
+        const { interactionHandler } = runtime.client;
+        const sessionId = ComponentSession.parseCustomId(cancel.custom_id).sessionId;
+        const viewSession = interactionHandler.getSession(sessionId);
+        await interactionHandler.tracker.sweepItems(Date.now() + Util.durationMillis.day);
+        expect(interactionHandler.getSession(sessionId)).toBe(viewSession);
 
         const other = createClick(cancel.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
         await runtime.client.interactionHandler.execute(other.interaction);
 
         expect(other.reply.payloads[0].content).toContain("Only the owner");
 
-        const asker = createClick(cancel.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
-        await expect(runtime.client.interactionHandler.execute(asker.interaction)).resolves.toBe(true);
+        const failed = createClick(cancel.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
+        vi.spyOn(failed.interaction, "deferUpdate").mockRejectedValueOnce(new Error("could not acknowledge the click"));
+        await expect(interactionHandler.execute(failed.interaction)).resolves.toBe(false);
+        expect(viewSession.operation.signal.aborted).toBe(false);
+        expect(commandHandler.userTracker.hasUser(askerId)).toBe(true);
 
+        const updater = viewSession.view.controls.reply.updater;
+        let finishProgress;
+        updater.queue = new Promise(resolve => {
+            finishProgress = resolve;
+        });
+
+        const asker = createClick(cancel.custom_id, createDiscordUser({ id: askerId }), recorder.msg);
+        const cancelling = interactionHandler.execute(asker.interaction);
+
+        try {
+            await vi.waitFor(() => expect(viewSession.operation.signal.aborted).toBe(true));
+            expect(asker.interaction.deferred).toBe(true);
+            expect(commandHandler.userTracker.hasUser(askerId)).toBe(true);
+        } finally {
+            finishProgress();
+            release();
+        }
+
+        await expect(cancelling).resolves.toBe(true);
         await running;
-        release();
 
         const cancelled = recorder.msg.payloads.at(-1);
 
@@ -1625,7 +1661,67 @@ describe("a command", () => {
         });
         expect(cancelled.components).toEqual([]);
         expect(recorder.sent).toHaveLength(1);
-        expect(runtime.client.interactionHandler.getSession(cancel.custom_id.split(":").at(-1))).toBeNull();
+        expect(commandHandler.userTracker.hasUser(askerId)).toBe(false);
+        expect(interactionHandler.getSession(sessionId)).toBeNull();
+    });
+
+    test("cancels only the current follow-up run", async () => {
+        let release;
+        const gate = new Promise(resolve => {
+            release = resolve;
+        });
+        const firstAnswer = withExtras(answer(["First answer."]), extras(["Tell me more"], []));
+        let requests = 0;
+
+        await setup([], {
+            globalTimeLimit: 5,
+            routes: {
+                [`POST ${streamPath("test-model")}`]: async () => {
+                    if (requests++ === 0) {
+                        return firstAnswer;
+                    }
+
+                    await gate;
+                    return answer(["Too late."]);
+                }
+            }
+        });
+
+        const { commandHandler, interactionHandler } = runtime.client;
+        const recorder = createRecorder();
+        await commandHandler.execute(createAskContext("hello", recorder).msg);
+
+        const [button] = buttonsOf(recorder.sent.at(-1));
+        const clicker = createDiscordUser({ id: clickerId });
+        let previous;
+
+        try {
+            for (let i = 0; i < 2; i++) {
+                const click = createClick(button.custom_id, clicker, recorder.msg);
+                const running = interactionHandler.execute(click.interaction);
+                await vi.waitFor(() => expect(click.reply.payloads).toHaveLength(1));
+
+                const [cancel] = buttonsOf(click.reply.payloads[0]);
+                await commandHandler.userTracker.sweepItems(Date.now() + Util.durationMillis.day);
+                expect(commandHandler.userTracker.hasUser(clickerId)).toBe(true);
+                expect(commandHandler.userTracker.hasUser(askerId)).toBe(false);
+
+                if (previous) {
+                    const stale = createClick(previous.customId, clicker, previous.msg);
+                    await expect(interactionHandler.execute(stale.interaction)).resolves.toBe(false);
+                    expect(stale.reply.payloads[0].content).toContain("expired");
+                }
+
+                const stop = createClick(cancel.custom_id, clicker, click.reply);
+                await expect(interactionHandler.execute(stop.interaction)).resolves.toBe(true);
+                await running;
+
+                expect(embedOf(click.reply.payloads.at(-1)).description).toContain("Thinking cancelled.");
+                previous = { customId: cancel.custom_id, msg: click.reply };
+            }
+        } finally {
+            release();
+        }
     });
 
     test("runs image tags and attaches the files they send", async () => {
@@ -1814,6 +1910,7 @@ describe("a command", () => {
         let stayedTracked = false;
 
         await setup(script, {
+            globalTimeLimit: timeout,
             triage: async () => {
                 const tracker = runtime.client.commandHandler.userTracker;
                 await tracker.sweepItems(Date.now() + Util.durationMillis.day);
@@ -1825,7 +1922,6 @@ describe("a command", () => {
         });
 
         const handler = runtime.client.commandHandler;
-        handler.globalTimeLimit = timeout;
 
         const recorder = createRecorder();
         const msg = createAskContext("slow question", recorder).msg;
@@ -2376,7 +2472,9 @@ describe("a command", () => {
         expect(embedOf(final).footer.text).toMatch(/\| Expert mode$/);
 
         const [button] = buttonsOf(final),
-            session = runtime.client.interactionHandler.getSession(button.custom_id.split(":").at(-1));
+            session = runtime.client.interactionHandler.getSession(
+                ComponentSession.parseCustomId(button.custom_id).sessionId
+            );
 
         expect(session.view.controls.conversation.turns.at(-1)).toMatchObject({ role: "model", expert: true });
     });

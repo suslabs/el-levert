@@ -18,6 +18,7 @@ class AIReplyControls {
     constructor(view, reply) {
         this.view = view;
         this.reply = reply;
+
         this.followUps = [];
         this.conversation = null;
     }
@@ -29,13 +30,16 @@ class AIReplyControls {
     setFollowUps(followUps, conversation) {
         this.followUps = followUps;
         this.conversation = conversation;
+
         this.view.session.interactionMode = getConfig().ai.followUpsAnyone
             ? InteractionModes.anyone
             : InteractionModes.authorOnly;
     }
 
     renderCancelRow() {
-        const id = this.view.buildCustomId(AIReplyControls.cancelAction),
+        const operation = this.view.session.operation;
+
+        const id = this.view.buildCustomId(AIReplyControls.cancelAction, { scope: operation.id }),
             button = new ButtonComponent({ id, label: "Cancel", style: ButtonStyle.Danger });
 
         return new ControlRowComponent([button]);
@@ -47,7 +51,7 @@ class AIReplyControls {
         }
 
         const buttons = followUps.map((_, i) => {
-            const id = this.view.buildCustomId(AIReplyControls.followUpAction, i);
+            const id = this.view.buildCustomId(AIReplyControls.followUpAction, { index: i });
             return new ButtonComponent({ id, label: String(i + 1) });
         });
 
@@ -55,55 +59,52 @@ class AIReplyControls {
     }
 
     async handleInteraction(ctx) {
-        const { componentId } = ctx.interactionContext;
+        const { componentId, interaction } = ctx.interactionContext;
+
+        if (interaction.isModalSubmit()) {
+            return false;
+        }
 
         switch (componentId.action) {
             case AIReplyControls.cancelAction:
-                return (
-                    Util.empty(componentId.args) &&
-                    (await ctx.interactionContext.runAction(() => this._handleCancel(ctx)))
-                );
+                return await this._handleCancel(ctx);
             case AIReplyControls.followUpAction:
-                return Util.single(componentId.args) && (await this._handleFollowUp(ctx, Util.first(componentId.args)));
+                return await this._handleFollowUp(ctx, componentId.params.get("index"));
             default:
                 return false;
         }
     }
 
     async _handleCancel(ctx) {
-        if (this.hasFollowUps) {
-            return false;
-        }
+        return await ctx.runInteractionCancellation(async () => {
+            const view = this.view.renderCancelled();
+            await this.reply.finish(view, ctx);
 
-        await this.reply.cancel();
-        await ctx.update(this.view.renderCancelled());
-
-        return true;
+            return true;
+        });
     }
 
     async _handleFollowUp(ctx, arg) {
-        if (!this.hasFollowUps) {
+        const idx = Util.parseInt(arg),
+            question = this.followUps[idx];
+
+        if (typeof question === "undefined") {
             return false;
         } else if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
             await ctx.reply(`${getEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
             return true;
         }
 
-        const idx = Util.parseInt(arg),
-            question = this.followUps[idx] ?? null;
+        const interactionContext = ctx.interactionContext;
 
-        if (question === null) {
-            return false;
-        }
+        return await ctx.runInteractionCommand(async () => {
+            if (interactionContext.session.hasPendingAction) {
+                await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+                return true;
+            }
 
-        const session = ctx.interactionContext.session;
-
-        if (session.hasPendingAction) {
-            await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
-            return true;
-        }
-
-        return await ctx.interactionContext.runAction(() => this._answerFollowUp(ctx, question));
+            return await interactionContext.runAction(() => this._answerFollowUp(ctx, question));
+        });
     }
 
     _isCurrentSession(session) {
@@ -132,9 +133,8 @@ class AIReplyControls {
     }
 
     async _answerFollowUp(ctx, question) {
-        const nextReply = new this.reply.constructor(ctx, this.conversation);
-
-        const session = ctx.interactionContext.session;
+        const nextReply = new this.reply.constructor(ctx, this.conversation),
+            session = ctx.interactionContext.session;
 
         let hidden = false;
 

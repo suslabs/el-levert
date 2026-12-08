@@ -2,6 +2,7 @@ import Handler from "../Handler.js";
 import InteractionTracker from "./tracker/InteractionTracker.js";
 import ComponentSession from "../../structures/interaction/ComponentSession.js";
 
+import CommandOperation from "../../structures/command/CommandOperation.js";
 import InteractionContext from "../../structures/interaction/InteractionContext.js";
 
 import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
@@ -31,6 +32,10 @@ class InteractionHandler extends Handler {
         return this.tracker.getSession(id);
     }
 
+    refreshSession(session) {
+        return this.tracker.refreshItem(session);
+    }
+
     async runSessionAction(ctx, action, acknowledge) {
         const { session, interaction } = ctx;
 
@@ -42,6 +47,51 @@ class InteractionHandler extends Handler {
 
             return await action();
         }, acknowledge);
+    }
+
+    runCommand(ctx, action) {
+        const interactionContext = ctx.interactionContext;
+
+        return getClient().commandHandler.runForUser(
+            interactionContext.user.id,
+            operation => ctx.runOperation(operation, action),
+            {
+                disableTimeout: ctx.command?.disableTimeout,
+                onBusy: async msg => {
+                    await interactionContext.reply(msg, { ephemeral: true });
+                    return false;
+                }
+            }
+        );
+    }
+
+    runIndependent(ctx, action) {
+        const operation = new CommandOperation(ctx.interactionContext.user.id);
+        return operation.run(() => ctx.runOperation(operation, action));
+    }
+
+    async runCancellation(ctx, action) {
+        const interactionContext = ctx.interactionContext;
+        const { componentId, interaction, session, user } = interactionContext;
+
+        const operation = session.operation,
+            operationId = componentId.params.get("scope");
+
+        if (!operation?.canCancelFor(user.id) || operation.id !== operationId) {
+            await this._replyExpired(interaction);
+            return false;
+        }
+
+        await interactionContext.deferUpdate();
+
+        if (this.getSession(session.id) === session && session.operation === operation) {
+            if (operation.requestCancellation(user.id)) {
+                return await action();
+            }
+        }
+
+        await this._replyExpired(interaction, true);
+        return false;
     }
 
     async execute(interaction) {
@@ -92,7 +142,7 @@ class InteractionHandler extends Handler {
             const handled = await session.view.handleInteraction(commandContext);
 
             if (handled) {
-                this.tracker.refreshItem(session);
+                this.refreshSession(session);
             }
 
             return handled;

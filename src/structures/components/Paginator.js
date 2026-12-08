@@ -218,10 +218,6 @@ class Paginator {
         const interactionContext = ctx.interactionContext;
         const { componentId, interaction } = interactionContext;
 
-        if (!Util.empty(componentId.args)) {
-            return false;
-        }
-
         const action = componentId.action;
 
         if (action === "jump" && !interaction.isModalSubmit()) {

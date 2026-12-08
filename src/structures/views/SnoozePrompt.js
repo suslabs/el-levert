@@ -43,13 +43,10 @@ class SnoozePrompt extends InteractiveView {
     }
 
     async handleInteraction(ctx) {
-        const { componentId, interaction } = ctx.interactionContext;
+        const interactionContext = ctx.interactionContext;
+        const { componentId, interaction } = interactionContext;
 
-        if (!Util.empty(componentId.args)) {
-            return false;
-        }
-
-        const { action } = componentId,
+        const action = componentId.action,
             isModal = interaction.isModalSubmit();
 
         if (action === SnoozePrompt.customAction && !isModal) {
@@ -73,9 +70,11 @@ class SnoozePrompt extends InteractiveView {
             return false;
         }
 
-        return await ctx.interactionContext.runAction(
-            () => this._snooze(ctx, duration),
-            () => ctx.deferReply({ ephemeral: true })
+        return await ctx.runInteractionCommand(() =>
+            interactionContext.runAction(
+                () => this._snooze(ctx, duration),
+                () => ctx.deferReply({ ephemeral: true })
+            )
         );
     }
 

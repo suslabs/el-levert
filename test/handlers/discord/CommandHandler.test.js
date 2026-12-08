@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createDiscordChannel, createDiscordMessage } from "../../helpers/discordStubs.js";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 import CommandParser from "../../../src/parsers/command/CommandParser.js";
+import Util from "../../../src/util/Util.js";
 
 let runtime;
 let CommandHandler;
@@ -12,7 +13,8 @@ beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: true,
         loadVMs: true,
-        loadHandlers: true
+        loadHandlers: true,
+        config: { globalTimeLimit: Util.durationMillis.minute }
     });
 
     ({ default: CommandHandler } = await import("../../../src/handlers/discord/CommandHandler.js"));
@@ -71,6 +73,35 @@ function createReplyCommandHarness(runtime, command, channelName) {
 }
 
 describe("CommandHandler", () => {
+    test("keeps the active run when dispatching a subcommand context", async () => {
+        const command = runtime.client.commandManager.searchCommands("tag").getSubcmd("list");
+        let operation, reservedOperation;
+        const execute = vi.spyOn(command, "handler").mockImplementation(context => {
+            operation = context.operation;
+            reservedOperation = handler.userTracker.getUser(context.author.id).operation;
+            return "tag list";
+        });
+
+        await expect(handler.execute(createDiscordMessage("%tag list"))).resolves.toBe(true);
+        expect(execute).toHaveBeenCalledOnce();
+        expect(operation).not.toBeNull();
+        expect(operation).toBe(reservedOperation);
+        const [context] = execute.mock.calls[0];
+        expect(context.operation).toBeNull();
+        expect(operation.active).toBe(false);
+    });
+
+    test("uses the tracker's duplicate error without a busy callback", () => {
+        const cb = vi.fn();
+
+        handler.runForUser("user", () => {
+            expect(() => handler.runForUser("user", cb)).toThrow("User already exists");
+        });
+
+        expect(cb).not.toHaveBeenCalled();
+        expect(handler.userTracker.hasUser("user")).toBe(false);
+    });
+
     test("continues opted-in commands through reply chains with prior contexts", async () => {
         const contexts = [];
 
@@ -176,6 +207,54 @@ describe("CommandHandler", () => {
         const [reply] = msg.reply.mock.calls[0];
         expect(reply.content).toContain("Encountered exception while executing command **ping**");
         expect(reply.files).toHaveLength(1);
+        expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
+    });
+
+    test("expires a stuck reservation and keeps its replacement when the old command settles", async () => {
+        let releaseFirst, releaseSecond;
+        const firstGate = new Promise(resolve => {
+            releaseFirst = resolve;
+        });
+        const secondGate = new Promise(resolve => {
+            releaseSecond = resolve;
+        });
+        const command = {
+            name: "hold",
+            execute: vi.fn(context => (context.argsText === "first" ? firstGate : secondGate))
+        };
+        const { createMessage } = createReplyCommandHarness(runtime, command, "channel-hold");
+        const firstMsg = createMessage("%hold first", "first");
+        const first = handler.execute(firstMsg);
+        const tracker = handler.userTracker;
+        const userId = firstMsg.author.id;
+        let second;
+
+        try {
+            await vi.waitFor(() => expect(command.execute).toHaveBeenCalledOnce());
+            const expired = tracker.getUser(userId).operation;
+            expect(expired.active).toBe(true);
+
+            await tracker.sweepItems(Date.now() + 2 * handler.globalTimeLimit + 1);
+            expect(tracker.hasUser(userId)).toBe(false);
+            expect(expired.active).toBe(false);
+
+            second = handler.execute(createMessage("%hold second", "second"));
+            await vi.waitFor(() => expect(command.execute).toHaveBeenCalledTimes(2));
+            const replacement = tracker.getUser(userId).operation;
+
+            releaseFirst("first");
+            await expect(first).resolves.toBe(true);
+            expect(tracker.getUser(userId).operation).toBe(replacement);
+            expect(replacement.active).toBe(true);
+
+            releaseSecond("second");
+            await expect(second).resolves.toBe(true);
+            expect(tracker.hasUser(userId)).toBe(false);
+        } finally {
+            releaseFirst();
+            releaseSecond();
+            await Promise.all([first, second]);
+        }
     });
 
     test("reports tag execution failures through specialized error handler", async () => {
@@ -336,6 +415,7 @@ describe("CommandHandler", () => {
         expect(editSpy).toHaveBeenCalledWith({
             content: ":no_entry_sign: Timed out executing command **slow-timeout**."
         });
+        expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
     });
 
     test("does not time out inspector-backed script commands after they disable the watchdog", async () => {

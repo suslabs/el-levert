@@ -43,23 +43,15 @@ class AIReplyUpdater {
         this.timer = setTimeout(() => this._flush(), delay);
     }
 
-    cancel() {
+    async finish(payload, ctx = this.ctx) {
+        this.closed = true;
         clearTimeout(this.timer);
 
         this.timer = null;
         this.pending = null;
-    }
-
-    async close() {
-        this.closed = true;
-        this.cancel();
 
         await this.queue;
-    }
-
-    async finish(payload) {
-        await this.close();
-        return await this._edit(payload);
+        return await this._edit(payload, ctx);
     }
 
     _flush() {
@@ -70,12 +62,12 @@ class AIReplyUpdater {
 
         this.lastUpdate = Date.now();
         this.queue = this.queue
-            .then(() => this._edit(payload))
+            .then(() => this._edit(payload, this.ctx))
             .catch(err => getLogger().warn("Could not update AI progress:", err));
     }
 
-    async _edit(payload) {
-        return await (this.ctx.isInteraction ? this.ctx.update(payload) : this.ctx.edit(payload));
+    async _edit(payload, ctx) {
+        return await (ctx.isInteraction ? ctx.update(payload) : ctx.edit(payload));
     }
 }
 

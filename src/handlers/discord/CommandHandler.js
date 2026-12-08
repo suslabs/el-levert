@@ -2,6 +2,7 @@ import { bold } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
 
+import CommandOperation from "../../structures/command/CommandOperation.js";
 import CommandContext from "../../structures/command/context/CommandContext.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
 import CommandParser from "../../parsers/command/CommandParser.js";
@@ -13,6 +14,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import CommandError from "../../errors/CommandError.js";
 
@@ -50,6 +52,28 @@ class CommandHandler extends MessageHandler {
         return invocation === null ? deleted : await this._executeInvocation(msg, invocation, { isEdit: true });
     }
 
+    runForUser(userId, cb, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const disableTimeout = options.disableTimeout ?? false,
+            onBusy = options.onBusy;
+
+        const operation = new CommandOperation(userId),
+            reservation = {
+                id: userId,
+                operation,
+                timeout: disableTimeout ? -1 : undefined,
+                destroy: () => operation.finish()
+            };
+
+        const replyBusy =
+            typeof onBusy === "function"
+                ? FunctionUtil.bindArgs(onBusy, `${getEmoji("warn")} Please wait for the previous command to finish.`)
+                : null;
+
+        return this.userTracker.withUser(reservation, () => operation.run(cb), replyBusy);
+    }
+
     static _logCommandUsage(msg, name, args) {
         const cmdArgs = Util.empty(args)
             ? "."
@@ -80,37 +104,40 @@ class CommandHandler extends MessageHandler {
 
         const command = invocation.command;
 
-        const executeMain = async () => {
+        const interactionContext = options.interactionContext ?? null,
+            ephemeral = options.ephemeral ?? false;
+
+        const executeMain = async operation => {
+            if (interactionContext !== null) {
+                await interactionContext.deferReply({ ephemeral });
+            }
+
             if (await this.checkRateLimit(msg)) {
                 return false;
             }
 
-            this._sendTyping(msg);
+            if (interactionContext === null) {
+                this._sendTyping(msg);
+            }
 
-            const context = await this._createContext(msg, invocation, options.isEdit);
-            await this._executeAndReply(command, context);
+            const context = await this._createContext(msg, invocation, options);
+            await context.runOperation(operation, () => this._executeAndReply(command, context));
 
             return true;
         };
 
-        const user = command.disableTimeout ? { id: msg.author.id, timeout: -1 } : msg.author.id;
+        return await this.runForUser(msg.author.id, executeMain, {
+            disableTimeout: command.disableTimeout,
+            onBusy: async warning => {
+                if (interactionContext !== null) {
+                    await interactionContext.reply(warning, { ephemeral: true });
+                    return false;
+                }
 
-        try {
-            return await this.userTracker.withUser(user, executeMain);
-        } catch (err) {
-            switch (err.name) {
-                case "HandlerError":
-                    if (err.message === "User already exists") {
-                        await this.reply(msg, `${getEmoji("warn")} Please wait for the previous command to finish.`);
-                        break;
-                    }
-                // eslint-disable-next-line no-fallthrough
-                default:
-                    throw err;
+                await this.reply(msg, warning);
+                return true;
             }
-
-            return true;
-        }
+        });
     }
 
     async _resolveInvocation(msg) {
@@ -195,7 +222,9 @@ class CommandHandler extends MessageHandler {
         };
     }
 
-    async _createContext(msg, invocation, isEdit = false) {
+    async _createContext(msg, invocation, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const { command, parsed, previousContext } = invocation;
 
         return new CommandContext({
@@ -208,7 +237,9 @@ class CommandHandler extends MessageHandler {
             replyMsg: await this._resolveReplyMsg(msg),
             previousContext,
             handler: this,
-            isEdit
+            isEdit: options.isEdit,
+            interactionContext: options.interactionContext,
+            ephemeral: options.ephemeral
         });
     }
 
@@ -255,7 +286,7 @@ class CommandHandler extends MessageHandler {
         let outRes = null,
             outErr = null;
 
-        const timer = this._startProcessingTimer(context),
+        const timer = context.isInteraction ? null : this._startProcessingTimer(context),
             timeoutError = new CommandError(`Timed out executing command ${bold(cmd.name)}.`);
 
         Benchmark.startTiming("command_execute");
@@ -266,7 +297,10 @@ class CommandHandler extends MessageHandler {
             outErr = err;
         } finally {
             context.setDisableTimeoutHook();
-            this._stopProcessingTimer(timer, context);
+
+            if (!context.isInteraction) {
+                this._stopProcessingTimer(timer, context);
+            }
         }
 
         const outInfo = {
@@ -285,7 +319,7 @@ class CommandHandler extends MessageHandler {
         if (execErr !== null) {
             if (info.timedOut) {
                 const timeoutMsg = `${getEmoji("error")} ${execErr.message}`;
-                await this.contextReply(context, timeoutMsg);
+                await context.reply(timeoutMsg);
                 return;
             }
 
@@ -301,7 +335,7 @@ class CommandHandler extends MessageHandler {
 
         const { data, options } = ReplyResult.from(res);
         CommandHandler._logCommandOutput(cmd, data);
-        await this.contextReply(context, data, options);
+        await context.reply(data, options);
     }
 
     async _runCommandWithTimeout(cmd, context, timeoutError) {

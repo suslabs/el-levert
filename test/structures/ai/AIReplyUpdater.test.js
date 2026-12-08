@@ -91,4 +91,21 @@ describe("AIReplyUpdater", () => {
 
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["update", "done"]]);
     });
+
+    test("sends the final edit through the click while progress uses the original context", async () => {
+        const ctx = createContext();
+        const click = { ...createContext(), isInteraction: true };
+        const updater = new AIReplyUpdater(ctx);
+
+        await updater.start(() => ctx.reply("start"));
+        updater.update("in progress");
+        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval);
+        updater.update("pending");
+
+        await expect(updater.finish("cancelled", click)).resolves.toBe("msg");
+        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval * 2);
+
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "in progress"]]);
+        expect(click.sent).toEqual([["update", "cancelled"]]);
+    });
 });

@@ -10,40 +10,37 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import HandlerError from "../../errors/HandlerError.js";
 
 class ComponentSession {
-    static createCustomId(prefix, action, sessionId, ...args) {
-        const parts = [prefix, action, ...args, sessionId].map(String);
+    static createCustomId(prefix, action, sessionId, params) {
+        const parts = [prefix, action, sessionId].map(String);
 
-        if (parts.some(part => part.includes(ComponentSession._customIdSeparator))) {
-            throw new HandlerError("Component ID segments cannot contain colons.");
-        } else if (parts.some(part => Util.empty(part))) {
+        if (parts.some(part => Util.empty(part))) {
             throw new HandlerError("Component ID segments cannot be empty.");
         }
 
-        const id = parts.join(ComponentSession._customIdSeparator);
+        const route = parts.map(encodeURIComponent).join(ComponentSession._customIdSeparator),
+            query = params == null ? "" : new URLSearchParams(params).toString(),
+            id = Util.empty(query) ? route : `${route}?${query}`;
 
-        if (id.length > ComponentSession._maxCustomIdLength) {
-            throw new HandlerError("Component ID exceeds the transport length limit.");
-        }
-
+        ComponentSession._checkCustomIdLength(id);
         return id;
     }
 
     static parseCustomId(customId) {
-        const parts = customId.split(ComponentSession._customIdSeparator);
+        ComponentSession._checkCustomIdLength(customId);
 
-        if (
-            customId.length > ComponentSession._maxCustomIdLength ||
-            parts.length < 3 ||
-            parts.some(part => Util.empty(part))
-        ) {
+        const [route, query] = Util.splitAt(customId, "?"),
+            parts = route.split(ComponentSession._customIdSeparator);
+
+        if (parts.length !== 3 || parts.some(part => Util.empty(part))) {
             return null;
         }
 
-        const [prefix, action] = parts,
-            args = parts.slice(2, -1),
-            sessionId = Util.last(parts);
-
-        return { prefix, action, args, sessionId };
+        try {
+            const [prefix, action, sessionId] = parts.map(decodeURIComponent);
+            return { prefix, action, sessionId, params: new URLSearchParams(query) };
+        } catch {
+            return null;
+        }
     }
 
     constructor(ctx, options) {
@@ -67,12 +64,18 @@ class ComponentSession {
         }
 
         this.active = true;
+
+        this._operation = options.operation ?? null;
         this._editor = null;
         this._pendingAction = null;
     }
 
     get hasPendingAction() {
         return this._pendingAction !== null;
+    }
+
+    get operation() {
+        return this._operation;
     }
 
     setMessage(message, editor) {
@@ -99,6 +102,19 @@ class ComponentSession {
         return this.interactionMode !== InteractionModes.authorOnly || this.ownerId === userId;
     }
 
+    bindOperation(operation) {
+        if (!this.active || this._operation !== null) {
+            throw new HandlerError("This session cannot bind an operation");
+        }
+
+        this._operation = operation;
+    }
+
+    releaseOperation() {
+        getClient().interactionHandler.refreshSession(this);
+        this._operation = null;
+    }
+
     async runAction(action, acknowledge) {
         const previous = this._pendingAction;
 
@@ -111,7 +127,7 @@ class ComponentSession {
 
         try {
             if (previous !== null) {
-                await acknowledge().finally(() => previous);
+                await Util.maybeAsyncFinally(acknowledge, () => previous);
             }
 
             return await action();
@@ -124,12 +140,21 @@ class ComponentSession {
         }
     }
 
-    async destroy(disableComponents = true) {
+    close() {
         if (!this.active) {
-            return;
+            return false;
         }
 
         this.active = false;
+        this._operation = null;
+
+        return true;
+    }
+
+    async destroy(disableComponents = true) {
+        if (!this.close()) {
+            return;
+        }
 
         if (disableComponents && this.message !== null) {
             try {
@@ -146,6 +171,12 @@ class ComponentSession {
 
     static _customIdSeparator = ":";
     static _maxCustomIdLength = 100;
+
+    static _checkCustomIdLength(id) {
+        if (id.length > ComponentSession._maxCustomIdLength) {
+            throw new HandlerError(`Component ID exceeds the ${ComponentSession._maxCustomIdLength}-character limit.`);
+        }
+    }
 
     async _disableMessageComponents() {
         if (Util.empty(this.message.components)) {

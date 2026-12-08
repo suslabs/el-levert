@@ -46,23 +46,21 @@ class AIReply {
     }
 
     constructor(ctx, conversation = null) {
+        const isFollowUp = conversation !== null && ctx.isInteraction;
+
         conversation ??= AIReply.resolveConversation(ctx);
 
         this.ctx = ctx;
         this.conversation = conversation;
         this.request = AIRequest.fromContext(ctx, conversation.replyMsg);
 
-        this.replace = ctx.isInteraction && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
+        this.replace = isFollowUp && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
 
-        const pingUser = ctx.isInteraction && !this.replace ? this.request.author.id : null;
+        const pingUser = isFollowUp && !this.replace ? this.request.author.id : null;
         this.view = new AIReplyView(this, getClient().replyDelivery.renderer, pingUser);
         this.updater = new AIReplyUpdater(ctx, this.replace);
 
-        this.controller = new AbortController();
-    }
-
-    get cancelled() {
-        return this.controller.signal.aborted;
+        this._finalReply = null;
     }
 
     async answer(question, onPublish) {
@@ -87,14 +85,20 @@ class AIReply {
             return msg;
         } finally {
             if (!keepSession) {
+                if (this.ctx.operation?.signal.aborted) {
+                    await this._finalReply?.catch(() => {});
+                }
+
                 this.view.closeSession();
             }
         }
     }
 
-    async cancel() {
-        this.controller.abort();
-        await this.updater.close();
+    finish(view, ctx) {
+        this.ctx.operation?.closeCancellation();
+        this._finalReply ??= this.updater.finish(view, ctx);
+
+        return this._finalReply;
     }
 
     static async _isAdmin(userId) {
@@ -112,14 +116,20 @@ class AIReply {
     async _run(question, timeLimit, onPublish) {
         const aiManager = getClient().aiManager;
 
-        const ownerId = this.request.author.id,
-            msgStart = await this.updater.start(() =>
-                this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions: { ownerId } })
-            );
+        const operation = this.ctx.operation,
+            signal = operation?.signal ?? null;
+
+        const sessionOptions = { ownerId: this.request.author.id, operation };
+
+        const msgStart = await this.updater.start(() =>
+            this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions })
+        );
 
         if (msgStart == null) {
             return null;
         }
+
+        const viewSession = this.view.session;
 
         let result;
 
@@ -131,11 +141,11 @@ class AIReply {
             result = await aiManager.ask(question, this.request, {
                 history: this.conversation.turns,
                 timeLimit,
-                signal: this.controller.signal,
+                signal,
                 onProgress: session => this.updater.update(this.view.renderProgress(session))
             });
         } catch (err) {
-            if (this.cancelled) {
+            if (signal?.aborted) {
                 return null;
             }
 
@@ -147,25 +157,26 @@ class AIReply {
             }
 
             const view = this.view.renderError(err);
-            return await this.updater.finish(view);
+            return await this.finish(view);
         }
 
-        if (this.cancelled) {
+        if (signal?.aborted) {
             return null;
         }
 
         const updatedConversation = this.conversation.addTurn(question, result, this.request.msg);
 
         const view = this.view.renderResult(result),
-            msg = await this.updater.finish(view);
+            msg = await this.finish(view);
 
         if (Util.nonemptyString(msg?.id)) {
             aiManager.saveConversation(msg.id, updatedConversation);
         }
 
         if (msg !== null && !Util.empty(result.followUps)) {
-            this.view.session.setMessage(msg);
+            viewSession.setMessage(msg);
             this.view.setFollowUps(result.followUps, updatedConversation);
+            viewSession.releaseOperation();
         }
 
         return msg;

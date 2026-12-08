@@ -1,6 +1,7 @@
 import { ButtonStyle } from "discord.js";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import CommandOperation from "../../../src/structures/command/CommandOperation.js";
 import AIError from "../../../src/errors/AIError.js";
 import AIPhases from "../../../src/structures/ai/AIPhases.js";
 import DiscordUtil from "../../../src/util/DiscordUtil.js";
@@ -20,8 +21,9 @@ beforeEach(async () => {
     const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
     AIReplyView = (await import("../../../src/structures/views/AIReplyView.js")).default;
 
+    const ctx = new CommandContext({ message: createDiscordMessage("%ask query") });
     view = new AIReplyView(null, runtime.client.replyDelivery.renderer);
-    view.createSession(new CommandContext({ message: createDiscordMessage("%ask query") }), {
+    view.createSession(ctx, {
         id: "cancel-1",
         timeout: 0
     });
@@ -72,11 +74,20 @@ describe("AIReplyView", () => {
     });
 
     test("status updates swap old buttons for a red cancel button and clear attachments", () => {
-        const payload = render(view.renderThinking()),
-            [button] = payload.components[0].toJSON().components;
+        const operation = new CommandOperation(view.session.ownerId);
+        view.session.bindOperation(operation);
 
-        expect(button).toMatchObject({ label: "Cancel", style: ButtonStyle.Danger, custom_id: "ai:cancel:cancel-1" });
-        expect(payload.attachments).toEqual([]);
+        operation.run(() => {
+            const payload = render(view.renderThinking()),
+                [button] = payload.components[0].toJSON().components;
+
+            expect(button).toMatchObject({
+                label: "Cancel",
+                style: ButtonStyle.Danger,
+                custom_id: `ai:cancel:cancel-1?scope=${operation.id}`
+            });
+            expect(payload.attachments).toEqual([]);
+        });
     });
 
     test("shows several images as a grid of embeds sharing one URL", () => {
@@ -219,8 +230,8 @@ describe("AIReplyView", () => {
 
         expect(payload.embeds[0].description).toBe(`Answer.\n\nFollow-ups:\n1. ${question}\n2. Two\\_?`);
         expect(buttons.map(button => [button.label, button.custom_id])).toEqual([
-            ["1", `ai:followup:0:${id}`],
-            ["2", `ai:followup:1:${id}`]
+            ["1", `ai:followup:${id}?index=0`],
+            ["2", `ai:followup:${id}?index=1`]
         ]);
     });
 

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import InteractionModes from "../../../src/structures/interaction/InteractionModes.js";
 
 import Util from "../../../src/util/Util.js";
@@ -14,10 +13,11 @@ import {
 import { createDiscordInteraction, createDiscordUser } from "../../helpers/discordStubs.js";
 
 let runtime, handler, ctx;
-let PageView;
+let ComponentSession, PageView;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
+    ComponentSession = (await import("../../../src/structures/interaction/ComponentSession.js")).default;
     PageView = (await import("../../../src/structures/views/PageView.js")).default;
     handler = runtime.client.interactionHandler;
 
@@ -40,7 +40,113 @@ function createPager(timeout) {
     });
 }
 
+function createCommandClick(action, user, message) {
+    const view = { handleInteraction: action };
+    const session = new ComponentSession(ctx, { view, message, interactionMode: InteractionModes.anyone });
+    handler.registerSession(session);
+
+    const id = ComponentSession.createCustomId("test", "command", session.id);
+    return Object.assign(createDiscordInteraction(id, { user, message }), {
+        client: runtime.client.client,
+        id: "100000000000000031",
+        channelId: ctx.channel.id,
+        channel: ctx.channel,
+        guildId: ctx.guildId,
+        guild: ctx.guild,
+        member: null
+    });
+}
+
 describe("InteractionHandler", () => {
+    test("runs a registered subcommand as the clicker and replies through the interaction", async () => {
+        const command = getCommand(runtime, "tag").getSubcmd("list");
+        const actor = createDiscordUser({ id: "100000000000000021" });
+        const source = { id: "source" };
+        const work = vi.spyOn(command, "handler").mockImplementation(context => {
+            expect(context.author).toBe(actor);
+            expect(context.msg.author).toBe(actor);
+            expect(context.replyMsg).toBe(source);
+            expect(context.argsText).toBe("test search");
+            expect(context.operation.userId).toBe(actor.id);
+            expect(runtime.client.commandHandler.userTracker.hasUser(actor.id)).toBe(true);
+            return "Command result";
+        });
+        const interaction = createCommandClick(
+            actionCtx => actionCtx.interactionContext.executeCommand("tag", "list test search"),
+            actor,
+            source
+        );
+
+        await expect(handler.execute(interaction)).resolves.toBe(true);
+        expect(work).toHaveBeenCalledOnce();
+        expect(interaction.calls).toEqual([
+            ["deferReply", { ephemeral: true }],
+            ["editReply", expect.objectContaining({ content: "Command result" })]
+        ]);
+        expect(runtime.client.commandHandler.userTracker.hasUser(actor.id)).toBe(false);
+    });
+
+    test("checks subcommand permissions for the clicker, independent of the view context", async () => {
+        ctx.perm = runtime.client.permManager.getLevels().owner;
+        const command = getCommand(runtime, "tag").getSubcmd("info");
+        const work = vi.spyOn(command, "handler");
+        const actor = createDiscordUser({ id: "100000000000000022" });
+        const interaction = createCommandClick(
+            actionCtx => actionCtx.interactionContext.executeCommand("tag", "info test"),
+            actor,
+            null
+        );
+
+        await expect(handler.execute(interaction)).resolves.toBe(true);
+        expect(work).not.toHaveBeenCalled();
+        expect((await interaction.fetchReply()).content).toContain("Access denied");
+    });
+
+    test("rejects registered command clicks when the actor already has the command slot", async () => {
+        const command = getCommand(runtime, "ping");
+        const work = vi.spyOn(command, "handler");
+        const commandHandler = runtime.client.commandHandler;
+        const actor = createDiscordUser({ id: "100000000000000023" });
+        const interaction = createCommandClick(
+            actionCtx => actionCtx.interactionContext.executeCommand("ping"),
+            actor,
+            null
+        );
+
+        await commandHandler.runForUser(actor.id, () => expect(handler.execute(interaction)).resolves.toBe(false));
+
+        expect(work).not.toHaveBeenCalled();
+        expect(interaction.calls).toEqual([
+            [
+                "reply",
+                expect.objectContaining({ content: expect.stringContaining("previous command"), ephemeral: true })
+            ]
+        ]);
+    });
+
+    test("edits a command's own response after a click", async () => {
+        const command = getCommand(runtime, "ping");
+        vi.spyOn(command, "handler").mockImplementation(async context => {
+            await context.reply("Working");
+            await context.edit("Finished");
+        });
+        const actor = createDiscordUser({ id: "100000000000000024" });
+        const source = { id: "source", edit: vi.fn() };
+        const interaction = createCommandClick(
+            actionCtx => actionCtx.interactionContext.executeCommand("ping", "", { ephemeral: false }),
+            actor,
+            source
+        );
+
+        await expect(handler.execute(interaction)).resolves.toBe(true);
+        expect(interaction.calls).toEqual([
+            ["deferReply", { ephemeral: false }],
+            ["editReply", expect.objectContaining({ content: "Working" })],
+            ["editReply", expect.objectContaining({ content: "Finished" })]
+        ]);
+        expect(source.edit).not.toHaveBeenCalled();
+    });
+
     test("unloads interaction tracking synchronously without changing message reply tracking", async () => {
         const view = createPager(0);
         await view.send(ctx);
@@ -85,6 +191,117 @@ describe("InteractionHandler", () => {
         expect(paginator.session.message).toBe(await submit.fetchReply());
         expect(paginator.session.message.content).toBe("two");
         expect(handler.getSession(paginator.session.id)).toBe(paginator.session);
+    });
+
+    test("lets one command action opt out of the occupied slot and cancel its own run", async () => {
+        const { commandHandler } = runtime.client;
+        const start = Date.now();
+        let now = start;
+        vi.spyOn(Date, "now").mockImplementation(() => now);
+
+        const sharedWork = vi.fn();
+        let release, independentOperation;
+        const pending = new Promise(resolve => {
+            release = resolve;
+        });
+        const view = {
+            async handleInteraction(actionCtx) {
+                switch (actionCtx.interactionContext.componentId.action) {
+                    case "shared":
+                        return await actionCtx.runInteractionCommand(sharedWork);
+                    case "independent":
+                        return await actionCtx.runIndependentInteraction(async () => {
+                            independentOperation = actionCtx.operation;
+                            const { session } = actionCtx.interactionContext;
+                            session.bindOperation(independentOperation);
+                            await pending;
+                            session.releaseOperation();
+                            return true;
+                        });
+                    case "cancel":
+                        return await actionCtx.runInteractionCancellation(() => {
+                            release();
+                            return true;
+                        });
+                    default:
+                        return false;
+                }
+            }
+        };
+        const session = new ComponentSession(ctx, { view, timeout: 100 });
+        handler.registerSession(session);
+        const interact = (action, params) =>
+            createDiscordInteraction(ComponentSession.createCustomId("test", action, session.id, params), {
+                user: ctx.author
+            });
+
+        await commandHandler.runForUser(
+            ctx.author.id,
+            async commandOperation => {
+                const shared = interact("shared");
+                await expect(handler.execute(shared)).resolves.toBe(false);
+                expect(shared.calls).toEqual([
+                    [
+                        "reply",
+                        expect.objectContaining({
+                            content: expect.stringContaining("previous command"),
+                            ephemeral: true
+                        })
+                    ]
+                ]);
+                expect(sharedWork).not.toHaveBeenCalled();
+
+                const running = handler.execute(interact("independent"));
+
+                try {
+                    await vi.waitFor(() => expect(independentOperation).toBeDefined());
+                    expect(independentOperation).not.toBe(commandOperation);
+                    expect(independentOperation.active).toBe(true);
+
+                    now = start + 200;
+                    const stale = interact("cancel", { scope: commandOperation.id });
+                    await expect(handler.execute(stale)).resolves.toBe(false);
+                    expect(independentOperation.signal.aborted).toBe(false);
+                    expect(commandOperation.signal.aborted).toBe(false);
+
+                    const delayed = interact("cancel", { scope: independentOperation.id });
+                    const deferUpdate = delayed.deferUpdate.bind(delayed);
+                    vi.spyOn(delayed, "deferUpdate").mockImplementation(async () => {
+                        await deferUpdate();
+                        session.releaseOperation();
+                        session.bindOperation(commandOperation);
+                    });
+                    await expect(handler.execute(delayed)).resolves.toBe(false);
+                    expect(delayed.calls).toEqual([
+                        ["deferUpdate"],
+                        [
+                            "followUp",
+                            expect.objectContaining({ content: expect.stringContaining("expired"), ephemeral: true })
+                        ]
+                    ]);
+                    expect(independentOperation.signal.aborted).toBe(false);
+                    expect(commandOperation.signal.aborted).toBe(false);
+                    session.releaseOperation();
+                    session.bindOperation(independentOperation);
+
+                    const cancel = interact("cancel", { scope: independentOperation.id });
+                    await expect(handler.execute(cancel)).resolves.toBe(true);
+                    await expect(running).resolves.toBe(true);
+                    expect(independentOperation.signal.aborted).toBe(true);
+                    expect(independentOperation.active).toBe(false);
+                    expect(commandHandler.userTracker.getUser(ctx.author.id).operation).toBe(commandOperation);
+
+                    now = start + 250;
+                    expect(handler.getSession(session.id)).toBe(session);
+                    now = start + 300;
+                    expect(handler.getSession(session.id)).toBeNull();
+                } finally {
+                    release();
+                    await running;
+                }
+            },
+            { onBusy: vi.fn() }
+        );
     });
 
     test("renews an idle deadline only for valid authorized activity", async () => {

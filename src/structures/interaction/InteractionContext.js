@@ -1,6 +1,12 @@
+import InteractionCommandMessage from "./InteractionCommandMessage.js";
+
 import InteractionModes from "./InteractionModes.js";
 
+import { getClient, getConfig } from "../../LevertClient.js";
+
 import ObjectUtil from "../../util/ObjectUtil.js";
+
+import CommandError from "../../errors/CommandError.js";
 
 class InteractionContext {
     constructor({ interaction, componentId, delivery, session, handler }) {
@@ -32,6 +38,22 @@ class InteractionContext {
         return await this.handler.runSessionAction(this, action, acknowledge);
     }
 
+    executeCommand(name, argsText = "", options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        if (this.interaction.replied || this.interaction.deferred) {
+            throw new CommandError("This interaction has already been used to respond");
+        }
+
+        const content = `${getConfig().cmdPrefix}${name} ${argsText}`.trimEnd();
+        const msg = new InteractionCommandMessage(this, content);
+
+        return getClient().commandHandler.execute(msg, {
+            interactionContext: this,
+            ephemeral: options.ephemeral ?? true
+        });
+    }
+
     async reply(data, options) {
         return await this.delivery.replyToInteraction(this.interaction, data, options);
     }
@@ -42,6 +64,11 @@ class InteractionContext {
 
     async deferReply(options) {
         options = ObjectUtil.guaranteeObject(options);
+
+        if (this.interaction.deferred || this.interaction.replied) {
+            return;
+        }
+
         return await this.interaction.deferReply(options);
     }
 
