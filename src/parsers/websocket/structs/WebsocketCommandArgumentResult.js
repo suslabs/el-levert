@@ -3,6 +3,7 @@ class WebsocketCommandArgumentResult {
         this.name = name;
         this.input = input;
         this.value = value;
+
         this.valid = valid;
         this.issues = issues;
     }

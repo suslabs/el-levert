@@ -39,6 +39,7 @@ class InspectorSession {
         this.actionTimeout = Util.normalizeLimit(options.actionTimeout);
 
         this._inspectorContexts = [];
+
         this._inspectorSocket = null;
         this._actionTimeoutId = null;
 

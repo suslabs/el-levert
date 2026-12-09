@@ -31,14 +31,17 @@ class WebsocketCommandArgument {
         options = ObjectUtil.guaranteeObject(options);
 
         this.name = options.name;
+        this.kind = options.kind;
+
         this.reader = options.reader;
         this.type = options.type;
-        this.valid = options.valid;
         this.typeName = options.typeName;
-        this.kind = options.kind;
+
+        this.valid = options.valid;
+        this.defaultValue = options.defaultValue;
+
         this.properties = options.properties;
         this.items = options.items;
-        this.defaultValue = options.defaultValue;
         this.additionalProperties = options.additionalProperties;
     }
 

@@ -14,6 +14,7 @@ class InteractionCommandMessage extends Message {
 
         this.author = interaction.user;
         this.referencedMessage = interactionContext.message;
+
         this._interaction = interaction;
 
         Object.defineProperties(this, {

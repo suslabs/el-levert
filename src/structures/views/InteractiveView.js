@@ -28,6 +28,7 @@ class InteractiveView extends ReplyView {
         this.prefix = options.prefix ?? this.constructor.customIdPrefix;
         this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
         this.timeout = options.timeout ?? null;
+
         this.session = null;
     }
 

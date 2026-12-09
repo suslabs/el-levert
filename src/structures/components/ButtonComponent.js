@@ -16,9 +16,11 @@ class ButtonComponent {
 
         this.id = id;
         this.url = url;
+
         this.label = label;
         this.emoji = emoji;
         this.style = options.style ?? (url == null ? ButtonStyle.Secondary : ButtonStyle.Link);
+
         this.disabled = options.disabled ?? false;
     }
 

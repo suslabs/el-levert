@@ -97,10 +97,12 @@ class RecipeView {
 
         this.recipes = recipes;
         this.data = data;
+
         this.query = query;
         this.number = number;
         this.mode = data.mode ?? mode;
         this.uses = uses;
+
         this.list = list;
         this.theme = light ? "light" : null;
 

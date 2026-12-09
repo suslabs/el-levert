@@ -12,9 +12,11 @@ class InteractionContext {
     constructor({ interaction, componentId, delivery, session, handler }) {
         this.interaction = interaction;
         this.componentId = componentId;
+
         this.delivery = delivery;
         this.session = session;
         this.handler = handler;
+
         this.deferredUpdate = false;
     }
 

@@ -9,13 +9,13 @@ class AIReplyUpdater {
         this.ctx = ctx;
         this.replace = replace;
 
-        this.lastUpdate = 0;
+        this.closed = false;
+
         this.queue = Promise.resolve();
 
+        this.lastUpdate = 0;
         this.pending = null;
         this.timer = null;
-
-        this.closed = false;
     }
 
     async start(publish) {

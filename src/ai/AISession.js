@@ -47,11 +47,13 @@ class AISession {
         this.modpack = getClient().modpackManager?.getForGuild(request.guildId) ?? null;
 
         this.history = history;
+
         this.onProgress = onProgress;
         this.signal = signal;
 
         this.startTime = Date.now();
         this.deadline = Util.createDeadline(timeLimit);
+
         this.state = aiManager.router.createState();
         this.effort = AIEfforts.research;
         this.toolPolicy = new AIToolPolicy();
@@ -59,14 +61,15 @@ class AISession {
 
         this.ledger = new AISourceLedger();
         this.calls = new AICallLedger(aiManager.tools);
+
         this.contents = [];
         this.files = new Map();
         this.images = [];
 
         this.steps = [];
-        this.text = "";
         this.finishing = false;
 
+        this.text = "";
         this._streamText = "";
     }
 

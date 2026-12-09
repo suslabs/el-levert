@@ -3,6 +3,7 @@ import Util from "../../../util/Util.js";
 class WebsocketCommandParseSession {
     constructor(context) {
         this.context = context;
+
         this.results = new Map();
         this.issues = [];
     }

@@ -7,9 +7,10 @@ class CommandParseSession {
 
         this.argsText = String(context.argsText ?? "");
         this.remainingText = this.argsText;
-
         this.argsIndex = 0;
+
         this.matchCache = new Map();
+
         this.results = new Map();
         this.issues = [];
     }

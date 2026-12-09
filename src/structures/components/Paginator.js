@@ -168,11 +168,13 @@ class Paginator {
 
         this.spec = spec;
         this.picker = picker;
+
         this.page = spec.page ?? 1;
         this.pageSize = spec.limit ?? spec.defaultLimit ?? Paginator.defaultLimit;
+        this.window = spec.window ?? null;
+
         this.totalPages = 1;
         this.totalCount = 0;
-        this.window = spec.window ?? null;
     }
 
     async send(view, ctx, options) {

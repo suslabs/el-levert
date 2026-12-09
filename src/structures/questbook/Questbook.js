@@ -31,8 +31,9 @@ class Questbook {
     constructor(http, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        this.http = http;
         this.title = options.title;
+
+        this.http = http;
         this.source = Questbook._createSource(options.config);
 
         this.books = new Map();

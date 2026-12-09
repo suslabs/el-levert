@@ -15,6 +15,7 @@ class TimedStore {
         this._onExpire = options.onExpire;
 
         this._items = new Map();
+
         this._sweepLoop = null;
 
         if (enableSweep && sweepInterval > 0) {

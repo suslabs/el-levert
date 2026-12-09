@@ -25,6 +25,7 @@ class AttachmentComponent extends ReplyComponent {
         }
 
         this.source = source;
+
         this.name = name;
         this.description = description;
     }

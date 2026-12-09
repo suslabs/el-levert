@@ -24,6 +24,7 @@ class ListDetail extends InteractiveView {
 
         this.renderItem = spec.renderItem;
         this.backLabel = spec.backLabel ?? ListDetail.defaultBackLabel;
+
         this.detail = null;
 
         this.picker = new Picker((ctx, item) => this.showItem(ctx, item), { getLabel: spec.getLabel });

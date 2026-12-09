@@ -6,12 +6,12 @@ import CommandError from "../../errors/CommandError.js";
 
 class CommandOperation {
     constructor(userId) {
+        this.id = randomUUID();
         this.userId = userId;
 
-        this.id = randomUUID();
-        this.active = false;
-
         this._aborter = new AbortController();
+
+        this.active = false;
         this._acceptsCancellation = true;
     }
 

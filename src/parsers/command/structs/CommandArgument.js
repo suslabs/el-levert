@@ -12,11 +12,13 @@ class CommandArgument {
     constructor(name, from, reader, type, valid, lowercase, typeName) {
         this.name = name;
         this.from = from;
+
         this.reader = reader;
         this.type = type;
+        this.typeName = typeName;
+
         this.valid = valid;
         this.lowercase = lowercase;
-        this.typeName = typeName;
     }
 
     parse(session) {

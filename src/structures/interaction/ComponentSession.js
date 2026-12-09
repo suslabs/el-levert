@@ -48,12 +48,18 @@ class ComponentSession {
 
         this.id = options.id ?? randomUUID();
         this.ownerId = options.ownerId ?? ctx.author.id;
+
+        this.active = true;
+
         this.context = ctx;
         this.view = options.view;
 
         this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
         this.timeout = options.timeout ?? getConfig().interactionTimeout;
         this.onDestroy = options.onDestroy ?? null;
+
+        this._operation = options.operation ?? null;
+        this._pendingAction = null;
 
         if (Object.hasOwn(options, "message")) {
             this.message = options.message ?? null;
@@ -63,39 +69,15 @@ class ComponentSession {
             this.message = null;
         }
 
-        this.active = true;
-
-        this._operation = options.operation ?? null;
         this._editor = null;
-        this._pendingAction = null;
-    }
-
-    get hasPendingAction() {
-        return this._pendingAction !== null;
     }
 
     get operation() {
         return this._operation;
     }
 
-    setMessage(message, editor) {
-        this.message = message;
-
-        if (this._editor !== null && typeof editor === "function") {
-            this._editor = editor;
-        }
-    }
-
-    setEditor(editor) {
-        this._editor = editor;
-    }
-
-    async edit(data) {
-        if (this._editor === null) {
-            return await this.message.edit(data);
-        }
-
-        return await this._editor(this.message, data);
+    get hasPendingAction() {
+        return this._pendingAction !== null;
     }
 
     allows(userId) {
@@ -138,6 +120,26 @@ class ComponentSession {
                 this._pendingAction = null;
             }
         }
+    }
+
+    setMessage(message, editor) {
+        this.message = message;
+
+        if (this._editor !== null && typeof editor === "function") {
+            this._editor = editor;
+        }
+    }
+
+    setEditor(editor) {
+        this._editor = editor;
+    }
+
+    async edit(data) {
+        if (this._editor === null) {
+            return await this.message.edit(data);
+        }
+
+        return await this._editor(this.message, data);
     }
 
     close() {

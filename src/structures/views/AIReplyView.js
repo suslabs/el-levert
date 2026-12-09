@@ -48,11 +48,12 @@ class AIReplyView extends InteractiveView {
 
         const config = getConfig().ai;
 
-        this.pingUser = pingUser;
-        this.renderer = renderer;
-
         this.name = config.name;
         this.icon = config.icon ?? getClient().client.user.displayAvatarURL();
+
+        this.pingUser = pingUser;
+
+        this.renderer = renderer;
         this.controls = new AIReplyControls(this, reply);
     }
 

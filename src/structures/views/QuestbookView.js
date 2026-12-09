@@ -17,6 +17,7 @@ class QuestbookView {
     constructor(book, mode) {
         this.book = book;
         this.mode = mode;
+
         this.footer = this._formatFooter();
     }
 
