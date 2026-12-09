@@ -19,6 +19,8 @@ import { registerGlobalErrorHandler, removeGlobalErrorHandler } from "./client/G
 import MessageDispatcher from "./client/MessageDispatcher.js";
 import InteractionDispatcher from "./client/InteractionDispatcher.js";
 
+import { setClient } from "./client/clientInstance.js";
+
 import Util from "./util/Util.js";
 import TypeTester from "./util/TypeTester.js";
 import ArrayUtil from "./util/ArrayUtil.js";
@@ -32,20 +34,13 @@ let token = null,
     aiKeys = null,
     vmHttpPrivateKey;
 
-let client = null;
-
 class LevertClient extends DiscordClient {
     static minPriority = -999;
     static maxPriority = 999;
 
     constructor(auth, configs) {
         super();
-
-        if (client === null) {
-            client = this;
-        } else {
-            throw new ClientError("The client can only be constructed once");
-        }
+        setClient(this);
 
         this.version = version;
         this.setAuth(auth);
@@ -920,20 +915,5 @@ class LevertClient extends DiscordClient {
     }
 }
 
-function getClient() {
-    return client;
-}
-
-function getConfig() {
-    return client?.config ?? null;
-}
-
-function getEmoji(name) {
-    return getConfig()?.emoji[name] ?? "";
-}
-
-function getLogger() {
-    return client?.logger ?? null;
-}
-
-export { LevertClient, getClient, getConfig, getEmoji, getLogger };
+export { LevertClient };
+export * from "./client/clientInstance.js";
