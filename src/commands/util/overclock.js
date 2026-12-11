@@ -7,7 +7,7 @@ import { OverclockingValues } from "../../structures/OverclockingValues.js";
 
 import OverclockingModes from "../../util/commands/overclocking/OverclockingModes.js";
 
-import { fmt, bold, code, configEmoji, join, number } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji, join, number, table } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
@@ -106,10 +106,10 @@ function renderOutput(oc) {
         return JSON.stringify(oc.outputs);
     }
 
-    const table = oc.generateTable();
+    const report = table(oc.generateTable(), { language: "lua" });
 
     if (oc.text) {
-        return table;
+        return report;
     }
 
     const power = fmt`${number(oc.eu, 3)} EU/t`,
@@ -117,7 +117,7 @@ function renderOutput(oc) {
 
     const header = fmt(true)`${configEmoji("info")} Input: ${bold(power)} for ${bold(duration)}`;
 
-    const embed = new EmbedBuilder().setFooter({ text: oc.notes }).setDescription(table.render(true));
+    const embed = new EmbedBuilder().setFooter({ text: oc.notes }).setDescription(report.render(true));
 
     return {
         content: header,

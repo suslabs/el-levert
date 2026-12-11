@@ -139,20 +139,19 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
         const maxLeft = ArrayUtil.maxLength(infoRows.map(val => val.reactantCount)),
             maxRight = ArrayUtil.maxLength(infoRows.map(val => val.productCount));
 
-        const columns = {
-                left: "Reactants",
-                right: "Products",
-                res: "Balanced"
-            },
-            rows = {
-                left: infoRows.map(val => formatElement(val.element, val.reactantCount, maxLeft)),
-                right: infoRows.map(val => formatElement(val.element, val.productCount, maxRight)),
-                res: infoRows.map(val => (val.balanced ? "✓" : "✗"))
-            };
+        const rows = infoRows.map(({ element, reactantCount, productCount, balanced }) => [
+            formatElement(element, reactantCount, maxLeft),
+            formatElement(element, productCount, maxRight),
+            balanced ? "✓" : "✗"
+        ]);
 
-        const layout = table(columns, rows, {
-            sideLines: false,
-            center: true,
+        const layout = table(rows, {
+            header: [["Reactants", "Products", "Balanced"]],
+            style: "square",
+            horizontalRules: "none",
+            verticalRules: "inner",
+            sectionRules: true,
+            align: "center",
             language: "lua"
         });
 

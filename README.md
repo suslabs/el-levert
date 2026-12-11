@@ -251,6 +251,27 @@ return fmt`Tag ${bold(tag.name)} has ${number(count)} uses.`;
 
 Keep values composed until the output boundary. Discord replies accept formatted values in message content and raw embed text fields. Use `text.render(true)` for a Discord builder that requires a string, `text.render(true, limit)` for bounded Discord text, and `text.render(false)` for a plain label or export. Use `fmt(mode)` when the caller already knows which string it needs. Tables, nested lists, timestamps, code, and links use the same composition API.
 
+Use `table(rows, { header, columns, language })` for a one-shot formatted block. Each row is an array and its cells can contain formatted text. Use `Table` from `src/structures/text/table/Table.js` to build or edit a table independently.
+
+```js
+import Table from "./src/structures/text/table/Table.js";
+import { fmt, table } from "./src/structures/text/format.js";
+
+const report = new Table([], {
+    header: [["Material", "Units"]],
+    columns: [{ id: "material" }, { id: "units", align: "right" }]
+});
+
+report.addRows([
+    ["Copper", 1200],
+    ["Tin", 375]
+]);
+const reply = fmt`Inventory\n${table(report)}`;
+const csv = report.render("csv");
+```
+
+`table(report)` captures the current rows and presentation. Later edits to `report` appear in its next render or capture. Caller-supplied value objects and formatting callbacks retain their identity. A descriptor such as `{ value: "Totals", colSpan: 2, align: "center" }` specifies spans or cell presentation. Standalone output supports text, ANSI, Markdown, HTML, CSV, TSV, and JSON. For incrementally received rows, use `TableStream.open(writable, { columns })` with fixed column widths, `writeRows()` for each batch, and `finish()` to close the table. The caller owns the writable.
+
 Keep stored data and attachment bytes in their original representation. Use `rich(mode, markup, fallback)` when combining preformatted source material with bot-authored text. The producer supplies the target format and portable representation explicitly.
 
 Use `configEmoji("info")` for a configured reply icon. Declare new operations in `TextOperations.js` with documented normalizer arguments and a synchronous portable emitter. Run `node scripts/generate-text-exports.js` to update the named imports and argument hints. Use `--check` to verify the generated file and its types. To add an output format, declare its class in `TextFormats.js` and provide its native overrides. A derived `TextFormatter` can combine the shipped declarations with its own operation and format maps. Render shared fragments in a derived catalogue using the same operation declarations.

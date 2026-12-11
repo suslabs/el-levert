@@ -2,7 +2,7 @@ import { OverclockingValues, modeValues, tiers, tierByName } from "../../../stru
 
 import OverclockingModes from "./OverclockingModes.js";
 
-import { table } from "../../../structures/text/format.js";
+import Table from "../../../structures/text/table/Table.js";
 
 import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
@@ -210,38 +210,45 @@ class Overclocking {
     }
 
     generateTable() {
-        const hasChance = this.hasChance,
-            hasParallel = this.hasParallel,
-            hasInput = this.rates && this.inputAmount != null,
-            hasRates = this.rates;
+        const hasInput = this.rates && this.inputAmount != null;
+        const fields = [
+            ["EU/t", row => Util.formatNumber(row.eu, 3) + " EU/t"],
+            [
+                "Time",
+                row =>
+                    this.tick || row.time < OverclockingValues.ticksPerSecond
+                        ? row.time + "t"
+                        : Util.formatNumber(row.time / OverclockingValues.ticksPerSecond, 2) + "s"
+            ]
+        ];
 
-        const columns = {
-            eu: "EU/t",
-            time: "Time",
-            ...(hasChance ? { chance: "Chance" } : {}),
-            ...(hasParallel ? { parallel: "Parallel" } : {}),
-            ...(hasInput ? { input: "Input" } : {}),
-            ...(hasRates ? { rates: hasInput ? "Output" : "Rates" } : {}),
-            tier: "Voltage"
-        };
+        if (this.hasChance) {
+            fields.push(["Chance", row => Util.round(row.chance, 3) + "%"]);
+        }
 
-        const rows = {
-            eu: this.outputs.map(row => Util.formatNumber(row.eu, 3) + " EU/t"),
-            time: this.outputs.map(row =>
-                this.tick || row.time < OverclockingValues.ticksPerSecond
-                    ? row.time + "t"
-                    : Util.formatNumber(row.time / OverclockingValues.ticksPerSecond, 2) + "s"
-            ),
-            ...(hasChance ? { chance: this.outputs.map(row => Util.round(row.chance, 3) + "%") } : {}),
-            ...(hasParallel ? { parallel: this.outputs.map(row => row.parallel + "x") } : {}),
-            ...(hasInput ? { input: this.outputs.map(row => row.inputRates) } : {}),
-            ...(hasRates ? { rates: this.outputs.map(row => row.rates) } : {}),
-            tier: this.outputs.map(row => row.tierName)
-        };
+        if (this.hasParallel) {
+            fields.push(["Parallel", row => row.parallel + "x"]);
+        }
 
-        return table(columns, rows, {
-            sideLines: false,
-            language: "lua"
+        if (hasInput) {
+            fields.push(["Input", row => row.inputRates]);
+        }
+
+        if (this.rates) {
+            fields.push([hasInput ? "Output" : "Rates", row => row.rates]);
+        }
+
+        fields.push(["Voltage", row => row.tierName]);
+
+        const headings = fields.map(([name]) => name),
+            rows = this.outputs.map(row => fields.map(([, format]) => format(row)));
+
+        return new Table(rows, {
+            header: [headings],
+            style: "square",
+            horizontalRules: "none",
+            verticalRules: "inner",
+            sectionRules: true
         });
     }
 

@@ -66,7 +66,7 @@ test("binds declared operations and output formats to the same dispatcher", () =
     expect(formatter.render(bold("hello"), "terminal")).toBe("hello");
     expect(fmt("uppercase")`Status: ${"ready"}`).toBe("STATUS: READY");
 
-    const table = formatter.helpers.table({ name: badge("Name") }, { name: [badge("Value")] });
+    const table = formatter.helpers.table([[badge("Value")]], { header: [[badge("Name")]] });
     const plainTable = table.render(false);
     expect(table.render(true)).toBe("```\n" + plainTable + "\n```");
     expect(calls).toEqual({ normalize: 3, emit: 6 });
@@ -148,5 +148,5 @@ test("draws tables using portable text in a catalogue with a custom output", () 
 
     expect(bold("ore").render("terminal")).toBe("<ore>");
     expect(JSON.stringify({ value: bold("ore") })).toBe('{"value":"ore"}');
-    expect(table({ name: "Item" }, { name: [cell] }).render("terminal")).toBe("┌────┐\n│Item│\n├────┤\n│ore │\n└────┘");
+    expect(table([[cell]], { header: [["Item"]] }).render("terminal")).toBe("╭────╮\n│Item│\n├────┤\n│ore │\n╰────╯");
 });

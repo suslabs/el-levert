@@ -1,0 +1,246 @@
+import { Writable } from "node:stream";
+
+import Table from "./Table.js";
+import TableCanvas from "./TableCanvas.js";
+import TableGrid from "./TableGrid.js";
+import TableLayout from "./TableLayout.js";
+import TableOptions from "./TableOptions.js";
+import TableSnapshot from "./TableSnapshot.js";
+import TableValues from "./TableValues.js";
+
+import Util from "../../../util/Util.js";
+import ObjectUtil from "../../../util/ObjectUtil.js";
+
+import UtilError from "../../../errors/UtilError.js";
+
+/** @import { MonospaceFormat, TableOptionsInput, TableRows, ValueFormatter } from "./TableOptions.js" */
+
+class TableStream {
+    /**
+     * @param {Writable} writable
+     * @param {TableOptionsInput & {format?: MonospaceFormat, formatValue?: ValueFormatter}} options
+     */
+    static open(writable, options) {
+        if (!(writable instanceof Writable) || !writable.writable) {
+            throw new UtilError("Table stream requires an open writable");
+        }
+
+        options = ObjectUtil.guaranteeObject(options);
+
+        const draw = TableOptions.draw(options);
+
+        const snapshot = new Table([], options).snapshot(),
+            columns = snapshot._columns;
+
+        if (
+            Util.empty(columns) ||
+            columns.some(col => typeof col.width === "undefined") ||
+            snapshot.columnCount !== columns.length
+        ) {
+            throw new UtilError("Table streaming requires fixed column widths");
+        }
+
+        return new TableStream(writable, snapshot, draw);
+    }
+
+    constructor(writable, snapshot, { format, formatValue }) {
+        this._writable = writable;
+        this._formatValue = formatValue;
+        this._ansi = format === "ansi";
+
+        const { _columns, _ids, _presentation } = snapshot;
+
+        const options = Object.freeze({ ..._presentation, caption: null, notes: Object.freeze([]) });
+
+        const header = new TableGrid("header", []),
+            body = new TableGrid("body", []),
+            footer = new TableGrid("footer", []);
+
+        this._body = new TableSnapshot({ header, body, footer }, _columns, _ids, options);
+        this._bookends = this._canvas(snapshot);
+
+        this._edge = null;
+        this._count = 0;
+        this._started = false;
+
+        this._tail = Promise.resolve();
+        this._end = null;
+        this._error = null;
+        this._rejectWrite = null;
+
+        this._onError = err => this._fail(err);
+        this._onClose = () => this._fail(new UtilError("Table writable closed during streaming"));
+        this._onFinish = () => this._fail(new UtilError("Table writable ended during streaming"));
+
+        writable.on("error", this._onError);
+        writable.once("close", this._onClose);
+        writable.once("finish", this._onFinish);
+    }
+
+    /** @param {TableRows} rows */
+    writeRows(rows) {
+        if (this._error !== null) {
+            return Promise.reject(this._error);
+        } else if (this._end !== null) {
+            return Promise.reject(new UtilError("Table stream is finished"));
+        }
+
+        let body;
+        try {
+            body = new TableGrid("body", TableOptions.rows(rows));
+            body.complete();
+
+            if (body.width > this._body.columnCount) {
+                throw new UtilError("Table batch exceeds fixed column count");
+            }
+        } catch (err) {
+            return Promise.reject(err);
+        }
+
+        return this._queue(async () => {
+            if (Util.empty(body.rows)) {
+                return;
+            }
+
+            const { _grids, _columns, _ids, _presentation } = this._body;
+
+            const snapshot = new TableSnapshot({ ..._grids, body }, _columns, _ids, _presentation),
+                canvas = this._canvas(snapshot, this._count);
+
+            await this._start();
+            await this._writeLines(canvas.section("body", this._edge));
+
+            this._edge = canvas.end("body");
+            this._count += body.rows.length;
+        });
+    }
+
+    finish() {
+        this._end ??= this._queue(async () => {
+            const canvas = this._bookends;
+
+            await this._start();
+            if (canvas.hasRows("footer")) {
+                await this._writeLines(canvas.section("footer", this._edge));
+                this._edge = canvas.end("footer");
+            }
+
+            const bottom = canvas.finish(this._edge);
+
+            if (bottom !== null) {
+                await this._write(bottom);
+            }
+
+            await this._writeLines(canvas.notes());
+            this._detach();
+        });
+
+        return this._end;
+    }
+
+    _canvas(snapshot, offset = 0) {
+        const values = new TableValues(snapshot, this._formatValue);
+        return new TableCanvas(new TableLayout(snapshot, values, true, offset), this._ansi);
+    }
+
+    _queue(cb) {
+        const run = this._tail.then(() => {
+            if (this._error !== null) {
+                throw this._error;
+            }
+
+            return cb();
+        });
+
+        this._tail = run.catch(() => {});
+        return run;
+    }
+
+    async _start() {
+        if (this._started) {
+            return;
+        }
+
+        const canvas = this._bookends;
+        await this._writeLines(canvas.caption());
+
+        if (canvas.hasRows("header")) {
+            await this._writeLines(canvas.section("header", null));
+            this._edge = canvas.end("header");
+        }
+
+        this._started = true;
+    }
+
+    async _writeLines(lines) {
+        for (const line of lines) {
+            await this._write(line);
+        }
+    }
+
+    _write(line) {
+        if (this._error !== null) {
+            return Promise.reject(this._error);
+        }
+
+        const writable = this._writable;
+
+        return new Promise((resolve, reject) => {
+            let written = false,
+                drained = false;
+
+            const cleanup = () => {
+                writable.off("drain", onDrain);
+                this._rejectWrite = null;
+            };
+            const finish = () => {
+                if (written && drained) {
+                    cleanup();
+                    resolve();
+                }
+            };
+            const onDrain = () => {
+                drained = true;
+                finish();
+            };
+
+            this._rejectWrite = err => {
+                cleanup();
+                reject(err);
+            };
+
+            writable.once("drain", onDrain);
+            try {
+                drained =
+                    writable.write(line + "\n", err => {
+                        if (err != null) {
+                            this._error ??= err;
+                            this._rejectWrite?.(this._error);
+                            return;
+                        }
+
+                        written = true;
+                        finish();
+                    }) || drained;
+                finish();
+            } catch (err) {
+                this._fail(err);
+            }
+        });
+    }
+
+    _fail(err) {
+        this._error ??= err;
+        this._rejectWrite?.(this._error);
+        this._detach();
+    }
+
+    _detach() {
+        const writable = this._writable;
+        writable.off("error", this._onError);
+        writable.off("close", this._onClose);
+        writable.off("finish", this._onFinish);
+    }
+}
+
+export default TableStream;

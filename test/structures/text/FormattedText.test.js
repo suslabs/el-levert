@@ -137,7 +137,7 @@ describe("FormattedText", () => {
         expect(emoji(":information_source:").render(true)).toBe(":information_source:");
         expect(emoji("_text_").render(true)).toBe("\\_text\\_");
 
-        const fragment = table({ a: "Name", b: "Uses" }, { a: [bold("wolves")], b: [number(1024)] });
+        const fragment = table([[bold("wolves"), number(1024)]], { header: [["Name", "Uses"]] });
         const plain = fragment.render(false);
 
         expect(plain).toContain("│wolves│1,024│");
@@ -163,6 +163,6 @@ describe("FormattedText", () => {
         expect(() => list([], { start: 0 })).toThrow(UtilError);
         expect(() => list(["one", "two"], { start: Number.MAX_SAFE_INTEGER })).toThrow(UtilError);
         expect(() => codeBlock("body", "has spaces")).toThrow(UtilError);
-        expect(() => table({ a: "Header" }, { a: ["row"] }, { style: "missing" })).toThrow(UtilError);
+        expect(() => table([["row"]], { style: "missing" })).toThrow(UtilError);
     });
 });

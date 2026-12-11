@@ -57,7 +57,7 @@ class OverclockTool extends AITool {
         return {
             input: `${Util.formatNumber(oc.eu, 3)} EU/t for ${Overclocking.formatDuration(oc.duration)}`,
             mode: oc.mode,
-            table: oc.generateTable().render(false),
+            table: oc.generateTable().render(),
             notes: oc.notes
         };
     }

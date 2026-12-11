@@ -1,0 +1,66 @@
+import TableFormat from "../TableFormat.js";
+
+import Util from "../../../../util/Util.js";
+
+import UtilError from "../../../../errors/UtilError.js";
+
+class MarkdownTableFormat extends TableFormat {
+    render(snapshot, { unsupported }, values) {
+        const count = snapshot.columnCount;
+
+        if (count === 0) {
+            return "";
+        }
+
+        if (unsupported === "error" && (snapshot.rowCount("header") > 1 || snapshot.rowCount("footer") > 0)) {
+            throw new UtilError("Markdown tables require one header and no footer");
+        }
+
+        const header = Array.from({ length: count }, () => []);
+
+        const lines = [];
+
+        for (const [section, rows] of this._sections(snapshot)) {
+            for (const cells of rows) {
+                const row = this._rectangular(cells, count, values, unsupported);
+
+                if (section === "header") {
+                    for (let i = 0; i < count; i++) {
+                        if (!Util.empty(row[i])) {
+                            header[i].push(this._escape(row[i]));
+                        }
+                    }
+                } else {
+                    lines.push(this._line(row.map(value => this._escape(value))));
+                }
+            }
+        }
+
+        const alignment = header.map((_, i) =>
+            this._alignment(snapshot.getColumn(i).align ?? snapshot._presentation.align)
+        );
+        return [this._line(header.map(values => values.join("<br>"))), this._line(alignment), ...lines].join("\n");
+    }
+
+    _alignment(align) {
+        switch (align) {
+            case "center":
+                return ":---:";
+            case "right":
+            case "decimal":
+                return "---:";
+            default:
+                return ":---";
+        }
+    }
+
+    _line(cells) {
+        return `| ${cells.join(" | ")} |`;
+    }
+
+    _escape(text) {
+        return text.replace(/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g, "\\$&").replace(/\r\n|[\r\n]/g, "<br>");
+    }
+}
+
+export default MarkdownTableFormat;

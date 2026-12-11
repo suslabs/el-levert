@@ -253,7 +253,7 @@ describe("Overclocking", () => {
                 rates: true
             });
 
-            const table = oc.generateTable().render(false);
+            const table = oc.generateTable().render();
             expect(table).toContain("EU/t");
             expect(table).toContain("Time");
             expect(table).toContain("Voltage");

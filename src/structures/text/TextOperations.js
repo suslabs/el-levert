@@ -1,7 +1,7 @@
 import TextValues from "./TextValues.js";
 import TextSequence from "./TextSequence.js";
 import TextLayout from "./TextLayout.js";
-import TableText from "./TableText.js";
+import TableText from "./table/TableText.js";
 import TextKinds from "./TextKinds.js";
 
 const inlineContent = { kind: TextKinds.inline, ref: TextValues.inlineContent, emit: TextValues.emitContent };

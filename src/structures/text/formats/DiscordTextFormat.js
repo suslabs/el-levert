@@ -3,7 +3,9 @@ import { codeBlock, formatEmoji, inlineCode, time } from "discord.js";
 import TextFormat from "../TextFormat.js";
 import DiscordTextWriter from "./DiscordTextWriter.js";
 import TextLayout from "../TextLayout.js";
-import TableText from "../TableText.js";
+import TableText from "../table/TableText.js";
+
+import Util from "../../../util/Util.js";
 
 class DiscordTextFormat extends TextFormat {
     static operations = Object.freeze({
@@ -187,7 +189,11 @@ class DiscordTextFormat extends TextFormat {
     }
 
     static _table(data, out) {
-        DiscordTextFormat._codeBlock({ value: TableText.draw(data, out), language: data.language }, out);
+        const value = TableText.draw(data, out);
+
+        if (!Util.empty(value)) {
+            DiscordTextFormat._codeBlock({ value, language: data.language }, out);
+        }
     }
 }
 

@@ -138,10 +138,8 @@ export const list = formatter.helpers.list;
 export const keyValues = formatter.helpers.keyValues;
 
 /**
- * @param {Record<string, import("./FormattedText.js").TextValue|null|undefined>} columns
- * @param {Record<string, import("./FormattedText.js").TextValue|(import("./FormattedText.js").TextValue|null|undefined)[]|null|undefined>} rows
- * @param {{style?: "light"|"heavy"|"doubleHorizontal"|"doubleVertical"|"double"|"custom", center?: boolean, extraSpaces?: number, sideLines?: boolean, language?: string, customCharset?: Record<string, Record<string, string>>}} [options]
- * @type {(...args: Parameters<typeof import("./TableText.js").default.normalize>) => import("./FormattedText.js").default}
+ * @param {[rows: import("./table/TableOptions.js").TableRows, options?: import("./table/TableText.js").TableTextOptions] | [table: import("./table/Table.js").default, options?: import("./table/TableText.js").TableCaptureOptions]} args
+ * @type {(...args: Parameters<typeof import("./table/TableText.js").default.normalize>) => import("./FormattedText.js").default}
  */
 export const table = formatter.helpers.table;
 
