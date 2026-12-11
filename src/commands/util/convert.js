@@ -1,11 +1,7 @@
-import { getEmoji } from "../../LevertClient.js";
+import { fmt, bold, code, codeBlock, configEmoji, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ConversionUtil from "../../util/commands/ConversionUtil.js";
-
-function codeblock(str) {
-    return `\`\`\`lua\n${str}\`\`\``;
-}
 
 class ConvertCommand {
     static info = {
@@ -40,14 +36,14 @@ class ConvertCommand {
             units = ctx.arg("units");
 
         if (Util.empty(inText) || Util.empty(units)) {
-            return `${getEmoji("info")} ${this.getArgsHelp("input from_unit to_unit ...")}`;
+            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp("input from_unit to_unit ...")}`;
         }
 
         const inVal = Number.parseFloat(inText),
             [inUnit, ...outUnits] = units;
 
         if (Number.isNaN(inVal)) {
-            return `${getEmoji("warn")} Invalid input value: \`${inText}\`.`;
+            return fmt(true)`${configEmoji("warn")} Invalid input value: ${code(inText)}.`;
         }
 
         let out;
@@ -59,33 +55,33 @@ class ConvertCommand {
                 throw err;
             }
 
-            const validUnits = `Valid units are: **${ConversionUtil.validUnits.join("**, **")}**`;
+            const validUnits = fmt`Valid units are: ${join(ConversionUtil.validUnits.map(bold), ", ")}`;
             let errOut;
 
             switch (err.message) {
                 case "No output units provided":
-                    errOut = "**No** output units provided.";
+                    errOut = fmt`${bold("No")} output units provided.`;
                     break;
                 case "Invalid input unit":
-                    errOut = `Invalid **input** unit: \`${inUnit}\`.`;
+                    errOut = fmt`Invalid ${bold("input")} unit: ${code(inUnit)}.`;
                     break;
                 case "Incompatible units":
-                    errOut = `Can't convert **${inUnit}** to a different kind of unit.`;
+                    errOut = fmt`Can't convert ${bold(inUnit)} to a different kind of unit.`;
                     break;
                 case "Invalid output units":
                     errOut = Util.single(err.ref)
-                        ? `Invalid **output** unit: \`${Util.first(err.ref)}\`.`
-                        : "Invalid **output** units provided.";
+                        ? fmt`Invalid ${bold("output")} unit: ${code(Util.first(err.ref))}.`
+                        : fmt`Invalid ${bold("output")} units provided.`;
                     break;
                 default:
-                    errOut = `${err.message}.\n${validUnits}`;
+                    errOut = fmt`${err.message}.`;
                     break;
             }
 
-            return `${getEmoji("warn")} ${errOut}\n${validUnits}`;
+            return fmt(true)`${configEmoji("warn")} ${errOut}\n${validUnits}`;
         }
 
-        return codeblock(out.join(" = "));
+        return codeBlock(out.join(" = "), "lua").render(true);
     }
 }
 

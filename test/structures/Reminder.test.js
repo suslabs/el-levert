@@ -36,7 +36,7 @@ describe("Reminder", () => {
         const reminder = new Reminder({
             user: "42",
             start: 1_000,
-            msg: "hello *world*"
+            msg: "hello *world*\n> [label](https://example.com)"
         });
 
         expect(Reminder.from(reminder)).toBe(reminder);
@@ -47,17 +47,18 @@ describe("Reminder", () => {
             rem_user: "42",
             rem_start: 1_000,
             rem_end: null,
-            rem_msg: "hello *world*",
+            rem_msg: "hello *world*\n> [label](https://example.com)",
             rem_interval: null
         });
         expect(reminder.getOccurrenceIndex(2_000)).toBe(0);
         expect(reminder.isRecurring).toBe(false);
-        expect(reminder.getTimestamp()).toMatch(/^<t:1:/);
-        expect(reminder.getTimestamp(false)).toContain("1970");
-        expect(reminder.format()).toContain("with the message:");
-        expect(reminder.format()).toContain("hello");
-        expect(reminder.format(false)).not.toContain("with the message:");
-        expect(reminder.format(false)).not.toContain("hello");
+        expect(reminder.getTimestamp().render(true)).toMatch(/^<t:1:/);
+        expect(reminder.getTimestamp().render(false)).toContain("1970");
+        expect(reminder.format().render(true)).toContain("with the message:");
+        expect(reminder.format().render(true)).toContain("**hello \\*world\\*\n\\> \\[label\\](https://example.com)**");
+        expect(reminder.format().render(false)).toContain(reminder.msg);
+        expect(reminder.format(false).render(true)).not.toContain("with the message:");
+        expect(reminder.format(false).render(true)).not.toContain("hello");
 
         const dayMs = Util.durationMillis.day,
             recurring = new Reminder({
@@ -73,9 +74,10 @@ describe("Reminder", () => {
         expect(recurring.getOccurrence(2)).toBe(1_000 + dayMs * 2);
         expect(recurring.getOccurrence(3)).toBeNull();
         expect(recurring.getOccurrence(1, true)).toBe(1_000 + dayMs * 2);
-        expect(recurring.format()).toContain("(every day until ");
-        expect(recurring.format()).toMatch(/until <t:\d+:f>/);
-        expect(recurring.format()).toContain("standup");
+        const content = recurring.format().render(true);
+        expect(content).toContain("(every day until ");
+        expect(content).toMatch(/until <t:\d+:f>/);
+        expect(content).toContain("standup");
     });
 
     test("calculates calendar occurrences from the original date and respects the cutoff", () => {

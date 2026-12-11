@@ -1,11 +1,12 @@
-import { escapeMarkdown, bold, codeBlock } from "discord.js";
-
 import BaseStructure from "../BaseStructure.js";
+import { ScriptCommandType } from "../../parsers/command/type/index.js";
 
 import TagBitField from "./TagBitField.js";
 import { resolveVMLanguage } from "../vm/VMLanguages.js";
 
 import { TagTypes } from "./TagTypes.js";
+
+import { fmt, bold, codeBlock, literal, timestamp } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -13,8 +14,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
-
-import { ScriptCommandType } from "../../parsers/command/type/index.js";
 
 import TagError from "../../errors/TagError.js";
 
@@ -390,30 +389,33 @@ class Tag extends BaseStructure {
         return (await getClient().tagManager.fetchAliases(this.name)) ?? [];
     }
 
-    async formatOwner(discord = false, options = {}) {
+    async formatOwner(options) {
         const { getClient } = await import("../../LevertClient.js");
 
-        return await getClient().formatUser(this.owner, discord, options);
+        return await getClient().formatUser(this.owner, options);
+    }
+
+    formatName() {
+        return literal(this.name);
+    }
+
+    formatAliasName() {
+        return literal(this.aliasName);
+    }
+
+    formatHops() {
+        return this.hops.map(literal);
     }
 
     format(argsLimit = 100) {
-        let format = this.name;
+        let text = this.formatName();
 
         if (this.isAlias) {
-            format += ` (-> ${this.aliasName}`;
-
-            if (!Util.empty(this.args)) {
-                format += `: ${Util.trimString(this.args, argsLimit)}`;
-            }
-
-            format += ")";
+            const args = Util.empty(this.args) ? "" : fmt`: ${Util.trimString(this.args, argsLimit)}`;
+            text = fmt`${text} (-> ${this.formatAliasName()}${args})`;
         }
 
-        if (this.isHidden) {
-            format += " (hidden)";
-        }
-
-        return format;
+        return this.isHidden ? fmt`${text} (hidden)` : text;
     }
 
     formatType() {
@@ -453,8 +455,7 @@ class Tag extends BaseStructure {
             args = this.args.trim();
 
         if (this.isScript) {
-            const formattedType = discord ? bold(this.getScriptType()) : this.getScriptType(),
-                header = `Script type is ${formattedType}.`;
+            const header = fmt(discord)`Script type is ${bold(this.getScriptType())}.`;
 
             if (discord) {
                 return {
@@ -467,26 +468,23 @@ class Tag extends BaseStructure {
         }
 
         if (this.isAlias) {
-            const formattedName = discord ? bold(escapeMarkdown(this.name)) : this.name,
-                formattedAliasName = discord ? bold(escapeMarkdown(this.aliasName)) : this.aliasName,
-                header = `${formattedName} is an alias of ${formattedAliasName}.`;
+            const header = fmt`${bold(this.name)} is an alias of ${bold(this.aliasName)}.`;
 
             if (Util.empty(this.args)) {
-                return discord ? { content: header } : header;
+                return discord ? { content: header.render(true) } : header.render(false);
             } else if (discord) {
-                let out = `${header} (with args: )`;
+                const out = fmt`${header} (with args: )`;
 
                 if (Util.overSizeLimits(this.args, 500, 1)) {
                     return {
-                        content: out,
+                        content: out.render(true),
                         ...DiscordUtil.getFileAttach(args, `${this.name}-args.txt`)
                     };
                 }
 
-                out += `\n${codeBlock(this.args)}`;
-                return { content: out };
+                return { content: fmt(true)`${out}\n${codeBlock(this.args)}` };
             } else {
-                return `${header} (with args: ${this.args})`;
+                return fmt(false)`${header} (with args: ${this.args})`;
             }
         }
 
@@ -502,15 +500,15 @@ class Tag extends BaseStructure {
                     const timestampName = `${prop}Timestamp`;
                     return [timestampName, value];
                 } else {
-                    const invalidValue = this.constructor.invalidValues[prop];
-
-                    const timeStr =
-                        value === invalidValue ? "not set" : DiscordUtil.formatTimestamp(value, { discord });
-
-                    return [prop, timeStr];
+                    return [prop, this.formatTime(prop).render(discord)];
                 }
             })
         );
+    }
+
+    formatTime(prop) {
+        const value = this[prop];
+        return value === this.constructor.invalidValues[prop] ? literal("not set") : timestamp(value);
     }
 
     getInfo(raw = false, bodyLimit = 300) {

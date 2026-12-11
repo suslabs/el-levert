@@ -1,5 +1,3 @@
-import { bold, escapeMarkdown, inlineCode } from "discord.js";
-
 import ListDetail from "./ListDetail.js";
 import ReplyView from "./ReplyView.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
@@ -8,7 +6,9 @@ import EmbedComponent from "../components/EmbedComponent.js";
 
 import PackModes from "../PackModes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji, heading, list, number, paragraphs, rich } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -23,14 +23,14 @@ class QuestbookView {
 
     async reply(ctx, quests, query, command) {
         if (Util.empty(quests)) {
-            return `${getEmoji("info")} Found **no** quests matching ${bold(escapeMarkdown(query))}.`;
+            return fmt(true)`${configEmoji("info")} Found ${bold("no")} quests matching ${bold(query)}.`;
         } else if (Util.single(quests)) {
             return this.renderDetail(Util.first(quests));
         }
 
-        const usage = inlineCode(`${command} <id>`),
-            header = `${getEmoji("info")} Found **${Util.formatNumber(quests.length)}** quests.`,
-            caption = `${header} Click one or use ${usage}:`;
+        const usage = code(`${command} <id>`),
+            header = fmt`${configEmoji("info")} Found ${bold(number(quests.length))} quests.`,
+            caption = fmt(true)`${header} Click one or use ${usage}:`;
 
         return await new ListDetail({
             items: quests,
@@ -38,8 +38,8 @@ class QuestbookView {
             getLabel: quest => quest.id,
             render: items => this._renderList(items, caption),
 
-            dumpHeader: header,
-            formatDump: () => quests.map(QuestbookView._formatLine).join("\n"),
+            dumpHeader: header.render(true),
+            formatDump: () => list(quests.map(QuestbookView._formatLine)),
             filename: "quests.txt"
         }).send(ctx);
     }
@@ -53,7 +53,7 @@ class QuestbookView {
             lines: quest.prereqs
                 .map(id => this.book.get(id, this.mode))
                 .filter(prereq => prereq !== null)
-                .map(prereq => `- **${prereq.id}**: ${escapeMarkdown(prereq.title)}`)
+                .map(prereq => fmt`${bold(prereq.id)}: ${prereq.title}`)
         };
 
         const embed = {
@@ -66,20 +66,23 @@ class QuestbookView {
             embed.fields = [
                 {
                     name: requires.name,
-                    value: Util.trimString(requires.lines.join("\n"), DiscordUtil.embedLimits.fieldValue)
+                    value: list(requires.lines).render(true, DiscordUtil.embedLimits.fieldValue)
                 }
             ];
         }
 
-        if (getClient().replyDelivery.renderer.inspectEmbeds({ embeds: [embed] }, false).oversized) {
+        const detail = new ReplyView([new EmbedComponent(embed)]);
+        const { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail, false);
+
+        if (oversized) {
             return this._renderFile(title, body, requires);
         }
 
-        return new ReplyView([new EmbedComponent(embed)]);
+        return view;
     }
 
     static _formatLine(quest) {
-        return `- **${quest.id}**: ${escapeMarkdown(quest.title)} (${quest.chapter})`;
+        return fmt`${bold(quest.id)}: ${quest.title} (${quest.chapter})`;
     }
 
     _formatFooter() {
@@ -93,22 +96,25 @@ class QuestbookView {
     }
 
     _renderList(items, caption) {
-        const embed = { description: items.map(QuestbookView._formatLine).join("\n"), footer: { text: this.footer } };
+        const embed = {
+            description: list(items.map(QuestbookView._formatLine)).render(true),
+            footer: { text: this.footer }
+        };
 
         return ReplyView.withEmbed(caption, embed);
     }
 
     _renderFile(title, body, requires) {
-        const sections = [`# ${title}`, body];
+        const sections = [heading(title), rich("discord", body, body)];
 
         if (!Util.empty(requires.lines)) {
-            sections.push(`## ${requires.name}\n${requires.lines.join("\n")}`);
+            sections.push(fmt`${heading(requires.name, 2)}\n${list(requires.lines)}`);
         }
 
-        return new ReplyView([
-            new ContentComponent(`**${escapeMarkdown(title)}**\n${this.footer}`),
-            AttachmentComponent.fromText(`${sections.join("\n\n")}\n`, "quest.md")
-        ]);
+        const content = fmt`${bold(title)}\n${this.footer}`,
+            exportText = fmt(true)`${paragraphs(sections)}\n`;
+
+        return new ReplyView([new ContentComponent(content), AttachmentComponent.fromText(exportText, "quest.md")]);
     }
 }
 

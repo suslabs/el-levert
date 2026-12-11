@@ -9,7 +9,7 @@ import DiscordUtil from "../../../src/util/DiscordUtil.js";
 import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
 import { createDiscordMessage } from "../../helpers/discordStubs.js";
 
-let runtime, view, AIReplyView;
+let runtime, view, AIReplyView, AIAnswerParser;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
@@ -17,6 +17,7 @@ beforeEach(async () => {
         config: { enableAI: true },
         auth: { geminiKey: "test-key" }
     });
+    ({ default: AIAnswerParser } = await import("../../../src/ai/AIAnswerParser.js"));
 
     const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
     AIReplyView = (await import("../../../src/structures/views/AIReplyView.js")).default;
@@ -159,7 +160,7 @@ describe("AIReplyView", () => {
             view.renderResult({
                 answer,
                 sources: [oversizedSource, "Quest A"],
-                followUps: ["What next?"],
+                followUps: [AIAnswerParser.describeFollowUp("What next?")],
                 files: [],
                 images: [],
                 models: ["test-model"],
@@ -209,7 +210,7 @@ describe("AIReplyView", () => {
 
     test("preserves bold in follow-ups and binds their buttons to the session", () => {
         const question = "Show me the **Distillation Tower** recipes for **Crude Oil**?";
-        const followUps = [question, "Two_?"];
+        const followUps = [question, "Two_?"].map(AIAnswerParser.describeFollowUp);
         const id = view.session.id;
 
         const payload = render(

@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
@@ -47,7 +49,7 @@ class TagDumpCommand {
         let tags = await getClient().tagManager.dump(full, flags);
 
         if (Util.empty(tags)) {
-            return `${getEmoji("info")} There are **no** tags registered.`;
+            return fmt(true)`${configEmoji("info")} There are ${bold("no")} tags registered.`;
         }
 
         if (full) {

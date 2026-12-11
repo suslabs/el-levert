@@ -1,8 +1,9 @@
 import { loadBotConfig } from "../../config/loadConfig.js";
 
-import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getLogger } from "../../LevertClient.js";
 
-import Util from "../../util/Util.js";
+import { fmt, bold, configEmoji, number } from "../../structures/text/format.js";
+
 import DiscordUtil from "../../util/DiscordUtil.js";
 
 class RestartCommand {
@@ -21,7 +22,8 @@ class RestartCommand {
         });
 
         DiscordUtil.rebindMessage(ctx.msg, getClient().client);
-        return `${getEmoji("ok")} Restarted bot in **${Util.formatNumber(time)} ms**.`;
+        const elapsed = fmt`${number(time)} ms`;
+        return fmt(true)`${configEmoji("ok")} Restarted bot in ${bold(elapsed)}.`;
     }
 }
 

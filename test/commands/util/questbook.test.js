@@ -262,7 +262,7 @@ describe("questbook command", () => {
         for (const out of [page, dump]) {
             const file = Util.first(out.files);
             expect(file.name).toBe("quests.txt");
-            expect(file.attachment.toString()).toContain("- **3**: Stainless Steel");
+            expect(file.attachment.toString()).toContain("- 3: Stainless Steel");
         }
 
         expect(page.components.flatMap(row => row.toJSON().components)).toHaveLength(2);

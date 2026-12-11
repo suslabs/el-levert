@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -36,7 +36,7 @@ class PermRemoveCommand {
             u_name = ctx.arg("userName");
 
         if (Util.empty(g_name) || Util.empty(u_name)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         {
@@ -53,15 +53,15 @@ class PermRemoveCommand {
         const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
-            return `${getEmoji("warn")} User \`${u_name}\` not found.`;
+            return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
         }
 
         if (group === null) {
-            return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
-            const action = `remove user ${DiscordUtil.formatUser(find.user, null, false)} from a group`,
+            const action = fmt(false)`remove user ${DiscordUtil.formatUser(find.user)} from a group`,
                 err = this.parentCmd.checkLevel(ctx, group.level, action);
 
             if (err !== null) {
@@ -84,10 +84,14 @@ class PermRemoveCommand {
         }
 
         if (removed) {
-            return `${getEmoji("ok")} Removed user ${DiscordUtil.formatUser(find.user, null, true)} from group **${escapeMarkdown(g_name)}**.`;
+            return fmt(
+                true
+            )`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(find.user)} from group ${bold(g_name)}.`;
         }
 
-        return `${getEmoji("warn")} User ${DiscordUtil.formatUser(find.user, null, true)} is not in group **${escapeMarkdown(g_name)}**.`;
+        return fmt(
+            true
+        )`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is not in group ${bold(g_name)}.`;
     }
 }
 

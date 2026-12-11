@@ -1,20 +1,20 @@
 import { EmbedBuilder } from "discord.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, code, codeBlock, configEmoji, list } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
 function formatGroups(groups) {
     if (Util.multiple(groups)) {
-        const format = groups.map((group, i) => `${i + 1}. ${group.format(true)}`);
-        return format.join("\n");
+        return list(
+            groups.map(group => group.format(true)),
+            { ordered: true }
+        );
     }
 
     return Util.first(groups).format();
-}
-
-function codeblock(str) {
-    return `\`\`\`\n${str}\`\`\``;
 }
 
 class PermCheckCommand {
@@ -50,23 +50,17 @@ class PermCheckCommand {
 
         const groups = await getClient().permManager.fetch(user.id);
 
-        if (groups === null) {
-            if (user === ctx.msg.author) {
-                return `${getEmoji("info")} You have **no** permissions.`;
-            }
+        const subject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`;
 
-            return `${getEmoji("info")} User \`${user.username}\` has **no** permissions.`;
+        if (groups === null) {
+            return fmt(true)`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;
         }
 
+        const maxLevel = await getClient().permManager.maxLevel(groups),
+            header = fmt(true)`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`;
+
         const format = formatGroups(groups),
-            maxLevel = await getClient().permManager.maxLevel(groups);
-
-        const header =
-            user === ctx.msg.author
-                ? `${getEmoji("info")} You have the following permissions (Level: **${maxLevel}**):`
-                : `${getEmoji("info")} User \`${user.username}\` has the following permissions (Level: **${maxLevel}**):`;
-
-        const embed = new EmbedBuilder().setDescription(codeblock(format));
+            embed = new EmbedBuilder().setDescription(codeBlock(format.render(false)).render(true));
 
         return {
             content: header,

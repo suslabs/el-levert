@@ -1,8 +1,9 @@
-import { EmbedBuilder, bold, escapeMarkdown, userMention } from "discord.js";
+import { EmbedBuilder } from "discord.js";
 
 import InteractiveView from "./InteractiveView.js";
 import ReplyView from "./ReplyView.js";
 import AIAnswerParser from "../../ai/AIAnswerParser.js";
+
 import AIReplyControls from "../components/AIReplyControls.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
 import ContentComponent from "../components/ContentComponent.js";
@@ -12,7 +13,10 @@ import RawReplyComponent from "../components/RawReplyComponent.js";
 import AIPhases from "../ai/AIPhases.js";
 import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
+
+import TextKinds from "../text/TextKinds.js";
+import { fmt, bold, configEmoji, italic, join, list, rich, shortDuration, userMention } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -89,16 +93,15 @@ class AIReplyView extends InteractiveView {
         const limit = AIReplyView._getDescriptionLimit(embed),
             tailLimit = Math.max(0, limit - Math.min(answer.length, AIReplyView.maxPreviewLength) - 2);
 
-        const { extras, omittedSources } = AIReplyView._formatExtras(result, tailLimit);
+        const sources = result.sources.map(source => rich("discord", source, source, { kind: TextKinds.inline }));
+        const { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
 
         const preview = AIReplyView._fitText(answer, limit, extras);
 
         embed.setDescription(AIUtil.joinSections(preview, extras));
 
         const needsAttachment = preview !== answer || omittedSources,
-            fullAnswer = omittedSources
-                ? AIUtil.joinSections(answer, AIUtil.formatList("Sources:", result.sources))
-                : answer;
+            fullAnswer = omittedSources ? AIUtil.joinSections(answer, AIUtil.formatList("Sources:", sources)) : answer;
 
         const attachments = AIReplyView._createFiles(
             result.files,
@@ -114,13 +117,15 @@ class AIReplyView extends InteractiveView {
     }
 
     renderCooldown(waitTime) {
-        return `${getEmoji("clock")} You are asking too fast. Please slow down! (${bold(Util.shortDuration(waitTime))})`;
+        return fmt(
+            true
+        )`${configEmoji("clock")} You are asking too fast. Please slow down! (${bold(shortDuration(waitTime))})`;
     }
 
     renderCancelled() {
         const embed = this._createEmbed(this.name)
             .setColor(AIReplyView.errorColor)
-            .setDescription(`${getEmoji("error")} Thinking cancelled.`);
+            .setDescription(fmt(true)`${configEmoji("error")} Thinking cancelled.`);
 
         return this._createPayload([embed]);
     }
@@ -181,31 +186,43 @@ class AIReplyView extends InteractiveView {
         }
     }
 
-    static _formatExtras(result, limit) {
-        const questions = AIUtil.formatList(
-                "Follow-ups:",
-                result.followUps.map(followUp => escapeMarkdown(followUp, { bold: false }))
-            ),
-            followUps = AIReplyView._fitText(questions, limit);
+    static _formatExtras(items, sources, limit) {
+        const followUps =
+            limit < 3
+                ? ""
+                : AIUtil.formatList(
+                      "Follow-ups:",
+                      items.map(item => item.label),
+                      limit
+                  );
 
-        const sources = [];
+        const lines = [];
+        const tailLength = DiscordUtil.escapeMassMentions(followUps).length;
 
-        for (const source of result.sources) {
-            const candidate = AIUtil.joinSections(AIUtil.formatList("Sources:", [...sources, source]), followUps);
+        let length = tailLength;
+        for (const source of sources) {
+            const line = list([source], { ordered: true, start: lines.length + 1 }).render(true);
 
-            if (DiscordUtil.escapeMassMentions(candidate).length <= limit) {
-                sources.push(source);
+            let cost = DiscordUtil.escapeMassMentions(line).length + 1;
+            if (Util.empty(lines)) {
+                cost += "Sources:".length + (Util.empty(followUps) ? 0 : 2);
+            }
+
+            if (length + cost <= limit) {
+                lines.push(line);
+                length += cost;
             }
         }
 
+        const sourceText = Util.empty(lines) ? "" : "Sources:\n" + lines.join("\n");
         return {
-            extras: AIUtil.joinSections(AIUtil.formatList("Sources:", sources), followUps),
-            omittedSources: sources.length < result.sources.length
+            extras: AIUtil.joinSections(sourceText, followUps),
+            omittedSources: lines.length < sources.length
         };
     }
 
     static _formatStatus(emoji, status) {
-        return `${emoji} *${escapeMarkdown(status)}...*`;
+        return fmt(true)`${emoji} ${italic(fmt`${status}...`)}`;
     }
 
     static _formatRetry(retryIn) {
@@ -213,7 +230,7 @@ class AIReplyView extends InteractiveView {
             return "Try again in a minute.";
         }
 
-        return `Try again in ${bold(Util.shortDuration(retryIn))}.`;
+        return fmt`Try again in ${bold(shortDuration(retryIn))}.`;
     }
 
     static _getUnavailableReason(status) {
@@ -232,7 +249,7 @@ class AIReplyView extends InteractiveView {
         if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
             return "The bot's AI API key was rejected.";
         } else if (typeof ref.retryIn === "number") {
-            return `${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
+            return fmt`${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
         } else {
             return "";
         }
@@ -240,7 +257,8 @@ class AIReplyView extends InteractiveView {
 
     static _formatError(err) {
         const hint = AIReplyView._getErrorHint(err.ref ?? {});
-        return [`${getEmoji("error")} ${Util.capitalize(err.message)}.`, hint].filter(Util.nonemptyString).join("\n");
+        const header = fmt`${configEmoji("error")} ${Util.capitalize(err.message)}.`;
+        return join(hint ? [header, hint] : [header], "\n").render(true);
     }
 
     static _formatStatuses(phase, steps) {
@@ -261,7 +279,7 @@ class AIReplyView extends InteractiveView {
         }
 
         if (finishing) {
-            lines.push(`*${AIReplyView.finishingStatus}...*`);
+            lines.push(italic(fmt`${AIReplyView.finishingStatus}...`).render(true));
         }
 
         return lines.join("\n");

@@ -39,7 +39,7 @@ describe("tag edit command", () => {
             url = "https://media.discordapp.net/attachments/1/2/file.png";
 
         await expect(executeCommand(command, `edit alpha ${url}`, { msg })).resolves.toBe(
-            `:white_check_mark: Edited tag **alpha**.\n${command.attachmentWarning}`
+            `:white_check_mark: Edited tag **alpha**.\n${command.attachmentWarning.render(true)}`
         );
 
         const attachMsg = createCommandMessage("%tag edit alpha", {
@@ -55,7 +55,7 @@ describe("tag edit command", () => {
         });
 
         await expect(executeCommand(command, "edit alpha", { msg: attachMsg })).resolves.toBe(
-            `:white_check_mark: Edited tag **alpha** using the attached image.\n${command.attachmentWarning}`
+            `:white_check_mark: Edited tag **alpha** using the attached image.\n${command.attachmentWarning.render(true)}`
         );
     });
 
@@ -74,7 +74,7 @@ describe("tag edit command", () => {
 
         const ownerRes = await executeCommand(command, `edit alpha ${filePath}`, { msg: ownerMsg });
         expect(ownerRes).toContain("Edited script tag");
-        expect(ownerRes).toContain(command.localFileWarning);
+        expect(ownerRes).toContain(command.localFileWarning.render(true));
 
         const alpha = await runtime.client.tagManager.fetch("alpha");
 
@@ -86,7 +86,7 @@ describe("tag edit command", () => {
 
         const adminRes = await executeCommand(command, `edit alpha ${filePath}`, { msg });
         expect(adminRes).toContain("Edited tag");
-        expect(adminRes).not.toContain(command.localFileWarning);
+        expect(adminRes).not.toContain(command.localFileWarning.render(true));
 
         const alphaLiteral = await runtime.client.tagManager.fetch("alpha");
         expect(alphaLiteral.body).toBe(filePath);

@@ -1110,7 +1110,7 @@ describe("a command", () => {
         await getCommand(runtime, "a").handler(createAskContext("hi", recorder));
 
         const description = embedOf(recorder.sent.at(-1)).description;
-        expect(description).toContain("Invalid request using [redacted]");
+        expect(description).toContain("Invalid request using \\[redacted\\]");
         expect(description).not.toContain("test-key");
     });
 

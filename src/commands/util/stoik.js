@@ -1,14 +1,15 @@
 import { EmbedBuilder } from "discord.js";
 
+import Stoik from "../../parsers/stoik/Stoik.js";
+import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
+
 import { getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji, join, table, underline } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import { drawTable } from "../../util/misc/Table.js";
-
-import Stoik from "../../parsers/stoik/Stoik.js";
-import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 
 function evaluate(ctx, side) {
     try {
@@ -19,7 +20,9 @@ function evaluate(ctx, side) {
             throw err;
         }
 
-        const out = `${getEmoji("warn")} Malformed **${side}-hand side** expression. ${formatError(err)}`;
+        const out = fmt(
+            true
+        )`${configEmoji("warn")} Malformed ${bold(side + "-hand side")} expression. ${formatError(err)}`;
 
         return [null, out];
     }
@@ -33,29 +36,33 @@ function formatError(err) {
     const { idx, type, token, after, for: _for } = err.ref,
         [word] = PositionalCommandReader.split(err.message);
 
-    let out = `${word} **${type}**`;
+    const parts = [fmt`${word} ${bold(type)}`];
 
     if (typeof _for !== "undefined") {
-        out += ` for ${_for}`;
+        parts.push(fmt` for ${_for}`);
     }
 
     if (typeof token !== "undefined") {
-        out += `: \`${token}\``;
+        parts.push(fmt`: ${code(token)}`);
     }
 
     if (typeof after !== "undefined") {
-        out += ` after: **${after}**`;
+        parts.push(fmt` after: ${bold(after)}`);
     }
 
     if (typeof idx !== "undefined") {
-        out += ` at index: **${idx}**`;
+        parts.push(fmt` at index: ${bold(idx)}`);
     }
 
-    if (TypeTester.charType(Util.last(out)) !== "other") {
-        out += ".";
+    if (
+        typeof _for === "string" &&
+        [token, after, idx].every(value => typeof value === "undefined") &&
+        TypeTester.charType(Util.last(_for)) !== "other"
+    ) {
+        parts.push(".");
     }
 
-    return out;
+    return join(parts);
 }
 
 function formatElement(element, count, maxLength) {
@@ -63,10 +70,6 @@ function formatElement(element, count, maxLength) {
         countPad = " ".repeat(maxLength - count.length);
 
     return `${element}:${elemPad} ${countPad}${count}`;
-}
-
-function codeblock(str) {
-    return `\`\`\`lua\n${str}\`\`\``;
 }
 
 class StoikCommand {
@@ -122,7 +125,8 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
         const equation = Stoik.formatEquation(leftMolec, rightMolec),
             [balanced, infoRows] = Stoik.checkBalance(equation);
 
-        const header = `${getEmoji(balanced ? "ok" : "error")} Your reaction __is ${balanced ? "" : "not "}balanced__.`;
+        const status = balanced ? "is balanced" : "is not balanced";
+        const header = fmt(true)`${configEmoji(balanced ? "ok" : "error")} Your reaction ${underline(status)}.`;
 
         for (const val of infoRows) {
             for (const [key, value] of Object.entries(val)) {
@@ -146,12 +150,13 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
                 res: infoRows.map(val => (val.balanced ? "✓" : "✗"))
             };
 
-        const table = drawTable(columns, rows, "light", {
+        const layout = table(columns, rows, {
             sideLines: false,
-            center: true
+            center: true,
+            language: "lua"
         });
 
-        const embed = new EmbedBuilder().setDescription(codeblock(table));
+        const embed = new EmbedBuilder().setDescription(layout.render(true));
 
         return {
             content: header,

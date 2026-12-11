@@ -214,6 +214,7 @@ describe("Paginator", () => {
     });
 
     test("uses the configured display budget for previews and exports", async () => {
+        const { variant } = await import("../../../src/structures/text/format.js");
         const ctx = context();
         const renderer = runtime.client.replyDelivery.renderer;
         const previous = renderer.getLimits().embed;
@@ -223,7 +224,7 @@ describe("Paginator", () => {
             const spec = {
                 items: ["item"],
                 render: () => ({ content: "Header", embeds: [new EmbedBuilder().setDescription("x".repeat(100))] }),
-                formatDump: (_, discord) => (discord ? "x".repeat(100) : "item"),
+                formatDump: () => variant({ discord: "x".repeat(100) }, "item"),
                 filename: "export.txt",
                 dumpHeader: "Results"
             };
@@ -252,6 +253,33 @@ describe("Paginator", () => {
         } finally {
             renderer.setLimits({ embedCharLimit: Util.first(previous) });
         }
+    });
+
+    test("reuses the rendered header after inspecting a page", async () => {
+        const [{ default: TextFormatter }, { default: TextOperations }, { default: TextFormats }] = await Promise.all([
+            import("../../../src/structures/text/TextFormatter.js"),
+            import("../../../src/structures/text/TextOperations.js"),
+            import("../../../src/structures/text/TextFormats.js")
+        ]);
+        const emit = vi.fn(TextOperations.literal.emit);
+        const formatter = new TextFormatter({
+            operations: [{ ...TextOperations, literal: { ...TextOperations.literal, emit } }],
+            formats: [TextFormats]
+        });
+        const header = formatter.helpers.literal("Header");
+        const body = formatter.helpers.literal("Body");
+        const spec = {
+            items: ["item"],
+            render: () => ReplyView.withEmbed(header, { description: body }),
+            formatDump: () => "Item"
+        };
+
+        const view = await new PageView(spec).send(context());
+        const out = runtime.client.replyDelivery.renderer.render(view);
+
+        expect(out.content).toBe("Header");
+        expect(out.embeds[0].description).toBe("Body");
+        expect(emit.mock.calls.map(([text]) => text)).toEqual(["Header", "Body"]);
     });
 });
 

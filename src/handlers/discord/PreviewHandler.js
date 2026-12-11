@@ -1,14 +1,17 @@
-import { ChannelType, EmbedBuilder, hyperlink } from "discord.js";
+import { ChannelType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
+
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
+import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+
+import { link, paragraphs, rich } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
-import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -48,10 +51,14 @@ class PreviewHandler extends MessageHandler {
 
         const [prevMsg, sv_id, ch_id, msg_id] = await this._resolveTarget(msg, match);
 
-        let content = prevMsg.content,
-            image;
+        const body = Util.trimString(prevMsg.content, ...this.delivery.renderer.getLimits(true, true).outTrim);
 
-        content = Util.trimString(content, ...this.delivery.renderer.getLimits(true, true).outTrim);
+        const sections = [];
+        let image;
+
+        if (!Util.empty(body)) {
+            sections.push(rich("discord", body, body));
+        }
 
         if (!Util.empty(prevMsg.attachments)) {
             let attach = prevMsg.attachments.first(),
@@ -70,16 +77,18 @@ class PreviewHandler extends MessageHandler {
                     break;
             }
 
-            if (Util.empty(content)) {
+            if (Util.empty(sections)) {
                 const prefix = Util.empty(attachType) ? "" : attachType + " ";
-                content = hyperlink(`[${prefix}(${attach.name})]`, attach.url);
+                sections.push(link(`[${prefix}(${attach.name})]`, attach.url));
             }
         }
 
         if (prevMsg.channel.type !== ChannelType.DM) {
             const msgUrl = DiscordUtil.getMessageUrl(sv_id, ch_id, msg_id);
-            content += "\n\n" + hyperlink("[Jump to Message]", msgUrl);
+            sections.push(link("[Jump to Message]", msgUrl));
         }
+
+        const content = paragraphs(sections).render(true);
 
         let channel = DiscordUtil.formatChannelName(prevMsg.channel);
 
@@ -164,7 +173,7 @@ class PreviewHandler extends MessageHandler {
 
     static _logUsage(msg, str) {
         getLogger().info(
-            `Generating preview for "${Util.first(str.match(DiscordUtil.msgUrlRegex))}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Generating preview for "${Util.first(str.match(DiscordUtil.msgUrlRegex))}", issued by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
         );
     }
 

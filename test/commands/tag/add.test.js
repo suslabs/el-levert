@@ -61,7 +61,7 @@ describe("tag add command", () => {
             url = "https://cdn.discordapp.com/attachments/1/2/file.png";
 
         await expect(executeCommand(command, `add alpha ${url}`, { msg })).resolves.toBe(
-            `:white_check_mark: Created tag **alpha**.\n${command.attachmentWarning}`
+            `:white_check_mark: Created tag **alpha**.\n${command.attachmentWarning.render(true)}`
         );
     });
 
@@ -83,7 +83,7 @@ describe("tag add command", () => {
         const res = await executeCommand(command, "add beta", { msg: attachMsg });
 
         expect(res).toContain("Created tag **beta**");
-        expect(res).not.toContain(command.attachmentWarning);
+        expect(res).not.toContain(command.attachmentWarning.render(true));
     });
 
     test("downloads refreshed Discord text and script URLs for add and edit", async () => {
@@ -136,7 +136,7 @@ describe("tag add command", () => {
         const res = await executeCommand(command, "add gamma", { msg: attachMsg });
 
         expect(res).toContain("Created tag **gamma** using the attached image.");
-        expect(res).toContain(command.attachmentWarning);
+        expect(res).toContain(command.attachmentWarning.render(true));
     });
 
     test("lets the bot owner create tags from file paths, but treats paths literally for admins and regular users", async () => {
@@ -154,7 +154,7 @@ describe("tag add command", () => {
 
         const ownerRes = await executeCommand(command, `add alpha ${filePath}`, { msg: ownerMsg });
         expect(ownerRes).toContain("Created script tag **alpha**");
-        expect(ownerRes).toContain(command.localFileWarning);
+        expect(ownerRes).toContain(command.localFileWarning.render(true));
 
         const alpha = await runtime.client.tagManager.fetch("alpha");
 
@@ -166,7 +166,7 @@ describe("tag add command", () => {
 
         const adminRes = await executeCommand(command, `add beta ${filePath}`, { msg });
         expect(adminRes).toContain("Created tag **beta**");
-        expect(adminRes).not.toContain(command.localFileWarning);
+        expect(adminRes).not.toContain(command.localFileWarning.render(true));
 
         const beta = await runtime.client.tagManager.fetch("beta");
         expect(beta.body).toBe(filePath);

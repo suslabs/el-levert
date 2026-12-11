@@ -1,4 +1,5 @@
-import { escapeMarkdown } from "discord.js";
+import FakeTagRegistry from "../../managers/database/FakeTagRegistry.js";
+import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 
 import Tag from "../../structures/tag/Tag.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
@@ -6,9 +7,9 @@ import ReplyResult from "../../structures/command/ReplyResult.js";
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
-import FakeTagRegistry from "../../managers/database/FakeTagRegistry.js";
-
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji, join, underline } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
@@ -16,8 +17,6 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
-
-import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 
 const dummyMsg = {
     attachments: new Map()
@@ -112,9 +111,10 @@ class TagCommand {
         fromReply: "from replied message"
     });
 
-    attachmentWarning =
-        "**Heads-up! Discord-hosted images disappear if the original message that provided them is deleted.**";
-    localFileWarning = "**Heads-up! Tag content was loaded from a local file.**";
+    attachmentWarning = bold(
+        "Heads-up! Discord-hosted images disappear if the original message that provided them is deleted."
+    );
+    localFileWarning = bold("Heads-up! Tag content was loaded from a local file.");
 
     matchesSubcmd(name, checkAliases = true) {
         return this.getSubcmdNames(checkAliases).includes(name) || FakeTagRegistry.has(name);
@@ -259,7 +259,9 @@ class TagCommand {
 
     checkCommand(name) {
         if (this.matchesSubcmd(name)) {
-            return `${getEmoji("invalid")} **${escapeMarkdown(name)}** is a __command__, not a __tag__. You can't manipulate commands.`;
+            return fmt(
+                true
+            )`${configEmoji("invalid")} ${bold(name)} is a ${underline("command")}, not a ${underline("tag")}. You can't manipulate commands.`;
         }
 
         return null;
@@ -272,9 +274,9 @@ class TagCommand {
 
         if (tag.owner !== ctx.msg.author.id && !getClient().permManager.allowed(ctx.perm, "mod")) {
             const owner = await tag.getOwner(),
-                ownerText = owner === "not found" ? " Tag owner not found." : ` The tag is owned by \`${owner}\`.`;
+                ownerText = owner === "not found" ? " Tag owner not found." : fmt` The tag is owned by ${code(owner)}.`;
 
-            return `${getEmoji("warn")} You can only ${action} your own tags.${ownerText}`;
+            return fmt(true)`${configEmoji("warn")} You can only ${action} your own tags.${ownerText}`;
         }
 
         return null;
@@ -282,7 +284,9 @@ class TagCommand {
 
     async handler(ctx) {
         if (Util.empty(ctx.argsText)) {
-            return `${getEmoji("info")} ${this.getSubcmdHelp()} **tag_name** \`[tag_args]\``;
+            return fmt(
+                true
+            )`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("tag_name")} ${code("[tag_args]")}`;
         }
 
         let t_name = ctx.arg("tagName"),
@@ -296,7 +300,9 @@ class TagCommand {
             });
 
             if (Util.empty(t_name)) {
-                return `${getEmoji("info")} ${this.getSubcmdHelp()} **debug** \`tag_name [tag_args]\``;
+                return fmt(
+                    true
+                )`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("debug")} ${code("tag_name [tag_args]")}`;
             }
         }
 
@@ -312,15 +318,16 @@ class TagCommand {
         let tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            let out = `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`,
-                { results: find } = await getClient().tagManager.search(t_name, { minDist: 0.3 }, { limit: 5 });
+            let out = fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+
+            const { results: find } = await getClient().tagManager.search(t_name, { minDist: 0.3 }, { limit: 5 });
 
             if (!Util.empty(find)) {
-                const names = `**${find.join("**, **")}**`;
-                out += `\nDid you mean: ${names}?`;
+                const names = this.formatNames(find);
+                out = fmt`${out}\nDid you mean: ${names}?`;
             }
 
-            return out;
+            return out.render(true);
         }
 
         if (tag.isAlias) {
@@ -368,6 +375,10 @@ class TagCommand {
         await ctx.edit(replyOut.data, replyOut.options);
     }
 
+    formatNames(names) {
+        return join(names.map(bold), ", ");
+    }
+
     formatTagReply(action, tag, name, parsed) {
         const { attachment, localFile } = parsed;
 
@@ -376,34 +387,36 @@ class TagCommand {
                 .map(([, label]) => label),
             suffix = Util.empty(sources) ? "" : ` ${sources.join(" ")}`;
 
-        let out = `${getEmoji("ok")} ${action} ${formatTagType(tag)} **${escapeMarkdown(name)}**${suffix}.`;
+        const out = [fmt`${configEmoji("ok")} ${action} ${formatTagType(tag)} ${bold(name)}${suffix}.`];
 
         if (attachment) {
-            out += `\n${this.attachmentWarning}`;
+            out.push(this.attachmentWarning);
         }
 
         if (localFile) {
-            out += `\n${this.localFileWarning}`;
+            out.push(this.localFileWarning);
         }
 
-        return out;
+        return join(out, "\n").render(true);
     }
 
     formatError(err, tag) {
-        const tagName = TypeTester.isObject(tag) ? tag.name : tag;
+        const tagName = TypeTester.isObject(tag) ? tag.name : (tag ?? "");
 
         switch (err.name) {
             case "TagError":
                 switch (err.message) {
                     case "Tag recursion detected":
-                        return `${getEmoji("warn")} Epic recursion fail: **${err.ref.map(name => escapeMarkdown(name)).join("** -> **")}**`;
+                        return fmt(
+                            true
+                        )`${configEmoji("warn")} Epic recursion fail: ${join(err.ref.map(bold), " -> ")}`;
                     case "Hop not found":
-                        return `${getEmoji("warn")} Tag **${escapeMarkdown(err.ref)}** doesn't exist.`;
+                        return fmt(true)`${configEmoji("warn")} Tag ${bold(err.ref)} doesn't exist.`;
                     case "Tag is a binary tag": {
-                        const name = err.ref ?? tagName,
-                            target = Util.nonemptyString(name) ? ` **${escapeMarkdown(name)}**` : "";
+                        const name = Util.nonemptyString(err.ref) ? err.ref : tagName,
+                            target = Util.nonemptyString(name) ? fmt` ${bold(name)}` : "";
 
-                        return `${getEmoji("warn")} Tag${target} is a binary tag.`;
+                        return fmt(true)`${configEmoji("warn")} Tag${target} is a binary tag.`;
                     }
                     default:
                         return `${getEmoji("warn")} ${err.message}.`;
@@ -411,8 +424,8 @@ class TagCommand {
             case "ClientError":
                 return `${getEmoji("error")} Can't execute script tag. ${err.message}.`;
             default: {
-                const target = Util.nonemptyString(tagName) ? ` **${escapeMarkdown(tagName)}**` : "",
-                    header = `${getEmoji("error")} Encountered exception while executing tag${target}:`;
+                const target = Util.nonemptyString(tagName) ? fmt` ${bold(tagName)}` : "",
+                    header = fmt(true)`${configEmoji("error")} Encountered exception while executing tag${target}:`;
 
                 return DiscordUtil.formatErrorEmbed(header, err, {
                     charLimit: getConfig().errorCharLimit

@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 class TagHideCommand {
     static info = {
@@ -47,7 +47,7 @@ class TagHideCommand {
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         {
@@ -70,7 +70,7 @@ class TagHideCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        return `${getEmoji("ok")} Hid tag **${escapeMarkdown(t_name)}**.`;
+        return fmt(true)`${configEmoji("ok")} Hid tag ${bold(t_name)}.`;
     }
 }
 

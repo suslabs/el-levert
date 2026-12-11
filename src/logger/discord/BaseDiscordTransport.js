@@ -1,7 +1,9 @@
 import Transport from "winston-transport";
-import { EmbedBuilder, TimestampStyles, bold, codeBlock, time, DiscordAPIError } from "discord.js";
+import { EmbedBuilder, TimestampStyles, DiscordAPIError } from "discord.js";
 
 import { EmbedColors, defaultColor } from "./EmbedColors.js";
+
+import { fmt, bold, codeBlock, timestamp } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -93,22 +95,22 @@ class BaseDiscordTransport extends Transport {
     static _disableCodes = [];
 
     _formatLog(info) {
-        let content = bold(Util.capitalize(info.level)),
-            fileContent = "";
+        let header = bold(Util.capitalize(info.level));
+        let fileContent = "";
 
         const embed = new EmbedBuilder().setColor(getEmbedColor(info.level));
 
         if (info.timestamp != null) {
-            const date = new Date(info.timestamp),
-                timestamp = Math.round(date.getTime() * Util.durationSeconds.milli),
-                formattedTimestamp = time(timestamp, TimestampStyles.RelativeTime);
+            const date = new Date(info.timestamp);
 
             embed.setTimestamp(date);
-            content += ` | ${formattedTimestamp}`;
+            header = fmt`${header} | ${timestamp(date, TimestampStyles.RelativeTime)}`;
         }
 
+        let content = header.render(true);
+
         if (info.stack != null) {
-            const formattedStack = codeBlock("js", info.stack);
+            const formattedStack = codeBlock(info.stack, "js").render(true);
 
             if (content.length + 1 + formattedStack.length > DiscordUtil.msgCharLimit) {
                 fileContent = `--- Error stack:\n${info.stack}\n`;
@@ -143,7 +145,7 @@ class BaseDiscordTransport extends Transport {
             });
         }
 
-        const description = codeBlock(info.message);
+        const description = codeBlock(info.message).render(true);
 
         if (DiscordUtil.embedComponentsOverSizeLimit({ ...embed.data, description }, { total: this.charLimit })) {
             fileContent += `--- Log message:\n${info.message}`;

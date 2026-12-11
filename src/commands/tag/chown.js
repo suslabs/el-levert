@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -61,13 +61,13 @@ class TagChownCommand {
         const find = Util.first(await getClient().findUsers(t_args, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
-            return `${getEmoji("warn")} User \`${t_args}\` not found.`;
+            return fmt(true)`${configEmoji("warn")} User ${code(t_args)} not found.`;
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         {
@@ -90,11 +90,11 @@ class TagChownCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        const owner = DiscordUtil.formatUser(find, null, true, {
+        const owner = DiscordUtil.formatUser(find, null, {
             format: "owner"
         });
 
-        return `${getEmoji("ok")} Transferred tag **${escapeMarkdown(t_name)}** to ${owner}.`;
+        return fmt(true)`${configEmoji("ok")} Transferred tag ${bold(t_name)} to ${owner}.`;
     }
 }
 

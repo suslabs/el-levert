@@ -1,13 +1,13 @@
-import { bold } from "discord.js";
-
 import MessageHandler from "./MessageHandler.js";
+import CommandParser from "../../parsers/command/CommandParser.js";
 
 import CommandOperation from "../../structures/command/CommandOperation.js";
 import CommandContext from "../../structures/command/context/CommandContext.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
-import CommandParser from "../../parsers/command/CommandParser.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+
+import { fmt, bold } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -80,7 +80,7 @@ class CommandHandler extends MessageHandler {
             : ` with args:${getClient().aiManager?.formatLog(args) ?? LoggerUtil.formatLog(args)}`;
 
         getLogger().info(
-            `User ${DiscordUtil.formatUser(msg.author)} used command "${name}" in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})${cmdArgs}`
+            `User ${DiscordUtil.formatUser(msg.author).render(false)} used command "${name}" in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})${cmdArgs}`
         );
     }
 
@@ -287,7 +287,7 @@ class CommandHandler extends MessageHandler {
             outErr = null;
 
         const timer = context.isInteraction ? null : this._startProcessingTimer(context),
-            timeoutError = new CommandError(`Timed out executing command ${bold(cmd.name)}.`);
+            timeoutError = new CommandError(fmt(true)`Timed out executing command ${bold(cmd.name)}.`);
 
         Benchmark.startTiming("command_execute");
 
@@ -323,7 +323,7 @@ class CommandHandler extends MessageHandler {
                 return;
             }
 
-            const out = `executing command ${bold(cmd.name)}`;
+            const out = fmt(true)`executing command ${bold(cmd.name)}`;
 
             await this.contextReplyWithError(context, execErr, "command", out);
             return;

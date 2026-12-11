@@ -4,13 +4,18 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji, list, paragraphs } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 
 function formatTagList(tags, startIndex = 0) {
-    return tags.map((tag, i) => `${startIndex + i + 1}. ${tag.format()}`).join("\n");
+    return list(
+        tags.map(tag => tag.format()),
+        { ordered: true, start: startIndex + 1 }
+    );
 }
 
 function formatFullTags(tags) {
@@ -19,16 +24,14 @@ function formatFullTags(tags) {
     const sections = [];
 
     if (!Util.empty(newTags)) {
-        sections.push(`${getConfig().botName} tags:
-${formatTagList(newTags)}`);
+        sections.push(fmt`${getConfig().botName} tags:\n${formatTagList(newTags)}`);
     }
 
     if (!Util.empty(oldTags)) {
-        sections.push(`OG Leveret tags:
-${formatTagList(oldTags)}`);
+        sections.push(fmt`OG Leveret tags:\n${formatTagList(oldTags)}`);
     }
 
-    return sections.join("\n\n");
+    return paragraphs(sections);
 }
 
 class TagListCommand {
@@ -60,7 +63,7 @@ class TagListCommand {
             const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
             if (typeof find === "undefined") {
-                return `${getEmoji("warn")} User \`${u_name}\` not found.`;
+                return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
             }
 
             user = find.user;
@@ -75,15 +78,18 @@ class TagListCommand {
             all: Boolean(paginationOpts.all)
         };
 
-        const userSubject = user === ctx.msg.author ? "You have" : `User \`${user.username}\` has`,
-            header = `${getEmoji("info")} ${userSubject} the following tags:`;
+        const userSubject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`,
+            header = fmt(true)`${configEmoji("info")} ${userSubject} the following tags:`;
 
         const formatEmpty = () => {
             if (user === ctx.msg.author) {
-                return `${getEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use \`${this.getSubcmd("dump").getArgsHelp("", false)}\`.`;
+                const usage = this.getSubcmd("dump").formatArgsHelp("").render(false);
+                return fmt(
+                    true
+                )`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
             }
 
-            return `${getEmoji("info")} User \`${user.username}\` has **no** tags.`;
+            return fmt(true)`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
         };
 
         if (paginationOpts.all) {
@@ -127,7 +133,7 @@ class TagListCommand {
 
             render: (items, { page, pageSize }) => {
                 const startIndex = (page - 1) * pageSize,
-                    desc = formatTagList(items, startIndex);
+                    desc = formatTagList(items, startIndex).render(true);
 
                 return ReplyView.withEmbed(header, { description: desc, footer: { text: footer } });
             },

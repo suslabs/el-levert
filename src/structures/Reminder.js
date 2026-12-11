@@ -1,9 +1,10 @@
-import { escapeMarkdown, TimestampStyles, bold } from "discord.js";
+import { TimestampStyles } from "discord.js";
 
 import BaseStructure from "./BaseStructure.js";
 
+import { fmt, bold, literal, timestamp } from "./text/format.js";
+
 import Util from "../util/Util.js";
-import DiscordUtil from "../util/DiscordUtil.js";
 import IntervalUtil from "../util/date/IntervalUtil.js";
 
 class Reminder extends BaseStructure {
@@ -57,29 +58,22 @@ class Reminder extends BaseStructure {
         return this.end === null || occurrence <= this.end ? occurrence : null;
     }
 
-    getTimestamp(discord = true, style = TimestampStyles.ShortDateTime) {
-        return DiscordUtil.formatTimestamp(this.getOccurrence(this.getOccurrenceIndex(Date.now(), true)), {
-            discord,
-            style
-        });
+    getTimestamp(style = TimestampStyles.ShortDateTime) {
+        const occurrence = this.getOccurrence(this.getOccurrenceIndex(Date.now(), true));
+        return occurrence === null ? literal("not scheduled") : timestamp(occurrence, style);
     }
 
-    format(includeMsg = true, discord = true) {
-        let format = this.getTimestamp(discord);
+    format(includeMsg = true) {
+        let format = this.getTimestamp();
 
         if (this.isRecurring) {
-            format += ` (every ${IntervalUtil.format(this.interval)}`;
-
-            if (this.end !== null) {
-                format += ` until ${DiscordUtil.formatTimestamp(this.end, { discord, style: TimestampStyles.ShortDateTime })}`;
-            }
-
-            format += ")";
+            const interval = IntervalUtil.format(this.interval);
+            const end = this.end === null ? "" : fmt` until ${timestamp(this.end, TimestampStyles.ShortDateTime)}`;
+            format = fmt`${format} (every ${interval}${end})`;
         }
 
         if (includeMsg && this.hasMessage) {
-            const formattedMsg = discord ? bold(escapeMarkdown(this.msg)) : this.msg;
-            format += ` with the message:\n${formattedMsg}`;
+            format = fmt`${format} with the message:\n${bold(this.msg)}`;
         }
 
         return format;

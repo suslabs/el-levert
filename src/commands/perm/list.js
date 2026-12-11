@@ -4,15 +4,17 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
-function formatGroups(groups, startIndex = 0, discord = true) {
-    const dot = discord ? "\\. " : ". ",
-        format = groups.map((group, i) => `${startIndex + i + 1}${dot}${group.formatUsers(true, discord)}`);
-
-    return format.join("\n");
+function formatGroups(groups, startIndex = 0) {
+    return join(
+        groups.map((group, i) => fmt`${startIndex + i + 1}. ${group.formatUsers(true)}`),
+        "\n"
+    );
 }
 
 class PermListCommand {
@@ -41,17 +43,17 @@ class PermListCommand {
             const allRes = await getClient().permManager.listGroups({ fetchUsernames: true }, { all: true });
 
             if (allRes === null || Util.empty(allRes.items)) {
-                return `${getEmoji("info")} **No** permissions are registered.`;
+                return fmt(true)`${configEmoji("info")} ${bold("No")} permissions are registered.`;
             }
 
             const allGroups = allRes.items;
 
-            const header = `${getEmoji("info")} Registered permissions:`;
+            const header = fmt(true)`${configEmoji("info")} Registered permissions:`;
 
             return await Paginator.dumpAll(ctx, {
                 items: allGroups,
                 dumpHeader: header,
-                formatDump: (items, discord = true) => formatGroups(items, 0, discord),
+                formatDump: items => formatGroups(items),
                 filename: "permissions.txt"
             });
         }
@@ -59,10 +61,10 @@ class PermListCommand {
         const initialRes = await getClient().permManager.listGroups({ fetchUsernames: true }, paginationOpts);
 
         if (initialRes === null || initialRes.totalCount === 0) {
-            return `${getEmoji("info")} **No** permissions are registered.`;
+            return fmt(true)`${configEmoji("info")} ${bold("No")} permissions are registered.`;
         }
 
-        const header = `${getEmoji("info")} Registered permissions:`;
+        const header = fmt(true)`${configEmoji("info")} Registered permissions:`;
 
         return await new PageView({
             initialData: {
@@ -79,18 +81,18 @@ class PermListCommand {
 
             render: (items, { page, pageSize }) => {
                 const startIndex = (page - 1) * pageSize,
-                    format = formatGroups(items, startIndex, true);
+                    description = formatGroups(items, startIndex).render(true);
 
-                return ReplyView.withEmbed(header, { description: format });
+                return ReplyView.withEmbed(header, { description });
             },
 
             dumpHeader: header,
-            formatDump: async (items, discord = true) => {
+            formatDump: async () => {
                 const { items: allGroups } = await getClient().permManager.listGroups(
                     { fetchUsernames: true },
                     { all: true }
                 );
-                return formatGroups(allGroups, 0, discord);
+                return formatGroups(allGroups);
             },
             filename: "permissions.txt"
         }).send(ctx, { pageOptions: paginationOpts });

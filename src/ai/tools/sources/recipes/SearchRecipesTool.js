@@ -1,5 +1,3 @@
-import { bold, escapeMarkdown } from "discord.js";
-
 import RecipeTool from "./RecipeTool.js";
 import RecipeWorkerClient from "../../../../sources/RecipeWorkerClient.js";
 
@@ -8,6 +6,8 @@ import PackModes from "../../../../structures/PackModes.js";
 import AIPhases from "../../../../structures/ai/AIPhases.js";
 
 import { getClient } from "../../../../LevertClient.js";
+
+import { fmt, bold, join } from "../../../../structures/text/format.js";
 
 import Util from "../../../../util/Util.js";
 import ArrayUtil from "../../../../util/ArrayUtil.js";
@@ -118,8 +118,8 @@ class SearchRecipesTool extends RecipeTool {
             const choices = Util.single(results) ? Util.first(results).choices : undefined;
 
             if (Array.isArray(choices) && !Util.empty(choices)) {
-                const formatted = choices.map(choice => bold(escapeMarkdown(choice))).join(", ");
-                return { reply: `Which form do you want to look up? ${formatted}.` };
+                const formatted = join(choices.map(bold), ", ");
+                return { reply: fmt(true)`Which form do you want to look up? ${formatted}.` };
             } else if (results.every(result => typeof result.error === "string")) {
                 return { reply: SearchRecipesTool.preLookupUnavailable };
             }

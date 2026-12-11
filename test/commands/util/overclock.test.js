@@ -96,8 +96,8 @@ describe("overclock command", () => {
         const command = getCommand(runtime, "overclock");
 
         const textOut = await executeCommand(command, "32 20s --tape --subtick --text");
-        expect(typeof textOut).toBe("string");
-        expect(textOut).toContain("```lua");
+        const rendered = runtime.client.replyDelivery.renderer.render(textOut);
+        expect(rendered.content).toContain("```lua");
 
         const tickOut = await executeCommand(command, "32 20s --tick --rf");
         expect(tickOut.embeds[0].data.description).toContain("t");

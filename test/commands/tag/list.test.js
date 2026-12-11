@@ -28,12 +28,14 @@ afterEach(async () => {
 
 describe("tag list command", () => {
     test("lists user tags through the real tag manager", async () => {
+        await addTag(runtime, "_literal_", "text", msg.author.id);
         const command = getCommand(runtime, "tag");
         const out = await renderCommandReply(runtime, command, "list", { msg });
 
         expect(out.content).toContain("You have the following tags");
         expect(out.embeds).toHaveLength(1);
         expect(out.embeds[0].description).toContain("alpha");
+        expect(out.embeds[0].description).toContain("\\_literal\\_");
         expect(out.embeds[0].description).not.toContain("secret");
     });
 
@@ -48,6 +50,7 @@ describe("tag list command", () => {
     });
 
     test("dumps all user tags via --all including hidden tags", async () => {
+        await addTag(runtime, "_literal_", "text", msg.author.id);
         const command = getCommand(runtime, "tag");
         const out = await renderCommandReply(runtime, command, "list --all", { msg });
 
@@ -55,5 +58,11 @@ describe("tag list command", () => {
         expect(out.embeds).toHaveLength(1);
         expect(out.embeds[0].description).toContain("alpha");
         expect(out.embeds[0].description).toContain("secret (hidden)");
+        expect(out.embeds[0].description).toContain("\\_literal\\_");
+
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 10 });
+        const exported = await renderCommandReply(runtime, command, "list --all", { msg });
+        expect(exported.files[0].attachment.toString()).toContain("_literal_");
+        expect(exported.files[0].attachment.toString()).not.toContain("\\_literal\\_");
     });
 });

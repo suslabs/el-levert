@@ -1,9 +1,12 @@
 import Handler from "../Handler.js";
 
+import CLICommandContext from "../../structures/command/context/CLICommandContext.js";
+
+import ConsoleLevels from "./ConsoleLevels.js";
+
 import { getClient, getLogger } from "../../LevertClient.js";
 
-import CLICommandContext from "../../structures/command/context/CLICommandContext.js";
-import ConsoleLevels from "./ConsoleLevels.js";
+import FormattedText from "../../structures/text/FormattedText.js";
 
 import Util from "../../util/Util.js";
 
@@ -18,10 +21,12 @@ class CLICommandHandler extends Handler {
     }
 
     reply(level, ...data) {
+        const args = data.map(value => FormattedText.materialize(value, false));
+
         if (ConsoleLevels.has(level)) {
-            console[level](...data);
+            console[level](...args);
         } else {
-            console.log(level, ...data);
+            console.log(FormattedText.materialize(level, false), ...args);
         }
     }
 

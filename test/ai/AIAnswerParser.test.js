@@ -17,21 +17,27 @@ describe("AIAnswerParser", () => {
             "- https://invented.test"
         ].join("\n");
 
-        expect(AIAnswerParser.parse(text, ledger(["tag:steel"]))).toEqual({
+        const { followUps, ...result } = AIAnswerParser.parse(text, ledger(["tag:steel"]));
+
+        expect(result).toEqual({
             answer: "Use the **EBF**.",
-            followUps: ["What coils does it need?"],
             sources: ["tag:steel"]
         });
+        expect(followUps.map(item => [item.question, item.label.render(false)])).toEqual([
+            ["What coils does it need?", "What coils does it need?"]
+        ]);
     });
 
     test("only treats the last marker as the block", () => {
         const text = "Write `[[EXTRAS]]` in a tag.\n[[EXTRAS]]\nFollow-ups:\n- What next?\nSources:";
 
-        expect(AIAnswerParser.parse(text, ledger([]))).toEqual({
+        const { followUps, ...result } = AIAnswerParser.parse(text, ledger([]));
+
+        expect(result).toEqual({
             answer: "Write `[[EXTRAS]]` in a tag.",
-            followUps: ["What next?"],
             sources: []
         });
+        expect(followUps.map(item => item.question)).toEqual(["What next?"]);
     });
 
     test("handles answers without the block", () => {

@@ -1,5 +1,7 @@
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -25,7 +27,7 @@ class ReminderCommand {
     }
 
     handler(ctx) {
-        return `${getEmoji("info")} ${this.getSubcmdHelp(ctx.perm)}`;
+        return fmt(true)`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
     }
 
     checkInterval(interval) {
@@ -69,7 +71,7 @@ class ReminderCommand {
             when = reminder.isRecurring && parsed.date <= Date.now() ? "shortly and then on" : "on",
             suffix = fromReply ? ` ${ReminderCommand.sourceLabels.fromReply}` : "";
 
-        return `${getEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
+        return fmt(true)`${configEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
     }
 }
 

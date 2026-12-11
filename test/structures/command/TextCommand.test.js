@@ -42,7 +42,7 @@ describe("TextCommand", () => {
         expect(parent.getSubcmd("a")).toBe(subcommand);
         expect(parent.getSubcmdList().split("|")).toEqual(["a", "add"]);
         expect(parent.getHelpText()).toContain("Description:");
-        expect(parent.getArgsHelp("name value", true)).toContain("!**tag** `name value`");
+        expect(parent.formatArgsHelp("name value").render(true)).toContain("!**tag** `name value`");
 
         await expect(parent.execute(new TextCommandContext({ argsText: "-help" }))).resolves.toContain("Usage:");
         await expect(parent.execute(new TextCommandContext({ argsText: "add body" }))).resolves.toBe("sub:body");

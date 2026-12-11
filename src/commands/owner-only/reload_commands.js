@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
 class ReloadCommandsCommand {
     static info = {
         name: "reload_commands",
@@ -23,7 +25,9 @@ class ReloadCommandsCommand {
             const { ok, bad, total } = res,
                 s = total === 1 ? "" : "s";
 
-            return `${getEmoji("ok")} Reloaded **${total}** command${s}. **${ok}** successful, **${bad}** failed.`;
+            return fmt(
+                true
+            )`${configEmoji("ok")} Reloaded ${bold(total)} command${s}. ${bold(ok)} successful, ${bold(bad)} failed.`;
         }
     }
 }

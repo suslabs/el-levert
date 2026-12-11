@@ -31,6 +31,15 @@ afterEach(async () => {
 });
 
 describe("CLICommandHandler", () => {
+    test("prints a formatted reply as plain text", async () => {
+        const { bold, fmt } = await import("../../../src/structures/text/format.js");
+        const handler = new CLICommandHandler(true);
+
+        handler.reply("log", fmt`Hello ${bold("_alex_")}.`);
+
+        expect(logSpy).toHaveBeenCalledWith("Hello _alex_.");
+    });
+
     test("routes replies to console methods", () => {
         const handler = new CLICommandHandler(true);
 

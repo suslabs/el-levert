@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -37,7 +37,7 @@ class PermAddCommand {
             u_name = ctx.arg("userName");
 
         if (Util.empty(g_name) || Util.empty(u_name)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         {
@@ -52,7 +52,7 @@ class PermAddCommand {
         const group = await getClient().permManager.fetchGroup(g_name);
 
         if (group === null) {
-            return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -66,9 +66,11 @@ class PermAddCommand {
         const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
-            return `${getEmoji("warn")} User \`${u_name}\` not found.`;
+            return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
         } else if (await getClient().permManager.isInGroup(g_name, find.id)) {
-            return `${getEmoji("warn")} User ${DiscordUtil.formatUser(find.user, null, true)} is already a part of the group **${escapeMarkdown(g_name)}**.`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is already a part of the group ${bold(g_name)}.`;
         }
 
         try {
@@ -83,7 +85,9 @@ class PermAddCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        return `${getEmoji("ok")} Added user ${DiscordUtil.formatUser(find.user, null, true)} to group **${escapeMarkdown(g_name)}**.`;
+        return fmt(
+            true
+        )`${configEmoji("ok")} Added user ${DiscordUtil.formatUser(find.user)} to group ${bold(g_name)}.`;
     }
 }
 

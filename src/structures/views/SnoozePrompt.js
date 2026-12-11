@@ -10,6 +10,8 @@ import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../text/format.js";
+
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -114,7 +116,7 @@ class SnoozePrompt extends InteractiveView {
         const snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
         await this.destroy(true);
 
-        const content = `${getEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
+        const content = fmt`${configEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
         await ctx.reply(content, { ephemeral: true });
 
         return true;

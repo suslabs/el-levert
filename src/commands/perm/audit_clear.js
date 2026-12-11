@@ -1,5 +1,7 @@
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
 
 class PermAuditClearCommand {
@@ -47,7 +49,7 @@ class PermAuditClearCommand {
         }
 
         const s = result.count === 1 ? "" : "s";
-        return `${getEmoji("ok")} Cleared **${result.count}** permission audit revision${s}.`;
+        return fmt(true)`${configEmoji("ok")} Cleared ${bold(result.count)} permission audit revision${s}.`;
     }
 }
 

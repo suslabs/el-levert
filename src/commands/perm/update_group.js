@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -52,7 +52,7 @@ class PermUpdateGroupCommand {
             g_data = ctx.arg("groupData");
 
         if (Util.empty(g_name) || Util.empty(g_data)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         {
@@ -67,7 +67,7 @@ class PermUpdateGroupCommand {
         const group = await getClient().permManager.fetchGroup(g_name);
 
         if (group === null) {
-            return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -139,13 +139,13 @@ class PermUpdateGroupCommand {
 
             switch (err.message) {
                 case "Group already exists":
-                    return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** already exists.`;
+                    return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;
             }
         }
 
-        return `${getEmoji("ok")} Updated group **${escapeMarkdown(g_name)}**.`;
+        return fmt(true)`${configEmoji("ok")} Updated group ${bold(g_name)}.`;
     }
 }
 export default PermUpdateGroupCommand;

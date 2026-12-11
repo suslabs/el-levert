@@ -4,12 +4,15 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji, list } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
-function formatReminders(reminders, startIndex = 0, discord = true) {
-    return reminders.map((reminder, i) => `${startIndex + i + 1}. On ${reminder.format(true, discord)}`).join("\n");
+function formatReminders(reminders, startIndex = 0) {
+    const items = reminders.map(reminder => fmt`On ${reminder.format()}`);
+    return list(items, { ordered: true, start: startIndex + 1 });
 }
 
 class ReminderListCommand {
@@ -38,15 +41,15 @@ class ReminderListCommand {
             );
 
             if (Util.empty(allReminders)) {
-                return `${getEmoji("info")} You have **no** reminders.`;
+                return fmt(true)`${configEmoji("info")} You have ${bold("no")} reminders.`;
             }
 
-            const header = `${getEmoji("info")} Your reminders:`;
+            const header = fmt(true)`${configEmoji("info")} Your reminders:`;
 
             return await Paginator.dumpAll(ctx, {
                 items: allReminders,
                 dumpHeader: header,
-                formatDump: (items, discord = true) => formatReminders(items, 0, discord),
+                formatDump: items => formatReminders(items),
                 filename: "reminders.txt"
             });
         }
@@ -54,10 +57,10 @@ class ReminderListCommand {
         const initialRes = await getClient().reminderManager.list({ user: ctx.msg.author.id }, paginationOpts);
 
         if (initialRes.totalCount === 0) {
-            return `${getEmoji("info")} You have **no** reminders.`;
+            return fmt(true)`${configEmoji("info")} You have ${bold("no")} reminders.`;
         }
 
-        const header = `${getEmoji("info")} Your reminders:`;
+        const header = fmt(true)`${configEmoji("info")} Your reminders:`;
 
         return await new PageView({
             initialData: {
@@ -73,18 +76,18 @@ class ReminderListCommand {
 
             render: (items, { page, pageSize }) => {
                 const startIndex = (page - 1) * pageSize,
-                    format = formatReminders(items, startIndex, true);
+                    description = formatReminders(items, startIndex).render(true);
 
-                return ReplyView.withEmbed(header, { description: format });
+                return ReplyView.withEmbed(header, { description });
             },
 
             dumpHeader: header,
-            formatDump: async (items, discord = true) => {
+            formatDump: async () => {
                 const { items: allReminders } = await getClient().reminderManager.list(
                     { user: ctx.msg.author.id },
                     { all: true }
                 );
-                return formatReminders(allReminders, 0, discord);
+                return formatReminders(allReminders);
             },
             filename: "reminders.txt"
         }).send(ctx, { pageOptions: paginationOpts });

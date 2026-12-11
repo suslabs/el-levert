@@ -29,6 +29,6 @@ describe("tag random command", () => {
         const command = getCommand(runtime, "tag");
         const out = await executeCommand(command, "random roll", { msg });
 
-        expect(out[0]).toBe("dice one");
+        expect(out.data).toBe("dice one");
     });
 });

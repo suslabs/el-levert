@@ -1,8 +1,10 @@
-import { EmbedBuilder, escapeMarkdown } from "discord.js";
+import { EmbedBuilder } from "discord.js";
 
 import Tag from "../../structures/tag/Tag.js";
 
 import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, code, keyValues, paragraphs, timestamp } from "../../structures/text/format.js";
 
 import Util from "../Util.js";
 import DiscordUtil from "../DiscordUtil.js";
@@ -15,14 +17,13 @@ const RevisionAuditUtil = Object.freeze({
 
         const filePrefix = options.filePrefix ?? "revision",
             titlePrefix = options.titlePrefix ?? "Revision",
-            label = escapeMarkdown(options.label ?? ""),
+            label = options.label ?? "",
             useSubjectIndex = options.perSubject ?? false;
 
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-        const actor = await getClient().resolveUserIdentity(revision.actor),
-            formattedActor = DiscordUtil.formatUser(actor, null, true);
+        const actor = await getClient().formatUser(revision.actor);
 
         let version = options.version ?? null;
 
@@ -37,100 +38,84 @@ const RevisionAuditUtil = Object.freeze({
         }
 
         const fields = await Promise.all(
-            Object.entries(diff).map(async ([field, value]) => {
-                const before = await RevisionAuditUtil._formatDiffValue(field, value.before, true, true),
-                    after = await RevisionAuditUtil._formatDiffValue(field, value.after, true, true);
+            Object.entries(diff).map(async ([name, value]) => {
+                const before = await RevisionAuditUtil._formatDiffValue(name, value.before),
+                    after = await RevisionAuditUtil._formatDiffValue(name, value.after);
 
-                return {
-                    name: field,
-                    value: `Before: ${before}\nAfter: ${after}`
-                };
+                return { name, before, after };
             })
         );
 
-        const embed = new EmbedBuilder().setDescription(
-            [
-                `Operation: \`${revision.operation}\``,
-                `Actor: ${formattedActor}`,
-                version !== null ? `Version: \`${version}\`` : null,
-                useSubjectIndex && revision.id !== revNum ? `Global ID: \`#${revision.id}\`` : null,
-                `Created: ${DiscordUtil.formatTimestamp(revision.created, { discord: true })}`,
-                `Changed: ${revision.changed.join(", ")}`
-            ]
-                .filter(Boolean)
-                .join("\n")
-        );
+        const ref = fmt`#${revNum}`,
+            header = fmt(true)`${titlePrefix} ${bold(ref)} for ${bold(label)}:`;
+
+        const entries = [
+            ["Operation", code(revision.operation)],
+            ["Actor", actor],
+            ["Created", timestamp(revision.created)],
+            ["Changed", revision.changed.join(", ")]
+        ];
+
+        if (version !== null) {
+            entries.splice(2, 0, ["Version", code(version)]);
+        }
+
+        if (useSubjectIndex && revision.id !== revNum) {
+            entries.splice(-2, 0, ["Global ID", code("#" + revision.id)]);
+        }
+
+        const summary = keyValues(entries);
+        const description = Util.empty(fields)
+            ? fmt(true)`${summary}\n\nNo tracked fields changed.`
+            : summary.render(true);
+
+        const embed = new EmbedBuilder().setDescription(description);
 
         if (!Util.empty(fields)) {
-            embed.addFields(fields);
-        } else {
-            embed.setDescription(`${embed.data.description}\n\nNo tracked fields changed.`);
+            embed.addFields(
+                fields.map(({ name, before, after }) => ({
+                    name,
+                    value: fmt(true)`Before: ${before}\nAfter: ${after}`
+                }))
+            );
         }
 
         if (DiscordUtil.embedComponentsOverSizeLimit(embed)) {
-            const diffText = await RevisionAuditUtil._formatDiff(diff, true, false);
+            const changes = fields.map(({ name, before, after }) => fmt`${name}:\n- ${before}\n+ ${after}`),
+                detail = Util.empty(changes) ? "No tracked fields changed." : paragraphs(changes);
 
-            const rawActor = DiscordUtil.formatUser(actor);
+            const text = fmt(false)`${titlePrefix} #${revNum} for ${label}\n${summary}\n\n${detail}`,
+                attach = DiscordUtil.getFileAttach(text, `${filePrefix}-${revNum}.txt`);
 
-            const diffLines = [
-                `${titlePrefix} #${revNum} for ${label}`,
-                `Operation: ${revision.operation}`,
-                `Actor: ${rawActor}`,
-                version !== null ? `Version: ${version}` : null,
-                useSubjectIndex && revision.id !== revNum ? `Global ID: #${revision.id}` : null,
-                `Created: ${DiscordUtil.formatTimestamp(revision.created, { discord: false })}`,
-                `Changed: ${revision.changed.join(", ")}`,
-                "",
-                diffText
-            ].filter(Boolean);
-
-            const attach = DiscordUtil.getFileAttach(diffLines.join("\n"), `${filePrefix}-${revNum}.txt`);
-
-            return {
-                content: `${titlePrefix} **#${revNum}** for **${label}**:`,
-                ...attach
-            };
+            return { content: header, ...attach };
         }
 
-        return {
-            content: `${titlePrefix} **#${revNum}** for **${label}**:`,
-            embeds: [embed]
-        };
+        return { content: header, embeds: [embed] };
     },
 
     formatRevisionList: async (revisions, getLabel, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
-        const useSubjectIndex = options.perSubject ?? false,
-            isDiscord = options.discord ?? true;
+        const useSubjectIndex = options.perSubject ?? false;
 
         const formattedRevisions = await Promise.all(
             revisions.map(async revision => {
-                const rawLabel = getLabel(revision),
-                    label = isDiscord ? escapeMarkdown(rawLabel) : rawLabel;
+                const label = getLabel(revision),
+                    revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-                const revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
-
-                const actor = await getClient().formatUser(revision.actor, isDiscord),
-                    date = DiscordUtil.formatTimestamp(revision.created, { discord: isDiscord });
-
-                const op = isDiscord ? `**${revision.operation}**` : revision.operation;
-
-                return `#${revNum} ${op} ${label} - ${actor} - ${date}\nChanged: ${revision.changed.join(", ")}`;
+                const actor = await getClient().formatUser(revision.actor);
+                return fmt`#${revNum} ${bold(revision.operation)} ${label} - ${actor} - ${timestamp(revision.created)}\nChanged: ${revision.changed.join(", ")}`;
             })
         );
 
-        return formattedRevisions.join("\n\n");
+        return paragraphs(formattedRevisions);
     },
 
     createListEmbed: async (revisions, page, getLabel, options) => {
-        const description = await RevisionAuditUtil.formatRevisionList(revisions, getLabel, {
-            ...options,
-            discord: true
-        });
+        const description = await RevisionAuditUtil.formatRevisionList(revisions, getLabel, options);
 
         return {
-            description,
+            description: description.render(true),
             footer: { text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` }
         };
     },
@@ -158,7 +143,7 @@ const RevisionAuditUtil = Object.freeze({
         };
     },
 
-    _formatDiffValue: async (field, value, full = false, discord = false) => {
+    _formatDiffValue: async (field, value) => {
         if (value === null) {
             return "<missing>";
         } else if (typeof value === "undefined") {
@@ -170,39 +155,12 @@ const RevisionAuditUtil = Object.freeze({
                 return Tag.formatType(value);
             case "owner":
             case "user":
-                return await getClient().formatUser(value, discord);
+                return await getClient().formatUser(value);
             case "bin":
-                return `[binary data: ${Util.getByteLength(value)} bytes]`;
+                return fmt`[binary data: ${Util.getByteLength(value)} bytes]`;
             default:
-                if (typeof value === "string") {
-                    return full
-                        ? value
-                        : Util.trimString(value, 300, 5, {
-                              showDiff: true
-                          });
-                }
-
-                return JSON.stringify(value);
+                return typeof value === "string" ? value : JSON.stringify(value);
         }
-    },
-
-    _formatDiff: async (diff, full = false, discord = false) => {
-        const entries = Object.entries(diff);
-
-        if (Util.empty(entries)) {
-            return "No tracked fields changed.";
-        }
-
-        const lines = await Promise.all(
-            entries.map(async ([field, value]) => {
-                const before = await RevisionAuditUtil._formatDiffValue(field, value.before, full, discord),
-                    after = await RevisionAuditUtil._formatDiffValue(field, value.after, full, discord);
-
-                return `${field}:\n- ${before}\n+ ${after}`;
-            })
-        );
-
-        return lines.join("\n\n");
     },
 
     _parseClearScope: (ctx, subjectText) => {

@@ -239,6 +239,22 @@ git reset --soft origin/main
 - [ ] Add support for other databases
 - [ ] Add caching
 
+# Formatting command replies
+
+Use the text formatter in `src/structures/text/format.js` for bot-authored presentation. Ordinary substitutions are literal. Use helpers for intentional formatting.
+
+```js
+import { fmt, bold, number } from "../../structures/text/format.js";
+
+return fmt`Tag ${bold(tag.name)} has ${number(count)} uses.`;
+```
+
+Keep values composed until the output boundary. Discord replies accept formatted values in message content and raw embed text fields. Use `text.render(true)` for a Discord builder that requires a string, `text.render(true, limit)` for bounded Discord text, and `text.render(false)` for a plain label or export. Use `fmt(mode)` when the caller already knows which string it needs. Tables, nested lists, timestamps, code, and links use the same composition API.
+
+Keep stored data and attachment bytes in their original representation. Use `rich(mode, markup, fallback)` when combining preformatted source material with bot-authored text. The producer supplies the target format and portable representation explicitly.
+
+Use `configEmoji("info")` for a configured reply icon. Declare new operations in `TextOperations.js` with documented normalizer arguments and a synchronous portable emitter. Run `node scripts/generate-text-exports.js` to update the named imports and argument hints. Use `--check` to verify the generated file and its types. To add an output format, declare its class in `TextFormats.js` and provide its native overrides. A derived `TextFormatter` can combine the shipped declarations with its own operation and format maps. Render shared fragments in a derived catalogue using the same operation declarations.
+
 # Commands
 
 All Discord commands use the bot's text-command prefix. By default that prefix is `%`.

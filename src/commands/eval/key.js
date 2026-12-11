@@ -1,6 +1,6 @@
-import { codeBlock } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { codeBlock } from "../../structures/text/format.js";
 
 class EvalKeyCommand {
     static info = {
@@ -13,7 +13,9 @@ class EvalKeyCommand {
     handler() {
         const key = getClient().tagVM.httpPublicKey;
 
-        return key === null ? `${getEmoji("info")} VM HTTP request signing is disabled.` : codeBlock("pem", key.trim());
+        return key === null
+            ? `${getEmoji("info")} VM HTTP request signing is disabled.`
+            : codeBlock(key.trim(), "pem").render(true);
     }
 }
 

@@ -9,61 +9,47 @@ import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, code, configEmoji, list, number } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 
 const isUses = type => type === "uses" || type === "usage";
 
-function formatLeaderboard(leaderboard, type, startIndex = 0, discord = true) {
-    return leaderboard
-        .map((entry, i) => {
-            const index = `${startIndex + i + 1}. `;
+function formatLeaderboard(leaderboard, type, startIndex = 0) {
+    const rows = leaderboard.map(entry => {
+        const name = isUses(type) ? entry.name + (entry.exists ? "" : "*") : entry.user.username;
 
-            const name = isUses(type) ? `${entry.name}${entry.exists ? "" : "*"}` : entry.user.username;
+        let value;
 
-            const label = discord ? `\`${name}\`: ` : `${name}: `;
-
-            let value;
-
-            switch (type) {
-                case "count": {
-                    const countNum = Util.formatNumber(entry.count),
-                        s = entry.count === 1 ? "" : "s";
-
-                    value = (discord ? `**${countNum}**` : countNum) + ` tag${s}`;
-                    break;
-                }
-                case "size": {
-                    const quotaNum = Util.formatNumber(entry.quota, 2);
-
-                    value = (discord ? `**${quotaNum}**` : quotaNum) + " kb";
-                    break;
-                }
-                case "uses":
-                case "usage": {
-                    const useNum = Util.formatNumber(entry.count),
-                        s = entry.count === 1 ? "" : "s";
-
-                    value = (discord ? `**${useNum}**` : useNum) + ` use${s}`;
-                    break;
-                }
+        switch (type) {
+            case "size":
+                value = fmt`${bold(number(entry.quota, 2))} kb`;
+                break;
+            case "count": {
+                const unit = entry.count === 1 ? "tag" : "tags";
+                value = fmt`${bold(number(entry.count))} ${unit}`;
+                break;
             }
+            default: {
+                const unit = entry.count === 1 ? "use" : "uses";
+                value = fmt`${bold(number(entry.count))} ${unit}`;
+                break;
+            }
+        }
 
-            return `${index}${label}${value}`;
-        })
-        .join("\n");
+        return fmt`${code(name)}: ${value}`;
+    });
+
+    return list(rows, { ordered: true, start: startIndex + 1 });
 }
 
-function formatUserTags(tags, startIndex = 0, discord = true) {
-    return tags
-        .map((tag, i) => {
-            const index = `${startIndex + i + 1}. `,
-                name = discord ? `\`${tag.name}\`: ` : `${tag.name}: `,
-                useNum = Util.formatNumber(tag.uses),
-                s = tag.uses === 1 ? "" : "s";
+function formatUserTags(tags, startIndex = 0) {
+    const rows = tags.map(tag => {
+        const unit = tag.uses === 1 ? "use" : "uses";
+        return fmt`${code(tag.name)}: ${bold(number(tag.uses))} ${unit}`;
+    });
 
-            return `${index}${name}${discord ? `**${useNum}**` : useNum} use${s}`;
-        })
-        .join("\n");
+    return list(rows, { ordered: true, start: startIndex + 1 });
 }
 
 class TagLeaderboardCommand {
@@ -157,8 +143,11 @@ class TagLeaderboardCommand {
             }
 
             const isSelf = user === ctx.msg.author || user.id === ctx.msg.author.id,
-                userLabel = isSelf ? "Your" : `User \`${user.username}\`'s`,
-                userSubject = isSelf ? "You have" : `User \`${user.username}\` has`;
+                userLabel = isSelf ? "Your" : fmt`User ${code(user.username)}'s`,
+                userSubject = isSelf ? "You have" : fmt`User ${code(user.username)} has`;
+
+            const empty = (usage = false) =>
+                fmt(true)`${configEmoji("info")} ${userSubject} ${bold("no")} tags${usage ? " with usage" : ""}.`;
 
             if (showUsage) {
                 const paginationOpts = Paginator.getOptions(ctx, {
@@ -167,23 +156,23 @@ class TagLeaderboardCommand {
                 });
 
                 const filter = { user: user.id, onlyUsed: true },
-                    header = `${getEmoji("info")} ${userLabel} tag usage:`;
+                    header = fmt(true)`${configEmoji("info")} ${userLabel} tag usage:`;
 
                 if (paginationOpts.all) {
                     const stats = await getClient().tagManager.userLeaderboard(filter, { all: true });
 
                     if (stats === null) {
-                        return `${getEmoji("info")} ${userSubject} **no** tags.`;
+                        return empty();
                     }
 
                     if (Util.empty(stats.items)) {
-                        return `${getEmoji("info")} ${userSubject} **no** tags with usage.`;
+                        return empty(true);
                     }
 
                     return await Paginator.dumpAll(ctx, {
                         items: stats.items,
                         dumpHeader: header,
-                        formatDump: (items, discord = true) => formatUserTags(items, 0, discord),
+                        formatDump: items => formatUserTags(items),
                         filename: `usage_${user.username}.txt`
                     });
                 }
@@ -191,11 +180,11 @@ class TagLeaderboardCommand {
                 const initialRes = await getClient().tagManager.userLeaderboard(filter, paginationOpts);
 
                 if (initialRes === null) {
-                    return `${getEmoji("info")} ${userSubject} **no** tags.`;
+                    return empty();
                 }
 
                 if (initialRes.totalCount === 0) {
-                    return `${getEmoji("info")} ${userSubject} **no** tags with usage.`;
+                    return empty(true);
                 }
 
                 return await new PageView({
@@ -214,15 +203,15 @@ class TagLeaderboardCommand {
 
                     render: (items, { page, pageSize }) => {
                         const startIndex = (page - 1) * pageSize,
-                            desc = formatUserTags(items, startIndex, true);
+                            desc = formatUserTags(items, startIndex).render(true);
 
                         return ReplyView.withEmbed(header, { description: desc });
                     },
 
                     dumpHeader: header,
-                    formatDump: async (items, discord = true) => {
+                    formatDump: async () => {
                         const allStats = await getClient().tagManager.userLeaderboard(filter, { all: true });
-                        return formatUserTags(allStats.items, 0, discord);
+                        return formatUserTags(allStats.items);
                     },
                     filename: `usage_${user.username}.txt`
                 }).send(ctx, { pageOptions: paginationOpts });
@@ -231,14 +220,18 @@ class TagLeaderboardCommand {
             const stats = await getClient().tagManager.userLeaderboard({ user: user.id }, { limit: 0 });
 
             if (stats === null) {
-                return `${getEmoji("info")} ${userSubject} **no** tags.`;
+                return empty();
             }
 
-            const countNum = Util.formatNumber(stats.count),
-                quotaNum = Util.formatNumber(stats.quota, 2),
-                s = stats.count === 1 ? "" : "s";
+            const unit = stats.count === 1 ? "tag" : "tags",
+                quota = fmt`${number(stats.quota, 2)} kb`;
 
-            return `${getEmoji("info")} ${userLabel} leaderboard positions:\n- Count: **#${stats.countPos}** (**${countNum}** tag${s})\n- Size: **#${stats.sizePos}** (**${quotaNum} kb**)`;
+            const positions = list([
+                fmt`Count: ${bold("#" + stats.countPos)} (${bold(number(stats.count))} ${unit})`,
+                fmt`Size: ${bold("#" + stats.sizePos)} (${bold(quota)})`
+            ]);
+
+            return fmt(true)`${configEmoji("info")} ${userLabel} leaderboard positions:\n${positions}`;
         }
 
         const paginationOpts = Paginator.getOptions(ctx, {
@@ -261,13 +254,13 @@ class TagLeaderboardCommand {
         const pageSize = customLimit ?? paginationOpts.limit;
 
         const emptyDesc = isUses(l_type) ? "with usage" : "registered",
-            emptyMsg = `${getEmoji("info")} There are **no** tags ${emptyDesc}.`;
+            emptyMsg = fmt(true)`${configEmoji("info")} There are ${bold("no")} tags ${emptyDesc}.`;
 
         const filter = { type: l_type, resolveUsers: false },
             header = `${getEmoji("info")} Tag ${l_type} leaderboard:`,
-            dumpLeaderboard = async (dumpItems, discord = true) => {
+            dumpLeaderboard = async dumpItems => {
                 await getClient().tagManager.resolveLeaderboardUsers(dumpItems, l_type);
-                return formatLeaderboard(dumpItems, l_type, 0, discord);
+                return formatLeaderboard(dumpItems, l_type);
             };
 
         if (paginationOpts.all) {
@@ -309,15 +302,15 @@ class TagLeaderboardCommand {
                 await getClient().tagManager.resolveLeaderboardUsers(items, l_type);
 
                 const startIndex = (page - 1) * pageSize,
-                    desc = formatLeaderboard(items, l_type, startIndex, true);
+                    desc = formatLeaderboard(items, l_type, startIndex).render(true);
 
                 return ReplyView.withEmbed(header, { description: desc });
             },
 
             dumpHeader: header,
-            formatDump: async (items, discord = true) => {
+            formatDump: async () => {
                 const { items: allItems } = await getClient().tagManager.leaderboard(filter, { all: true });
-                return await dumpLeaderboard(allItems, discord);
+                return await dumpLeaderboard(allItems);
             },
             filename: `leaderboard_${l_type}.txt`
         }).send(ctx);

@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 class VersionCommand {
     static info = {
@@ -8,7 +10,7 @@ class VersionCommand {
     };
 
     handler() {
-        return `${getEmoji("info")} Current bot version: **${getClient().version}**`;
+        return fmt(true)`${configEmoji("info")} Current bot version: ${bold(getClient().version)}`;
     }
 }
 

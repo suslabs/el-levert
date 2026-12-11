@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 class TagRevertCommand {
     static info = {
@@ -64,17 +64,21 @@ class TagRevertCommand {
             });
 
             if (restored === null) {
-                return `${getEmoji("ok")} Reverted tag **${escapeMarkdown(t_name)}** by deleting it.`;
+                return fmt(true)`${configEmoji("ok")} Reverted tag ${bold(t_name)} by deleting it.`;
             } else if (restored._currentTag != null && restored._currentTag.name !== restored.name) {
-                return `${getEmoji("ok")} Reverted tag **${escapeMarkdown(restored._currentTag.name)}** to **${escapeMarkdown(restored.name)}**.`;
+                return fmt(
+                    true
+                )`${configEmoji("ok")} Reverted tag ${bold(restored._currentTag.name)} to ${bold(restored.name)}.`;
             } else if (restored.name !== t_name) {
-                return `${getEmoji("ok")} Reverted tag **${escapeMarkdown(t_name)}** to **${escapeMarkdown(restored.name)}**.`;
+                return fmt(true)`${configEmoji("ok")} Reverted tag ${bold(t_name)} to ${bold(restored.name)}.`;
             }
 
             const restoredRev = restored._previousRevision ?? restored._targetRevision,
                 revNum = restoredRev.subjectIndex ?? revisionId;
 
-            return `${getEmoji("ok")} Reverted tag **${escapeMarkdown(restored.name)}** to revision **#${revNum}**.`;
+            return fmt(
+                true
+            )`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revNum)}.`;
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;

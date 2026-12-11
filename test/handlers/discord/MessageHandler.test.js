@@ -1,6 +1,7 @@
 import { RESTJSONErrorCodes } from "discord.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import Util from "../../../src/util/Util.js";
 import DiscordUtil from "../../../src/util/DiscordUtil.js";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
@@ -64,6 +65,59 @@ afterEach(async () => {
 });
 
 describe("MessageHandler", () => {
+    test("renders structured text and keeps attachment buffers by reference", async () => {
+        const { fmt, bold, userMention } = await import("../../../src/structures/text/format.js");
+        const { renderer } = runtime.client.replyDelivery;
+        const options = { limitType: MessageLimitTypes.none };
+
+        const id = "123456789012345678";
+        const name = "tag_*";
+        const content = fmt`${bold(name)} for ${userMention(id)} (literal: ${"<@" + id + ">"})`;
+        const attachment = Buffer.alloc(2 * Util.dataBytes.megabyte);
+        const file = { attachment, name: "large.bin" };
+        const rendered = renderer.render({ content, files: [file], pings: [id] }, options);
+
+        expect(renderer.render(content, options).content).toBe(rendered.content);
+        expect(rendered.content).toBe(`**tag\\_\\*** for <@${id}> (literal: \\<@${id}\\>)`);
+        expect(rendered.allowedMentions.users).toEqual([id]);
+        expect(rendered.files[0].attachment).toBe(attachment);
+    });
+
+    test("preserves formatted indentation and materializes embed fields in their output modes", async () => {
+        const { bold, indent } = await import("../../../src/structures/text/format.js");
+        const { renderer } = runtime.client.replyDelivery;
+        const description = bold("_item_");
+        const payload = {
+            content: indent("indented"),
+            embeds: [{ description, footer: { text: description } }]
+        };
+
+        const rendered = renderer.render(payload, { limitType: MessageLimitTypes.none });
+        expect(rendered.content).toBe("    indented");
+        expect(rendered.embeds[0].description).toBe("**\\_item\\_**");
+        expect(rendered.embeds[0].footer.text).toBe("_item_");
+        expect(payload.embeds[0].description).toBe(description);
+    });
+
+    test("counts escaped text against the reply character limit", async () => {
+        const { fmt } = await import("../../../src/structures/text/format.js");
+        const renderer = getRenderer();
+        renderer.setLimits({ outCharLimit: 5 });
+
+        const options = { limitType: MessageLimitTypes.error };
+
+        expect(renderer.render(fmt`a_b`, options).content).toBe("a\\_b");
+        expect(renderer.render(fmt`a_b_c`, options).content).toContain("Content is too long. (7 / 5)");
+    });
+
+    test("exports the original fragment as plain text on message overflow", async () => {
+        const { bold } = await import("../../../src/structures/text/format.js");
+        const renderer = getRenderer();
+
+        const rendered = renderer.render(bold("_item_"));
+        expect(rendered.files[0].attachment.toString()).toBe("_item_");
+    });
+
     test("applies explicit user pings without enabling other mentions", () => {
         const renderer = getRenderer();
 
@@ -728,12 +782,14 @@ describe("MessageHandler", () => {
     });
 
     test("returns actual interaction messages and sends a batch in order after deferral", async () => {
+        const { fmt, bold } = await import("../../../src/structures/text/format.js");
         const delivery = runtime.client.replyDelivery;
         const interaction = createDiscordInteraction("page:next:batch");
         await interaction.deferReply({ ephemeral: true });
 
-        const messages = await delivery.replyToInteraction(interaction, ["one", "two"], { ephemeral: true });
-        expect(messages.map(msg => msg.content)).toEqual(["one", "two"]);
+        const first = fmt`${bold("one_")}`;
+        const messages = await delivery.replyToInteraction(interaction, [first, "two"], { ephemeral: true });
+        expect(messages.map(msg => msg.content)).toEqual(["**one\\_**", "two"]);
         expect(interaction.calls.map(([type]) => type)).toEqual(["deferReply", "editReply", "followUp"]);
         expect(interaction.calls[2][1].ephemeral).toBe(true);
         await expect(delivery.updateInteraction(interaction, ["a", "b"])).rejects.toThrow("accepts one message");

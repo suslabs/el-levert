@@ -1,13 +1,14 @@
-import { escapeMarkdown } from "discord.js";
-
-import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
+import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
+
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
@@ -116,7 +117,7 @@ class PermAuditCommand {
 
     async handler(ctx) {
         if (Util.empty(ctx.argsText)) {
-            return `${getEmoji("info")} ${this.getArgsHelp("[subject] [revision_id] [--options]")}`;
+            return this.formatUsageReply("[subject] [revision_id] [--options]");
         }
 
         let subject = ctx.arg("subject");
@@ -125,7 +126,7 @@ class PermAuditCommand {
             const detailId = RevisionAuditUtil.parseRevisionId(ctx.arg("scopeArgs"));
 
             if (detailId === null) {
-                return `${getEmoji("warn")} Invalid revision ID: \`${ctx.arg("scopeArgs")}\`.`;
+                return fmt(true)`${configEmoji("warn")} Invalid revision ID: ${code(ctx.arg("scopeArgs"))}.`;
             }
 
             return await getDetail(detailId);
@@ -170,22 +171,23 @@ class PermAuditCommand {
         });
 
         const isPerSubject = Util.nonemptyString(subject),
-            scopeLabel = isPerSubject ? ` for **${escapeMarkdown(subject)}**` : "";
+            scopeLabel = isPerSubject ? fmt` for ${bold(subject)}` : "";
+
+        const dumpHeader = fmt(true)`${configEmoji("info")} Permission audit${scopeLabel}:`;
 
         if (paginationOpts.all) {
             const { items: allRevisions } = await getClient().permManager.audit(filterOpts, { all: true });
 
             if (Util.empty(allRevisions)) {
-                return `${getEmoji("info")} Found **no** permission revisions.`;
+                return fmt(true)`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
             }
 
             return await Paginator.dumpAll(ctx, {
                 items: allRevisions,
-                dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
-                formatDump: (items, discord = true) =>
+                dumpHeader,
+                formatDump: items =>
                     RevisionAuditUtil.formatRevisionList(items, getLabel, {
-                        perSubject: isPerSubject,
-                        discord
+                        perSubject: isPerSubject
                     }),
                 filename: "permission_audit.txt"
             });
@@ -194,7 +196,7 @@ class PermAuditCommand {
         const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
 
         if (initialRes.totalCount === 0) {
-            return `${getEmoji("info")} Found **no** permission revisions.`;
+            return fmt(true)`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
         }
 
         return await new PageView({
@@ -211,7 +213,7 @@ class PermAuditCommand {
             },
 
             render: async (items, { page }) => {
-                const header = `${getEmoji("info")} Permission audit page **${page}**${scopeLabel}:`;
+                const header = fmt(true)`${configEmoji("info")} Permission audit page ${bold(page)}${scopeLabel}:`;
 
                 const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
                     perSubject: isPerSubject
@@ -220,12 +222,11 @@ class PermAuditCommand {
                 return ReplyView.withEmbed(header, embed);
             },
 
-            dumpHeader: `${getEmoji("info")} Permission audit${scopeLabel}:`,
-            formatDump: async (items, discord = true) => {
+            dumpHeader,
+            formatDump: async () => {
                 const { items: allRevisions } = await getClient().permManager.audit(filterOpts, { all: true });
                 return RevisionAuditUtil.formatRevisionList(allRevisions, getLabel, {
-                    perSubject: isPerSubject,
-                    discord
+                    perSubject: isPerSubject
                 });
             },
             filename: "permission_audit.txt"

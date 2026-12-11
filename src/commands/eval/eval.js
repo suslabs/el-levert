@@ -3,6 +3,8 @@ import ReplyResult from "../../structures/command/ReplyResult.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -21,7 +23,7 @@ const altLangNames = {
 };
 
 function formatPathError(err) {
-    return `${getEmoji(err.level)} ${err.message}.`;
+    return fmt(true)`${configEmoji(err.level)} ${err.message}.`;
 }
 
 class EvalCommand {
@@ -79,7 +81,7 @@ class EvalCommand {
             if (err.name === "TagError") {
                 return {
                     body: null,
-                    err: `${getEmoji("warn")} ${err.message}.`
+                    err: fmt(true)`${configEmoji("warn")} ${err.message}.`
                 };
             } else {
                 return {
@@ -151,14 +153,14 @@ class EvalCommand {
             try {
                 parsedJson = JSON.parse(err.message);
             } catch (parseErr) {
-                return `${getEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
+                return fmt(true)`${configEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
             }
 
             const format = Object.values(parsedJson)
                 .map(errorEntry => ArrayUtil.guaranteeArray(errorEntry).map(Util.capitalize).join(", "))
                 .join("\n");
 
-            return `${getEmoji("error")} ${format}.`;
+            return fmt(true)`${configEmoji("error")} ${format}.`;
         }
 
         switch (resCode) {

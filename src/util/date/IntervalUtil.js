@@ -1,5 +1,7 @@
 import ChronoDuration from "./ChronoDuration.js";
 
+import { fmt, bold, date, duration } from "../../structures/text/format.js";
+
 import Util from "../Util.js";
 
 const IntervalUtil = Object.freeze({
@@ -184,6 +186,13 @@ const IntervalUtil = Object.freeze({
             /^1 (millisecond|second|minute|hour|day|week|month|year)$/,
             "$1"
         );
+    },
+
+    formatUptime: (uptime, startedAt) => {
+        const elapsed = duration(uptime, { largestN: 3 }),
+            start = date(startedAt);
+
+        return fmt`The bot has been running for ${bold(elapsed)}. (since ${bold(start)})`;
     }
 });
 

@@ -1,8 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
 
-import Util from "../../util/Util.js";
+import { fmt, bold, configEmoji, number } from "../../structures/text/format.js";
 
 class TagUsesCommand {
     static info = {
@@ -49,14 +47,14 @@ class TagUsesCommand {
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         const uses = await tag.getUsage(),
-            useNum = Util.formatNumber(uses),
+            useNum = number(uses),
             s = uses === 1 ? "" : "s";
 
-        return `${getEmoji("info")} Tag **${escapeMarkdown(tag.name)}** has been used **${useNum}** time${s}.`;
+        return fmt(true)`${configEmoji("info")} Tag ${bold(tag.name)} has been used ${bold(useNum)} time${s}.`;
     }
 }
 

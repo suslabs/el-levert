@@ -1,10 +1,11 @@
-import { bold } from "discord.js";
-
 import Handler from "../Handler.js";
 import ReplyTracker from "./tracker/ReplyTracker.js";
 import UserTracker from "./tracker/UserTracker.js";
+import RateLimiter from "../../util/misc/RateLimiter.js";
 
 import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
@@ -12,7 +13,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
-import RateLimiter from "../../util/misc/RateLimiter.js";
 
 function hasReplies(replies) {
     return Array.isArray(replies) ? !Util.empty(replies) : replies != null;
@@ -77,8 +77,9 @@ class MessageHandler extends Handler {
         const waitMs = this.rateLimiter.getTimeToReset(msg.author.id),
             waitStr = Util.shortDuration(waitMs);
 
-        const waitBold = bold(waitStr),
-            warning = `${getEmoji("clock")} You are sending commands too fast. Please slow down! (${waitBold})`;
+        const warning = fmt(
+            true
+        )`${configEmoji("clock")} You are sending commands too fast. Please slow down! (${bold(waitStr)})`;
 
         await this.reply(msg, warning);
         return true;

@@ -306,35 +306,37 @@ describe("DiscordUtil", () => {
         expect(msg.channel.name).toBe("general");
     });
 
+    test("escapes literal names when composing Discord users", () => {
+        expect(DiscordUtil.formatUser("_name_", "12345").render(true)).toBe("\\_name\\_ (`12345`)");
+    });
+
     test("formats users across diverse inputs, formats, and options", () => {
-        expect(DiscordUtil.formatUser("alex", "12345", true)).toBe("alex (`12345`)");
-        expect(DiscordUtil.formatUser("alex", "12345", false)).toBe("alex (12345)");
-        expect(DiscordUtil.formatUser({ id: "12345", username: "alex" }, null, true)).toBe("alex (`12345`)");
-        expect(DiscordUtil.formatUser("12345", null, true)).toBe("`12345`");
-        expect(DiscordUtil.formatUser("12345", null, false)).toBe("12345");
-        expect(DiscordUtil.formatUser("0")).toBe("invalid");
-        expect(DiscordUtil.formatUser(null)).toBe("invalid");
-        expect(DiscordUtil.formatUser("alex", "12345", true, { possessive: true })).toBe("alex's (`12345`)");
-        expect(DiscordUtil.formatUser("12345", null, true, { possessive: true })).toBe("`12345`'s");
-        expect(
-            DiscordUtil.formatUser({ user: { id: "12345", username: "alex" }, nickname: "ally" }, null, true, {
-                format: "owner"
-            })
-        ).toBe("`alex` (also known as **ally**)");
-        expect(DiscordUtil.formatUser({ id: "12345", username: "alex" }, null, true, { format: "owner" })).toBe(
-            "`alex`"
+        const name = DiscordUtil.formatUser("alex", "12345");
+        expect(name.render(true)).toBe("alex (`12345`)");
+        expect(name.render(false)).toBe("alex (12345)");
+        expect(DiscordUtil.formatUser({ id: "12345", username: "alex" }).render(true)).toBe("alex (`12345`)");
+
+        const id = DiscordUtil.formatUser("12345");
+        expect(id.render(true)).toBe("`12345`");
+        expect(id.render(false)).toBe("12345");
+        expect(DiscordUtil.formatUser("0").render(false)).toBe("invalid");
+        expect(DiscordUtil.formatUser(null).render(false)).toBe("invalid");
+
+        const possessive = { possessive: true };
+        expect(DiscordUtil.formatUser("alex", "12345", possessive).render(true)).toBe("alex's (`12345`)");
+        expect(DiscordUtil.formatUser("12345", null, possessive).render(true)).toBe("`12345`'s");
+
+        const owner = { format: "owner" };
+        const nickname = DiscordUtil.formatUser(
+            { user: { id: "12345", username: "alex" }, nickname: "ally" },
+            null,
+            owner
         );
-        expect(
-            DiscordUtil.formatUser({ id: "12345", username: "alex", nickname: "ally" }, null, false, {
-                format: "owner"
-            })
-        ).toBe("alex (also known as ally)");
-        expect(DiscordUtil.formatUser("12345", null, true, { format: "owner" })).toBe("`12345`");
-        expect(DiscordUtil.formatUser("alex", "12345", true, { format: "default" })).toBe("alex (`12345`)");
-        expect(() => DiscordUtil.formatUser("alex", "12345", true, { format: "invalid" })).toThrow(
-            "Invalid user format: invalid"
-        );
-        expect(() => DiscordUtil.formatUser("alex", "12345", true, { format: "invalid" })).toThrow(UtilError);
+        expect(nickname.render(true)).toBe("`alex` (also known as **ally**)");
+        expect(nickname.render(false)).toBe("alex (also known as ally)");
+        expect(DiscordUtil.formatUser({ id: "12345", username: "alex" }, null, owner).render(true)).toBe("`alex`");
+        expect(DiscordUtil.formatUser("12345", null, owner).render(true)).toBe("`12345`");
+        expect(() => DiscordUtil.formatUser("alex", "12345", { format: "invalid" })).toThrow(UtilError);
     });
 
     test("formats error embed and overflows to file attachment when exceeding char limit", () => {

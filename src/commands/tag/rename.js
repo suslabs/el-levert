@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -69,7 +69,7 @@ class TagRenameCommand {
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         {
@@ -100,16 +100,17 @@ class TagRenameCommand {
                 case "Tag already exists": {
                     const existingTag = err.ref,
                         owner = await existingTag.getOwner(),
-                        ownerText = owner === "not found" ? " tag owner not found." : ` and is owned by \`${owner}\`.`;
+                        ownerText =
+                            owner === "not found" ? " tag owner not found." : fmt` and is owned by ${code(owner)}.`;
 
-                    return `${getEmoji("warn")} Tag **${escapeMarkdown(existingTag.name)}** already exists,${ownerText}`;
+                    return fmt(true)`${configEmoji("warn")} Tag ${bold(existingTag.name)} already exists,${ownerText}`;
                 }
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;
             }
         }
 
-        return `${getEmoji("ok")} Renamed tag **${escapeMarkdown(t_name)}** to **${escapeMarkdown(n_name)}**.`;
+        return fmt(true)`${configEmoji("ok")} Renamed tag ${bold(t_name)} to ${bold(n_name)}.`;
     }
 }
 

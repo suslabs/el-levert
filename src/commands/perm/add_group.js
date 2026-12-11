@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -42,7 +42,7 @@ class PermAddGroupCommand {
             level = ctx.arg("level");
 
         if (Util.empty(g_name) || Util.empty(levelText)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         {
@@ -89,13 +89,13 @@ class PermAddGroupCommand {
 
             switch (err.message) {
                 case "Group already exists":
-                    return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** already exists.`;
+                    return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;
             }
         }
 
-        return `${getEmoji("ok")} Added group **${escapeMarkdown(g_name)}** with level **${level}**.`;
+        return fmt(true)`${configEmoji("ok")} Added group ${bold(g_name)} with level ${bold(level)}.`;
     }
 }
 

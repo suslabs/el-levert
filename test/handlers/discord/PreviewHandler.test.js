@@ -63,7 +63,7 @@ describe("PreviewHandler", () => {
         );
 
         const embed = await handler.generatePreview(msg, msg.content);
-        expect(embed.data.description).toContain(`[[Attachment (data.bin)]](${url})`);
+        expect(embed.data.description).toContain(`[\\[Attachment (data.bin)\\]](${url})`);
         expect(embed.data.image).toBeUndefined();
     });
 

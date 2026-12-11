@@ -1,15 +1,15 @@
-import { inlineCode } from "discord.js";
-
 import BaseCommandManager from "./BaseCommandManager.js";
+import CommandParser from "../../parsers/command/CommandParser.js";
 
 import TextCommand from "../../structures/command/TextCommand.js";
-import CommandParser from "../../parsers/command/CommandParser.js";
+
+import categoryNames from "./categoryNames.json" assert { type: "json" };
+
+import { fmt, code, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
-
-import categoryNames from "./categoryNames.json" assert { type: "json" };
 
 class TextCommandManager extends BaseCommandManager {
     static commandClass = TextCommand;
@@ -119,9 +119,7 @@ class TextCommandManager extends BaseCommandManager {
                     ? Util.capitalize(foundName)
                     : Util.capitalize(CaseUtil.toWords(name));
 
-            headers[i++] = this._isInvalidCategory(name)
-                ? ""
-                : `${num++}${discord ? "\\" : ""}. ${formattedName} commands:`;
+            headers[i++] = this._isInvalidCategory(name) ? "" : fmt(discord)`${num++}. ${formattedName} commands:`;
         }
 
         return headers;
@@ -141,11 +139,13 @@ class TextCommandManager extends BaseCommandManager {
         let i = 0;
 
         for (const [name, cmds] of categoryEntries) {
-            const cmdNames = cmds.map(cmd => cmd.getName()),
-                formattedNames = (discord ? cmdNames.map(n => inlineCode(n)) : cmdNames).join(", ");
+            const formattedNames = join(
+                    cmds.map(cmd => code(cmd.getName())),
+                    ", "
+                ),
+                prefix = this._isInvalidCategory(name) ? "" : "\n" + spaces;
 
-            namesFormat[i++] =
-                `${this._isInvalidCategory(name) ? "" : `\n${spaces}`}${discord ? "\\" : ""}- ${formattedNames}`;
+            namesFormat[i++] = fmt(discord)`${prefix}- ${formattedNames}`;
         }
 
         return namesFormat;

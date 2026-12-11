@@ -1,3 +1,5 @@
+import { bold, join } from "../structures/text/format.js";
+
 import Util from "../util/Util.js";
 import ArrayUtil from "../util/ArrayUtil.js";
 import AIUtil from "../util/ai/AIUtil.js";
@@ -47,7 +49,14 @@ class AIAnswerParser {
             .filter(source => ledger.has(source))
             .slice(0, AIAnswerParser.maxSources);
 
-        return { answer, followUps, sources };
+        return { answer, followUps: followUps.map(AIAnswerParser.describeFollowUp), sources };
+    }
+
+    static describeFollowUp(question) {
+        const spans = question.split(AIAnswerParser._emphasisRegex),
+            label = join(spans.map((span, i) => (i % 2 === 0 ? span : bold(span.slice(2, -2)))));
+
+        return { question, label };
     }
 
     static _formatFollowUp(followUp) {
@@ -55,6 +64,7 @@ class AIAnswerParser {
     }
 
     static _itemRegex = /^\s*(?:[-*•]|\d+[.)])\s+/;
+    static _emphasisRegex = /(\*\*[^*\r\n]+\*\*)/g;
 
     static _parseLists(trailer) {
         const lists = { followUps: [], sources: [] };

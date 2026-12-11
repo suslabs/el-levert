@@ -1,30 +1,21 @@
 import { Buffer } from "node:buffer";
 import path from "node:path";
 
-import {
-    EmbedBuilder,
-    ChannelType,
-    AttachmentBuilder,
-    PermissionsBitField,
-    inlineCode,
-    codeBlock,
-    bold,
-    escapeMarkdown,
-    time,
-    userMention
-} from "discord.js";
+import { EmbedBuilder, ChannelType, AttachmentBuilder, PermissionsBitField, userMention } from "discord.js";
+
+import EmbedCountAreas from "./EmbedCountAreas.js";
+import CountTypes from "./CountTypes.js";
+import { BinaryExtensions, TextExtensions } from "./misc/FileExtensions.js";
+
+import FormattedText from "../structures/text/FormattedText.js";
+import { fmt, bold, code, codeBlock, literal } from "../structures/text/format.js";
 
 import Util from "./Util.js";
 import LoggerUtil from "./LoggerUtil.js";
 import TypeTester from "./TypeTester.js";
 import ObjectUtil from "./ObjectUtil.js";
 import ArrayUtil from "./ArrayUtil.js";
-import DateUtil from "./date/DateUtil.js";
 import HTTPUtil from "./vm/HTTPUtil.js";
-
-import EmbedCountAreas from "./EmbedCountAreas.js";
-import CountTypes from "./CountTypes.js";
-import { BinaryExtensions, TextExtensions } from "./misc/FileExtensions.js";
 
 import UtilError from "../errors/UtilError.js";
 
@@ -68,7 +59,7 @@ let DiscordUtil = {
 
     parseUserId: value => Util.first(DiscordUtil.findUserIds(String(value ?? ""))) ?? null,
 
-    formatUser: (user, id = null, discord = false, options) => {
+    formatUser: (user, id = null, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
         const format = options.format ?? "default",
@@ -90,36 +81,31 @@ let DiscordUtil = {
         }
 
         if (id === "0" || (Util.empty(id) && Util.empty(username))) {
-            return "invalid";
+            return literal("invalid");
         }
 
         switch (format) {
             case "owner": {
                 if (Util.empty(username)) {
-                    const formattedId = discord ? inlineCode(id) : id;
-                    return possessive ? `${formattedId}'s` : formattedId;
+                    return fmt`${code(id)}${possessive ? "'s" : ""}`;
                 }
 
-                const formattedUsername = discord ? inlineCode(username) : username,
-                    base = possessive ? `${formattedUsername}'s` : formattedUsername;
+                const base = fmt`${code(username)}${possessive ? "'s" : ""}`;
 
                 if (!Util.nonemptyString(nickname)) {
                     return base;
                 }
 
-                const formattedNick = discord ? bold(escapeMarkdown(nickname)) : nickname;
-                return `${base} (also known as ${formattedNick})`;
+                return fmt`${base} (also known as ${bold(nickname)})`;
             }
 
             case "default": {
-                const formattedId = discord ? inlineCode(id) : id;
-
                 if (Util.nonemptyString(username)) {
-                    const name = possessive ? `${username}'s` : username;
-                    return Util.nonemptyString(id) ? `${name} (${formattedId})` : name;
+                    const name = fmt`${username}${possessive ? "'s" : ""}`;
+                    return Util.nonemptyString(id) ? fmt`${name} (${code(id)})` : name;
                 }
 
-                return possessive ? `${formattedId}'s` : formattedId;
+                return fmt`${code(id)}${possessive ? "'s" : ""}`;
             }
 
             default:
@@ -137,7 +123,7 @@ let DiscordUtil = {
     _massMentionRegex: /@(everyone|here)/g,
 
     escapeMassMentions: str => {
-        if (typeof str !== "string") {
+        if (typeof str !== "string" || !str.includes("@")) {
             return str;
         }
 
@@ -145,7 +131,14 @@ let DiscordUtil = {
 
         return str.replaceAll(DiscordUtil._massMentionRegex, (mention, _, offset) => {
             const inCodeblock = codeblocks.some(([start, end]) => offset >= start && offset < end);
-            return inCodeblock ? mention : "\\" + mention;
+            let i = offset;
+
+            while (i > 0 && str[i - 1] === "\\") {
+                i--;
+            }
+
+            const escaped = (offset - i) % 2 !== 0;
+            return inCodeblock || escaped ? mention : "\\" + mention;
         });
     },
 
@@ -169,7 +162,7 @@ let DiscordUtil = {
             lang = options.lang ?? options.language ?? "js";
 
         const errMsg = Util.getErrorMessage(err),
-            formatted = Util.empty(lang) ? codeBlock(errMsg) : codeBlock(lang, errMsg);
+            formatted = codeBlock(errMsg, Util.empty(lang) ? undefined : lang).render(true);
 
         const res = { content: header };
 
@@ -396,15 +389,6 @@ let DiscordUtil = {
             timestamp = Number(snowflakeBits >> 22n);
 
         return new Date(timestamp + DiscordUtil.discordEpoch);
-    },
-
-    formatTimestamp: (date, options) => {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const discord = options.discord ?? true,
-            style = options.style;
-
-        return discord ? time(new Date(date), style) : DateUtil.formatDate(date);
     },
 
     isThreadChannel: channel => {
@@ -1176,6 +1160,8 @@ let DiscordUtil = {
     _formatMessagePayload: (data, options) => {
         if (data == null) {
             return null;
+        } else if (data instanceof FormattedText) {
+            return data.render(false);
         } else if (
             data instanceof AttachmentBuilder ||
             Buffer.isBuffer(data) ||
@@ -1189,6 +1175,10 @@ let DiscordUtil = {
             return data.map(item => DiscordUtil._formatMessagePayload(item, options));
         } else if (TypeTester.isObject(data)) {
             const res = { ...data };
+
+            if (res.content instanceof FormattedText) {
+                res.content = res.content.render(false);
+            }
 
             if (Array.isArray(res.files)) {
                 res.files = res.files.map(file => DiscordUtil._formatAttachment(file, options));

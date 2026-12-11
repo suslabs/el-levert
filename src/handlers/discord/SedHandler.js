@@ -1,17 +1,19 @@
 import RE2 from "re2";
-import { MessageType, EmbedBuilder, bold } from "discord.js";
+import { MessageType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
+import { ScriptCommandType } from "../../parsers/command/type/index.js";
+
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 
-import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getLogger } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
-
-import { ScriptCommandType } from "../../parsers/command/type/index.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -23,7 +25,7 @@ function parsePattern(str = "") {
 class SedHandler extends MessageHandler {
     static $name = "sedHandler";
 
-    static sedUsage = "**Usage:** `sed/regex/replace/flags (optional)`";
+    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags (optional)")}`;
     static sedRegex =
         /(?:^sed\/|\s+\/)(?<regex_text>(?:\\.|[^/])+)\/(?<replace>(?:\\.|[^/])*)\/?(?<flags_text>(?:\\.|[^/])+?)?(?=\s|$)/gi;
     static defaultFlags = "i";
@@ -91,7 +93,7 @@ class SedHandler extends MessageHandler {
             sed = await this.generateSed(msg, msg.content);
         } catch (err) {
             if (err.name !== "HandlerError") {
-                const out = `generating ${bold("sed")} replace`;
+                const out = fmt(true)`generating ${bold("sed")} replace`;
                 Benchmark.stopTiming("sed_send", null);
                 await this.replyWithError(msg, err, "sed", out);
 
@@ -105,11 +107,12 @@ class SedHandler extends MessageHandler {
             Benchmark.stopTiming("sed_send", null);
             getLogger().info(`${err.message}.`);
 
-            const emoji = getEmoji(err.message.startsWith("No matching") ? "error" : "warn"),
-                i = err.ref?.i,
-                errMsg = err.message + (typeof i === "number" ? ` for expression ${bold(i + 1)}.` : ".");
+            const emoji = configEmoji(err.message.startsWith("No matching") ? "error" : "warn");
 
-            await this.reply(msg, `${emoji} ${errMsg}\n${SedHandler.sedUsage}`);
+            const i = err.ref?.i,
+                ref = typeof i === "number" ? fmt` for expression ${bold(i + 1)}` : "";
+
+            await this.reply(msg, fmt`${emoji} ${err.message}${ref}.\n${SedHandler.sedUsage}`);
             return true;
         }
 
@@ -136,7 +139,7 @@ class SedHandler extends MessageHandler {
 
     static _logUsage(msg) {
         getLogger().info(
-            `Generating sed for "${msg.content}", issued by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Generating sed for "${msg.content}", issued by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
         );
     }
 

@@ -1,10 +1,10 @@
-import { escapeMarkdown } from "discord.js";
-
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
 
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 
-import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
+import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -115,7 +115,9 @@ class PermRevertCommand {
         const args = parseArgs(ctx.arg("revertData"));
 
         if (args === null) {
-            return `${getEmoji("info")} ${this.getArgsHelp("group group_name [revision_id] | membership user_id/group_name [revision_id]")}`;
+            return this.formatUsageReply(
+                "group group_name [revision_id] | membership user_id/group_name [revision_id]"
+            );
         }
 
         const { revisionId, subject } = args,
@@ -124,9 +126,12 @@ class PermRevertCommand {
         const target = await getTarget(targetType, subject, ctx);
 
         if (target === null) {
-            return targetType === "membership"
-                ? `${getEmoji("warn")} Membership must use the form **user_id/group_name**.`
-                : `${getEmoji("warn")} Target must be **group** or **membership**.`;
+            const msg =
+                targetType === "membership"
+                    ? fmt`Membership must use the form ${bold("user_id/group_name")}.`
+                    : fmt`Target must be ${bold("group")} or ${bold("membership")}.`;
+
+            return fmt(true)`${configEmoji("warn")} ${msg}`;
         }
 
         try {
@@ -143,7 +148,7 @@ class PermRevertCommand {
                     ? `${restored.user} in ${restored.group}`
                     : restored.name;
 
-            return `${getEmoji("ok")} Reverted permission subject **${escapeMarkdown(label)}**.`;
+            return fmt(true)`${configEmoji("ok")} Reverted permission subject ${bold(label)}.`;
         } catch (err) {
             if (err.name !== "PermissionError") {
                 throw err;

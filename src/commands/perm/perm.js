@@ -1,4 +1,6 @@
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
 
@@ -46,7 +48,9 @@ class PermCommand {
             connector = options.connector ?? "with";
 
         if (!getClient().permManager.canManageLevel(ctx.perm, level)) {
-            return `${getEmoji("warn")} Can't ${action} ${connector} a level that is higher than or equal to ${pronoun}. (**${ctx.perm}** <= **${level}**)`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Can't ${action} ${connector} a level that is higher than or equal to ${pronoun}. (${bold(ctx.perm)} <= ${bold(level)})`;
         }
 
         return null;
@@ -57,7 +61,7 @@ class PermCommand {
     }
 
     handler(ctx) {
-        return `${getEmoji("info")} ${this.getSubcmdHelp(ctx.perm)}`;
+        return fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
     }
 }
 

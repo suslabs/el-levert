@@ -7,6 +7,8 @@ import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji, join, number } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
@@ -72,7 +74,7 @@ class TagSearchCommand {
             const parsed = Util.parseInt(m_text);
 
             if (Number.isNaN(parsed) || parsed < 1) {
-                return `${getEmoji("warn")} Invalid number: ${m_text}`;
+                return fmt(true)`${configEmoji("warn")} Invalid number: ${m_text}`;
             }
 
             customLimit = Util.clamp(parsed, 1, TagSearchCommand.maxResultLimit);
@@ -84,21 +86,21 @@ class TagSearchCommand {
             const { results: find } = await getClient().tagManager.search(t_name, {}, { all: true });
 
             if (Util.empty(find)) {
-                return `${getEmoji("info")} Found **no** similar tags.`;
+                return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
             }
 
             const s = Util.single(find) ? "" : "s",
-                count = Util.formatNumber(find.length),
-                header = `${getEmoji("info")} Found **${count}** similar tag${s}:`;
+                count = number(find.length),
+                header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${s}:`;
 
             if (find.length > 2 * TagSearchCommand.defaultResultLimit) {
                 return {
-                    content: header,
+                    content: header.render(true),
                     ...DiscordUtil.getFileAttach(find.join("\n"), "tags.txt")
                 };
             }
 
-            return `${header} **${find.join("**, **")}**`;
+            return fmt(true)`${header} ${this.parentCmd.formatNames(find)}`;
         }
 
         const { results, totalCount, other } = await getClient().tagManager.search(
@@ -108,16 +110,16 @@ class TagSearchCommand {
         );
 
         if (totalCount === 0) {
-            return `${getEmoji("info")} Found **no** similar tags.`;
+            return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
         }
 
         const plus = other.oversized ? "+" : "",
             s = totalCount === 1 ? "" : "s",
-            count = Util.formatNumber(totalCount) + plus,
-            header = `${getEmoji("info")} Found **${count}** similar tag${s}:`;
+            count = fmt`${number(totalCount)}${plus}`,
+            header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${s}:`;
 
         if (paginationOpts.page === 1 && totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
-            return `${header} **${results.join("**, **")}**`;
+            return fmt(true)`${header} ${this.parentCmd.formatNames(results)}`;
         }
 
         return await new PageView({
@@ -138,12 +140,12 @@ class TagSearchCommand {
                 return { items: results, totalCount };
             },
 
-            render: items => new ReplyView([new ContentComponent(`${header} **${items.join("**, **")}**`)]),
+            render: items => new ReplyView([new ContentComponent(fmt`${header} ${this.parentCmd.formatNames(items)}`)]),
 
-            dumpHeader: header,
+            dumpHeader: header.render(true),
             formatDump: async () => {
                 const { results: dumpItems } = await getClient().tagManager.search(t_name, {}, { all: true });
-                return dumpItems.join("\n");
+                return join(dumpItems, "\n");
             },
             filename: "tags.txt"
         }).send(ctx);

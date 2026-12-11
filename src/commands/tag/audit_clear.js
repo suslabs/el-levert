@@ -1,5 +1,7 @@
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
 
 class TagAuditClearCommand {
@@ -48,7 +50,7 @@ class TagAuditClearCommand {
         }
 
         const s = result.count === 1 ? "" : "s";
-        return `${getEmoji("ok")} Cleared **${result.count}** tag audit revision${s}.`;
+        return fmt(true)`${configEmoji("ok")} Cleared ${bold(result.count)} tag audit revision${s}.`;
     }
 }
 

@@ -6,8 +6,10 @@ import {
     getCommand,
     addAdmin,
     addTag,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
+import Tag from "../../../src/structures/tag/Tag.js";
 import ClientError from "../../../src/errors/ClientError.js";
 import TagError from "../../../src/errors/TagError.js";
 
@@ -117,11 +119,12 @@ describe("Merged Branch Coverage", () => {
     let userMsg;
     let adminMsg;
     let guildMsg;
+    let FormattedText;
 
     async function run(args, msg = userMsg) {
-        return await executeCommand(command, args, {
-            msg
-        });
+        const reply = await executeCommand(command, args, { msg });
+
+        return reply instanceof FormattedText ? runtime.client.replyDelivery.renderer.render(reply).content : reply;
     }
 
     beforeEach(async () => {
@@ -129,6 +132,7 @@ describe("Merged Branch Coverage", () => {
             loadVMs: false,
             loadHandlers: true
         });
+        ({ default: FormattedText } = await import("../../../src/structures/text/FormattedText.js"));
 
         command = getCommand(runtime, "tag");
 
@@ -362,10 +366,7 @@ describe("Merged Branch Coverage", () => {
             expect(missing).toContain("doesn't exist");
             expect(missing).toContain("Did you mean:");
 
-            const aliasTag = {
-                name: "loop",
-                isAlias: true
-            };
+            const aliasTag = new Tag({ name: "loop", aliasName: "target" });
 
             vi.spyOn(runtime.client.tagManager, "fetch").mockResolvedValueOnce(aliasTag);
             vi.spyOn(runtime.client.tagManager, "fetchAlias").mockRejectedValueOnce(
@@ -725,7 +726,7 @@ describe("Merged Branch Coverage", () => {
                 ]
             });
 
-            expect(await run("list")).toMatchObject({
+            expect(await renderCommandReply(runtime, command, "list", { msg: userMsg })).toMatchObject({
                 content: ":information_source: You have the following tags:"
             });
 
@@ -808,7 +809,7 @@ describe("Merged Branch Coverage", () => {
                 totalCount: 1
             });
 
-            expect(await run("leaderboard count 1")).toMatchObject({
+            expect(await renderCommandReply(runtime, command, "leaderboard count 1", { msg: userMsg })).toMatchObject({
                 content: ":information_source: Tag count leaderboard:"
             });
 
@@ -824,7 +825,7 @@ describe("Merged Branch Coverage", () => {
                 totalCount: 1
             });
 
-            expect(await run("leaderboard size 1")).toMatchObject({
+            expect(await renderCommandReply(runtime, command, "leaderboard size 1", { msg: userMsg })).toMatchObject({
                 content: ":information_source: Tag size leaderboard:"
             });
 
@@ -844,7 +845,7 @@ describe("Merged Branch Coverage", () => {
                 totalCount: 2
             });
 
-            expect(await run("leaderboard usage 2")).toMatchObject({
+            expect(await renderCommandReply(runtime, command, "leaderboard usage 2", { msg: userMsg })).toMatchObject({
                 content: ":information_source: Tag usage leaderboard:"
             });
 

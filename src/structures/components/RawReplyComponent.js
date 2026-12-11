@@ -1,5 +1,7 @@
 import ReplyComponent from "./ReplyComponent.js";
 
+import FormattedText from "../text/FormattedText.js";
+
 import TypeTester from "../../util/TypeTester.js";
 
 class RawReplyComponent extends ReplyComponent {
@@ -9,7 +11,13 @@ class RawReplyComponent extends ReplyComponent {
     }
 
     render() {
-        return TypeTester.isObject(this.data) ? this.data : { content: this.data };
+        const data = this.data;
+
+        if (data instanceof FormattedText || !TypeTester.isObject(data)) {
+            return { content: data };
+        }
+
+        return data;
     }
 }
 

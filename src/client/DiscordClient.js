@@ -980,9 +980,9 @@ class DiscordClient {
         return user;
     }
 
-    async formatUser(user, discord = false, options) {
+    async formatUser(user, options) {
         const identity = await this.resolveUserIdentity(user);
-        return DiscordUtil.formatUser(identity, null, discord, options);
+        return DiscordUtil.formatUser(identity, null, options);
     }
 
     async resolveUserIdentity(user) {

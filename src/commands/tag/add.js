@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 class TagAddCommand {
     static info = {
@@ -93,9 +93,10 @@ class TagAddCommand {
                 case "Tag already exists": {
                     const existingTag = err.ref,
                         owner = await existingTag.getOwner(),
-                        ownerText = owner === "not found" ? " tag owner not found." : ` and is owned by \`${owner}\`.`;
+                        ownerText =
+                            owner === "not found" ? " tag owner not found." : fmt` and is owned by ${code(owner)}.`;
 
-                    return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** already exists,${ownerText}`;
+                    return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} already exists,${ownerText}`;
                 }
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;

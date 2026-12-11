@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 
@@ -23,7 +25,7 @@ class ReminderSnoozeCommand {
         const rawArgs = ctx.argsText.trim();
 
         if (Util.empty(rawArgs)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         const parts = rawArgs.split(/\s+/),
@@ -38,13 +40,13 @@ class ReminderSnoozeCommand {
         }
 
         if (Util.empty(durationText)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         const duration = IntervalUtil.parse(durationText);
 
         if (duration === null) {
-            return `${getEmoji("warn")} Invalid duration: \`${durationText}\`.`;
+            return fmt(true)`${configEmoji("warn")} Invalid duration: ${code(durationText)}.`;
         }
 
         let reminder;
@@ -60,18 +62,18 @@ class ReminderSnoozeCommand {
                 case "No reminders to snooze":
                     return `${getEmoji("warn")} You don't have any reminders to snooze.`;
                 case "Reminder doesn't exist": {
-                    const indexText = index !== null ? `**${index + 1}** ` : "";
-                    return `${getEmoji("warn")} Reminder ${indexText}doesn't exist.`;
+                    const indexText = index !== null ? fmt`${bold(index + 1)} ` : "";
+                    return fmt(true)`${configEmoji("warn")} Reminder ${indexText}doesn't exist.`;
                 }
                 case "Invalid reminder index":
-                    return `${getEmoji("warn")} Invalid reminder index: **${index + 1}**.`;
+                    return fmt(true)`${configEmoji("warn")} Invalid reminder index: ${bold(index + 1)}.`;
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;
             }
         }
 
         const format = reminder.format(false);
-        return `${getEmoji("info")} Reminder snoozed until ${format}.`;
+        return fmt(true)`${configEmoji("info")} Reminder snoozed until ${format}.`;
     }
 }
 

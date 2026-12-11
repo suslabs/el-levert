@@ -175,7 +175,10 @@ class AIReply {
 
         if (msg !== null && !Util.empty(result.followUps)) {
             viewSession.setMessage(msg);
-            this.view.setFollowUps(result.followUps, updatedConversation);
+            this.view.setFollowUps(
+                result.followUps.map(item => item.question),
+                updatedConversation
+            );
             viewSession.releaseOperation();
         }
 

@@ -1,5 +1,7 @@
 import DefaultAuthConfig from "../../config/DefaultAuthConfig.js";
 
+import { fmt, list } from "../../structures/text/format.js";
+
 import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
 import TypeTester from "../TypeTester.js";
@@ -85,12 +87,12 @@ const AIUtil = Object.freeze({
         return AIUtil._endPunctuationRegex.test(question) ? question : `${question}?`;
     },
 
-    formatList: (header, items) => {
+    formatList: (header, items, limit) => {
         if (Util.empty(items)) {
             return "";
         }
 
-        return [header, ...items.map((item, i) => `${i + 1}. ${item}`)].join("\n");
+        return fmt`${header}\n${list(items, { ordered: true })}`.render(true, limit);
     },
 
     formatMissingKey: (component, keyName) => {

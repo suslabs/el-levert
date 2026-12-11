@@ -1,12 +1,8 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
 
-import Util from "../../util/Util.js";
+import { fmt, bold, code, configEmoji, join, rich } from "../../structures/text/format.js";
 
-function bold(str) {
-    return `**${str}**`;
-}
+import Util from "../../util/Util.js";
 
 class TagRawCommand {
     static info = {
@@ -54,7 +50,7 @@ class TagRawCommand {
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         if (tag.isAlias) {
@@ -70,35 +66,29 @@ class TagRawCommand {
                 return `${getEmoji("warn")} ${err.message}.`;
             }
 
-            const hops = baseTag.hops ?? [tag.name, tag.aliasName];
+            const [name, ...targets] = baseTag.formatHops();
 
-            let chainStr;
+            const chain = join(targets.map(bold), " -> ");
 
-            if (hops.length > 2) {
-                chainStr = `${bold(escapeMarkdown(Util.first(hops)))} is an alias of ${hops
-                    .slice(1)
-                    .map(h => bold(escapeMarkdown(h)))
-                    .join(" -> ")}:`;
-            } else {
-                chainStr = `${bold(escapeMarkdown(tag.name))} is an alias of ${bold(escapeMarkdown(tag.aliasName))}:`;
-            }
+            let content = fmt`${configEmoji("info")} ${bold(name)} is an alias of ${chain}:`;
 
             if (!Util.empty(tag.args)) {
-                chainStr += ` (with args: \`${escapeMarkdown(tag.args)}\`)`;
+                content = fmt`${content} (with args: ${code(tag.args)})`;
             }
 
-            const baseRaw = baseTag.getRaw(true),
-                out = {
-                    ...baseRaw,
-                    content: baseRaw.content ? `${chainStr}\n${baseRaw.content}` : chainStr
-                };
+            const baseRaw = baseTag.getRaw(true);
 
-            out.content = `${getEmoji("info")} ${out.content}`;
-            return out;
+            if (baseRaw.content) {
+                content = fmt`${content}\n${rich("discord", baseRaw.content, baseRaw.content)}`;
+            }
+
+            return { ...baseRaw, content: content.render(true) };
         }
 
         const out = tag.getRaw(true);
-        out.content = out.content ? `${getEmoji("info")} ${out.content}` : out.content;
+        if (out.content) {
+            out.content = `${getEmoji("info")} ${out.content}`;
+        }
 
         return out;
     }

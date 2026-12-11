@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji, number } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -45,7 +47,7 @@ class TagCountCommand {
                 const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
                 if (typeof find === "undefined") {
-                    return `${getEmoji("warn")} User \`${u_name}\` not found.`;
+                    return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
                 }
 
                 user = find.user;
@@ -56,18 +58,18 @@ class TagCountCommand {
             count = await getClient().tagManager.count(user?.id, flags);
 
         const s = count === 1 ? "" : "s",
-            registered = count > 0 ? Util.formatNumber(count) : "no";
+            registered = count > 0 ? number(count) : "no";
 
         if (own) {
-            return `${getEmoji("info")} You have **${registered}** tag${s}.`;
+            return fmt(true)`${configEmoji("info")} You have ${bold(registered)} tag${s}.`;
         } else if (typeof user !== "undefined") {
-            return `${getEmoji("info")} User \`${user.username}\` has **${registered}** tag${s}.`;
+            return fmt(true)`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${s}.`;
         } else {
             const are = count === 1 ? "is" : "are",
                 flagName = Util.first(flags.filter(name => name !== null)),
                 areType = flagName ? flagName + " " : "";
 
-            return `${getEmoji("info")} There ${are} **${registered}** ${areType}tag${s} registered.`;
+            return fmt(true)`${configEmoji("info")} There ${are} ${bold(registered)} ${areType}tag${s} registered.`;
         }
     }
 }

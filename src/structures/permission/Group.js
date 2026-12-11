@@ -1,6 +1,6 @@
-import { escapeMarkdown, bold } from "discord.js";
-
 import BaseStructure from "../BaseStructure.js";
+
+import { fmt, bold, indent, list, variant } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -34,47 +34,36 @@ class Group extends BaseStructure {
         return true;
     }
 
-    formatUsers(full = false, discord = false) {
-        const spaces = discord ? "" : Group._spaces;
-
-        let title = this.format(full, discord),
-            userFormat;
+    formatUsers(full = false) {
+        let title = this.format(full);
 
         if (full) {
             const s = Util.single(this.users) ? "" : "s";
-            title += ` - User${s}:`;
+            title = fmt`${title} - User${s}:`;
         }
+
+        let users;
 
         if (Util.empty(this.users)) {
-            const idx = discord ? "- " : "";
-            userFormat = `${spaces}${idx}None`;
+            users = variant({ discord: list(["None"]) }, indent("None"));
         } else {
-            userFormat = this.users
-                .map((user, i) => {
-                    const idx = discord ? "-" : `${i + 1}.`,
-                        name = user.format(discord);
-
-                    return `${spaces}${idx} ${name}`;
-                })
-                .join("\n");
+            const members = this.users.map(user => user.format());
+            users = variant({ discord: list(members) }, indent(list(members, { ordered: true })));
         }
 
-        return `${title}\n${userFormat}`;
+        return fmt`${title}\n${users}`;
     }
 
-    format(full = false, discord = false) {
-        const formattedName = discord ? bold(escapeMarkdown(this.name)) : `"${this.name}"`,
-            formattedLevel = discord ? bold(this.level) : this.level;
+    format(full = false) {
+        const name = variant({ discord: bold(this.name) }, fmt`"${this.name}"`),
+            level = bold(this.level);
 
         if (full) {
-            return `Group ${formattedName} - Level ${formattedLevel}`;
+            return fmt`Group ${name} - Level ${level}`;
         } else {
-            return `${formattedName} - ${formattedLevel}`;
+            return fmt`${name} - ${level}`;
         }
     }
-
-    static _indentation = 4;
-    static _spaces = " ".repeat(this._indentation);
 }
 
 export default Group;

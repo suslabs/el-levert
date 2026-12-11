@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
@@ -57,7 +59,7 @@ class ReminderEditCommand {
         const idxRes = ctx.arg("index", { validate: true });
 
         if (!idxRes.valid) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         const idx = idxRes.value,
@@ -69,7 +71,7 @@ class ReminderEditCommand {
             clearEnd = ctx.arg("clearEnd") ?? false;
 
         if (Util.empty(date) && Util.empty(every) && !clearEvery && !clearEnd) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         let start = null,
@@ -83,7 +85,7 @@ class ReminderEditCommand {
             interval = IntervalUtil.parse(every, true);
 
             if (interval === null) {
-                return `${getEmoji("warn")} Invalid recurring interval: \`${every}\`.`;
+                return fmt(true)`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
             }
         }
 
@@ -91,7 +93,7 @@ class ReminderEditCommand {
             const parsed = ReminderSchedule.parse(date, interval ?? null);
 
             if (parsed === null) {
-                return `${getEmoji("warn")} Invalid date: \`${date}\`.`;
+                return fmt(true)`${configEmoji("warn")} Invalid date: ${code(date)}.`;
             }
 
             start = parsed.date;
@@ -123,7 +125,7 @@ class ReminderEditCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return `${getEmoji("warn")} Reminder **${idx}** doesn't exist.`;
+                    return fmt(true)`${configEmoji("warn")} Reminder ${bold(idx)} doesn't exist.`;
                 case "Invalid start time":
                     return `${getEmoji("warn")} Can't set a reminder for a time in the past.`;
                 case "Invalid reminder interval":
@@ -136,7 +138,7 @@ class ReminderEditCommand {
         }
 
         const format = reminder.format();
-        return `${getEmoji("info")} Updated reminder **${idx}**: ${format}`;
+        return fmt(true)`${configEmoji("info")} Updated reminder ${bold(idx)}: ${format}`;
     }
 }
 

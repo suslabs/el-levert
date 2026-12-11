@@ -2,6 +2,8 @@ import AIReply from "../../structures/ai/AIReply.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 
 class AskCommand {
@@ -37,7 +39,7 @@ class AskCommand {
         const question = (ctx.arg("question") ?? "").trim();
 
         if (Util.empty(question)) {
-            return `${getEmoji("info")} ${this.getArgsHelp("question")}`;
+            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp("question")}`;
         }
 
         await new AIReply(ctx).answer(question);

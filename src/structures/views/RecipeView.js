@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { bold, EmbedBuilder, escapeMarkdown, hideLinkEmbed, inlineCode, italic } from "discord.js";
+import { EmbedBuilder } from "discord.js";
 
 import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
 import ListDetail from "./ListDetail.js";
@@ -11,7 +11,10 @@ import Paginator from "../components/Paginator.js";
 import { OverclockingValues } from "../OverclockingValues.js";
 import PackModes from "../PackModes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import FormattedText from "../text/FormattedText.js";
+import { fmt, bold, code, configEmoji, italic, join, paragraphs, url as formatUrl } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -23,7 +26,7 @@ import ModpackError from "../../errors/ModpackError.js";
 
 function formatText(html, limit) {
     const str = HTMLUtil.stripTags(html);
-    return escapeMarkdown(typeof limit === "number" ? Util.trimString(str, limit, null, { tight: true }) : str);
+    return typeof limit === "number" ? Util.trimString(str, limit, null, { tight: true }) : str;
 }
 
 function formatStats(eu, dur, tier) {
@@ -55,31 +58,24 @@ class RecipeView {
     static color = 0xa78bfa;
 
     static notice(description) {
-        return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(description))]);
+        const text = FormattedText.materialize(description, true);
+        return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(text))]);
     }
 
     static help(command, pack) {
-        const options = ["`--light` light card", "`--list` always list"];
+        const options = [fmt`${code("--light")} light card`, fmt`${code("--list")} always list`];
 
         if (pack.hasMode(PackModes.expert)) {
-            options.unshift("`--expert` hard mode");
+            options.unshift(fmt`${code("--expert")} hard mode`);
         }
 
         return RecipeView.notice(
-            [
-                "**Search & view**",
-                `${inlineCode(`${command} <item>`)} — list an item's recipes`,
-                `${inlineCode(`${command} <item> <machine>`)} — filter by machine (EBF, LCR, mixer, …)`,
-                "",
-                "**Uses**",
-                `${inlineCode(`${command} <item> --uses`)} — recipes that consume the item`,
-                "",
-                "**Options**",
-                options.join(" • "),
-                "",
-                "**Pagination**",
-                `${inlineCode("--page <num>")}, ${inlineCode("--limit <num>")}, ${inlineCode("--all")}`
-            ].join("\n")
+            paragraphs([
+                fmt`${bold("Search & view")}\n${code(command + " <item>")} — list an item's recipes\n${code(command + " <item> <machine>")} — filter by machine (EBF, LCR, mixer, …)`,
+                fmt`${bold("Uses")}\n${code(command + " <item> --uses")} — recipes that consume the item`,
+                fmt`${bold("Options")}\n${join(options, " • ")}`,
+                fmt`${bold("Pagination")}\n${join(["--page <num>", "--limit <num>", "--all"].map(code), ", ")}`
+            ])
         );
     }
 
@@ -114,9 +110,8 @@ class RecipeView {
         const { item, error } = this.data;
 
         if (error === RecipeWorkerClient.notFoundError || item == null) {
-            return RecipeView.notice(
-                `:mag: No item found for ${inlineCode(formatText(this.query, 200))}${this._alternatives()}`
-            );
+            const query = Util.trimString(this.query, 200, null, { tight: true });
+            return RecipeView.notice(fmt`:mag: No item found for ${code(query)}${this._alternatives()}`);
         }
 
         const entries = (this.uses ? this.data.uses : this.data.recipes) ?? [];
@@ -133,7 +128,7 @@ class RecipeView {
             const entry = entries[this.number - 1];
 
             if (typeof entry === "undefined") {
-                return RecipeView.notice(`${getEmoji("warn")} ${this.label} number must be 1–${count}.`);
+                return RecipeView.notice(fmt`${configEmoji("warn")} ${this.label} number must be 1–${count}.`);
             }
 
             return await this._renderItem(item, { entry, number: this.number }, count);
@@ -144,7 +139,7 @@ class RecipeView {
         const items = entries.map((entry, i) => ({ entry, number: i + 1 }));
 
         if (all) {
-            return this._result(this._title(item.name, true), this._formatLines(items).join("\n"));
+            return this._result(this._title(item.name, true), join(this._formatLines(items), "\n"));
         }
 
         return await new ListDetail({
@@ -168,10 +163,10 @@ class RecipeView {
         if (Util.empty(names)) {
             return "";
         } else if (machine !== null) {
-            return `\nThese have ${machine} recipes: ${names.join(", ")}.`;
+            return fmt`\nThese have ${machine} recipes: ${join(names, ", ")}.`;
         }
 
-        return `\nDid you mean: ${names.join(", ")}`;
+        return fmt`\nDid you mean: ${join(names, ", ")}`;
     }
 
     _renderEmpty(item) {
@@ -181,49 +176,49 @@ class RecipeView {
         let description;
 
         if (this.uses) {
-            description = `${name} isn't used as an input in any indexed recipe.`;
+            description = fmt`${name} isn't used as an input in any indexed recipe.`;
         } else if (machine) {
             const machineName = formatText(machine, 100);
 
             const types = formatText((item.types ?? []).join(", "), 600),
                 available = Util.empty(types) ? "" : `\nIt has recipes in: ${types}.`;
 
-            description = `${name} has no ${bold(machineName)} recipes.${available}${this._alternatives(machineName)}`;
+            description = fmt`${name} has no ${bold(machineName)} recipes.${available}${this._alternatives(machineName)}`;
         } else {
-            description = `${name} has no listed recipes.`;
+            description = fmt`${name} has no listed recipes.`;
         }
 
-        return RecipeView.notice(`${getEmoji("info")} ${description}`);
+        return RecipeView.notice(fmt`${configEmoji("info")} ${description}`);
     }
 
     _describeRecipe(recipe, limit) {
-        const name = recipe.itemName ? ` → ${bold(formatText(recipe.itemName, limit))}` : "",
-            summary = [
-                `${formatText(recipe.type, limit)}${name}`,
-                ...formatStats(recipe.eu, recipe.dur, recipe.tier),
-                recipe.heat > 0 && `${recipe.heat}K`,
-                recipe.clean && "cleanroom",
-                formatVariants(recipe, limit)
-            ]
-                .filter(Boolean)
-                .join(" • ");
+        const name = recipe.itemName ? fmt` → ${bold(formatText(recipe.itemName, limit))}` : "",
+            summary = join(
+                [
+                    fmt`${formatText(recipe.type, limit)}${name}`,
+                    ...formatStats(recipe.eu, recipe.dur, recipe.tier),
+                    recipe.heat > 0 && `${recipe.heat}K`,
+                    recipe.clean && "cleanroom",
+                    formatVariants(recipe, limit)
+                ].filter(Boolean),
+                " • "
+            );
 
-        const inputs = recipe.ins ? `from ${bold(formatText(recipe.ins, limit))}` : "",
-            outputs = recipe.outs ? `→ ${bold(formatText(recipe.outs, limit))}` : "",
-            io = [inputs, outputs].filter(Boolean).join(" ");
+        const inputs = recipe.ins ? fmt`from ${bold(formatText(recipe.ins, limit))}` : "",
+            outputs = recipe.outs ? fmt`→ ${bold(formatText(recipe.outs, limit))}` : "";
 
-        return Util.empty(io) ? summary : `${summary}\n  ${io}`;
+        return inputs || outputs ? fmt`${summary}\n  ${join([inputs, outputs].filter(Boolean), " ")}` : summary;
     }
 
     _describeUse(use, limit) {
-        const summary = [
-            `makes ${bold(formatText(use.n, limit))} — ${formatText(use.t, limit)}`,
-            ...formatStats(use.e, use.d)
-        ].join(" • ");
+        const summary = join(
+            [fmt`makes ${bold(formatText(use.n, limit))} — ${formatText(use.t, limit)}`, ...formatStats(use.e, use.d)],
+            " • "
+        );
 
-        const inputs = use.i ? ` from ${bold(formatText(use.i, limit))}` : "";
+        const inputs = use.i ? fmt` from ${bold(formatText(use.i, limit))}` : "";
 
-        return `${summary}${inputs}`;
+        return fmt`${summary}${inputs}`;
     }
 
     _describeEntry(entry, limit) {
@@ -237,35 +232,38 @@ class RecipeView {
 
     _title(name, showMachine = false) {
         const prefix = this.uses ? "Uses: " : "",
-            suffix = showMachine ? this._machineSuffix() : "",
+            suffix = showMachine ? fmt(true)`${this._machineSuffix()}` : "",
             limit = DiscordUtil.embedLimits.title - prefix.length - suffix.length;
 
-        name = Util.trimString(formatText(name), limit, null, { tight: true });
+        name = fmt`${formatText(name)}`.render(true, limit);
         return `${prefix}${name}${suffix}`;
     }
 
     _result(title, description, image = null) {
+        description = description.render(true);
         const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
 
         if (image !== null) {
             embed.setImage(image);
         }
 
-        const parts = [new EmbedComponent(embed)];
-
-        const preview = { ...embed.data, description };
-
-        if (getClient().replyDelivery.renderer.inspectEmbeds({ embeds: [preview] }).oversized) {
-            parts.push(AttachmentComponent.fromText(description, "recipes.md"));
-        } else if (!Util.empty(description)) {
-            embed.setDescription(description);
+        if (Util.empty(description)) {
+            return new ReplyView([new EmbedComponent(embed)]);
         }
 
-        return new ReplyView(parts);
+        const preview = new ReplyView([new EmbedComponent({ ...embed.data, description })]);
+        const { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(preview);
+
+        if (oversized) {
+            const file = AttachmentComponent.fromText(description, "recipes.md");
+            return new ReplyView([new EmbedComponent(embed), file]);
+        }
+
+        return view;
     }
 
     _formatLines(results) {
-        return results.map(({ entry, number }) => `${inlineCode(number)} ${this._describeEntry(entry, 100)}`);
+        return results.map(({ entry, number }) => fmt`${code(number)} ${this._describeEntry(entry, 100)}`);
     }
 
     _renderList(item, results, info) {
@@ -284,10 +282,10 @@ class RecipeView {
 
         if (!this.uses && this.data.hotChain && this.data.machineFilter) {
             const machine = formatText(this.data.machineFilter, 60);
-            lines.push(italic(`${getEmoji("info")} Showing the hot ingot — the ${machine} step.`));
+            lines.push(italic(fmt`${configEmoji("info")} Showing the hot ingot — the ${machine} step.`));
         }
 
-        return this._result(this._title(item.name, true), lines.join("\n"));
+        return this._result(this._title(item.name, true), join(lines, "\n"));
     }
 
     async _getCardUrl(entry, itemId, number) {
@@ -315,15 +313,15 @@ class RecipeView {
 
         const name = bold(formatText(item.name, 200)),
             separator = this.uses ? " " : " — ",
-            position = italic(`${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()}`);
+            position = italic(fmt`${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()}`);
 
         const url = await this._getCardUrl(entry, item.id, number);
 
-        let description = `${name}${separator}${this._describeEntry(entry)}\n${position}`;
+        let description = fmt`${name}${separator}${this._describeEntry(entry)}\n${position}`;
 
         if (url === null && !this.uses) {
-            const link = hideLinkEmbed(this.recipes.getItemUrl(item.id));
-            description += `\n:link: ${link}`;
+            const link = formatUrl(this.recipes.getItemUrl(item.id), { preview: false });
+            description = fmt`${description}\n:link: ${link}`;
         }
 
         return this._result(title, description, url);

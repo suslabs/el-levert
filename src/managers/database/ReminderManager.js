@@ -7,6 +7,8 @@ import SnoozePrompt from "../../structures/views/SnoozePrompt.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
+import { fmt } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -334,8 +336,8 @@ class ReminderManager extends DBManager {
                 ? "Recurring reminder; next occurrence: "
                 : "You set a reminder for ";
 
-        const out = prefix + reminder.format();
-        getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(user)}...`);
+        const out = fmt`${prefix}${reminder.format()}`;
+        getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(user).render(false)}...`);
 
         const prompt = new SnoozePrompt(reminder, user);
         await prompt.send(new CommandContext({ author: user }), out);

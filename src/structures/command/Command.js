@@ -1,9 +1,11 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
-
 import TextCommand from "./TextCommand.js";
 
 import CommandInfo from "./info/CommandInfo.js";
 import CommandContext from "./context/CommandContext.js";
+
+import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, configEmoji, italic } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -73,13 +75,13 @@ class Command extends TextCommand {
         return super.getHelpText(discord, context);
     }
 
-    getArgsHelp(args, discord = true) {
-        return super.getArgsHelp(args, discord);
+    formatUsageReply(args) {
+        return fmt`${configEmoji("info")} ${this.formatArgsHelp(args)}`;
     }
 
-    getSubcmdHelp(perm) {
+    formatSubcmdHelp(perm) {
         const subcmds = this.getSubcmdList(perm, false);
-        return this._formatSubcmdHelp(subcmds, true);
+        return this._formatSubcmdHelp(subcmds);
     }
 
     async execute(context, options) {
@@ -98,7 +100,7 @@ class Command extends TextCommand {
                 context.perm = perm;
 
                 if (this.parser.requireArgs && Util.empty(context.argsText)) {
-                    return `${getEmoji("info")} ${this.getArgsHelp()}`;
+                    return this.formatUsageReply();
                 }
 
                 return await super.execute(context);
@@ -122,7 +124,7 @@ class Command extends TextCommand {
         return await getClient().permManager.maxLevel(userId);
     }
 
-    _getSubcmdHelpBadge(subcmd, discord) {
+    _getSubcmdHelpBadge(subcmd) {
         let label = null;
 
         if (subcmd.ownerOnly) {
@@ -140,7 +142,7 @@ class Command extends TextCommand {
             return "";
         }
 
-        return discord ? ` *(${label})*` : ` (${label})`;
+        return fmt` ${italic(fmt`(${label})`)}`;
     }
 }
 

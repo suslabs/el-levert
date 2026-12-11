@@ -11,6 +11,8 @@ import CommandReaderKinds from "../../parsers/command/reader/CommandReaderKinds.
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import FormattedText from "../text/FormattedText.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -122,14 +124,20 @@ class Paginator {
 
         const header = spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Full export:`;
 
-        const dump = await spec.formatDump(items, true, ctx);
+        const dump = await spec.formatDump(items, ctx);
 
-        if (typeof dump !== "string") {
+        if (typeof dump !== "string" && !(dump instanceof FormattedText)) {
             return dump;
         }
 
-        const view = ReplyView.withEmbed(header, { description: dump });
-        return await Paginator._exportIfOversized(view, items, spec, ctx, "dump.txt");
+        const view = ReplyView.withEmbed(header, { description: dump }),
+            inspected = getClient().replyDelivery.renderer.inspectEmbeds(view);
+
+        if (!inspected.oversized) {
+            return inspected.view;
+        }
+
+        return Paginator._createDumpFile(header, dump, spec.filename ?? "dump.txt");
     }
 
     static createPaginationRow(sessionId, page, totalPages, disabled = false) {
@@ -259,23 +267,28 @@ class Paginator {
         }
     }
 
-    static async _exportIfOversized(rendered, items, spec, ctx, defaultFilename = "page.txt") {
+    static _createDumpFile(header, dump, filename) {
+        const text = FormattedText.materialize(dump, false),
+            file = AttachmentComponent.fromText(text, filename);
+
+        return new ReplyView([new ContentComponent(header), file]);
+    }
+
+    static async _exportIfOversized(rendered, items, spec, ctx) {
         if (typeof spec.formatDump !== "function") {
             return rendered;
         }
 
-        const { content, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(rendered);
+        const { view, content, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(rendered);
 
         if (!oversized) {
-            return rendered;
+            return view;
         }
-
-        const dump = await spec.formatDump(items, false, ctx),
-            filename = spec.filename ?? defaultFilename;
 
         const header = content ?? spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Results:`;
 
-        return new ReplyView([new ContentComponent(header), AttachmentComponent.fromText(dump, filename)]);
+        const dump = await spec.formatDump(items, ctx);
+        return Paginator._createDumpFile(header, dump, spec.filename ?? "page.txt");
     }
 
     static _resolveTargetPage(action, currentPage, totalPages) {

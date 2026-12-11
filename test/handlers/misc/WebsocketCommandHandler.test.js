@@ -26,6 +26,29 @@ afterEach(async () => {
 });
 
 describe("WebsocketCommandHandler", () => {
+    test("serializes formatted human-readable replies as plain text", async () => {
+        const { bold, fmt } = await import("../../../src/structures/text/format.js");
+        const handler = new WebsocketCommandHandler(true);
+        const socket = { send: vi.fn() };
+        const context = { socket, id: "text", commandName: "notice" };
+        const data = fmt`Hello ${bold("_alex_")}.`;
+
+        handler.contextReply(context, "success", data);
+
+        expect(JSON.parse(socket.send.mock.calls[0][0])).toEqual({
+            id: "text",
+            op: "notice",
+            status: "success",
+            data: "Hello _alex_."
+        });
+
+        handler.contextReply(context, "success", { rows: [{ id: 2, label: data }], count: 1 });
+        expect(JSON.parse(socket.send.mock.calls[1][0]).data).toEqual({
+            rows: [{ id: 2, label: "Hello _alex_." }],
+            count: 1
+        });
+    });
+
     test("executes real commands, validates schema, and returns structured success response", async () => {
         const handler = new WebsocketCommandHandler(true);
 

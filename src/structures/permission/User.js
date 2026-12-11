@@ -28,8 +28,8 @@ class User extends BaseStructure {
         this.username = username ?? "NOT FOUND";
     }
 
-    format(discord = false) {
-        return DiscordUtil.formatUser(this.username, this.user, discord);
+    format() {
+        return DiscordUtil.formatUser(this.username, this.user);
     }
 }
 

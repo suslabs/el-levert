@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
 
+import { fmt, join } from "../../structures/text/format.js";
+
 import FileUtil from "../../util/misc/FileUtil.js";
 
 class TagMassAddCommand {
@@ -89,14 +91,14 @@ class TagMassAddCommand {
                     }
                 );
 
-                out.push(`Added file: ${file.name} as tag: ${tagName}`);
+                out.push(fmt`Added file: ${file.name} as tag: ${tagName}`);
             } catch (err) {
                 getLogger().error(`Error occured while adding file ${file.name}`);
-                out.push(`Failed adding file: ${file.name} error: ${err.message}`);
+                out.push(fmt`Failed adding file: ${file.name} error: ${err.message}`);
             }
         }
 
-        return out.join("\n");
+        return join(out, "\n").render(true);
     }
 }
 

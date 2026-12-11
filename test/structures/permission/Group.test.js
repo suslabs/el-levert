@@ -15,8 +15,8 @@ describe("Group", () => {
         group.setUsers([matchingUser, otherUser]);
 
         expect(group.users).toEqual([matchingUser]);
-        expect(group.format(true, false)).toBe('Group "mods*" - Level 5');
-        expect(group.formatUsers(true, false)).toContain("\n    1. Alex (100)");
-        expect(group.formatUsers(false, true)).toContain("**mods\\***");
+        expect(group.format(true).render(false)).toBe('Group "mods*" - Level 5');
+        expect(group.formatUsers(true).render(false)).toContain("\n    1. Alex (100)");
+        expect(group.formatUsers(false).render(true)).toContain("**mods\\***");
     });
 });

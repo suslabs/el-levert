@@ -6,6 +6,8 @@ import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji, italic, join, list, number, quote, variant } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
@@ -59,58 +61,53 @@ function getMergedWindows(count, inds, n) {
     return merged;
 }
 
-function formatSnippet(words, inds, n, discord) {
-    const windows = getMergedWindows(words.length, inds, n);
-    let snippet = "";
+function formatSnippet(words, inds, n) {
+    const windows = getMergedWindows(words.length, inds, n),
+        selected = new Set(inds);
+
+    const parts = [];
 
     for (let k = 0; k < windows.length; k++) {
-        let [start, end] = windows[k],
-            segment = words.slice(start, end);
+        const [start, end] = windows[k];
 
-        if ((k === 0 && start > 0) || k > 0) {
-            snippet += " ... ";
+        if (start > 0) {
+            parts.push("...");
         }
 
-        if (discord) {
-            segment = segment.map((word, i) => {
-                const j = start + i;
-                return inds.includes(j) ? `**${word}**` : word;
-            });
+        for (let i = start; i < end; i++) {
+            parts.push(selected.has(i) ? bold(words[i]) : words[i]);
         }
-
-        snippet += segment.join(" ");
 
         if (k === windows.length - 1 && end < words.length) {
-            snippet += " ... ";
+            parts.push("...");
         }
     }
 
-    snippet = snippet.trim();
-    return discord ? `> *${snippet}*` : snippet;
+    return join(parts, " ");
 }
 
-function formatSearchResults(command, results, ranges, n, discord, startIndex = 0) {
-    const format = results.map((tag, i) => {
-        let snippet = "";
+function formatSearchResults(command, results, ranges, n, startIndex = 0) {
+    const cmd = command.prefix + Util.first(command.parentCmd.aliases),
+        ordered = startIndex > 0 || Util.multiple(results);
 
-        if (Util.empty(tag.body)) {
-            snippet = discord ? `*${unavailable}*` : unavailable;
-        } else {
+    const entries = results.map((tag, i) => {
+        let snippet = italic(unavailable);
+
+        if (!Util.empty(tag.body)) {
             const [words, wordInds] = getWordIndices(tag.body, ranges[i]);
-            snippet = formatSnippet(words, wordInds, n, discord);
+            snippet = formatSnippet(words, wordInds, n);
         }
 
-        const idx = startIndex === 0 && Util.single(results) ? "-" : `${startIndex + i + 1}.`;
+        const idx = startIndex + i + 1,
+            title = fmt`${cmd} ${bold(tag.name)}`;
 
-        if (discord) {
-            const cmd = `${command.prefix}${Util.first(command.parentCmd.aliases)}`;
-            return `${idx} ${cmd} **${tag.name}**\n${snippet}`;
-        } else {
-            return `${idx} ${tag.name} - ${snippet}`;
-        }
+        const discord = fmt`${list([title], { ordered, start: idx })}\n${quote(italic(snippet))}`;
+        const plain = fmt`${ordered ? idx + "." : "-"} ${tag.name} - ${snippet}`;
+
+        return variant({ discord }, plain);
     });
 
-    return format.join("\n");
+    return join(entries, "\n");
 }
 
 const separators = ",.;-",
@@ -193,27 +190,27 @@ class TagFullSearchCommand {
             });
 
             if (Util.empty(results)) {
-                return `${getEmoji("info")} Found **no** similar tags.`;
+                return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
             }
 
             const plus = other.oversized ? "+" : "",
                 totalMatches = other.total ?? results.length,
                 s = totalMatches === 1 ? "" : "s",
-                count = Util.formatNumber(totalMatches) + plus,
-                header = `${getEmoji("info")} Found **${count}** matching tag${s}:`;
+                count = fmt`${number(totalMatches)}${plus}`,
+                header = fmt(true)`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
 
             if (results.length > 2 * TagFullSearchCommand.defaultResultLimit) {
                 return {
                     content: `${header}\n`,
                     ...DiscordUtil.getFileAttach(
-                        formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext, false, 0),
+                        formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext).render(false),
                         "results.txt"
                     )
                 };
             }
 
             const embed = new EmbedBuilder().setDescription(
-                formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext, true, 0)
+                formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext).render(true)
             );
 
             return {
@@ -225,12 +222,12 @@ class TagFullSearchCommand {
         const sorted = await getClient().tagManager.fullSearchSort(query);
 
         if (sorted == null || sorted.total === 0) {
-            return `${getEmoji("info")} Found **no** similar tags.`;
+            return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
         }
 
         const s = sorted.total === 1 ? "" : "s",
-            count = Util.formatNumber(sorted.total),
-            header = `${getEmoji("info")} Found **${count}** matching tag${s}:`;
+            count = number(sorted.total),
+            header = fmt(true)`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
 
         if (sorted.total <= limit) {
             const initialSlice = createuFuzzySearch.slice(sorted, 0, sorted.total);
@@ -240,10 +237,8 @@ class TagFullSearchCommand {
                     this,
                     initialSlice.results,
                     initialSlice.ranges,
-                    TagFullSearchCommand.defaultContext,
-                    true,
-                    0
-                )
+                    TagFullSearchCommand.defaultContext
+                ).render(true)
             );
 
             return {
@@ -317,23 +312,20 @@ class TagFullSearchCommand {
                         pageResults,
                         pageRanges,
                         TagFullSearchCommand.defaultContext,
-                        true,
                         startIndex
-                    );
+                    ).render(true);
 
                 return ReplyView.withEmbed(header, { description: desc });
             },
 
             dumpHeader: header,
-            formatDump: (items, discord = true) => {
+            formatDump: () => {
                 const allSlice = createuFuzzySearch.slice(sorted, 0, sorted.total);
                 return formatSearchResults(
                     this,
                     allSlice.results,
                     allSlice.ranges,
-                    TagFullSearchCommand.defaultContext,
-                    discord,
-                    0
+                    TagFullSearchCommand.defaultContext
                 );
             },
             filename: "results.txt"

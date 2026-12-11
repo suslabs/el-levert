@@ -1,11 +1,12 @@
+import { OverclockingValues, modeValues, tiers, tierByName } from "../../../structures/OverclockingValues.js";
+
 import OverclockingModes from "./OverclockingModes.js";
 
-import { OverclockingValues, modeValues, tiers, tierByName } from "../../../structures/OverclockingValues.js";
+import { table } from "../../../structures/text/format.js";
 
 import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
 import ObjectUtil from "../../ObjectUtil.js";
-import { drawTable } from "../../misc/Table.js";
 
 import OCError from "../../../errors/OCError.js";
 
@@ -238,8 +239,9 @@ class Overclocking {
             tier: this.outputs.map(row => row.tierName)
         };
 
-        return drawTable(columns, rows, "light", {
-            sideLines: false
+        return table(columns, rows, {
+            sideLines: false,
+            language: "lua"
         });
     }
 

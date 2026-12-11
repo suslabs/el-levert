@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 class PermRemoveGroupCommand {
     static info = {
@@ -39,7 +39,7 @@ class PermRemoveGroupCommand {
         const group = await getClient().permManager.fetchGroup(g_name);
 
         if (group === null) {
-            return `${getEmoji("warn")} Group **${escapeMarkdown(g_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -64,7 +64,7 @@ class PermRemoveGroupCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        return `${getEmoji("ok")} Removed group **${escapeMarkdown(g_name)}** and all of its users.`;
+        return fmt(true)`${configEmoji("ok")} Removed group ${bold(g_name)} and all of its users.`;
     }
 }
 

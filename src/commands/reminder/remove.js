@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
 class ReminderRemoveCommand {
     static info = {
         name: "remove",
@@ -29,7 +31,7 @@ class ReminderRemoveCommand {
         const idxRes = ctx.arg("index", { validate: true });
 
         if (!idxRes.valid) {
-            return `${getEmoji("info")} ${this.getArgsHelp("index")}`;
+            return this.formatUsageReply("index");
         }
 
         let index = idxRes.value,
@@ -56,7 +58,7 @@ class ReminderRemoveCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return `${getEmoji("warn")} Reminder **${index}** doesn't exist.`;
+                    return fmt(true)`${configEmoji("warn")} Reminder ${bold(index)} doesn't exist.`;
                 default:
                     return `${getEmoji("warn")} ${err.message}.`;
             }
@@ -66,7 +68,7 @@ class ReminderRemoveCommand {
             return `${getEmoji("info")} You don't have any reminders.`;
         }
 
-        return `${getEmoji("info")} Removed reminder **${index}**.`;
+        return fmt(true)`${configEmoji("info")} Removed reminder ${bold(index)}.`;
     }
 }
 

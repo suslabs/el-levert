@@ -212,7 +212,7 @@ describe("Tag", () => {
         expect(await new Tag({ name: "x", owner: "missing" }).getOwner()).toBe("not found");
         expect(await new Tag({ name: "x", owner: "found" }).getOwner(true, true, "1")).toBe("member(mem)");
 
-        expect(plain.format()).toBe("renamed");
+        expect(plain.format().render(false)).toBe("renamed");
         expect(plain.getRaw()).toBe("next");
         expect(plain.getRaw(true)).toMatchObject({ files: expect.any(Array) });
         expect(plain.getTimeInfo(true)).toEqual({
@@ -283,6 +283,18 @@ describe("Tag", () => {
         expect(() => alias.setVersion("")).toThrow("Invalid version");
     });
 
+    test("formats names, alias targets, and hops as literal Discord text", () => {
+        const tag = new Tag({ name: "_alias_", aliasName: "_target_", args: "*arg*" });
+
+        expect(tag.formatName().render(false)).toBe("_alias_");
+        expect(tag.formatName().render(true)).toBe("\\_alias\\_");
+        expect(tag.formatAliasName().render(true)).toBe("\\_target\\_");
+        expect(tag.formatHops().map(name => name.render(true))).toEqual(["\\_alias\\_", "\\_target\\_"]);
+        expect(tag.format().render(false)).toBe("_alias_ (-> _target_: *arg*)");
+        expect(tag.format().render(true)).toBe("\\_alias\\_ (-> \\_target\\_: \\*arg\\*)");
+        expect(tag.hops).toEqual(["_alias_", "_target_"]);
+    });
+
     test("supports binary tags and hidden flags", async () => {
         const binBytes = new Uint8Array([0, 1, 2, 3, 4, 5, 0]).subarray(1, 6),
             binaryTag = new Tag({
@@ -300,7 +312,7 @@ describe("Tag", () => {
         expect(binaryTag.bin.buffer).toBe(binBytes.buffer);
         expect(binaryTag.bin.byteOffset).toBe(binBytes.byteOffset);
         expect(Array.from(binaryTag.body)).toEqual([1, 2, 3, 4, 5]);
-        expect(binaryTag.format()).toBe("bindata (hidden)");
+        expect(binaryTag.format().render(false)).toBe("bindata (hidden)");
         expect(binaryTag.getSize()).toBe(5 / 1024);
 
         const raw = binaryTag.getRaw(true);
@@ -330,15 +342,15 @@ describe("Tag", () => {
 
         const textTag = new Tag({ name: "hello", body: "world" });
         expect(textTag.isHidden).toBe(false);
-        expect(textTag.format()).toBe("hello");
+        expect(textTag.format().render(false)).toBe("hello");
 
         textTag.setHidden();
         expect(textTag.isHidden).toBe(true);
-        expect(textTag.format()).toBe("hello (hidden)");
+        expect(textTag.format().render(false)).toBe("hello (hidden)");
 
         textTag.unsetHidden();
         expect(textTag.isHidden).toBe(false);
-        expect(textTag.format()).toBe("hello");
+        expect(textTag.format().render(false)).toBe("hello");
     });
 
     test("uses the new byte range when replacing a binary body", () => {

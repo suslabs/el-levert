@@ -164,13 +164,13 @@ class ReactionHandler extends Handler {
         const s = parens.total === 1 ? "i" : "e";
 
         getLogger().info(
-            `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
         );
     }
 
     static _logWordsUsage(msg, words) {
         getLogger().info(
-            `Reacting to word(s): "${words.join('", "')}" sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Reacting to word(s): "${words.join('", "')}" sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
         );
     }
 
@@ -187,7 +187,7 @@ class ReactionHandler extends Handler {
     static _logRemove(msg) {
         getLogger().isDebugEnabled() &&
             getLogger().debug(
-                `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+                `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
             );
     }
 

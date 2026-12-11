@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 import Util from "../../../src/util/Util.js";
@@ -36,8 +37,8 @@ describe("tag hide command", () => {
         const listOut = await executeCommand(command, "list", { msg });
         expect(listOut).toContain("You don't have any tags");
 
-        const listAllOut = await executeCommand(command, "list --all", { msg });
-        const listText = Util.first(listAllOut.embeds).data.description;
+        const listAllOut = await renderCommandReply(runtime, command, "list --all", { msg });
+        const listText = Util.first(listAllOut.embeds).description;
         expect(listText).toContain("alpha (hidden)");
 
         const searchRes = await runtime.client.tagManager.search("alpha");

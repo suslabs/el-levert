@@ -1,5 +1,7 @@
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, code, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
@@ -58,19 +60,19 @@ class ReminderAddCommand {
             every = ctx.arg("every");
 
         if (Util.empty(date)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         const interval = Util.empty(every) ? null : IntervalUtil.parse(every, true);
 
         if (Util.nonemptyString(every) && interval === null) {
-            return `${getEmoji("warn")} Invalid recurring interval: \`${every}\`.`;
+            return fmt(true)`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
         }
 
         const parsed = ReminderSchedule.parse(date, interval);
 
         if (parsed === null) {
-            return `${getEmoji("warn")} Invalid date: \`${date}\`.`;
+            return fmt(true)`${configEmoji("warn")} Invalid date: ${code(date)}.`;
         }
 
         const intervalError = this.parentCmd.checkInterval(parsed.interval);

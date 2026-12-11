@@ -1,6 +1,6 @@
 import { EmbedBuilder } from "discord.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import { fmt, bold, code, configEmoji, list, number } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import CleanroomUtil from "../../util/commands/CleanroomUtil.js";
@@ -65,9 +65,11 @@ class CleanroomCalcCommand {
 
             switch (err.ref?.reason) {
                 case "missing_dimensions":
-                    return `${getEmoji("warn")} Invalid arguments specified. All dimensions must be provided in \`LxWxH\` format.`;
+                    return fmt(
+                        true
+                    )`${configEmoji("warn")} Invalid arguments specified. All dimensions must be provided in ${code("LxWxH")} format.`;
                 case "invalid_dimensions":
-                    return `${getEmoji("warn")} Invalid dimensions: \`${ctx.argsText}\`.`;
+                    return fmt(true)`${configEmoji("warn")} Invalid dimensions: ${code(ctx.argsText)}.`;
                 default:
                     throw err;
             }
@@ -83,35 +85,39 @@ class CleanroomCalcCommand {
             }
 
             if (err.message.includes("at least")) {
-                return `${getEmoji("warn")} Cleanroom size must be at least **${CleanroomUtil.minSize.join("x")}**.`;
+                return fmt(
+                    true
+                )`${configEmoji("warn")} Cleanroom size must be at least ${bold(CleanroomUtil.minSize.join("x"))}.`;
             } else if (err.message.includes("bigger")) {
-                return `${getEmoji("warn")} Cleanroom cannot be bigger than **${CleanroomUtil.maxSize.join("x")}**.`;
+                return fmt(
+                    true
+                )`${configEmoji("warn")} Cleanroom cannot be bigger than ${bold(CleanroomUtil.maxSize.join("x"))}.`;
             } else {
-                return `${getEmoji("warn")} ${err.message}.`;
+                return fmt(true)`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
-        const header = `${getEmoji("info")} Resources required for a \`${ctx.argsText}\` cleanroom:`;
+        const header = fmt(true)`${configEmoji("info")} Resources required for a ${code(ctx.argsText)} cleanroom:`;
 
         const embed = new EmbedBuilder()
             .addFields(
                 {
                     name: "Cleanroom controller:",
-                    value: "- " + Util.formatNumber(roomInfo.controller)
+                    value: list([number(roomInfo.controller)]).render(true)
                 },
                 {
                     name: "Plascrete frame:",
-                    value: "- " + Util.formatNumber(roomInfo.frame),
+                    value: list([number(roomInfo.frame)]).render(true),
                     inline: true
                 },
                 {
                     name: "Plascrete or glass walls:",
-                    value: "- " + Util.formatNumber(roomInfo.walls),
+                    value: list([number(roomInfo.walls)]).render(true),
                     inline: true
                 },
                 {
                     name: "Filter casings:",
-                    value: "- " + Util.formatNumber(roomInfo.filters),
+                    value: list([number(roomInfo.filters)]).render(true),
                     inline: true
                 }
             )

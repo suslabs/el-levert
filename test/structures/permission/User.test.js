@@ -15,11 +15,11 @@ describe("User", () => {
 
         expect(user.user).toBe("201");
         expect(user.group).toBe("mods*");
-        expect(user.format(false)).toBe("NOT FOUND (201)");
+        expect(user.format().render(false)).toBe("NOT FOUND (201)");
     });
 
     test("formats usernames with discord-style code formatting", () => {
         const user = new User({ user: "100", group: "mods*", username: "Alex" });
-        expect(user.format(true)).toBe("Alex (`100`)");
+        expect(user.format().render(true)).toBe("Alex (`100`)");
     });
 });

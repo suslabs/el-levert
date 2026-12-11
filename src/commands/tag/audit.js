@@ -1,5 +1,3 @@
-import { escapeMarkdown } from "discord.js";
-
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
@@ -7,6 +5,8 @@ import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
@@ -112,7 +112,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             const detailId = RevisionAuditUtil.parseRevisionId(secondArg);
 
             if (detailId === null) {
-                return `${getEmoji("warn")} Invalid revision ID: \`${secondArg}\`.`;
+                return fmt(true)`${configEmoji("warn")} Invalid revision ID: ${code(secondArg)}.`;
             }
 
             return await getDetail(detailId, firstArg);
@@ -152,22 +152,23 @@ Calling without a tag name shows the full audit log across all tags. Providing a
         });
 
         const isPerSubject = Util.nonemptyString(tagName),
-            scopeLabel = isPerSubject ? ` for **${escapeMarkdown(tagName)}**` : "";
+            scopeLabel = isPerSubject ? fmt` for ${bold(tagName)}` : "";
+
+        const dumpHeader = fmt(true)`${configEmoji("info")} Tag audit${scopeLabel}:`;
 
         if (paginationOpts.all) {
             const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
 
             if (Util.empty(allRevisions)) {
-                return `${getEmoji("info")} Found **no** tag revisions.`;
+                return fmt(true)`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
             }
 
             return await Paginator.dumpAll(ctx, {
                 items: allRevisions,
-                dumpHeader: `${getEmoji("info")} Tag audit${scopeLabel}:`,
-                formatDump: (items, discord = true) =>
+                dumpHeader,
+                formatDump: items =>
                     RevisionAuditUtil.formatRevisionList(items, getLabel, {
-                        perSubject: isPerSubject,
-                        discord
+                        perSubject: isPerSubject
                     }),
                 filename: "tag_audit.txt"
             });
@@ -176,7 +177,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
         const initialRes = await getClient().tagManager.audit(filterOpts, paginationOpts);
 
         if (initialRes.totalCount === 0) {
-            return `${getEmoji("info")} Found **no** tag revisions.`;
+            return fmt(true)`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
         }
 
         return await new PageView({
@@ -193,7 +194,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             },
 
             render: async (items, { page }) => {
-                const header = `${getEmoji("info")} Tag audit page **${page}**${scopeLabel}:`;
+                const header = fmt(true)`${configEmoji("info")} Tag audit page ${bold(page)}${scopeLabel}:`;
 
                 const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
                     perSubject: isPerSubject
@@ -202,12 +203,11 @@ Calling without a tag name shows the full audit log across all tags. Providing a
                 return ReplyView.withEmbed(header, embed);
             },
 
-            dumpHeader: `${getEmoji("info")} Tag audit${scopeLabel}:`,
-            formatDump: async (items, discord = true) => {
+            dumpHeader,
+            formatDump: async () => {
                 const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
                 return RevisionAuditUtil.formatRevisionList(allRevisions, getLabel, {
-                    perSubject: isPerSubject,
-                    discord
+                    perSubject: isPerSubject
                 });
             },
             filename: "tag_audit.txt"

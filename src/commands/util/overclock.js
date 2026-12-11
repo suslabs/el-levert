@@ -1,58 +1,68 @@
 import { EmbedBuilder } from "discord.js";
 
-import { getEmoji } from "../../LevertClient.js";
+import Overclocking from "../../util/commands/overclocking/Overclocking.js";
+import OverclockArgumentParser from "../../util/commands/overclocking/OverclockArgumentParser.js";
 
 import { OverclockingValues } from "../../structures/OverclockingValues.js";
 
+import OverclockingModes from "../../util/commands/overclocking/OverclockingModes.js";
+
+import { fmt, bold, code, configEmoji, join, number } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
-import Overclocking from "../../util/commands/overclocking/Overclocking.js";
-import OverclockingModes from "../../util/commands/overclocking/OverclockingModes.js";
-import OverclockArgumentParser from "../../util/commands/overclocking/OverclockArgumentParser.js";
 
 import ParserError from "../../errors/ParserError.js";
 import OCError from "../../errors/OCError.js";
 
-function codeblock(str) {
-    return `\`\`\`lua\n${str}\`\`\``;
-}
-
 function getUsageText(cmd) {
-    return `${getEmoji("warn")} Invalid arguments specified. Use:
-${cmd.getArgsHelp("[mode] <EU> <duration> [base chance] [chance bonus] [parallel] [amperage]")}
+    return fmt`${configEmoji("warn")} Invalid arguments specified. Use:
+${cmd.formatArgsHelp("[mode] <EU> <duration> [base chance] [chance bonus] [parallel] [amperage]")}
 
 EBF mode:
-${cmd.getArgsHelp("ebf <EU> <duration> <recipe heat> <coil heat> [parallel] [amperage]")}
+${cmd.formatArgsHelp("ebf <EU> <duration> <recipe heat> <coil heat> [parallel] [amperage]")}
 
 Modes: ${OverclockArgumentParser.modes.join(", ")}
 Default mode: ${OverclockingModes.standard}.
-Use \`-\` to skip an optional positional argument.`;
+Use ${code("-")} to skip an optional positional argument.`;
 }
 
 function getParserErrorText(cmd, err) {
     switch (err.ref?.reason) {
         case "missing_args":
-            return `${getEmoji("warn")} Missing required argument: **${CaseUtil.toWords(err.ref.field)}**.\n\n${getUsageText(cmd)}`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Missing required argument: ${bold(CaseUtil.toWords(err.ref.field))}.\n\n${getUsageText(cmd)}`;
         case "invalid_mode":
-            return `${getEmoji("warn")} Invalid recipe mode: \`${err.ref.mode}\`.\n\n${getUsageText(cmd)}`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Invalid recipe mode: ${code(err.ref.mode)}.\n\n${getUsageText(cmd)}`;
         case "invalid_value":
-            return `${getEmoji("warn")} Invalid **${CaseUtil.toWords(err.ref.field)}**: \`${err.ref.input}\`.\n\n${getUsageText(cmd)}`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Invalid ${bold(CaseUtil.toWords(err.ref.field))}: ${code(err.ref.input)}.\n\n${getUsageText(cmd)}`;
         default:
-            return getUsageText(cmd);
+            return getUsageText(cmd).render(true);
     }
 }
 
 function getCalculationErrorText(err) {
     switch (err.ref?.reason) {
         case "invalid_voltage":
-            return `${getEmoji("warn")} Invalid voltage specified: \`${err.ref.voltage}\`. Valid voltages are: **${OverclockingValues.voltageNames.join("**, **")}**.`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Invalid voltage specified: ${code(err.ref.voltage)}. Valid voltages are: ${join(OverclockingValues.voltageNames.map(bold), ", ")}.`;
         case "ce_no_uev":
-            return `${getEmoji("warn")} Nomifactory CE does not have UEV+ voltage; voltages in Nomifactory cap to MAX (same as UHV).`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Nomifactory CE does not have UEV+ voltage; voltages in Nomifactory cap to MAX (same as UHV).`;
         case "no_voltage_match":
         case "no_output":
-            return `${getEmoji("warn")} Could not calculate. No supported voltage tier matches the input EU: \`${err.ref.eu}\`.`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Could not calculate. No supported voltage tier matches the input EU: ${code(err.ref.eu)}.`;
         default:
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt(true)`${configEmoji("warn")} ${err.message}.`;
     }
 }
 
@@ -99,12 +109,15 @@ function renderOutput(oc) {
     const table = oc.generateTable();
 
     if (oc.text) {
-        return codeblock(table);
+        return table;
     }
 
-    const header = `${getEmoji("info")} Input: **${Util.formatNumber(oc.eu, 3)} EU/t** for **${Overclocking.formatDuration(oc.duration)}**`;
+    const power = fmt`${number(oc.eu, 3)} EU/t`,
+        duration = Overclocking.formatDuration(oc.duration);
 
-    const embed = new EmbedBuilder().setFooter({ text: oc.notes }).setDescription(codeblock(table));
+    const header = fmt(true)`${configEmoji("info")} Input: ${bold(power)} for ${bold(duration)}`;
+
+    const embed = new EmbedBuilder().setFooter({ text: oc.notes }).setDescription(table.render(true));
 
     return {
         content: header,
@@ -301,7 +314,7 @@ Examples:
             recipes = ctx.arg("recipes");
 
         if (Util.empty(parts)) {
-            return getUsageText(this);
+            return getUsageText(this).render(true);
         }
 
         if (ctx.arg("bulk") === true) {

@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import DiscordUtil from "../../util/DiscordUtil.js";
 
@@ -49,7 +49,7 @@ class TagOwnerCommand {
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         let owner = await tag.getOwner(false, true, ctx.msg.guild.id);
@@ -62,11 +62,11 @@ class TagOwnerCommand {
             }
         }
 
-        const ownerText = DiscordUtil.formatUser(owner, null, true, {
+        const ownerText = DiscordUtil.formatUser(owner, null, {
             format: "owner"
         });
 
-        return `${getEmoji("info")} Tag **${escapeMarkdown(t_name)}** is owned by ${ownerText}.`;
+        return fmt(true)`${configEmoji("info")} Tag ${bold(t_name)} is owned by ${ownerText}.`;
     }
 }
 

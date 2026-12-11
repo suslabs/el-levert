@@ -1,7 +1,8 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
-import Util from "../../util/Util.js";
-import DateUtil from "../../util/date/DateUtil.js";
+import { fmt, configEmoji } from "../../structures/text/format.js";
+
+import IntervalUtil from "../../util/date/IntervalUtil.js";
 
 class UptimeCommand {
     static info = {
@@ -11,14 +12,8 @@ class UptimeCommand {
     };
 
     handler() {
-        const uptime = Util.duration(getClient().uptime, {
-            format: true,
-            largestN: 3
-        });
-
-        const startedDate = DateUtil.formatDate(getClient().startedAt);
-
-        return `${getEmoji("info")} The bot has been running for **${uptime}**. (since **${startedDate}**)`;
+        const uptime = IntervalUtil.formatUptime(getClient().uptime, getClient().startedAt);
+        return fmt(true)`${configEmoji("info")} ${uptime}`;
     }
 }
 

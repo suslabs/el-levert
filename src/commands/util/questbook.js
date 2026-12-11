@@ -6,6 +6,8 @@ import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../../structures/text/format.js";
+
 import Util from "../../util/Util.js";
 
 import ModpackError from "../../errors/ModpackError.js";
@@ -51,7 +53,7 @@ class QuestbookCommand {
         const query = (ctx.arg("query") ?? "").trim();
 
         if (Util.empty(query)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}\nQuestbook: ${book.title}`;
+            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp()}\nQuestbook: ${book.title}`;
         }
 
         try {

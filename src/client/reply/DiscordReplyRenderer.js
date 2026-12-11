@@ -1,6 +1,7 @@
-import { bold, embedLength } from "discord.js";
+import { embedLength } from "discord.js";
 
 import DiscordUpload from "./DiscordUpload.js";
+import PreparedDiscordPart from "./PreparedDiscordPart.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 import RawReplyView from "../../structures/views/RawReplyView.js";
 import ControlRowComponent from "../../structures/components/ControlRowComponent.js";
@@ -10,6 +11,9 @@ import MessageLimitTypes from "./MessageLimitTypes.js";
 import EmbedCountAreas from "../../util/EmbedCountAreas.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import FormattedText from "../../structures/text/FormattedText.js";
+import { fmt, bold, configEmoji, size } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -40,11 +44,25 @@ class DiscordReplyRenderer {
     }
 
     inspectEmbeds(data, useConfig = true) {
-        const assembled = this._assemble(DiscordReplyRenderer._asView(data)),
-            { content, embeds } = DiscordReplyRenderer._formatOutput(assembled);
+        const parts = DiscordReplyRenderer._asView(data).parts.map(part => {
+            if (part instanceof PreparedDiscordPart) {
+                return part;
+            }
+
+            const payload = part.render();
+            return new PreparedDiscordPart(
+                DiscordReplyRenderer._normalizePart(payload),
+                DiscordReplyRenderer._formattedSource(payload)
+            );
+        });
+
+        const view = new ReplyView(parts);
+
+        const { payload } = this._assemble(view),
+            { content, embeds } = payload;
 
         if (Util.empty(embeds)) {
-            return { content, oversized: false };
+            return { view, content, oversized: false };
         }
 
         const [, error] = this._applyEmbedLimits(
@@ -55,7 +73,7 @@ class DiscordReplyRenderer {
             0,
             false
         );
-        return { content, oversized: error !== null };
+        return { view, content, oversized: error !== null };
     }
 
     setLimits(limits = {}) {
@@ -139,36 +157,40 @@ class DiscordReplyRenderer {
         }
     ];
 
-    static _escapeEmbed(raw) {
+    static _embedText(text, markdown = true) {
+        return DiscordUtil.escapeMassMentions(FormattedText.materialize(text, markdown));
+    }
+
+    static _normalizeEmbed(raw) {
         const embed = { ...DiscordUtil.getEmbedData(raw) };
 
         if (typeof embed.title !== "undefined") {
-            embed.title = DiscordUtil.escapeMassMentions(embed.title);
+            embed.title = DiscordReplyRenderer._embedText(embed.title);
         }
 
         if (typeof embed.description !== "undefined") {
-            embed.description = DiscordUtil.escapeMassMentions(embed.description);
+            embed.description = DiscordReplyRenderer._embedText(embed.description);
         }
 
         if (embed.footer != null) {
             embed.footer = {
                 ...embed.footer,
-                text: DiscordUtil.escapeMassMentions(embed.footer.text)
+                text: DiscordReplyRenderer._embedText(embed.footer.text, false)
             };
         }
 
         if (embed.author != null) {
             embed.author = {
                 ...embed.author,
-                name: DiscordUtil.escapeMassMentions(embed.author.name)
+                name: DiscordReplyRenderer._embedText(embed.author.name, false)
             };
         }
 
         if (Array.isArray(embed.fields)) {
             embed.fields = embed.fields.map(field => ({
                 ...field,
-                name: DiscordUtil.escapeMassMentions(field.name),
-                value: DiscordUtil.escapeMassMentions(field.value)
+                name: DiscordReplyRenderer._embedText(field.name),
+                value: DiscordReplyRenderer._embedText(field.value)
             }));
         }
 
@@ -179,13 +201,36 @@ class DiscordReplyRenderer {
         return data instanceof ReplyView ? data : new RawReplyView(data);
     }
 
-    static _formatOutput(data) {
-        const { content: rawContent, embeds: rawEmbeds, ...out } = data;
+    static _normalizePart(payload) {
+        const { content, embeds } = payload;
 
-        const content = VMUtil.formatOutput(rawContent)?.trim(),
-            embeds = rawEmbeds?.filter(Boolean).map(DiscordReplyRenderer._escapeEmbed);
+        if (embeds == null && !(content instanceof FormattedText)) {
+            return payload;
+        }
 
-        return { out, content, embeds };
+        const out = { ...payload };
+
+        if (content instanceof FormattedText) {
+            out.content = content.render(true);
+        }
+
+        if (embeds != null) {
+            out.embeds = ArrayUtil.guaranteeArray(embeds).filter(Boolean).map(DiscordReplyRenderer._normalizeEmbed);
+        }
+
+        return out;
+    }
+
+    static _formattedSource(payload) {
+        return payload.content instanceof FormattedText ? payload.content : null;
+    }
+
+    static _plainContent(source) {
+        if (Array.isArray(source)) {
+            return source.map(part => FormattedText.materialize(part, false)).join("\n");
+        }
+
+        return source.render(false);
     }
 
     static _resolveEmbedOversized(embedOversized) {
@@ -214,9 +259,9 @@ class DiscordReplyRenderer {
         const [chars, lines] = contentOversized;
 
         if (chars !== null) {
-            return `${getEmoji("warn")} Content is too long. (${chars} / ${limits[0]})`;
+            return fmt(true)`${configEmoji("warn")} Content is too long. (${chars} / ${limits[0]})`;
         } else if (lines !== null) {
-            return `${getEmoji("warn")} Content has too many newlines. (${lines} / ${limits[1]})`;
+            return fmt(true)`${configEmoji("warn")} Content has too many newlines. (${lines} / ${limits[1]})`;
         }
 
         return `${getEmoji("warn")} Content is too long.`;
@@ -231,17 +276,19 @@ class DiscordReplyRenderer {
 
         if (stats !== null) {
             const [count, limit] = stats;
-            return `${getEmoji("warn")} Embed${n} ${message} (${count} / ${limit})`;
+            return fmt(true)`${configEmoji("warn")} Embed${n} ${message} (${count} / ${limit})`;
         } else {
-            return `${getEmoji("warn")} Embed${n} ${message}`;
+            return fmt(true)`${configEmoji("warn")} Embed${n} ${message}`;
         }
     }
 
-    static _formatFileSizeOversized(size, limit) {
-        const limitStr = Util.formatSize(limit, { short: true }),
-            sizeStr = Util.formatSize(size, { short: true });
+    static _formatFileSizeOversized(bytes, limit) {
+        const limitText = size(limit, { short: true }),
+            sizeText = size(bytes, { short: true });
 
-        return `${getEmoji("warn")} Cannot send response over ${bold(limitStr)}. (${sizeStr} / ${limitStr})`;
+        return fmt(
+            true
+        )`${configEmoji("warn")} Cannot send response over ${bold(limitText)}. (${sizeText} / ${limitText})`;
     }
 
     static _validateControls(rows, session) {
@@ -301,15 +348,15 @@ class DiscordReplyRenderer {
     }
 
     _renderView(data, options) {
-        const assembled = this._assemble(DiscordReplyRenderer._asView(data));
+        const { payload, source } = this._assemble(DiscordReplyRenderer._asView(data));
 
         const session = options.session ?? null;
 
-        DiscordReplyRenderer._validateControls(assembled.components, session);
+        DiscordReplyRenderer._validateControls(payload.components, session);
 
-        const out = this._applyLimits(assembled, options);
+        const out = this._applyLimits(payload, options, source);
 
-        if (session !== null && Array.isArray(assembled.components) && typeof out.components === "undefined") {
+        if (session !== null && Array.isArray(payload.components) && typeof out.components === "undefined") {
             throw new HandlerError(out.content);
         }
 
@@ -323,16 +370,42 @@ class DiscordReplyRenderer {
 
     _assemble(view) {
         if (Util.single(view.parts)) {
-            return Util.first(view.parts).render();
+            const part = Util.first(view.parts),
+                payload = part.render();
+
+            if (part instanceof PreparedDiscordPart) {
+                return { payload, source: part.source };
+            }
+
+            return {
+                payload: DiscordReplyRenderer._normalizePart(payload),
+                source: DiscordReplyRenderer._formattedSource(payload)
+            };
         }
 
         const out = {};
+        let source = null;
 
         for (const part of view.parts) {
-            const { content, embeds, files, components, ...rest } = part.render();
+            const raw = part.render();
+
+            const prepared = part instanceof PreparedDiscordPart;
+            const fragment = prepared ? part.source : DiscordReplyRenderer._formattedSource(raw);
+
+            const { content, embeds, files, components, ...rest } = prepared
+                ? raw
+                : DiscordReplyRenderer._normalizePart(raw);
             Object.assign(out, rest);
 
+            if (source === null && fragment !== null) {
+                source = Util.empty(out.content) ? [] : [out.content];
+            }
+
             if (typeof content !== "undefined") {
+                if (source !== null && !Util.empty(content)) {
+                    source.push(fragment ?? content);
+                }
+
                 if (Util.empty(out.content)) {
                     out.content = content;
                 } else if (!Util.empty(content)) {
@@ -347,7 +420,7 @@ class DiscordReplyRenderer {
             }
         }
 
-        return out;
+        return { payload: out, source };
     }
 
     _attachOverflowFile(out, data, name, filesSize) {
@@ -375,7 +448,7 @@ class DiscordReplyRenderer {
         return [size, null];
     }
 
-    _applyContentLimits(content, out, limits, limitType, filesSize) {
+    _applyContentLimits(content, out, limits, limitType, filesSize, source) {
         const raw = content;
 
         let oversized = Util.overSizeLimits(content, ...limits.out);
@@ -396,7 +469,8 @@ class DiscordReplyRenderer {
         switch (limitType) {
             case MessageLimitTypes.default:
             case MessageLimitTypes.file: {
-                const [newSize, err] = this._attachOverflowFile(out, raw, "message.txt", filesSize);
+                const text = source === null ? raw : DiscordReplyRenderer._plainContent(source);
+                const [newSize, err] = this._attachOverflowFile(out, text, "message.txt", filesSize);
 
                 if (err !== null) {
                     return [null, err, filesSize];
@@ -488,14 +562,16 @@ class DiscordReplyRenderer {
         return [newEmbeds, null, filesSize];
     }
 
-    _applyLimits(data, options) {
+    _applyLimits(data, options, source) {
         const useConfig = options.useConfigLimits ?? this.useConfigLimits,
             defaultContent = options.defaultContent ?? null;
 
         const limitType = options.limitType ?? MessageLimitTypes.default,
             useTrim = limitType === MessageLimitTypes.trim;
 
-        const { out, content, embeds } = DiscordReplyRenderer._formatOutput(data);
+        const { content: rawContent, embeds, ...out } = data;
+
+        const content = source === null ? VMUtil.formatOutput(rawContent)?.trim() : rawContent;
 
         if (out.files != null) {
             out.files = ArrayUtil.guaranteeArray(out.files);
@@ -542,7 +618,8 @@ class DiscordReplyRenderer {
             out,
             limits,
             limitType,
-            filesSize
+            filesSize,
+            source
         );
 
         if (contentErr !== null) {

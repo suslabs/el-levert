@@ -68,8 +68,8 @@ describe("tag search command", () => {
 
         const content = out.content ?? out;
         expect(content).toContain("Found **2** similar tags");
-        expect(content).toContain("ck_base2n");
-        expect(content).toContain("ck_fastgif");
+        expect(content).toContain("ck\\_base2n");
+        expect(content).toContain("ck\\_fastgif");
     });
 
     test("matches tags at token boundaries and rejects mid-word matches", async () => {
@@ -80,7 +80,7 @@ describe("tag search command", () => {
         const out = await executeCommand(command, "search ck all");
 
         const content = out.content ?? out;
-        expect(content).toContain("ck_base2n");
+        expect(content).toContain("ck\\_base2n");
         expect(content).not.toContain("backpack");
     });
 
@@ -91,6 +91,6 @@ describe("tag search command", () => {
         const out = await executeCommand(command, "search customemji 5");
 
         const content = out.content ?? out;
-        expect(content).toContain("ck_font_customemoji");
+        expect(content).toContain("ck\\_font\\_customemoji");
     });
 });

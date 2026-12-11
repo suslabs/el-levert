@@ -1,6 +1,6 @@
-import { escapeMarkdown } from "discord.js";
-
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -58,7 +58,9 @@ class TagAliasCommand {
         }
 
         if (Util.empty(a_name)) {
-            return `${getEmoji("warn")} Alias target must be specified. If you want to de-alias the tag, \`edit\` it.`;
+            return fmt(
+                true
+            )`${configEmoji("warn")} Alias target must be specified. If you want to de-alias the tag, ${code("edit")} it.`;
         }
 
         {
@@ -84,7 +86,7 @@ class TagAliasCommand {
         const a_tag = await getClient().tagManager.fetch(a_name);
 
         if (!a_tag) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(a_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(a_name)} doesn't exist.`;
         }
 
         const createOptions = {
@@ -115,8 +117,9 @@ class TagAliasCommand {
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        const out = created ? `Created tag **${escapeMarkdown(t_name)}** and aliased` : "Aliased";
-        return `${getEmoji("ok")} ${out} tag **${escapeMarkdown(t_name)}** to **${escapeMarkdown(a_name)}**.`;
+        const name = bold(t_name);
+        const action = created ? fmt`Created tag ${name} and aliased` : "Aliased";
+        return fmt(true)`${configEmoji("ok")} ${action} tag ${name} to ${bold(a_name)}.`;
     }
 }
 

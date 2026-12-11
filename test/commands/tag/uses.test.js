@@ -11,7 +11,7 @@ import {
 let runtime;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime();
+    runtime = await createCommandRuntime({ loadHandlers: true });
     await addTag(runtime, "alpha", "body");
 });
 

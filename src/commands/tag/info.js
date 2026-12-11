@@ -1,62 +1,53 @@
-import { EmbedBuilder, escapeMarkdown } from "discord.js";
+import { EmbedBuilder } from "discord.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import {
+    fmt,
+    bold,
+    code,
+    codeBlock,
+    configEmoji,
+    italic,
+    join,
+    keyValues,
+    number,
+    size
+} from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
-function bold(str, discord = true) {
-    return discord ? `**${str}**` : str;
-}
+function formatInfo(tag, info) {
+    const hops = join(tag.formatHops().map(italic), " -> "),
+        aliasName = tag.isAlias ? tag.formatAliasName() : info.aliasName;
 
-function italic(str, discord = true) {
-    return discord ? `*${str}*` : str;
-}
-
-function code(str, discord = true) {
-    return discord ? `\`${str}\`` : str;
-}
-
-function codeblock(str) {
-    return `\`\`\`json\n${str}\`\`\``;
-}
-
-function formatInfo(tag, info, discord = true) {
-    const timeInfo = tag.getTimeInfo(false, discord);
-
-    const hopsStr =
-        Array.isArray(info.hops) && !Util.empty(info.hops)
-            ? info.hops.map(h => italic(h, discord)).join(" -> ")
-            : "none";
-
-    const lines = [
-        `${bold("Hops", discord)}: ${hopsStr}`,
-        `${bold("Is alias", discord)}: ${info.isAlias}`,
-        `${bold("Name", discord)}: ${italic(info.name, discord)}`,
-        `${bold("Alias name", discord)}: ${info.aliasName}`,
-        `${bold("Body", discord)}: ${info.body}`,
-        `${bold("Size", discord)}: ${Util.formatSize(info.size * Util.dataBytes.kilobyte, {
-            unit: "kilobyte",
-            short: true,
-            digits: 2
-        })}`,
-        `${bold("Uses", discord)}: ${Util.formatNumber(info.uses)}`,
-        `${bold("Is script", discord)}: ${info.isScript}`,
-        `${bold("Is binary", discord)}: ${info.isBinary}`,
-        `${bold("Is hidden", discord)}: ${info.isHidden}`,
-        `${bold("Owner", discord)}: ${info.owner} (${code(info.ownerId, discord)})`,
-        `${bold("Args", discord)}: ${info.args}`,
-        `${bold("Registered", discord)}: ${timeInfo.registered}`,
-        `${bold("Last edited", discord)}: ${timeInfo.lastEdited}`,
-        `${bold("Registered timestamp", discord)}: ${info.registeredTimestamp}`,
-        `${bold("Last edited timestamp", discord)}: ${info.lastEditedTimestamp}`,
-        `${bold("Type", discord)}: ${info.type}`,
-        info.isScript ? `${bold("Language", discord)}: ${info.language}` : null,
-        `${bold("Version", discord)}: ${info.version}`,
-        `${bold("Raw type", discord)}: ${tag.type.toHex()}`
+    const fields = [
+        ["Hops", hops],
+        ["Is alias", info.isAlias],
+        ["Name", italic(tag.formatName())],
+        ["Alias name", aliasName],
+        ["Body", info.body],
+        ["Size", size(info.size * Util.dataBytes.kilobyte, { unit: "kilobyte", short: true, digits: 2 })],
+        ["Uses", number(info.uses)],
+        ["Is script", info.isScript],
+        ["Is binary", info.isBinary],
+        ["Is hidden", info.isHidden],
+        ["Owner", fmt`${info.owner} (${code(info.ownerId)})`],
+        ["Args", info.args],
+        ["Registered", tag.formatTime("registered")],
+        ["Last edited", tag.formatTime("lastEdited")],
+        ["Registered timestamp", info.registeredTimestamp],
+        ["Last edited timestamp", info.lastEditedTimestamp],
+        ["Type", info.type]
     ];
 
-    return lines.filter(Boolean).join("\n");
+    if (info.isScript) {
+        fields.push(["Language", info.language]);
+    }
+
+    fields.push(["Version", info.version], ["Raw type", tag.type.toHex()]);
+    return keyValues(fields, { boldLabels: true });
 }
 
 class TagInfoCommand {
@@ -96,7 +87,7 @@ class TagInfoCommand {
             mode = ctx.arg("infoType") ?? "default";
 
         if (!TagInfoCommand.validModes.has(mode)) {
-            return `${getEmoji("warn")} Invalid info mode: \`${mode}\`.`;
+            return fmt(true)`${configEmoji("warn")} Invalid info mode: ${code(mode)}.`;
         }
 
         {
@@ -112,37 +103,37 @@ class TagInfoCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt(true)`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
-        const header = `${getEmoji("info")} Tag info for **${escapeMarkdown(t_name)}**:`;
+        const header = fmt`${configEmoji("info")} Tag info for ${bold(t_name)}:`;
 
         if (mode === "default") {
             const info = await tag.getInfo(false),
-                desc = formatInfo(tag, info, true);
+                desc = formatInfo(tag, info);
 
-            const embed = new EmbedBuilder().setDescription(desc);
+            const embed = new EmbedBuilder().setDescription(desc.render(true));
 
             const embedLimits = getClient().replyDelivery.renderer.getLimits().embed;
 
             if (DiscordUtil.embedOverSizeLimit(embed, ...embedLimits)) {
-                const plainText = formatInfo(tag, info, false);
+                const plainText = desc.render(false);
 
                 return {
-                    content: header,
+                    content: header.render(true),
                     ...DiscordUtil.getFileAttach(plainText, "tag_info.txt")
                 };
             }
 
             return {
-                content: header,
+                content: header.render(true),
                 embeds: [embed]
             };
         }
@@ -154,12 +145,13 @@ class TagInfoCommand {
 
         if (infoJson.length + 10 > getClient().commandHandler.outCharLimit) {
             return {
-                content: header,
+                content: header.render(true),
                 ...DiscordUtil.getFileAttach(infoJson, "info.json")
             };
         }
 
-        return `${header}\n${codeblock(infoJson)}`;
+        const output = codeBlock(infoJson, "json");
+        return fmt(true)`${header}\n${output}`;
     }
 }
 

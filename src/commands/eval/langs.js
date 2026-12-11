@@ -2,13 +2,11 @@ import { EmbedBuilder } from "discord.js";
 
 import { getEmoji } from "../../LevertClient.js";
 
-function formatNames(langNames) {
-    const format = Object.entries(langNames).map((entry, i) => {
-        const [key, name] = entry;
-        return `${i + 1}. ${key} - **${name}**`;
-    });
+import { fmt, bold, list } from "../../structures/text/format.js";
 
-    return format.join("\n");
+function formatNames(langNames) {
+    const lines = Object.entries(langNames).map(([key, name]) => fmt`${key} - ${bold(name)}`);
+    return list(lines, { ordered: true }).render(true);
 }
 
 class EvalLangsCommand {

@@ -251,7 +251,7 @@ test("keeps the pack footer and shows the visible range on paged uses", async ()
 
     const detail = await press(Util.first(buttons(second)), second);
     expect(Util.first(detail.embeds).image.url).toBe(card);
-    expect(Util.first(detail.embeds).description).toContain("_use 11 of 12_");
+    expect(Util.first(detail.embeds).description).toContain("*use 11 of 12*");
 });
 
 test("preserves the hot ingot step and keeps recipe text when the card request fails", async () => {

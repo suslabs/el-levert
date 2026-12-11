@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -34,9 +35,9 @@ describe("tag unhide command", () => {
         const tag = await runtime.client.tagManager.fetch("alpha");
         expect(tag.isHidden).toBe(false);
 
-        const listOut = await executeCommand(command, "list", { msg });
-        expect(listOut.embeds[0].data.description).toContain("alpha");
-        expect(listOut.embeds[0].data.description).not.toContain("alpha (hidden)");
+        const listOut = await renderCommandReply(runtime, command, "list", { msg });
+        expect(listOut.embeds[0].description).toContain("alpha");
+        expect(listOut.embeds[0].description).not.toContain("alpha (hidden)");
     });
 
     test("fails if tag is not hidden", async () => {

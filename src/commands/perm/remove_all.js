@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -29,32 +31,35 @@ class PermRemoveAllCommand {
         const u_name = ctx.arg("userName");
 
         if (Util.empty(u_name)) {
-            return `${getEmoji("info")} ${this.getArgsHelp()}`;
+            return this.formatUsageReply();
         }
 
         const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
+            const name = code(u_name);
+
             if (getClient().permManager.isOwner(ctx.msg.author.id)) {
-                let out = `${getEmoji("warn")} User \`${u_name}\` not found. Tried removing by verbatim input: \`${u_name}\``,
-                    removed = await getClient().permManager.removeAll(u_name, {
-                        actor: ctx.msg.author.id
-                    });
+                let out = fmt`${configEmoji("warn")} User ${name} not found. Tried removing by verbatim input: ${name}`;
+
+                const removed = await getClient().permManager.removeAll(u_name, {
+                    actor: ctx.msg.author.id
+                });
 
                 if (!removed) {
-                    out += "\nUser doesn't have any permissions.";
+                    out = fmt`${out}\nUser doesn't have any permissions.`;
                 }
 
-                return out;
+                return out.render(true);
             }
 
-            return `${getEmoji("warn")} User \`${u_name}\` not found.`;
+            return fmt(true)`${configEmoji("warn")} User ${name} not found.`;
         }
 
         const theirLevel = await getClient().permManager.maxLevel(find.user.id);
 
         {
-            const action = `remove permissions of a user (${DiscordUtil.formatUser(find.user, null, false)})`,
+            const action = fmt(false)`remove permissions of a user (${DiscordUtil.formatUser(find.user)})`,
                 err = this.parentCmd.checkLevel(ctx, theirLevel, action);
 
             if (err !== null) {
@@ -67,13 +72,16 @@ class PermRemoveAllCommand {
         });
 
         if (!removed) {
-            const out = `${getEmoji("info")} User ${DiscordUtil.formatUser(find.user, null, true)} doesn't have any permissions`,
+            const out = fmt(
+                    true
+                )`${configEmoji("info")} User ${DiscordUtil.formatUser(find.user)} doesn't have any permissions`,
                 findIsOwner = getClient().permManager.isOwner(find.user.id);
 
             return out + (findIsOwner ? " other than being the bot owner." : ".");
         }
 
-        return `${getEmoji("ok")} Removed ${DiscordUtil.formatUser(find.user, null, true, { possessive: true })} permissions.`;
+        const owner = DiscordUtil.formatUser(find.user, null, { possessive: true });
+        return fmt(true)`${configEmoji("ok")} Removed ${owner} permissions.`;
     }
 }
 

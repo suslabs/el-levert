@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -15,7 +17,7 @@ class TagQuotaCommand {
         const { quota, count } = await getClient().tagManager.getQuota(ctx.msg.author.id);
 
         if (count <= 0) {
-            return `${getEmoji("info")} You have **no** tags.`;
+            return fmt(true)`${configEmoji("info")} You have ${bold("no")} tags.`;
         }
 
         const maxQuota = getClient().tagManager.maxQuota,
@@ -24,21 +26,28 @@ class TagQuotaCommand {
         const roundedOwnQuota = Util.smallRound(quota, 2),
             tagsLabel = count === 1 ? "tag" : "tags";
 
-        const countStr =
-            maxTagCount === -1 || typeof maxTagCount !== "number"
-                ? `**${count}** ${tagsLabel}`
-                : `**${count}/${maxTagCount}** ${tagsLabel}`;
+        const tagCount = maxTagCount === -1 || typeof maxTagCount !== "number" ? count : count + "/" + maxTagCount;
+
+        const countStr = fmt`${bold(tagCount)} ${tagsLabel}`;
 
         if (quota <= 0) {
-            return `${getEmoji("info")} You have ${countStr}, but aren't using any of the available storage.`;
+            return fmt(
+                true
+            )`${configEmoji("info")} You have ${countStr}, but aren't using any of the available storage.`;
         } else if (maxQuota === -1) {
-            return `${getEmoji("info")} You're using **${roundedOwnQuota} kb** of the available storage across ${countStr}. (unlimited)`;
+            const used = fmt`${roundedOwnQuota} kb`;
+            return fmt(
+                true
+            )`${configEmoji("info")} You're using ${bold(used)} of the available storage across ${countStr}. (unlimited)`;
         }
 
         const perc = Util.round((quota / maxQuota) * 100, 2),
             roundedMaxQuota = Util.smallRound(maxQuota, 2);
 
-        return `${getEmoji("info")} You're using **${roundedOwnQuota}/${roundedMaxQuota} kb** of the available storage across ${countStr}. (**${perc}%**)`;
+        const used = fmt`${roundedOwnQuota}/${roundedMaxQuota} kb`;
+        return fmt(
+            true
+        )`${configEmoji("info")} You're using ${bold(used)} of the available storage across ${countStr}. (${bold(perc + "%")})`;
     }
 }
 

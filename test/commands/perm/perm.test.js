@@ -5,7 +5,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 import PermissionError from "../../../src/errors/PermissionError.js";
 
@@ -33,10 +34,10 @@ afterEach(async () => {
 describe("perm command", () => {
     test("shows the real permission subcommand help", async () => {
         const command = getCommand(runtime, "perm");
-        const out = await executeCommand(command, "", { msg: adminMsg });
+        const out = await renderCommandReply(runtime, command, "", { msg: adminMsg });
 
-        expect(out).toContain("add_group");
-        expect(out).toContain("remove_all");
+        expect(out.content).toContain("add_group");
+        expect(out.content).toContain("remove_all");
     });
 });
 
@@ -46,17 +47,19 @@ describe("Merged Branch Coverage", () => {
     let adminMsg;
     let ownerMsg;
     let userMsg;
+    let FormattedText;
 
     async function run(args, msg = adminMsg) {
-        return await executeCommand(command, args, {
-            msg
-        });
+        const reply = await executeCommand(command, args, { msg });
+
+        return reply instanceof FormattedText ? runtime.client.replyDelivery.renderer.render(reply).content : reply;
     }
 
     beforeEach(async () => {
         runtime = await createCommandRuntime({
             loadVMs: false
         });
+        ({ default: FormattedText } = await import("../../../src/structures/text/FormattedText.js"));
 
         command = getCommand(runtime, "perm");
 
@@ -287,7 +290,7 @@ describe("Merged Branch Coverage", () => {
 
             const defaultErr = command.checkLevel(ctx, 5, "manage");
             expect(defaultErr).toContain(
-                "Can't manage with a level that is higher than or equal to your own. (**5** <= **5**)"
+                "Can't manage with a level that is higher than or equal to your own. (**5** \\<= **5**)"
             );
 
             const customErr = command.checkLevel(ctx, 6, "remove", {
@@ -295,7 +298,7 @@ describe("Merged Branch Coverage", () => {
                 connector: "at"
             });
             expect(customErr).toContain(
-                "Can't remove at a level that is higher than or equal to yours. (**5** <= **6**)"
+                "Can't remove at a level that is higher than or equal to yours. (**5** \\<= **6**)"
             );
         });
     });

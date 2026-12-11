@@ -1,8 +1,8 @@
-import { escapeMarkdown } from "discord.js";
-
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
 import { getClient, getEmoji } from "../../LevertClient.js";
+
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -106,13 +106,13 @@ class TagSetTypeCommand {
             }
 
             if (err.message === "Tag doesn't exist") {
-                return `${getEmoji("warn")} Tag **${escapeMarkdown(t_name)}** doesn't exist.`;
+                return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
             }
 
             return `${getEmoji("warn")} ${err.message}.`;
         }
 
-        return `${getEmoji("ok")} Updated tag **${escapeMarkdown(t_name)}**.`;
+        return fmt(true)`${configEmoji("ok")} Updated tag ${bold(t_name)}.`;
     }
 }
 
