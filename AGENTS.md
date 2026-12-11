@@ -39,7 +39,7 @@ Methods are ordered in the canonical order of their logical flow / the order the
 Use unexported top-level functions ("free-floating" functions) strictly for truly independent, module-local helpers (pure utility logic that never accesses or affects any class). Anything that touches or affects a class in any way must live on the class — including throwing a class domain error (such as `ClientError`, `AIError`, `TagError`, `UtilError`, etc.), reading class constants/state/runtime globals, or constructing/shaping objects that define the class's return type or domain contract. An explicit exception applies to command files (`src/commands/**`): in command files, the normal rules about class inclusion or exclusion do not apply — only things which need to be used from the outside or from child classes belong on the class, and all other helpers stay outside at module scope. Use private static methods (`static _...`) for stateless class-specific helpers (including helpers accessed from subclasses or within the class hierarchy), and instance methods for anything remotely stateful (including HTTP/API requests, Discord communication, emulation, and manager/database operations). Keep `DiscordUtil` strictly for generally reusable, stateless Discord utility functions usable across the codebase, and put reusable domain/subsystem utilities in the appropriate domain or misc utility module (such as `EmulationCommandUtil`, `VMUtil`, `DatabaseUtil`, or `src/util/misc/*`).
 
 When logical steps intertwine or when a function uses localized helper subroutines (\_c uses \_a and \_b), apply C-style ordering to those helpers: \_a and \_b come immediately nearby above \_c.
-and spacing: put newlines between logical blocks. Import odering is as follows:
+Put newlines between logical blocks. Import ordering is as follows:
 node: prefixed node native libraries
 newline
 other external libraries
@@ -52,9 +52,14 @@ enum classes
 newline
 client imports
 newline
-util imports (NORMAL UTIL.JS ALWAYS COMES FIRST HERE)
+text formatter imports
+newline
+other utility imports (`Util.js` comes first in this block when present)
 newline
 error imports
+
+Treat every import from `src/structures/text/` as part of one text formatter utility block. Put the block below client imports and above the other utilities, with a blank line between neighboring blocks. Keep its imports consecutive, including `TextKinds`, classes such as `FormattedText` and `TextFormatter`, and helpers from `format.js`. This rule also applies to relative imports between formatter modules and to aliased and namespace imports. `Util.js` comes first in the regular utility block.
+
 Avoid writing sloppy fragile logic when simpler logic makes more sense. If a requirement leaves a minor implementation choice open, inspect the relevant code and conventions, infer the choice that best fits the user's intent and the existing architecture, and proceed without interrupting the work. Ask for clarification only when the ambiguity materially affects behavior, compatibility, security, data integrity, or an irreversible action and no safe default is clear. State any material assumption and its effect in the final summary. We do not ever cache objects unnecessarily. Make the code clean, streamlined and put empty lines between logical blocks in functions. no obfuscation. dont try to make the code obfuscated. Hard coding is prohibited, try to work things into a proper architecture. make it easy to read and clean.
 
 Use `getClient()`, `getConfig()`, and `getLogger()` at the point of use. Never assign the entire result of any of these singleton getters to a local variable, field, or module-level binding, even for repeated use in one function. A specific collaborator such as `getClient().tagManager` or a config section such as `getConfig().ai` may be held in a local when reused. Call `getLogger()` at the logging site. This rule applies to the runtime singleton getters. It preserves the explicitly passed logger dependencies in the lower-level client and global error handler.
@@ -84,17 +89,12 @@ No multiple classes in the same file unless they're truly tiny throwaway classes
 VERY IMPORTANT INSTRUCTIONS:
 Don't test after every little change. Only test after a major change set. Understood?
 
-- Anti-XY Problem & Architectural Step-Back (CRITICAL):
-    - Never Tunnel-Vision on Symptoms: When an issue begins requiring workarounds on top of workarounds, STOP IMMEDIATELY.
-    - Do Not Synthesize Secondary Problems: Never solve problem X by creating problem Y.
-    - Step Back and Rework: Step back to the root architecture. Identify the native, purpose-built mechanism and replace the flawed subsystem cleanly rather than patching over it.
-- Multi-Pass Engineering Workflow (Planning -> Implementation -> Audit -> Optimization):
-    - Never Do Blind One-Shot Edits: Every code modification must follow a disciplined multi-pass software development cycle.
-    - Phase 1 — Planning: Map out the full problem, all affected files, interface signatures, parameter lists, return types/error handling, and architectural ownership boundaries before touching any file.
-    - Phase 2 — Implementation: Execute targeted, thoughtful, case-by-case edits based on the plan. NEVER apply mechanical replacements, blind sweep rewrites, or indiscriminate repository-wide edits. Only transform sites whose specific logic and structure genuinely improve from the change.
-    - Phase 3 — Audit: Perform a rigorous review pass on the diff. Inspect every changed line against requirements, interface completeness, layer boundaries, error propagation, and whether any edit was applied mechanically rather than purposefully.
-    - Phase 4 — Fix, Optimize & Clean Up: Immediately undo any mechanical or unnecessary edits uncovered during the audit, eliminate redundancy, optimize data flow and async paths, and ensure zero dead remnants before concluding.
-- Don't test after every little change. Only test after a major change set. Understood?
+### Root-cause refactors and review
+
+1. Trace the behavior from a real entry point to its state or output owner before choosing an edit. Read the prior revision and nearby established implementations. At every boundary identify the inputs, the invariants, the supported variants, and the next consumer. Reproduce the failure or point to the exact code path that demonstrates it. A search match finds a candidate for review. It does not establish a defect.
+2. Plan the replacement at the owner. Name the entry points, changed signatures, input and return shapes, state, errors, lifecycle branches, and every affected consumer. State which existing capabilities and distinctions must survive and how you will verify them. If the owner or shared contract is broken, rewrite that part completely. Fixing an example at its caller, layering a second implementation alongside it, or removing a feature that exercised the broken path does not resolve the fault.
+3. Make each edit because it improves that site's actual behavior or clarity. Preserve working architecture, native mechanisms, real extension hooks, and intentionally distinct state. Remove the replaced path and migrate its callers in the same change. A new wrapper, flag, second pass, fallback, or caller-specific branch needs a distinct responsibility and a real case that requires it. If the design starts needing workarounds, step back and revise the owning contract before editing more callers.
+4. Audit the complete affected flow after implementation. Read the changed lines, inspect the normal entry and exit paths, and run a representative working case alongside each regression. Check that the same value is not repeatedly validated, copied, formatted, or normalized at adjacent layers. Revert changes that only made the diff look uniform. Fix defects found during the audit before committing. Run localized tests after cohesive changes and use lint and formatting checks alongside the semantic review.
 
 Normalize option objects at entry with the existing utility. Reuse `ObjectUtil.setValuesWithDefaults` for an object with declared defaults and read the normalized values directly. For an unresolved option, use a named local with `options.name ?? default`. Group extracted option declarations together in one `const` block (or a few semantic `const` groups when distinct) rather than putting each option on its own separate declaration line. Apply each default once. Preserve presence separately when omission and explicit `null` have different meanings. For conventions these rules do not specify, follow comparable repository code.
 

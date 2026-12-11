@@ -119,19 +119,9 @@ const charsets = Object.freeze({
 });
 
 const TableUtil = Object.freeze({
-    columnWidth: (heading, rows, minWidth = 0, maxWidth = Infinity) => {
-        rows ??= [];
-
-        const lineMax = ArrayUtil.maxLength(rows),
-            width = Math.max(Util.stringLength(heading), lineMax);
-
-        return Util.clamp(width, minWidth, maxWidth);
-    },
-
     padLine: (line, widths, extraSpaces, centerText) => {
-        return line.map((x, i) => {
-            const str = String(x ?? ""),
-                endPad = widths[i] ?? 0;
+        return line.map((str, i) => {
+            const endPad = widths[i];
 
             if (centerText) {
                 const sides = endPad - str.length;
@@ -196,27 +186,36 @@ class Table {
         this.columns = columns ?? {};
         this.rows = rows ?? {};
 
-        this.style = style ?? Table.defaultStyle;
-
-        this.options = options;
-
-        this.customChars = options.customCharset;
         this.extraSpaces = options.extraSpaces ?? 0;
         this.centerText = options.center ?? false;
         this.sideLines = options.sideLines ?? true;
+
+        if (!Number.isSafeInteger(this.extraSpaces) || this.extraSpaces < 0) {
+            throw new UtilError("Table padding must be a nonnegative integer", this.extraSpaces);
+        } else if (typeof this.centerText !== "boolean" || typeof this.sideLines !== "boolean") {
+            throw new UtilError("Table alignment and side lines options must be boolean", options);
+        }
+
+        this._customChars = options.customCharset;
+        this.style = style ?? Table.defaultStyle;
+    }
+
+    get style() {
+        return this._style;
+    }
+
+    set style(style) {
+        if (style === "custom") {
+            Table._validateCharset(this._customChars);
+        } else {
+            style = TypeTester.normalizeEnum(style, Table._styles, "style", UtilError);
+        }
+
+        this._style = style;
     }
 
     get charset() {
-        if (this.style === "custom") {
-            return this.customChars == null
-                ? (() => {
-                      throw new UtilError("No custom charset object provided");
-                  })()
-                : this.customChars;
-        }
-
-        this.style = TypeTester.normalizeEnum(this.style, Object.keys(charsets), "style", UtilError);
-        return charsets[this.style];
+        return this._style === "custom" ? this._customChars : charsets[this._style];
     }
 
     get columnIds() {
@@ -230,26 +229,7 @@ class Table {
     }
 
     columnWidths() {
-        const colIds = this.columnIds;
-
-        if (colIds === null) {
-            this.widths = [0];
-            return this.widths;
-        }
-
-        let maxWidths = colIds.map(id => {
-            const colName = this.columns[id],
-                colRows = this.rows[id];
-
-            return TableUtil.columnWidth(colName, colRows);
-        });
-
-        if (this.extraSpaces > 0) {
-            maxWidths = maxWidths.map(width => width + 2 * this.extraSpaces);
-        }
-
-        this.widths = maxWidths;
-        return maxWidths;
+        return this._layout().widths;
     }
 
     maxRowHeight() {
@@ -259,85 +239,113 @@ class Table {
             return 0;
         }
 
-        const allRows = colIds.map(id => this.rows[id]),
-            maxHeight = ArrayUtil.maxLength(allRows, "array");
+        let height = 0;
 
-        this.height = maxHeight;
-        return maxHeight;
+        for (const id of colIds) {
+            const column = this.rows[id];
+            height = Math.max(height, Array.isArray(column) ? column.length : Number(column != null));
+        }
+
+        return height;
     }
 
     getLines() {
-        const height = this.maxRowHeight();
-
-        const colIds = this.columnIds,
-            colNames = this.columnNames;
-
-        if (colIds === null) {
-            return [[""]];
-        }
-
-        const lines = Array(height + 1);
-        lines[0] = colNames;
-
-        for (let i = 0; i < height; i++) {
-            const line = [];
-
-            for (const id of colIds) {
-                const row = this.rows[id],
-                    str = String(row?.[i] ?? "");
-
-                line.push(str);
-            }
-
-            lines[i + 1] = line;
-        }
-
-        return lines;
+        return Array.from(this._lines(this._layout()), entry => entry.values);
     }
 
-    draw() {
-        const lines = this._getSeparatedLines();
+    draw(columns, rows) {
+        const layout = this._layout(columns, rows),
+            widths = layout.widths;
 
-        const headingLine = Util.first(lines),
-            contentLines = Util.after(lines, 0).join("\n");
+        const charset = this.charset,
+            separate = Lines.insertSeparator(charset, this.sideLines);
 
-        const formattedTable = [headingLine];
+        const lines = [];
 
-        const topSeparatorLine = Lines.topSeparatorLine(this.charset),
-            middleSeparatorLine = Lines.middleSeparatorLine(this.charset, this.sideLines),
-            bottomSeparatorLine = Lines.bottomSeparatorLine(this.charset);
+        if (this.sideLines) {
+            lines.push(Lines.topSeparatorLine(charset)(widths));
+        }
 
-        if (!Util.empty(contentLines)) {
-            formattedTable.push(middleSeparatorLine(this.widths));
-            formattedTable.push(contentLines);
+        let header = true;
+
+        for (const { row, values } of this._lines(layout)) {
+            if (header && row > 0) {
+                lines.push(Lines.middleSeparatorLine(charset, this.sideLines)(widths));
+                header = false;
+            }
+
+            lines.push(separate(TableUtil.padLine(values, widths, this.extraSpaces, this.centerText)));
         }
 
         if (this.sideLines) {
-            formattedTable.unshift(topSeparatorLine(this.widths));
-            formattedTable.push(bottomSeparatorLine(this.widths));
+            lines.push(Lines.bottomSeparatorLine(charset)(widths));
         }
 
-        return formattedTable.join("\n");
+        return lines.join("\n");
     }
 
-    _getSeparatedLines() {
-        const widths = this.columnWidths();
+    static _styles = new Set(Object.keys(charsets));
 
-        const lines = this.getLines(),
-            paddedLines = lines.map(line => TableUtil.padLine(line, widths, this.extraSpaces, this.centerText));
+    static _validateCharset(custom) {
+        if (!TypeTester.isObject(custom)) {
+            throw new UtilError("No custom charset object provided");
+        }
 
-        const separate = Lines.insertSeparator(this.charset, this.sideLines),
-            separatedLines = paddedLines.map(line => separate(line));
+        for (const [section, entries] of Object.entries(charsets.light)) {
+            for (const key of Object.keys(entries)) {
+                if (typeof custom[section]?.[key] !== "string") {
+                    throw new UtilError("Invalid custom table charset", { section, key });
+                }
+            }
+        }
+    }
 
-        return separatedLines;
+    _layout(headings = this.columns, rows = this.rows) {
+        const columns = [],
+            widths = [];
+
+        let height = 1;
+
+        for (const [id, heading] of Object.entries(headings)) {
+            const values = rows[id],
+                data = Array.isArray(values) ? values : values == null ? [] : [values];
+
+            const cells = [];
+            let width = 0;
+
+            for (let i = -1; i < data.length; i++) {
+                const value = i < 0 ? heading : data[i];
+                const lines = String(value ?? "").split(/\r\n|\r|\n/);
+                cells.push(lines);
+
+                for (const line of lines) {
+                    width = Math.max(width, line.length);
+                }
+            }
+
+            height = Math.max(height, cells.length);
+            columns.push(cells);
+            widths.push(width + 2 * this.extraSpaces);
+        }
+
+        return Util.empty(columns) ? { columns: [[[""]]], widths: [0], height } : { columns, widths, height };
+    }
+
+    *_lines(layout) {
+        const { columns, height } = layout;
+
+        for (let row = 0; row < height; row++) {
+            const cells = columns.map(column => column[row] ?? []),
+                lines = ArrayUtil.maxLength(cells, "array");
+
+            for (let i = 0; i < lines; i++) {
+                yield { row, values: cells.map(cell => cell[i] ?? "") };
+            }
+        }
     }
 }
 
 function drawTable(columns, rows, style, options) {
-    for (const [id, row] of Object.entries(rows)) {
-        rows[id] = ArrayUtil.guaranteeArray(row);
-    }
-
     const table = new Table(columns, rows, style, options);
     return table.draw();
 }

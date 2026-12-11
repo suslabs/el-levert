@@ -3,6 +3,15 @@ import { describe, expect, test } from "vitest";
 import { Table, drawTable } from "../../../src/util/misc/Table.js";
 
 describe("Table", () => {
+    test("measures multiline and ragged columns without mutating cells", () => {
+        const rows = { a: "one\ntwo", b: ["x", "last"] };
+
+        const result = drawTable({ a: "A", b: "B" }, rows);
+
+        expect(result).toBe("┌───┬────┐\n│A  │B   │\n├───┼────┤\n│one│x   │\n│two│    │\n│   │last│\n└───┴────┘");
+        expect(rows).toEqual({ a: "one\ntwo", b: ["x", "last"] });
+    });
+
     test("draws tables with preset and custom styles", () => {
         const table = new Table({ a: "A", b: "B" }, { a: ["1", "22"], b: ["333", "4"] }, "light", { extraSpaces: 1 });
 

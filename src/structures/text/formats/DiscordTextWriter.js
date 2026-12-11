@@ -1,0 +1,208 @@
+import TextWriter from "../TextWriter.js";
+
+import Util from "../../../util/Util.js";
+
+class DiscordTextWriter extends TextWriter {
+    constructor(format, mode, emit, emitLiteral, plain, limit) {
+        super(format, mode, emit, emitLiteral, plain);
+
+        this._styles = [];
+        this._opened = [];
+
+        if (typeof limit !== "undefined") {
+            this._fit = { limit, size: 0, index: 0, atomic: 0, boundary: null };
+        }
+    }
+
+    style(style, value) {
+        this._flush();
+
+        if (this._styles.includes(style)) {
+            this.value(value);
+            return;
+        }
+
+        let idx = this._styles.length;
+
+        while (idx > 0 && this._styles[idx - 1].order > style.order) {
+            idx--;
+        }
+
+        this._styles.splice(idx, 0, style);
+
+        try {
+            this.value(value);
+            this._flush();
+        } finally {
+            this._styles.splice(idx, 1);
+        }
+    }
+
+    atomic(cb) {
+        if (typeof this._fit === "undefined") {
+            cb();
+            return;
+        }
+
+        this._flush();
+        this._fit.atomic++;
+
+        try {
+            cb();
+        } finally {
+            this._fit.atomic--;
+        }
+
+        this._recordFit(false);
+    }
+
+    finish() {
+        this._flush();
+        this._syncStyles([]);
+
+        if (typeof this._fit !== "undefined") {
+            this._measureFit();
+
+            if (this._fit.size > this._fit.limit) {
+                const boundary = this._fit.boundary;
+
+                if (boundary === null) {
+                    return "...".slice(0, this._fit.limit);
+                }
+
+                const { index, length, close } = boundary;
+                return this._chunks.slice(0, index).join("") + this._chunks[index].slice(0, length) + close + "...";
+            }
+        }
+
+        return this._chunks.join("");
+    }
+
+    _append(text, literal = false) {
+        this._writeBreaks(text);
+
+        if (Util.empty(this._styles) && Util.empty(this._opened)) {
+            this._write(text);
+
+            if (typeof this._fit !== "undefined") {
+                this._recordFit(literal);
+            }
+        } else {
+            const parts = literal ? text.split(/(\n{2,})/) : [text];
+
+            for (const part of parts) {
+                if (!Util.empty(part)) {
+                    this._writeStyledRun(part, literal);
+                }
+            }
+        }
+    }
+
+    _writeBreaks(text) {
+        if (this._breaks > 0) {
+            this._syncStyles([]);
+        }
+
+        super._writeBreaks(text);
+    }
+
+    _writeStyledRun(text, literal) {
+        const start = text.search(/\S/);
+
+        if (start === -1) {
+            this._closeStyles(text.includes("\n") ? [] : this._styles);
+            this._write(text);
+            return;
+        }
+
+        const leading = text.slice(0, start);
+
+        this._closeStyles(leading.includes("\n") ? [] : this._styles);
+        this._write(leading);
+        this._syncStyles(this._styles);
+
+        const end = text.trimEnd().length;
+        this._write(text.slice(start, end));
+
+        if (typeof this._fit !== "undefined") {
+            this._recordFit(literal);
+        }
+
+        const trailing = text.slice(end);
+
+        if (!Util.empty(trailing)) {
+            this._syncStyles([]);
+            this._write(trailing);
+        }
+    }
+
+    _syncStyles(styles) {
+        this._closeStyles(styles);
+
+        for (let i = this._opened.length; i < styles.length; i++) {
+            this._write(styles[i].open);
+            this._opened.push(styles[i]);
+        }
+    }
+
+    _closeStyles(styles) {
+        let i = 0;
+
+        while (i < styles.length && this._opened[i] === styles[i]) {
+            i++;
+        }
+
+        for (let idx = this._opened.length - 1; idx >= i; idx--) {
+            this._write(this._opened[idx].close);
+        }
+
+        this._opened.length = i;
+    }
+
+    _measureFit() {
+        const fit = this._fit;
+
+        for (; fit.index < this._chunks.length; fit.index++) {
+            fit.size += this._chunks[fit.index].length;
+        }
+    }
+
+    _recordFit(literal) {
+        const fit = this._fit;
+
+        if (fit.atomic > 0) {
+            return;
+        }
+
+        const previous = fit.index;
+        this._measureFit();
+
+        if (previous === fit.index) {
+            return;
+        }
+
+        let close = "";
+
+        for (let i = this._opened.length - 1; i >= 0; i--) {
+            close += this._opened[i].close;
+        }
+
+        const index = fit.index - 1,
+            last = this._chunks[index];
+
+        const available = fit.limit - 3 - close.length - (fit.size - last.length);
+
+        if (available >= last.length) {
+            fit.boundary = { index, length: last.length, close };
+        } else if (literal && available > 0) {
+            const ending = last.slice(0, available).match(/\\+$|[\uD800-\uDBFF]$/u),
+                length = available - (ending === null ? 0 : Util.first(ending).length % 2);
+
+            if (length > 0) {
+                fit.boundary = { index, length, close };
+            }
+        }
+    }
+}
+
+export default DiscordTextWriter;
