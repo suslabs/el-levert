@@ -10,7 +10,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -35,21 +35,23 @@ describe("tag add command", () => {
     test("creates tags through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "add alpha body", { msg })).resolves.toContain("Created tag **alpha**");
+        await expect(renderCommandContent(runtime, command, "add alpha body", { msg })).resolves.toContain(
+            "Created tag **alpha**"
+        );
         expect(await runtime.client.tagManager.fetch("alpha")).toMatchObject({
             name: "alpha",
             body: "body"
         });
 
         await expect(
-            executeCommand(command, "add typed ```ts\nconst value: number = 1;\n```", { msg })
+            renderCommandContent(runtime, command, "add typed ```ts\nconst value: number = 1;\n```", { msg })
         ).resolves.toContain("Created script tag **typed**");
         const typed = await runtime.client.tagManager.fetch("typed");
         expect(typed.getScriptType()).toBe("ivm");
         expect(typed.getScriptLanguage()).toBe("ts");
 
         await expect(
-            executeCommand(command, "add literal ts ```ts\nconst value: number = 1;\n```", { msg })
+            renderCommandContent(runtime, command, "add literal ts ```ts\nconst value: number = 1;\n```", { msg })
         ).resolves.toContain("Created tag **literal**");
         const literal = await runtime.client.tagManager.fetch("literal");
         expect(literal.getScriptType()).toBe("text");
@@ -60,7 +62,7 @@ describe("tag add command", () => {
         const command = getCommand(runtime, "tag"),
             url = "https://cdn.discordapp.com/attachments/1/2/file.png";
 
-        await expect(executeCommand(command, `add alpha ${url}`, { msg })).resolves.toBe(
+        await expect(renderCommandContent(runtime, command, `add alpha ${url}`, { msg })).resolves.toBe(
             `:white_check_mark: Created tag **alpha**.\n${command.attachmentWarning.render(true)}`
         );
     });
@@ -80,7 +82,7 @@ describe("tag add command", () => {
             isFile: true
         });
 
-        const res = await executeCommand(command, "add beta", { msg: attachMsg });
+        const res = await renderCommandContent(runtime, command, "add beta", { msg: attachMsg });
 
         expect(res).toContain("Created tag **beta**");
         expect(res).not.toContain(command.attachmentWarning.render(true));
@@ -105,10 +107,14 @@ describe("tag add command", () => {
 
             const command = getCommand(runtime, "tag");
 
-            await expect(executeCommand(command, `add linked ${textUrl}`, { msg })).resolves.toContain("Created tag");
+            await expect(renderCommandContent(runtime, command, `add linked ${textUrl}`, { msg })).resolves.toContain(
+                "Created tag"
+            );
             expect((await runtime.client.tagManager.fetch("linked")).body).toBe("file contents");
 
-            await expect(executeCommand(command, `edit linked ${scriptUrl}`, { msg })).resolves.toContain("Edited");
+            await expect(
+                renderCommandContent(runtime, command, `edit linked ${scriptUrl}`, { msg })
+            ).resolves.toContain("Edited");
             const tag = await runtime.client.tagManager.fetch("linked");
             expect(tag.body).toBe("return 42;");
             expect(tag.isScript).toBe(true);
@@ -133,7 +139,7 @@ describe("tag add command", () => {
             isFile: false
         });
 
-        const res = await executeCommand(command, "add gamma", { msg: attachMsg });
+        const res = await renderCommandContent(runtime, command, "add gamma", { msg: attachMsg });
 
         expect(res).toContain("Created tag **gamma** using the attached image.");
         expect(res).toContain(command.attachmentWarning.render(true));
@@ -152,7 +158,7 @@ describe("tag add command", () => {
             }
         });
 
-        const ownerRes = await executeCommand(command, `add alpha ${filePath}`, { msg: ownerMsg });
+        const ownerRes = await renderCommandContent(runtime, command, `add alpha ${filePath}`, { msg: ownerMsg });
         expect(ownerRes).toContain("Created script tag **alpha**");
         expect(ownerRes).toContain(command.localFileWarning.render(true));
 
@@ -164,7 +170,7 @@ describe("tag add command", () => {
 
         await addAdmin(runtime, msg.author.id);
 
-        const adminRes = await executeCommand(command, `add beta ${filePath}`, { msg });
+        const adminRes = await renderCommandContent(runtime, command, `add beta ${filePath}`, { msg });
         expect(adminRes).toContain("Created tag **beta**");
         expect(adminRes).not.toContain(command.localFileWarning.render(true));
 

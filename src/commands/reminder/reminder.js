@@ -1,4 +1,4 @@
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
 
@@ -27,7 +27,7 @@ class ReminderCommand {
     }
 
     handler(ctx) {
-        return fmt(true)`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
+        return fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
     }
 
     checkInterval(interval) {
@@ -36,7 +36,7 @@ class ReminderCommand {
         }
 
         const minInterval = Util.duration(ReminderCommand.minInterval, { format: true });
-        return `${getEmoji("warn")} Repeat interval must be at least ${minInterval}.`;
+        return fmt`${configEmoji("warn")} Repeat interval must be at least ${minInterval}.`;
     }
 
     resolveMessage(ctx, message) {
@@ -71,7 +71,7 @@ class ReminderCommand {
             when = reminder.isRecurring && parsed.date <= Date.now() ? "shortly and then on" : "on",
             suffix = fromReply ? ` ${ReminderCommand.sourceLabels.fromReply}` : "";
 
-        return fmt(true)`${configEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
+        return fmt`${configEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
     }
 }
 

@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -37,10 +37,10 @@ describe("perm remove_all command", () => {
     test("removes all permissions for a user", async () => {
         const command = getCommand(runtime, "perm");
 
-        await expect(executeCommand(command, "remove_all alice", { msg: adminMsg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "remove_all alice", { msg: adminMsg })).resolves.toContain(
             "Removed alice"
         );
-        await expect(executeCommand(command, "remove_all alice", { msg: adminMsg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "remove_all alice", { msg: adminMsg })).resolves.toContain(
             "doesn't have any permissions"
         );
     });

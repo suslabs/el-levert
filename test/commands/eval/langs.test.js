@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -27,12 +27,12 @@ afterEach(async () => {
 describe("eval langs command", () => {
     test("reports only the languages enabled in the real command tree", async () => {
         const command = getCommand(runtime, "eval");
-        const out = await executeCommand(command, "langs", {
+        const out = await renderCommandReply(runtime, command, "langs", {
             msg: createCommandMessage("%eval langs")
         });
 
         expect(out.content).toContain("Supported languages");
-        expect(out.embeds[0].data.description).toContain("js - **By default**");
-        expect(out.embeds[0].data.description).not.toContain("py");
+        expect(out.embeds[0].description).toContain("js - **By default**");
+        expect(out.embeds[0].description).not.toContain("py");
     });
 });

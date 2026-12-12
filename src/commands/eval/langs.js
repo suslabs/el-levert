@@ -1,12 +1,8 @@
-import { EmbedBuilder } from "discord.js";
-
-import { getEmoji } from "../../LevertClient.js";
-
-import { fmt, bold, list } from "../../structures/text/format.js";
+import { fmt, bold, list, configEmoji } from "../../structures/text/format.js";
 
 function formatNames(langNames) {
     const lines = Object.entries(langNames).map(([key, name]) => fmt`${key} - ${bold(name)}`);
-    return list(lines, { ordered: true }).render(true);
+    return list(lines, { ordered: true });
 }
 
 class EvalLangsCommand {
@@ -18,12 +14,12 @@ class EvalLangsCommand {
     };
 
     handler() {
-        const format = formatNames(this.parentCmd.langNames);
+        const description = formatNames(this.parentCmd.langNames);
 
-        const embed = new EmbedBuilder().setDescription(format);
+        const embed = { description };
 
         return {
-            content: `${getEmoji("info")} Supported languages:`,
+            content: fmt`${configEmoji("info")} Supported languages:`,
             embeds: [embed]
         };
     }

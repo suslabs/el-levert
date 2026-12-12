@@ -101,7 +101,7 @@ describe("CommandManager", () => {
                 .map(command => command.name)
                 .sort()
         ).toEqual(["admin", "help"]);
-        expect(manager.getHelp(0)).toContain("help");
+        expect(manager.getHelp(0).render(true)).toContain("help");
     });
 
     test("uses the configured format for each bridge and matches a literal prefix", async () => {

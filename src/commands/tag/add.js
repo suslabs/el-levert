@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -47,7 +47,7 @@ class TagAddCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -65,7 +65,7 @@ class TagAddCommand {
             [body, err] = getClient().tagManager.checkBody(body, false, meta.type === "binary");
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -96,10 +96,10 @@ class TagAddCommand {
                         ownerText =
                             owner === "not found" ? " tag owner not found." : fmt` and is owned by ${code(owner)}.`;
 
-                    return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} already exists,${ownerText}`;
+                    return fmt`${configEmoji("warn")} Tag ${bold(t_name)} already exists,${ownerText}`;
                 }
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 

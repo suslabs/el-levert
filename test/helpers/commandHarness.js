@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import ReplyResult from "../../src/structures/command/ReplyResult.js";
+
 import { createDiscordMessage } from "./discordStubs.js";
 import { cleanupRuntime, createRuntime } from "./runtimeHarness.js";
 
@@ -86,8 +88,15 @@ async function executeCommand(command, argsText = "", options = {}) {
 }
 
 async function renderCommandReply(runtime, command, argsText, options) {
-    const reply = await executeCommand(command, argsText, options);
-    return runtime.client.replyDelivery.renderer.render(reply);
+    const result = await executeCommand(command, argsText, options),
+        reply = ReplyResult.from(result);
+
+    return runtime.client.replyDelivery.renderer.render(reply.data, reply.options);
+}
+
+async function renderCommandContent(runtime, command, argsText, options) {
+    const payload = await renderCommandReply(runtime, command, argsText, options);
+    return payload.content;
 }
 
 async function executeCliCommand(command, argsText = "", options = {}) {
@@ -131,5 +140,6 @@ export {
     createInputDirectory,
     getCliCommand,
     getCommand,
+    renderCommandContent,
     renderCommandReply
 };

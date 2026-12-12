@@ -2,7 +2,7 @@ import PositionalCommandReader from "../../parsers/command/reader/PositionalComm
 
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -131,7 +131,7 @@ class PermRevertCommand {
                     ? fmt`Membership must use the form ${bold("user_id/group_name")}.`
                     : fmt`Target must be ${bold("group")} or ${bold("membership")}.`;
 
-            return fmt(true)`${configEmoji("warn")} ${msg}`;
+            return fmt`${configEmoji("warn")} ${msg}`;
         }
 
         try {
@@ -140,7 +140,7 @@ class PermRevertCommand {
             });
 
             if (restored === null) {
-                return `${getEmoji("ok")} Reverted the permission subject by deleting it.`;
+                return fmt`${configEmoji("ok")} Reverted the permission subject by deleting it.`;
             }
 
             const label =
@@ -148,13 +148,13 @@ class PermRevertCommand {
                     ? `${restored.user} in ${restored.group}`
                     : restored.name;
 
-            return fmt(true)`${configEmoji("ok")} Reverted permission subject ${bold(label)}.`;
+            return fmt`${configEmoji("ok")} Reverted permission subject ${bold(label)}.`;
         } catch (err) {
             if (err.name !== "PermissionError") {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
     }
 }

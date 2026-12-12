@@ -5,8 +5,9 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
-    executeCommand,
-    getCommand
+    getCommand,
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -15,13 +16,13 @@ let adminMsg;
 let ownerMsg;
 
 async function run(args, msg = adminMsg) {
-    return await executeCommand(command, args, {
+    return await renderCommandContent(runtime, command, args, {
         msg
     });
 }
 
 async function renderPage(args) {
-    return runtime.client.replyDelivery.renderer.render(await run(args));
+    return await renderCommandReply(runtime, command, args, { msg: adminMsg });
 }
 
 beforeEach(async () => {
@@ -53,8 +54,8 @@ afterEach(async () => {
 
 describe("permission audit command", () => {
     test("shows help, compact entries, and revision details", async () => {
-        const help = await run("audit help");
-        expect(help.embeds[0].data.fields[0].value).toContain("View permission revisions");
+        const help = await renderPage("audit help");
+        expect(help.embeds[0].fields[0].value).toContain("View permission revisions");
         expect(await run("audit")).toContain("[subject] [revision_id]");
 
         await run("add_group moderators 5");
@@ -65,10 +66,10 @@ describe("permission audit command", () => {
         expect(audit.embeds).toHaveLength(1);
         expect(audit.embeds[0].description).toContain("moderators");
 
-        const detail = await run(`audit moderators ${revisionId}`);
+        const detail = await renderPage(`audit moderators ${revisionId}`);
         expect(detail.embeds).toHaveLength(1);
-        expect(detail.embeds[0].data.description).toContain("Operation:");
-        expect(detail.embeds[0].data.fields[0].name).toBe("name");
+        expect(detail.embeds[0].description).toContain("Operation:");
+        expect(detail.embeds[0].fields[0].name).toBe("name");
     });
 
     test("only lets the owner clear permission audit history", async () => {

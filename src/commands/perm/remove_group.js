@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -32,14 +32,14 @@ class PermRemoveGroupCommand {
             [g_name, err] = getClient().permManager.checkName(g_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const group = await getClient().permManager.fetchGroup(g_name);
 
         if (group === null) {
-            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -61,10 +61,10 @@ class PermRemoveGroupCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        return fmt(true)`${configEmoji("ok")} Removed group ${bold(g_name)} and all of its users.`;
+        return fmt`${configEmoji("ok")} Removed group ${bold(g_name)} and all of its users.`;
     }
 }
 

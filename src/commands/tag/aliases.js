@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji, italic, join, number } from "../../structures/text/format.js";
 
@@ -59,18 +59,18 @@ class TagAliasesCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const aliases = await getClient().tagManager.fetchAliases(t_name);
 
         if (aliases === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         if (Util.empty(aliases)) {
-            return fmt(true)`${configEmoji("info")} Tag ${bold(t_name)} has ${bold("no")} aliases.`;
+            return fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold("no")} aliases.`;
         }
 
         const s = Util.single(aliases) ? "" : "es",
@@ -85,12 +85,12 @@ class TagAliasesCommand {
             ).render(false);
 
             return {
-                content: header.render(true),
+                content: header,
                 ...DiscordUtil.getFileAttach(dump, "aliases.txt")
             };
         }
 
-        return fmt(true)`${header} ${join(aliases.map(formatAlias), ", ")}`;
+        return fmt`${header} ${join(aliases.map(formatAlias), ", ")}`;
     }
 }
 

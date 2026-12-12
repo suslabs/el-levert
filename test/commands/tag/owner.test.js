@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -57,7 +57,7 @@ afterEach(async () => {
 describe("tag owner command", () => {
     test("resolves tag ownership through the real tag structure", async () => {
         const command = getCommand(runtime, "tag"),
-            res = await executeCommand(command, "owner alpha", { msg });
+            res = await renderCommandContent(runtime, command, "owner alpha", { msg });
 
         expect(res).toContain("Tag **alpha** is owned by `owner` (also known as **nick**).");
     });

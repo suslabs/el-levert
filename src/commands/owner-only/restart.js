@@ -23,7 +23,7 @@ class RestartCommand {
 
         DiscordUtil.rebindMessage(ctx.msg, getClient().client);
         const elapsed = fmt`${number(time)} ms`;
-        return fmt(true)`${configEmoji("ok")} Restarted bot in ${bold(elapsed)}.`;
+        return fmt`${configEmoji("ok")} Restarted bot in ${bold(elapsed)}.`;
     }
 }
 

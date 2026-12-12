@@ -43,12 +43,12 @@ class PermListCommand {
             const allRes = await getClient().permManager.listGroups({ fetchUsernames: true }, { all: true });
 
             if (allRes === null || Util.empty(allRes.items)) {
-                return fmt(true)`${configEmoji("info")} ${bold("No")} permissions are registered.`;
+                return fmt`${configEmoji("info")} ${bold("No")} permissions are registered.`;
             }
 
             const allGroups = allRes.items;
 
-            const header = fmt(true)`${configEmoji("info")} Registered permissions:`;
+            const header = fmt`${configEmoji("info")} Registered permissions:`;
 
             return await Paginator.dumpAll(ctx, {
                 items: allGroups,
@@ -61,10 +61,10 @@ class PermListCommand {
         const initialRes = await getClient().permManager.listGroups({ fetchUsernames: true }, paginationOpts);
 
         if (initialRes === null || initialRes.totalCount === 0) {
-            return fmt(true)`${configEmoji("info")} ${bold("No")} permissions are registered.`;
+            return fmt`${configEmoji("info")} ${bold("No")} permissions are registered.`;
         }
 
-        const header = fmt(true)`${configEmoji("info")} Registered permissions:`;
+        const header = fmt`${configEmoji("info")} Registered permissions:`;
 
         return await new PageView({
             initialData: {
@@ -81,7 +81,7 @@ class PermListCommand {
 
             render: (items, { page, pageSize }) => {
                 const startIndex = (page - 1) * pageSize,
-                    description = formatGroups(items, startIndex).render(true);
+                    description = formatGroups(items, startIndex);
 
                 return ReplyView.withEmbed(header, { description });
             },

@@ -3,9 +3,10 @@ import ReplyTracker from "./tracker/ReplyTracker.js";
 import UserTracker from "./tracker/UserTracker.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 
-import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+import FormattedText from "../../structures/text/FormattedText.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
@@ -77,9 +78,7 @@ class MessageHandler extends Handler {
         const waitMs = this.rateLimiter.getTimeToReset(msg.author.id),
             waitStr = Util.shortDuration(waitMs);
 
-        const warning = fmt(
-            true
-        )`${configEmoji("clock")} You are sending commands too fast. Please slow down! (${bold(waitStr)})`;
+        const warning = fmt`${configEmoji("clock")} You are sending commands too fast. Please slow down! (${bold(waitStr)})`;
 
         await this.reply(msg, warning);
         return true;
@@ -298,7 +297,7 @@ class MessageHandler extends Handler {
         const errMsg = Util.getErrorMessage(err);
 
         return {
-            content: `${getEmoji("error")} Encountered exception while ${out}:`,
+            content: fmt`${configEmoji("error")} Encountered exception while ${out}:`,
             ...DiscordUtil.getFileAttach(errMsg, "error.js")
         };
     }
@@ -308,11 +307,12 @@ class MessageHandler extends Handler {
     }
 
     async _replyWithEmptyMsg(replyFunc) {
-        return await replyFunc(`${getEmoji("error")} ${MessageHandler._emptyMessage}.`);
+        return await replyFunc(fmt(true)`${configEmoji("error")} ${MessageHandler._emptyMessage}.`);
     }
 
     async _replyWithExecError(err1, replyFunc, type, out) {
-        getLogger().error(`${Util.capitalize(out)} failed:`, err1);
+        const action = FormattedText.materialize(out, false);
+        getLogger().error(`${Util.capitalize(action)} failed:`, err1);
 
         try {
             const data = this._getErrorOutput(err1, out),

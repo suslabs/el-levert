@@ -1,6 +1,7 @@
 import { codeBlock, formatEmoji, inlineCode, time } from "discord.js";
 
 import TextFormat from "../TextFormat.js";
+import { TextFormats } from "../TextFormats.js";
 import DiscordTextWriter from "./DiscordTextWriter.js";
 import TextLayout from "../TextLayout.js";
 import TableText from "../table/TableText.js";
@@ -8,6 +9,8 @@ import TableText from "../table/TableText.js";
 import Util from "../../../util/Util.js";
 
 class DiscordTextFormat extends TextFormat {
+    static $name = TextFormats.discord;
+
     static operations = Object.freeze({
         ...DiscordTextFormat._styleOperations({
             spoiler: "||",
@@ -34,8 +37,8 @@ class DiscordTextFormat extends TextFormat {
         table: DiscordTextFormat._table
     });
 
-    createWriter(mode, emit, emitLiteral, plain, limit) {
-        return new DiscordTextWriter(this, mode, emit, emitLiteral, plain, limit);
+    createWriter(binding, limit) {
+        return new DiscordTextWriter(binding, limit);
     }
 
     writeLiteral(text, atLineStart) {

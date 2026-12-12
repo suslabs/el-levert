@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -32,7 +32,9 @@ describe("tag set_type command", () => {
     test("updates tag versions through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "set_type alpha version old", { msg })).resolves.toContain("Updated tag");
+        await expect(renderCommandContent(runtime, command, "set_type alpha version old", { msg })).resolves.toContain(
+            "Updated tag"
+        );
         expect((await runtime.client.tagManager.fetch("alpha")).getVersion()).toBe("old");
     });
 });
@@ -63,17 +65,19 @@ describe("Merged Branch Coverage", () => {
         test("covers help, command-name rejection, missing tags, and flag/value failures", async () => {
             const command = getCommand(runtime, "tag");
 
-            await expect(executeCommand(command, "set_type", { msg })).resolves.toContain("<name> <flag> [value]");
-            await expect(executeCommand(command, "set_type list version old", { msg })).resolves.toContain(
-                "is a __command__"
+            await expect(renderCommandContent(runtime, command, "set_type", { msg })).resolves.toContain(
+                "<name> <flag> [value]"
             );
-            await expect(executeCommand(command, "set_type bad@name version old", { msg })).resolves.toContain(
-                "must consist"
-            );
-            await expect(executeCommand(command, "set_type missing version old", { msg })).resolves.toContain(
-                "doesn't exist"
-            );
-            await expect(executeCommand(command, "set_type alpha nonsense", { msg })).resolves.toContain(
+            await expect(
+                renderCommandContent(runtime, command, "set_type list version old", { msg })
+            ).resolves.toContain("is a __command__");
+            await expect(
+                renderCommandContent(runtime, command, "set_type bad@name version old", { msg })
+            ).resolves.toContain("must consist");
+            await expect(
+                renderCommandContent(runtime, command, "set_type missing version old", { msg })
+            ).resolves.toContain("doesn't exist");
+            await expect(renderCommandContent(runtime, command, "set_type alpha nonsense", { msg })).resolves.toContain(
                 "Unknown type"
             );
 
@@ -84,21 +88,25 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(command, "set_type alpha version old", { msg })).resolves.toContain(
-                "Update blocked"
-            );
+            await expect(
+                renderCommandContent(runtime, command, "set_type alpha version old", { msg })
+            ).resolves.toContain("Update blocked");
 
             runtime.client.tagManager.updateProps = originalUpdateProps;
-            await expect(executeCommand(command, "set_type alpha vm2", { msg })).resolves.toContain("Updated tag");
-            expect((await runtime.client.tagManager.fetch("alpha")).getScriptType()).toBe("vm2");
-
-            await expect(executeCommand(command, "set_type alpha script ts", { msg })).resolves.toContain(
+            await expect(renderCommandContent(runtime, command, "set_type alpha vm2", { msg })).resolves.toContain(
                 "Updated tag"
             );
+            expect((await runtime.client.tagManager.fetch("alpha")).getScriptType()).toBe("vm2");
+
+            await expect(
+                renderCommandContent(runtime, command, "set_type alpha script ts", { msg })
+            ).resolves.toContain("Updated tag");
             expect((await runtime.client.tagManager.fetch("alpha")).getScriptType()).toBe("ivm");
             expect((await runtime.client.tagManager.fetch("alpha")).getScriptLanguage()).toBe("ts");
 
-            await expect(executeCommand(command, "set_type alpha ts", { msg })).resolves.toContain("Unknown type");
+            await expect(renderCommandContent(runtime, command, "set_type alpha ts", { msg })).resolves.toContain(
+                "Unknown type"
+            );
         });
     });
 });

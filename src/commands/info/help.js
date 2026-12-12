@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, code, configEmoji } from "../../structures/text/format.js";
 
 class HelpCommand {
     static info = {
@@ -10,10 +12,10 @@ class HelpCommand {
     handler(ctx) {
         const help = getClient().commandManager.getHelp(ctx.perm);
 
-        return `${getEmoji("info")} Available commands are:
+        return fmt`${configEmoji("info")} Available commands are:
 ${help}
 
-Use \`${this.prefix}(command) -help\` for per-command help when available.`;
+Use ${code(this.prefix + "(command) -help")} for per-command help when available.`;
     }
 }
 

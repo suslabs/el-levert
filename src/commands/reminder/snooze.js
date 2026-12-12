@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -46,7 +46,7 @@ class ReminderSnoozeCommand {
         const duration = IntervalUtil.parse(durationText);
 
         if (duration === null) {
-            return fmt(true)`${configEmoji("warn")} Invalid duration: ${code(durationText)}.`;
+            return fmt`${configEmoji("warn")} Invalid duration: ${code(durationText)}.`;
         }
 
         let reminder;
@@ -60,20 +60,20 @@ class ReminderSnoozeCommand {
 
             switch (err.message) {
                 case "No reminders to snooze":
-                    return `${getEmoji("warn")} You don't have any reminders to snooze.`;
+                    return fmt`${configEmoji("warn")} You don't have any reminders to snooze.`;
                 case "Reminder doesn't exist": {
                     const indexText = index !== null ? fmt`${bold(index + 1)} ` : "";
-                    return fmt(true)`${configEmoji("warn")} Reminder ${indexText}doesn't exist.`;
+                    return fmt`${configEmoji("warn")} Reminder ${indexText}doesn't exist.`;
                 }
                 case "Invalid reminder index":
-                    return fmt(true)`${configEmoji("warn")} Invalid reminder index: ${bold(index + 1)}.`;
+                    return fmt`${configEmoji("warn")} Invalid reminder index: ${bold(index + 1)}.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
         const format = reminder.format(false);
-        return fmt(true)`${configEmoji("info")} Reminder snoozed until ${format}.`;
+        return fmt`${configEmoji("info")} Reminder snoozed until ${format}.`;
     }
 }
 

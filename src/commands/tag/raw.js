@@ -1,6 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji, join, rich } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -43,14 +43,14 @@ class TagRawCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         if (tag.isAlias) {
@@ -63,7 +63,7 @@ class TagRawCommand {
                     throw err;
                 }
 
-                return `${getEmoji("warn")} ${err.message}.`;
+                return fmt`${configEmoji("warn")} ${err.message}.`;
             }
 
             const [name, ...targets] = baseTag.formatHops();
@@ -79,15 +79,15 @@ class TagRawCommand {
             const baseRaw = baseTag.getRaw(true);
 
             if (baseRaw.content) {
-                content = fmt`${content}\n${rich("discord", baseRaw.content, baseRaw.content)}`;
+                content = fmt`${content}\n${baseRaw.content}`;
             }
 
-            return { ...baseRaw, content: content.render(true) };
+            return { ...baseRaw, content };
         }
 
         const out = tag.getRaw(true);
         if (out.content) {
-            out.content = `${getEmoji("info")} ${out.content}`;
+            out.content = fmt`${configEmoji("info")} ${out.content}`;
         }
 
         return out;

@@ -7,7 +7,7 @@ import ReplyView from "../../structures/views/ReplyView.js";
 
 import LeaderboardTypes from "../../util/commands/LeaderboardTypes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji, list, number } from "../../structures/text/format.js";
 
@@ -147,7 +147,7 @@ class TagLeaderboardCommand {
                 userSubject = isSelf ? "You have" : fmt`User ${code(user.username)} has`;
 
             const empty = (usage = false) =>
-                fmt(true)`${configEmoji("info")} ${userSubject} ${bold("no")} tags${usage ? " with usage" : ""}.`;
+                fmt`${configEmoji("info")} ${userSubject} ${bold("no")} tags${usage ? " with usage" : ""}.`;
 
             if (showUsage) {
                 const paginationOpts = Paginator.getOptions(ctx, {
@@ -156,7 +156,7 @@ class TagLeaderboardCommand {
                 });
 
                 const filter = { user: user.id, onlyUsed: true },
-                    header = fmt(true)`${configEmoji("info")} ${userLabel} tag usage:`;
+                    header = fmt`${configEmoji("info")} ${userLabel} tag usage:`;
 
                 if (paginationOpts.all) {
                     const stats = await getClient().tagManager.userLeaderboard(filter, { all: true });
@@ -203,7 +203,7 @@ class TagLeaderboardCommand {
 
                     render: (items, { page, pageSize }) => {
                         const startIndex = (page - 1) * pageSize,
-                            desc = formatUserTags(items, startIndex).render(true);
+                            desc = formatUserTags(items, startIndex);
 
                         return ReplyView.withEmbed(header, { description: desc });
                     },
@@ -231,7 +231,7 @@ class TagLeaderboardCommand {
                 fmt`Size: ${bold("#" + stats.sizePos)} (${bold(quota)})`
             ]);
 
-            return fmt(true)`${configEmoji("info")} ${userLabel} leaderboard positions:\n${positions}`;
+            return fmt`${configEmoji("info")} ${userLabel} leaderboard positions:\n${positions}`;
         }
 
         const paginationOpts = Paginator.getOptions(ctx, {
@@ -245,7 +245,7 @@ class TagLeaderboardCommand {
             const parsedLimit = Util.parseInt(part1);
 
             if (Number.isNaN(parsedLimit) || parsedLimit < 1) {
-                return `${getEmoji("warn")} Invalid limit: ${part1}`;
+                return fmt`${configEmoji("warn")} Invalid limit: ${part1}`;
             }
 
             customLimit = Util.clamp(parsedLimit, 1, TagLeaderboardCommand.maxLimit);
@@ -254,10 +254,10 @@ class TagLeaderboardCommand {
         const pageSize = customLimit ?? paginationOpts.limit;
 
         const emptyDesc = isUses(l_type) ? "with usage" : "registered",
-            emptyMsg = fmt(true)`${configEmoji("info")} There are ${bold("no")} tags ${emptyDesc}.`;
+            emptyMsg = fmt`${configEmoji("info")} There are ${bold("no")} tags ${emptyDesc}.`;
 
         const filter = { type: l_type, resolveUsers: false },
-            header = `${getEmoji("info")} Tag ${l_type} leaderboard:`,
+            header = fmt`${configEmoji("info")} Tag ${l_type} leaderboard:`,
             dumpLeaderboard = async dumpItems => {
                 await getClient().tagManager.resolveLeaderboardUsers(dumpItems, l_type);
                 return formatLeaderboard(dumpItems, l_type);
@@ -302,7 +302,7 @@ class TagLeaderboardCommand {
                 await getClient().tagManager.resolveLeaderboardUsers(items, l_type);
 
                 const startIndex = (page - 1) * pageSize,
-                    desc = formatLeaderboard(items, l_type, startIndex).render(true);
+                    desc = formatLeaderboard(items, l_type, startIndex);
 
                 return ReplyView.withEmbed(header, { description: desc });
             },

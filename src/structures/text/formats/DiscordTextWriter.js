@@ -3,14 +3,27 @@ import TextWriter from "../TextWriter.js";
 import Util from "../../../util/Util.js";
 
 class DiscordTextWriter extends TextWriter {
-    constructor(format, mode, emit, emitLiteral, plain, limit) {
-        super(format, mode, emit, emitLiteral, plain);
-
-        this._styles = [];
-        this._opened = [];
+    constructor(binding, limit) {
+        super(binding);
 
         if (typeof limit !== "undefined") {
             this._fit = { limit, size: 0, index: 0, atomic: 0, boundary: null };
+            this._recordLiteral = this._recordFit.bind(this, true);
+        }
+
+        this._styles = [];
+        this._opened = [];
+    }
+
+    render(value) {
+        try {
+            return super.render(value);
+        } catch (err) {
+            if (err !== DiscordTextWriter._overflow) {
+                throw err;
+            }
+
+            return this._truncated();
         }
     }
 
@@ -64,33 +77,23 @@ class DiscordTextWriter extends TextWriter {
             this._measureFit();
 
             if (this._fit.size > this._fit.limit) {
-                const boundary = this._fit.boundary;
-
-                if (boundary === null) {
-                    return "...".slice(0, this._fit.limit);
-                }
-
-                const { index, length, close } = boundary;
-                return this._chunks.slice(0, index).join("") + this._chunks[index].slice(0, length) + close + "...";
+                return this._truncated();
             }
         }
 
         return this._chunks.join("");
     }
 
+    static _overflow = Symbol("Text limit exceeded");
+    static _paragraphBreak = /(\r?\n(?:[\t ]*\r?\n)+)/;
+
     _append(text, literal = false) {
         this._writeBreaks(text);
 
         if (Util.empty(this._styles) && Util.empty(this._opened)) {
-            this._write(text);
-
-            if (typeof this._fit !== "undefined") {
-                this._recordFit(literal);
-            }
+            this._writeRun(text, literal);
         } else {
-            const parts = literal ? text.split(/(\n{2,})/) : [text];
-
-            for (const part of parts) {
+            for (const part of text.split(DiscordTextWriter._paragraphBreak)) {
                 if (!Util.empty(part)) {
                     this._writeStyledRun(part, literal);
                 }
@@ -111,7 +114,7 @@ class DiscordTextWriter extends TextWriter {
 
         if (start === -1) {
             this._closeStyles(text.includes("\n") ? [] : this._styles);
-            this._write(text);
+            this._writeRun(text, false);
             return;
         }
 
@@ -122,17 +125,21 @@ class DiscordTextWriter extends TextWriter {
         this._syncStyles(this._styles);
 
         const end = text.trimEnd().length;
-        this._write(text.slice(start, end));
-
-        if (typeof this._fit !== "undefined") {
-            this._recordFit(literal);
-        }
+        this._writeRun(text.slice(start, end), literal);
 
         const trailing = text.slice(end);
 
         if (!Util.empty(trailing)) {
             this._syncStyles([]);
-            this._write(trailing);
+            this._writeRun(trailing, false);
+        }
+    }
+
+    _writeRun(text, literal) {
+        this._write(text, literal ? this._recordLiteral : undefined);
+
+        if (!literal && typeof this._fit !== "undefined") {
+            this._recordFit(false);
         }
     }
 
@@ -202,6 +209,21 @@ class DiscordTextWriter extends TextWriter {
                 fit.boundary = { index, length, close };
             }
         }
+
+        if (fit.size + close.length > fit.limit) {
+            throw DiscordTextWriter._overflow;
+        }
+    }
+
+    _truncated() {
+        const { boundary, limit } = this._fit;
+
+        if (boundary === null) {
+            return "...".slice(0, limit);
+        }
+
+        const { index, length, close } = boundary;
+        return this._chunks.slice(0, index).join("") + this._chunks[index].slice(0, length) + close + "...";
     }
 }
 

@@ -1,5 +1,7 @@
 import { getClient } from "../../LevertClient.js";
 
+import FormattedText from "../../structures/text/FormattedText.js";
+
 import Util from "../../util/Util.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
@@ -63,7 +65,8 @@ class VMEvalCommand {
                         inspectorSourceUrl: ctx.args.sourceUrl ?? "file:///eval.js",
                         inspectorTitle: `eval inspector [${user_id}]`,
                         onInspectorReady: info => {
-                            ctx.send("inspector_ready", getInspectorAttachOutput(info));
+                            const output = getInspectorAttachOutput(info);
+                            ctx.send("inspector_ready", FormattedText.materialize(output, true));
                         }
                     }
                 );

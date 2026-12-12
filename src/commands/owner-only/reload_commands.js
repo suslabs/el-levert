@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -18,16 +18,14 @@ class ReloadCommandsCommand {
         getClient().silenceDiscordTransports(false);
 
         if (res === null) {
-            return `${getEmoji("error")} Reloading commands failed.`;
+            return fmt`${configEmoji("error")} Reloading commands failed.`;
         } else if (res.total < 1) {
-            return `${getEmoji("info")} No commands were reloaded.`;
+            return fmt`${configEmoji("info")} No commands were reloaded.`;
         } else {
             const { ok, bad, total } = res,
                 s = total === 1 ? "" : "s";
 
-            return fmt(
-                true
-            )`${configEmoji("ok")} Reloaded ${bold(total)} command${s}. ${bold(ok)} successful, ${bold(bad)} failed.`;
+            return fmt`${configEmoji("ok")} Reloaded ${bold(total)} command${s}. ${bold(ok)} successful, ${bold(bad)} failed.`;
         }
     }
 }

@@ -10,10 +10,10 @@ import ComponentSession from "../../structures/interaction/ComponentSession.js";
 import MessageLimitTypes from "./MessageLimitTypes.js";
 import EmbedCountAreas from "../../util/EmbedCountAreas.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
+import { fmt, bold, configEmoji, size, TextFormats } from "../../structures/text/format.js";
 import FormattedText from "../../structures/text/FormattedText.js";
-import { fmt, bold, configEmoji, size } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -58,11 +58,11 @@ class DiscordReplyRenderer {
 
         const view = new ReplyView(parts);
 
-        const { payload } = this._assemble(view),
-            { content, embeds } = payload;
+        const payload = this._assemble(view).payload,
+            embeds = payload.embeds;
 
         if (Util.empty(embeds)) {
-            return { view, content, oversized: false };
+            return { view, payload, oversized: false };
         }
 
         const [, error] = this._applyEmbedLimits(
@@ -73,7 +73,7 @@ class DiscordReplyRenderer {
             0,
             false
         );
-        return { view, content, oversized: error !== null };
+        return { view, payload, oversized: error !== null };
     }
 
     setLimits(limits = {}) {
@@ -157,8 +157,8 @@ class DiscordReplyRenderer {
         }
     ];
 
-    static _embedText(text, markdown = true) {
-        return DiscordUtil.escapeMassMentions(FormattedText.materialize(text, markdown));
+    static _embedText(text, mode = TextFormats.discord) {
+        return DiscordUtil.escapeMassMentions(FormattedText.materialize(text, mode));
     }
 
     static _normalizeEmbed(raw) {
@@ -169,20 +169,26 @@ class DiscordReplyRenderer {
         }
 
         if (typeof embed.description !== "undefined") {
-            embed.description = DiscordReplyRenderer._embedText(embed.description);
+            const description = DiscordReplyRenderer._embedText(embed.description);
+
+            if (embed.description instanceof FormattedText && Util.empty(description)) {
+                delete embed.description;
+            } else {
+                embed.description = description;
+            }
         }
 
         if (embed.footer != null) {
             embed.footer = {
                 ...embed.footer,
-                text: DiscordReplyRenderer._embedText(embed.footer.text, false)
+                text: DiscordReplyRenderer._embedText(embed.footer.text, TextFormats.plain)
             };
         }
 
         if (embed.author != null) {
             embed.author = {
                 ...embed.author,
-                name: DiscordReplyRenderer._embedText(embed.author.name, false)
+                name: DiscordReplyRenderer._embedText(embed.author.name, TextFormats.plain)
             };
         }
 
@@ -227,7 +233,10 @@ class DiscordReplyRenderer {
 
     static _plainContent(source) {
         if (Array.isArray(source)) {
-            return source.map(part => FormattedText.materialize(part, false)).join("\n");
+            return source
+                .map(part => FormattedText.materialize(part, false))
+                .filter(part => typeof part !== "string" || !Util.empty(part))
+                .join("\n");
         }
 
         return source.render(false);
@@ -264,7 +273,7 @@ class DiscordReplyRenderer {
             return fmt(true)`${configEmoji("warn")} Content has too many newlines. (${lines} / ${limits[1]})`;
         }
 
-        return `${getEmoji("warn")} Content is too long.`;
+        return fmt(true)`${configEmoji("warn")} Content is too long.`;
     }
 
     static _formatEmbedOversized(embedOversized, n = "") {
@@ -286,9 +295,12 @@ class DiscordReplyRenderer {
         const limitText = size(limit, { short: true }),
             sizeText = size(bytes, { short: true });
 
-        return fmt(
-            true
-        )`${configEmoji("warn")} Cannot send response over ${bold(limitText)}. (${sizeText} / ${limitText})`;
+        const warning = fmt`${configEmoji("warn")} Cannot send response over ${bold(limitText)}. (${sizeText} / ${limitText})`;
+        return warning.render(true);
+    }
+
+    static _formatFileCountOversized() {
+        return fmt(true)`${configEmoji("warn")} A message can attach at most ${DiscordUtil.msgFileLimit} files.`;
     }
 
     static _validateControls(rows, session) {
@@ -402,7 +414,7 @@ class DiscordReplyRenderer {
             }
 
             if (typeof content !== "undefined") {
-                if (source !== null && !Util.empty(content)) {
+                if (source !== null && (fragment !== null || !Util.empty(content))) {
                     source.push(fragment ?? content);
                 }
 
@@ -425,10 +437,7 @@ class DiscordReplyRenderer {
 
     _attachOverflowFile(out, data, name, filesSize) {
         if ((out.files?.length ?? 0) >= DiscordUtil.msgFileLimit) {
-            return [
-                filesSize,
-                { content: `${getEmoji("warn")} A message can attach at most ${DiscordUtil.msgFileLimit} files.` }
-            ];
+            return [filesSize, { content: DiscordReplyRenderer._formatFileCountOversized() }];
         }
 
         const size = filesSize + Util.getByteLength(data);
@@ -548,9 +557,13 @@ class DiscordReplyRenderer {
                 let content;
 
                 if (overCount) {
-                    content = `${getEmoji("warn")} A message can contain at most ${DiscordUtil.msgEmbedLimit} embeds.`;
+                    content = fmt(
+                        true
+                    )`${configEmoji("warn")} A message can contain at most ${DiscordUtil.msgEmbedLimit} embeds.`;
                 } else if (overTotal) {
-                    content = `${getEmoji("warn")} Embeds are too long together. (${nextTotal} / ${DiscordUtil.embedLimits.total})`;
+                    content = fmt(
+                        true
+                    )`${configEmoji("warn")} Embeds are too long together. (${nextTotal} / ${DiscordUtil.embedLimits.total})`;
                 } else {
                     content = DiscordReplyRenderer._formatEmbedOversized(oversized, n);
                 }
@@ -578,7 +591,7 @@ class DiscordReplyRenderer {
         }
 
         if ((out.files?.length ?? 0) > DiscordUtil.msgFileLimit) {
-            return { content: `${getEmoji("warn")} A message can attach at most ${DiscordUtil.msgFileLimit} files.` };
+            return { content: DiscordReplyRenderer._formatFileCountOversized() };
         }
 
         let filesSize = DiscordUpload.sizeOf(out.files);

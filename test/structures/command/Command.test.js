@@ -77,20 +77,11 @@ describe("Command", () => {
             ownerOnly: true
         });
 
-        await expect(
-            denied.execute(
-                new CommandContext({
-                    message: { author: { id: "user" }, channel: {} }
-                })
-            )
-        ).resolves.toContain("permission level 5");
-        await expect(
-            ownerDenied.execute(
-                new CommandContext({
-                    message: { author: { id: "user" }, channel: {} }
-                })
-            )
-        ).resolves.toContain("Only the bot owner");
+        const context = new CommandContext({
+            message: { author: { id: "user" }, channel: {} }
+        });
+        expect((await denied.execute(context)).render(true)).toContain("permission level 5");
+        expect((await ownerDenied.execute(context)).render(true)).toContain("Only the bot owner");
     });
 
     test("filters subcommands by permission and supports direct permission overrides", async () => {

@@ -118,6 +118,20 @@ describe("MessageHandler", () => {
         expect(rendered.files[0].attachment.toString()).toBe("_item_");
     });
 
+    test("preserves portable text from a part whose Discord projection is empty", async () => {
+        const { variant, TextFormats } = await import("../../../src/structures/text/format.js");
+        const { default: ReplyView } = await import("../../../src/structures/views/ReplyView.js");
+        const { default: ContentComponent } = await import("../../../src/structures/components/ContentComponent.js");
+        const renderer = getRenderer();
+
+        const portable = variant({ [TextFormats.plain]: "portable only" });
+        const body = "a".repeat(75);
+        const view = new ReplyView([new ContentComponent(portable), new ContentComponent(body)]);
+        const rendered = renderer.render(view);
+
+        expect(rendered.files[0].attachment.toString()).toBe(`portable only\n${body}`);
+    });
+
     test("applies explicit user pings without enabling other mentions", () => {
         const renderer = getRenderer();
 
@@ -507,7 +521,9 @@ describe("MessageHandler", () => {
         expect(await handler.checkRateLimit(userMsg)).toBe(false);
         expect(await handler.checkRateLimit(userMsg)).toBe(true);
         expect(handler.reply).toHaveBeenCalledTimes(1);
-        expect(handler.reply).toHaveBeenCalledWith(userMsg, expect.stringContaining("slow down"));
+        const [target, warning] = handler.reply.mock.calls[0];
+        expect(target).toBe(userMsg);
+        expect(getRenderer().render(warning, { limitType: MessageLimitTypes.none }).content).toContain("slow down");
 
         runtime.client.permManager.enabled = true;
         runtime.client.permManager.allowed = lvl => lvl >= 2;

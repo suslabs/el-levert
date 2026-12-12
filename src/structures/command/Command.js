@@ -3,7 +3,7 @@ import TextCommand from "./TextCommand.js";
 import CommandInfo from "./info/CommandInfo.js";
 import CommandContext from "./context/CommandContext.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, configEmoji, italic } from "../text/format.js";
 
@@ -93,9 +93,9 @@ class Command extends TextCommand {
 
         switch (canExecute) {
             case 0:
-                return `${getEmoji("warn")} Access denied.\nOnly the bot owner can execute this command.`;
+                return fmt`${configEmoji("warn")} Access denied.\nOnly the bot owner can execute this command.`;
             case false:
-                return `${getEmoji("warn")} Access denied.\nOnly permission level ${this.allowed} and above can execute this command.`;
+                return fmt`${configEmoji("warn")} Access denied.\nOnly permission level ${this.allowed} and above can execute this command.`;
             default:
                 context.perm = perm;
 

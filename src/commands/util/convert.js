@@ -36,14 +36,14 @@ class ConvertCommand {
             units = ctx.arg("units");
 
         if (Util.empty(inText) || Util.empty(units)) {
-            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp("input from_unit to_unit ...")}`;
+            return fmt`${configEmoji("info")} ${this.formatArgsHelp("input from_unit to_unit ...")}`;
         }
 
         const inVal = Number.parseFloat(inText),
             [inUnit, ...outUnits] = units;
 
         if (Number.isNaN(inVal)) {
-            return fmt(true)`${configEmoji("warn")} Invalid input value: ${code(inText)}.`;
+            return fmt`${configEmoji("warn")} Invalid input value: ${code(inText)}.`;
         }
 
         let out;
@@ -78,10 +78,10 @@ class ConvertCommand {
                     break;
             }
 
-            return fmt(true)`${configEmoji("warn")} ${errOut}\n${validUnits}`;
+            return fmt`${configEmoji("warn")} ${errOut}\n${validUnits}`;
         }
 
-        return codeBlock(out.join(" = "), "lua").render(true);
+        return codeBlock(out.join(" = "), "lua");
     }
 }
 

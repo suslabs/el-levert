@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 import PermissionError from "../../../src/errors/PermissionError.js";
@@ -47,20 +47,15 @@ describe("Merged Branch Coverage", () => {
     let adminMsg;
     let ownerMsg;
     let userMsg;
-    let FormattedText;
 
     async function run(args, msg = adminMsg) {
-        const reply = await executeCommand(command, args, { msg });
-
-        return reply instanceof FormattedText ? runtime.client.replyDelivery.renderer.render(reply).content : reply;
+        return await renderCommandContent(runtime, command, args, { msg });
     }
 
     beforeEach(async () => {
         runtime = await createCommandRuntime({
             loadVMs: false
         });
-        ({ default: FormattedText } = await import("../../../src/structures/text/FormattedText.js"));
-
         command = getCommand(runtime, "perm");
 
         await addAdmin(runtime);
@@ -156,18 +151,18 @@ describe("Merged Branch Coverage", () => {
 
             expect(await run("check", userMsg)).toContain("You have **no** permissions");
 
-            const selfCheck = await run("check", adminMsg);
+            const selfCheck = await renderCommandReply(runtime, command, "check", { msg: adminMsg });
             expect(selfCheck.content).toContain("You have the following permissions");
 
-            const otherCheck = await run("check alice");
+            const otherCheck = await renderCommandReply(runtime, command, "check alice", { msg: adminMsg });
             expect(otherCheck.content).toContain("User `alice` has the following permissions");
-            expect(otherCheck.embeds[0].data.description).toContain("1.");
-            expect(otherCheck.embeds[0].data.description).toContain("2.");
+            expect(otherCheck.embeds[0].description).toContain("1.");
+            expect(otherCheck.embeds[0].description).toContain("2.");
 
             const unknownCheck = await run("check ghost");
             expect(unknownCheck).toContain("User `ghost` has **no** permissions");
 
-            const listed = runtime.client.replyDelivery.renderer.render(await run("list"));
+            const listed = await renderCommandReply(runtime, command, "list", { msg: adminMsg });
             expect(listed.content).toContain("Registered permissions");
             expect(listed.embeds).toHaveLength(1);
 
@@ -289,7 +284,7 @@ describe("Merged Branch Coverage", () => {
             expect(command.checkLevel(ctx, 4, "do action")).toBeNull();
 
             const defaultErr = command.checkLevel(ctx, 5, "manage");
-            expect(defaultErr).toContain(
+            expect(defaultErr.render(true)).toContain(
                 "Can't manage with a level that is higher than or equal to your own. (**5** \\<= **5**)"
             );
 
@@ -297,7 +292,7 @@ describe("Merged Branch Coverage", () => {
                 pronoun: "yours",
                 connector: "at"
             });
-            expect(customErr).toContain(
+            expect(customErr.render(true)).toContain(
                 "Can't remove at a level that is higher than or equal to yours. (**5** \\<= **6**)"
             );
         });

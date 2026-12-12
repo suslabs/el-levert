@@ -1,4 +1,4 @@
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -46,11 +46,11 @@ class TagAuditClearCommand {
         );
 
         if (result.error) {
-            return `${getEmoji("warn")} ${result.error}`;
+            return fmt`${configEmoji("warn")} ${result.error}`;
         }
 
         const s = result.count === 1 ? "" : "s";
-        return fmt(true)`${configEmoji("ok")} Cleared ${bold(result.count)} tag audit revision${s}.`;
+        return fmt`${configEmoji("ok")} Cleared ${bold(result.count)} tag audit revision${s}.`;
     }
 }
 

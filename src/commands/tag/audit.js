@@ -4,7 +4,7 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -26,19 +26,14 @@ async function getDetail(revisionId, tagName) {
             throw err;
         }
 
-        return `${getEmoji("warn")} ${err.message}.`;
+        return fmt`${configEmoji("warn")} ${err.message}.`;
     }
 
-    const response = await RevisionAuditUtil.createDetailResponse(detail, {
+    return await RevisionAuditUtil.createDetailResponse(detail, {
         filePrefix: "tag-revision",
         label: detail.label ?? detail.revision.key.name ?? "unknown",
         perSubject: Util.nonemptyString(tagName)
     });
-
-    return {
-        ...response,
-        content: `${getEmoji("info")} ${response.content}`
-    };
 }
 
 class TagAuditCommand {
@@ -112,7 +107,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             const detailId = RevisionAuditUtil.parseRevisionId(secondArg);
 
             if (detailId === null) {
-                return fmt(true)`${configEmoji("warn")} Invalid revision ID: ${code(secondArg)}.`;
+                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(secondArg)}.`;
             }
 
             return await getDetail(detailId, firstArg);
@@ -133,7 +128,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
         const dates = DateUtil.parseRange(ctx.arg("from"), ctx.arg("to"));
 
         if (dates.error) {
-            return `${getEmoji("warn")} ${dates.error}`;
+            return fmt`${configEmoji("warn")} ${dates.error}`;
         }
 
         const { from, to } = dates;
@@ -154,13 +149,13 @@ Calling without a tag name shows the full audit log across all tags. Providing a
         const isPerSubject = Util.nonemptyString(tagName),
             scopeLabel = isPerSubject ? fmt` for ${bold(tagName)}` : "";
 
-        const dumpHeader = fmt(true)`${configEmoji("info")} Tag audit${scopeLabel}:`;
+        const dumpHeader = fmt`${configEmoji("info")} Tag audit${scopeLabel}:`;
 
         if (paginationOpts.all) {
             const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
 
             if (Util.empty(allRevisions)) {
-                return fmt(true)`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
+                return fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
             }
 
             return await Paginator.dumpAll(ctx, {
@@ -177,7 +172,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
         const initialRes = await getClient().tagManager.audit(filterOpts, paginationOpts);
 
         if (initialRes.totalCount === 0) {
-            return fmt(true)`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
+            return fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
         }
 
         return await new PageView({
@@ -194,7 +189,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
             },
 
             render: async (items, { page }) => {
-                const header = fmt(true)`${configEmoji("info")} Tag audit page ${bold(page)}${scopeLabel}:`;
+                const header = fmt`${configEmoji("info")} Tag audit page ${bold(page)}${scopeLabel}:`;
 
                 const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
                     perSubject: isPerSubject

@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -60,14 +60,14 @@ class PermUpdateGroupCommand {
             [g_name, err] = getClient().permManager.checkName(g_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const group = await getClient().permManager.fetchGroup(g_name);
 
         if (group === null) {
-            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -89,7 +89,7 @@ class PermUpdateGroupCommand {
             [newName, err] = getClient().permManager.checkName(newName, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -102,12 +102,12 @@ class PermUpdateGroupCommand {
             [newLevel, err] = getClient().permManager.checkLevel(newLevel, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         if (newName === null && newLevel === null) {
-            return `${getEmoji("warn")} No group changes provided.`;
+            return fmt`${configEmoji("warn")} No group changes provided.`;
         }
 
         if (newLevel !== null) {
@@ -139,13 +139,13 @@ class PermUpdateGroupCommand {
 
             switch (err.message) {
                 case "Group already exists":
-                    return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
+                    return fmt`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
-        return fmt(true)`${configEmoji("ok")} Updated group ${bold(g_name)}.`;
+        return fmt`${configEmoji("ok")} Updated group ${bold(g_name)}.`;
     }
 }
 export default PermUpdateGroupCommand;

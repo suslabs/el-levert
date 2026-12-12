@@ -261,10 +261,9 @@ describe("Tag", () => {
         expect(script.getVersion()).toBe("new");
         expect(() => script.setVersion("bad")).toThrow("Unknown version");
         expect(script.getRaw()).toContain("Script type is");
-        expect(script.getRaw(true)).toMatchObject({
-            content: expect.stringContaining("Script type is"),
-            files: expect.any(Array)
-        });
+        const scriptReply = script.getRaw(true);
+        expect(scriptReply.content.render(true)).toContain("Script type is");
+        expect(scriptReply.files).toHaveLength(1);
 
         const alias = new Tag({
             name: "alias",
@@ -275,9 +274,7 @@ describe("Tag", () => {
         expect(alias.getRaw()).toContain("with args");
         expect(alias.getRaw(true)).toMatchObject({ files: expect.any(Array) });
         alias.args = "";
-        expect(alias.getRaw(true)).toMatchObject({
-            content: expect.stringContaining("alias of")
-        });
+        expect(alias.getRaw(true).content.render(true)).toContain("alias of");
 
         expect(() => alias.aliasTo(null)).toThrow("No target tag provided");
         expect(() => alias.setVersion("")).toThrow("Invalid version");

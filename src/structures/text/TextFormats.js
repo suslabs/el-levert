@@ -1,9 +1,29 @@
-import TextFormat from "./TextFormat.js";
-import DiscordTextFormat from "./formats/DiscordTextFormat.js";
+import createEnum from "../../util/createEnum.js";
 
-const TextFormats = Object.freeze({
-    plain: { ref: TextFormat },
-    discord: { ref: DiscordTextFormat }
+/** @type {Readonly<{plain: "plain", discord: "discord"}>} */
+const TextFormats = createEnum({
+    plain: "plain",
+    discord: "discord"
 });
 
-export default TextFormats;
+const textVariantDefault = "default";
+
+/** @typedef {typeof TextFormats[keyof typeof TextFormats] | (string & Record<never, never>) | boolean} TextMode */
+
+function normalizeTextFormat(mode) {
+    switch (typeof mode) {
+        case "boolean":
+            return mode ? TextFormats.discord : TextFormats.plain;
+        case "string":
+            return mode.trim().toLowerCase() || null;
+        default:
+            return null;
+    }
+}
+
+function textFormatKey(name) {
+    name = typeof name === "string" ? normalizeTextFormat(name) : null;
+    return name === textVariantDefault ? null : name;
+}
+
+export { TextFormats, normalizeTextFormat, textFormatKey, textVariantDefault };

@@ -1,4 +1,6 @@
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import DiscordUtil from "../../util/DiscordUtil.js";
 
@@ -32,7 +34,7 @@ class Vm2EvalCommand {
         try {
             return await getClient().tagVM2.runScript(body, ctx.msg);
         } catch (err) {
-            const header = `${getEmoji("error")} Encountered exception while executing script:`;
+            const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
 
             return DiscordUtil.formatErrorEmbed(header, err, {
                 charLimit: getConfig().errorCharLimit

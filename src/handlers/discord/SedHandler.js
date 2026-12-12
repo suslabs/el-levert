@@ -93,7 +93,7 @@ class SedHandler extends MessageHandler {
             sed = await this.generateSed(msg, msg.content);
         } catch (err) {
             if (err.name !== "HandlerError") {
-                const out = fmt(true)`generating ${bold("sed")} replace`;
+                const out = fmt`generating ${bold("sed")} replace`;
                 Benchmark.stopTiming("sed_send", null);
                 await this.replyWithError(msg, err, "sed", out);
 

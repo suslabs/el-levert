@@ -7,7 +7,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -28,7 +28,7 @@ afterEach(async () => {
 describe("reminder edit command", () => {
     test("edits reminder date only", async () => {
         const command = getCommand(runtime, "reminder");
-        const out = await executeCommand(command, "edit 1 in 2 hours", { msg });
+        const out = await renderCommandContent(runtime, command, "edit 1 in 2 hours", { msg });
 
         expect(out).toContain("Updated reminder **1**");
         expect(out).toContain("Original task");
@@ -42,14 +42,14 @@ describe("reminder edit command", () => {
     test("updates recurring interval and clears recurrence", async () => {
         const command = getCommand(runtime, "reminder");
 
-        const outEvery = await executeCommand(command, "edit 1 --every 2d", { msg });
+        const outEvery = await renderCommandContent(runtime, command, "edit 1 --every 2d", { msg });
         expect(outEvery).toContain("Updated reminder **1**");
         expect(outEvery).toContain("(every 2 days)");
 
         let { items: reminders } = await runtime.client.reminderManager.list({ user: msg.author.id }, { all: true });
         expect(reminders[0].interval).toBe("2D");
 
-        const outClear = await executeCommand(command, "edit 1 --clear-every", { msg });
+        const outClear = await renderCommandContent(runtime, command, "edit 1 --clear-every", { msg });
         expect(outClear).toContain("Updated reminder **1**");
         expect(outClear).not.toContain("every");
 
@@ -59,7 +59,7 @@ describe("reminder edit command", () => {
 
     test("edits both date and recurring interval simultaneously", async () => {
         const command = getCommand(runtime, "reminder");
-        const out = await executeCommand(command, "edit 1 in 3 hours --every 5h", { msg });
+        const out = await renderCommandContent(runtime, command, "edit 1 in 3 hours --every 5h", { msg });
 
         expect(out).toContain("Updated reminder **1**");
         expect(out).toContain("(every 5 hours)");
@@ -78,11 +78,15 @@ describe("reminder edit command", () => {
         reminder.end = reminder.start + 10 * Util.durationMillis.day;
         await runtime.client.reminderManager.remind_db.update(reminder);
 
-        expect(await executeCommand(command, "edit 1 in 2 hours --every 1d", { msg })).toContain("Updated reminder");
+        expect(await renderCommandContent(runtime, command, "edit 1 in 2 hours --every 1d", { msg })).toContain(
+            "Updated reminder"
+        );
         let saved = await runtime.client.reminderManager.remind_db.fetchById(reminder.id);
         expect(saved.end).toBe(reminder.end);
 
-        expect(await executeCommand(command, "edit 1 --clear-end", { msg })).toContain("Updated reminder");
+        expect(await renderCommandContent(runtime, command, "edit 1 --clear-end", { msg })).toContain(
+            "Updated reminder"
+        );
         saved = await runtime.client.reminderManager.remind_db.fetchById(reminder.id);
         expect(saved.end).toBeNull();
     });
@@ -97,7 +101,9 @@ describe("reminder edit command", () => {
         reminder.interval = "1D";
         await runtime.client.reminderManager.remind_db.update(reminder);
 
-        expect(await executeCommand(command, "edit 1 --clear-every", { msg })).toContain("Updated reminder");
+        expect(await renderCommandContent(runtime, command, "edit 1 --clear-every", { msg })).toContain(
+            "Updated reminder"
+        );
 
         const saved = await runtime.client.reminderManager.remind_db.fetchById(reminder.id);
         expect(saved.start).toBeGreaterThan(Date.now());
@@ -107,10 +113,10 @@ describe("reminder edit command", () => {
     test("works with aliases change and modify", async () => {
         const command = getCommand(runtime, "reminder");
 
-        const out1 = await executeCommand(command, "change 1 in 4 hours", { msg });
+        const out1 = await renderCommandContent(runtime, command, "change 1 in 4 hours", { msg });
         expect(out1).toContain("Updated reminder **1**");
 
-        const out2 = await executeCommand(command, "modify 1 --every 12h", { msg });
+        const out2 = await renderCommandContent(runtime, command, "modify 1 --every 12h", { msg });
         expect(out2).toContain("Updated reminder **1**");
         expect(out2).toContain("(every 12 hours)");
     });
@@ -118,19 +124,23 @@ describe("reminder edit command", () => {
     test("handles validation errors and edge cases", async () => {
         const command = getCommand(runtime, "reminder");
 
-        await expect(executeCommand(command, "edit", { msg })).resolves.toContain("<index>");
-        await expect(executeCommand(command, "edit abc", { msg })).resolves.toContain("<index>");
-        await expect(executeCommand(command, "edit 0", { msg })).resolves.toContain("<index>");
-        await expect(executeCommand(command, "edit 99 in 1 hour", { msg })).resolves.toContain("doesn't exist");
-        await expect(executeCommand(command, "edit 1", { msg })).resolves.toContain("<index>");
-        await expect(executeCommand(command, "edit 1 invalid_date", { msg })).resolves.toContain("Invalid date");
-        await expect(executeCommand(command, "edit 1 in 1 hour --every 10s", { msg })).resolves.toContain(
-            "Repeat interval must be at least 1 minute"
+        await expect(renderCommandContent(runtime, command, "edit", { msg })).resolves.toContain("<index>");
+        await expect(renderCommandContent(runtime, command, "edit abc", { msg })).resolves.toContain("<index>");
+        await expect(renderCommandContent(runtime, command, "edit 0", { msg })).resolves.toContain("<index>");
+        await expect(renderCommandContent(runtime, command, "edit 99 in 1 hour", { msg })).resolves.toContain(
+            "doesn't exist"
         );
-        await expect(executeCommand(command, "edit 1 in 1 hour --every invalid", { msg })).resolves.toContain(
-            "Invalid recurring interval"
+        await expect(renderCommandContent(runtime, command, "edit 1", { msg })).resolves.toContain("<index>");
+        await expect(renderCommandContent(runtime, command, "edit 1 invalid_date", { msg })).resolves.toContain(
+            "Invalid date"
         );
-        await expect(executeCommand(command, "edit 1 yesterday", { msg })).resolves.toContain(
+        await expect(
+            renderCommandContent(runtime, command, "edit 1 in 1 hour --every 10s", { msg })
+        ).resolves.toContain("Repeat interval must be at least 1 minute");
+        await expect(
+            renderCommandContent(runtime, command, "edit 1 in 1 hour --every invalid", { msg })
+        ).resolves.toContain("Invalid recurring interval");
+        await expect(renderCommandContent(runtime, command, "edit 1 yesterday", { msg })).resolves.toContain(
             "Can't set a reminder for a time in the past"
         );
     });

@@ -1,13 +1,25 @@
-import { EmbedBuilder } from "discord.js";
-
 import Overclocking from "../../util/commands/overclocking/Overclocking.js";
 import OverclockArgumentParser from "../../util/commands/overclocking/OverclockArgumentParser.js";
 
 import { OverclockingValues } from "../../structures/OverclockingValues.js";
 
 import OverclockingModes from "../../util/commands/overclocking/OverclockingModes.js";
+import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 
-import { fmt, bold, code, configEmoji, join, number, table } from "../../structures/text/format.js";
+import { getClient } from "../../LevertClient.js";
+
+import {
+    fmt,
+    bold,
+    code,
+    configEmoji,
+    join,
+    number,
+    paragraphs,
+    table,
+    verbatim
+} from "../../structures/text/format.js";
+import FormattedText from "../../structures/text/FormattedText.js";
 
 import Util from "../../util/Util.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
@@ -30,39 +42,27 @@ Use ${code("-")} to skip an optional positional argument.`;
 function getParserErrorText(cmd, err) {
     switch (err.ref?.reason) {
         case "missing_args":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Missing required argument: ${bold(CaseUtil.toWords(err.ref.field))}.\n\n${getUsageText(cmd)}`;
+            return fmt`${configEmoji("warn")} Missing required argument: ${bold(CaseUtil.toWords(err.ref.field))}.\n\n${getUsageText(cmd)}`;
         case "invalid_mode":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Invalid recipe mode: ${code(err.ref.mode)}.\n\n${getUsageText(cmd)}`;
+            return fmt`${configEmoji("warn")} Invalid recipe mode: ${code(err.ref.mode)}.\n\n${getUsageText(cmd)}`;
         case "invalid_value":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Invalid ${bold(CaseUtil.toWords(err.ref.field))}: ${code(err.ref.input)}.\n\n${getUsageText(cmd)}`;
+            return fmt`${configEmoji("warn")} Invalid ${bold(CaseUtil.toWords(err.ref.field))}: ${code(err.ref.input)}.\n\n${getUsageText(cmd)}`;
         default:
-            return getUsageText(cmd).render(true);
+            return getUsageText(cmd);
     }
 }
 
 function getCalculationErrorText(err) {
     switch (err.ref?.reason) {
         case "invalid_voltage":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Invalid voltage specified: ${code(err.ref.voltage)}. Valid voltages are: ${join(OverclockingValues.voltageNames.map(bold), ", ")}.`;
+            return fmt`${configEmoji("warn")} Invalid voltage specified: ${code(err.ref.voltage)}. Valid voltages are: ${join(OverclockingValues.voltageNames.map(bold), ", ")}.`;
         case "ce_no_uev":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Nomifactory CE does not have UEV+ voltage; voltages in Nomifactory cap to MAX (same as UHV).`;
+            return fmt`${configEmoji("warn")} Nomifactory CE does not have UEV+ voltage; voltages in Nomifactory cap to MAX (same as UHV).`;
         case "no_voltage_match":
         case "no_output":
-            return fmt(
-                true
-            )`${configEmoji("warn")} Could not calculate. No supported voltage tier matches the input EU: ${code(err.ref.eu)}.`;
+            return fmt`${configEmoji("warn")} Could not calculate. No supported voltage tier matches the input EU: ${code(err.ref.eu)}.`;
         default:
-            return fmt(true)`${configEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
     }
 }
 
@@ -115,9 +115,9 @@ function renderOutput(oc) {
     const power = fmt`${number(oc.eu, 3)} EU/t`,
         duration = Overclocking.formatDuration(oc.duration);
 
-    const header = fmt(true)`${configEmoji("info")} Input: ${bold(power)} for ${bold(duration)}`;
+    const header = fmt`${configEmoji("info")} Input: ${bold(power)} for ${bold(duration)}`;
 
-    const embed = new EmbedBuilder().setFooter({ text: oc.notes }).setDescription(report.render(true));
+    const embed = { footer: { text: oc.notes }, description: report };
 
     return {
         content: header,
@@ -161,10 +161,21 @@ function runBulk(cmd, input, ctx) {
         const lineContext = ctx.withArgs(lines[i]),
             result = runRecipe(cmd, lineContext.arg("parts"), ctx);
 
-        outputs.push(`Recipe ${i + 1}:\n${typeof result === "string" ? result : JSON.stringify(result)}`);
+        let output;
+
+        if (result instanceof FormattedText) {
+            output = result;
+        } else if (typeof result === "string") {
+            output = verbatim(result);
+        } else {
+            const payload = getClient().replyDelivery.renderer.render(result, { limitType: MessageLimitTypes.none });
+            output = verbatim(JSON.stringify(payload));
+        }
+
+        outputs.push(fmt`Recipe ${i + 1}:\n${output}`);
     }
 
-    return outputs.join("\n\n");
+    return paragraphs(outputs);
 }
 
 class OverclockCommand {
@@ -314,7 +325,7 @@ Examples:
             recipes = ctx.arg("recipes");
 
         if (Util.empty(parts)) {
-            return getUsageText(this).render(true);
+            return getUsageText(this);
         }
 
         if (ctx.arg("bulk") === true) {

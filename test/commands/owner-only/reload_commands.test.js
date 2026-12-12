@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -30,7 +30,7 @@ describe("owner reload_commands command", () => {
             }
         });
 
-        const out = await executeCommand(command, "", { msg });
+        const out = await renderCommandContent(runtime, command, "", { msg });
 
         expect(out).toContain("Reloaded");
         expect(out).toContain("successful");
@@ -48,21 +48,25 @@ describe("owner reload_commands command", () => {
         const silenceSpy = vi.spyOn(runtime.client, "silenceDiscordTransports");
 
         vi.spyOn(runtime.client.commandManager, "reloadCommands").mockResolvedValueOnce(null);
-        await expect(executeCommand(command, "", { msg })).resolves.toContain("Reloading commands failed");
+        await expect(renderCommandContent(runtime, command, "", { msg })).resolves.toContain(
+            "Reloading commands failed"
+        );
 
         vi.spyOn(runtime.client.commandManager, "reloadCommands").mockResolvedValueOnce({
             ok: 0,
             bad: 0,
             total: 0
         });
-        await expect(executeCommand(command, "", { msg })).resolves.toContain("No commands were reloaded");
+        await expect(renderCommandContent(runtime, command, "", { msg })).resolves.toContain(
+            "No commands were reloaded"
+        );
 
         vi.spyOn(runtime.client.commandManager, "reloadCommands").mockResolvedValueOnce({
             ok: 1,
             bad: 0,
             total: 1
         });
-        await expect(executeCommand(command, "", { msg })).resolves.toContain("Reloaded **1** command.");
+        await expect(renderCommandContent(runtime, command, "", { msg })).resolves.toContain("Reloaded **1** command.");
 
         expect(silenceSpy).toHaveBeenCalledWith(true);
         expect(silenceSpy).toHaveBeenCalledWith(false);

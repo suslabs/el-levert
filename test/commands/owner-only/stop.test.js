@@ -39,9 +39,11 @@ describe("owner stop command", () => {
             expect.objectContaining({
                 msg
             }),
-            ":information_source: Stopping bot...",
+            expect.anything(),
             {}
         );
+        const [, data] = handler.contextReply.mock.calls[0];
+        expect(runtime.client.replyDelivery.renderer.render(data).content).toBe(":information_source: Stopping bot...");
         expect(stopSpy).toHaveBeenCalledWith(true);
     });
 });

@@ -25,7 +25,8 @@ afterEach(async () => {
 describe("cli help command", () => {
     test("lists the real CLI commands", async () => {
         const command = getCliCommand(runtime, "help");
-        const out = await executeCliCommand(command, "");
+        const reply = await executeCliCommand(command, "");
+        const out = reply.render(false);
 
         expect(out).toContain("Available commands");
         expect(out).toContain("reload_commands");

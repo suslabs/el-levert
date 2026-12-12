@@ -5,7 +5,9 @@ import ComponentSession from "../../structures/interaction/ComponentSession.js";
 import CommandOperation from "../../structures/command/CommandOperation.js";
 import InteractionContext from "../../structures/interaction/InteractionContext.js";
 
-import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getLogger } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -123,7 +125,7 @@ class InteractionHandler extends Handler {
         }
 
         if (!session.allows(interaction.user.id)) {
-            const warning = `${getEmoji("warn")} Only the owner can interact with this message.`;
+            const warning = fmt`${configEmoji("warn")} Only the owner can interact with this message.`;
             await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
             return true;
         }
@@ -152,7 +154,7 @@ class InteractionHandler extends Handler {
             if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
                 await this.delivery.replyToInteraction(
                     interaction,
-                    `${getEmoji("error")} An error occurred while processing this interaction.`,
+                    fmt`${configEmoji("error")} An error occurred while processing this interaction.`,
                     {
                         ephemeral: true
                     }
@@ -173,7 +175,7 @@ class InteractionHandler extends Handler {
     }
 
     async _replyExpired(interaction, followUp = false) {
-        const content = `${getEmoji("warn")} This interaction has expired.`;
+        const content = fmt`${configEmoji("warn")} This interaction has expired.`;
         return await this.delivery.replyToInteraction(interaction, content, { ephemeral: true, followUp });
     }
 }

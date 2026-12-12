@@ -1,4 +1,4 @@
-import { EmbedBuilder } from "discord.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient } from "../../LevertClient.js";
 
@@ -87,7 +87,7 @@ class TagInfoCommand {
             mode = ctx.arg("infoType") ?? "default";
 
         if (!TagInfoCommand.validModes.has(mode)) {
-            return fmt(true)`${configEmoji("warn")} Invalid info mode: ${code(mode)}.`;
+            return fmt`${configEmoji("warn")} Invalid info mode: ${code(mode)}.`;
         }
 
         {
@@ -103,14 +103,14 @@ class TagInfoCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return fmt(true)`${configEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         const header = fmt`${configEmoji("info")} Tag info for ${bold(t_name)}:`;
@@ -119,23 +119,19 @@ class TagInfoCommand {
             const info = await tag.getInfo(false),
                 desc = formatInfo(tag, info);
 
-            const embed = new EmbedBuilder().setDescription(desc.render(true));
+            const view = ReplyView.withEmbed(header, { description: desc }),
+                inspected = getClient().replyDelivery.renderer.inspectEmbeds(view);
 
-            const embedLimits = getClient().replyDelivery.renderer.getLimits().embed;
-
-            if (DiscordUtil.embedOverSizeLimit(embed, ...embedLimits)) {
+            if (inspected.oversized) {
                 const plainText = desc.render(false);
 
                 return {
-                    content: header.render(true),
+                    content: header,
                     ...DiscordUtil.getFileAttach(plainText, "tag_info.txt")
                 };
             }
 
-            return {
-                content: header.render(true),
-                embeds: [embed]
-            };
+            return inspected.view;
         }
 
         const raw = mode === "raw";
@@ -145,13 +141,13 @@ class TagInfoCommand {
 
         if (infoJson.length + 10 > getClient().commandHandler.outCharLimit) {
             return {
-                content: header.render(true),
+                content: header,
                 ...DiscordUtil.getFileAttach(infoJson, "info.json")
             };
         }
 
         const output = codeBlock(infoJson, "json");
-        return fmt(true)`${header}\n${output}`;
+        return fmt`${header}\n${output}`;
     }
 }
 

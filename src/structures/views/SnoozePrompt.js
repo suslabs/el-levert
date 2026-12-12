@@ -8,9 +8,9 @@ import ControlRowComponent from "../components/ControlRowComponent.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
-import { fmt, configEmoji } from "../text/format.js";
+import { fmt, code, configEmoji } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
@@ -63,7 +63,7 @@ class SnoozePrompt extends InteractiveView {
             duration = IntervalUtil.parse(input);
 
             if (duration === null) {
-                await ctx.reply(`${getEmoji("warn")} Invalid duration: \`${input}\`.`, { ephemeral: true });
+                await ctx.reply(fmt`${configEmoji("warn")} Invalid duration: ${code(input)}.`, { ephemeral: true });
                 return true;
             }
         } else if (!isModal && SnoozePrompt.presets.has(action)) {

@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -47,7 +47,7 @@ describe("owner restart command", () => {
             }
         });
 
-        const out = await executeCommand(command, "", { msg });
+        const out = await renderCommandContent(runtime, command, "", { msg });
 
         expect(restartSpy).toHaveBeenCalledOnce();
         expect(out).toContain("Restarted bot in **12.34 ms**");

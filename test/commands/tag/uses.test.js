@@ -5,7 +5,8 @@ import {
     cleanupRuntime,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -22,7 +23,7 @@ afterEach(async () => {
 describe("tag uses command", () => {
     test("returns 0 times for tag that has never been used", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "uses alpha");
+        const out = await renderCommandContent(runtime, command, "uses alpha");
 
         expect(out).toContain("Tag **alpha** has been used **0** times.");
     });
@@ -31,7 +32,7 @@ describe("tag uses command", () => {
         const command = getCommand(runtime, "tag");
         await executeCommand(command, "alpha");
 
-        const out = await executeCommand(command, "uses alpha");
+        const out = await renderCommandContent(runtime, command, "uses alpha");
         expect(out).toContain("Tag **alpha** has been used **1** time.");
     });
 
@@ -41,21 +42,21 @@ describe("tag uses command", () => {
         await executeCommand(command, "alpha");
         await executeCommand(command, "alpha");
 
-        const out = await executeCommand(command, "uses alpha");
+        const out = await renderCommandContent(runtime, command, "uses alpha");
         expect(out).toContain("Tag **alpha** has been used **3** times.");
     });
 
     test("returns warning for non-existent tag", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "uses nonexistent");
+        const out = await renderCommandContent(runtime, command, "uses nonexistent");
 
         expect(out).toContain("Tag **nonexistent** doesn't exist.");
     });
 
     test("returns warning for invalid tag name", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "uses invalid!name");
+        const out = await renderCommandContent(runtime, command, "uses invalid!name");
 
-        expect(out).toContain("The tag name must consist of Latin characters, numbers, _ or -.");
+        expect(out).toContain("The tag name must consist of Latin characters, numbers, \\_ or -.");
     });
 });

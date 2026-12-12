@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -50,7 +50,7 @@ class PermAddGroupCommand {
             [g_name, err] = getClient().permManager.checkName(g_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -59,7 +59,7 @@ class PermAddGroupCommand {
             [level, err] = getClient().permManager.checkLevel(level, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -89,13 +89,13 @@ class PermAddGroupCommand {
 
             switch (err.message) {
                 case "Group already exists":
-                    return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
+                    return fmt`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
-        return fmt(true)`${configEmoji("ok")} Added group ${bold(g_name)} with level ${bold(level)}.`;
+        return fmt`${configEmoji("ok")} Added group ${bold(g_name)} with level ${bold(level)}.`;
     }
 }
 

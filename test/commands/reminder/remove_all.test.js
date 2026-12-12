@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -27,7 +27,11 @@ describe("reminder remove_all command", () => {
         const command = getCommand(runtime, "reminder");
 
         await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "Pay rent", false);
-        await expect(executeCommand(command, "remove_all", { msg })).resolves.toContain("Removed all reminders");
-        await expect(executeCommand(command, "remove_all", { msg })).resolves.toContain("don't have any reminders");
+        await expect(renderCommandContent(runtime, command, "remove_all", { msg })).resolves.toContain(
+            "Removed all reminders"
+        );
+        await expect(renderCommandContent(runtime, command, "remove_all", { msg })).resolves.toContain(
+            "don't have any reminders"
+        );
     });
 });

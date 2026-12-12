@@ -26,7 +26,8 @@ afterEach(async () => {
 describe("cli uptime command", () => {
     test("formats the live client uptime", async () => {
         const command = getCliCommand(runtime, "uptime");
-        const out = await executeCliCommand(command, "");
+        const reply = await executeCliCommand(command, "");
+        const out = reply.render(false);
 
         expect(out).toContain("The bot has been running for");
         expect(out).toContain("01/01/2026");

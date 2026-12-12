@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -37,10 +37,10 @@ describe("perm check command", () => {
     test("reports permissions for self and other users", async () => {
         const command = getCommand(runtime, "perm");
 
-        const selfOut = await executeCommand(command, "check", { msg: adminMsg });
+        const selfOut = await renderCommandReply(runtime, command, "check", { msg: adminMsg });
         expect(selfOut.content).toContain("You have the following permissions");
 
-        const otherOut = await executeCommand(command, "check alice", { msg: adminMsg });
+        const otherOut = await renderCommandReply(runtime, command, "check alice", { msg: adminMsg });
         expect(otherOut.content).toContain("User `alice` has the following permissions");
     });
 });

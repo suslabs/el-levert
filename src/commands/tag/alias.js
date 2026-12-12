@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -58,9 +58,7 @@ class TagAliasCommand {
         }
 
         if (Util.empty(a_name)) {
-            return fmt(
-                true
-            )`${configEmoji("warn")} Alias target must be specified. If you want to de-alias the tag, ${code("edit")} it.`;
+            return fmt`${configEmoji("warn")} Alias target must be specified. If you want to de-alias the tag, ${code("edit")} it.`;
         }
 
         {
@@ -69,7 +67,7 @@ class TagAliasCommand {
             [a_name, err2] = getClient().tagManager.checkName(a_name, false);
 
             if (err1 !== null || err2 !== null) {
-                return `${getEmoji("warn")} ${err1 ?? err2}.`;
+                return fmt`${configEmoji("warn")} ${err1 ?? err2}.`;
             }
         }
 
@@ -86,7 +84,7 @@ class TagAliasCommand {
         const a_tag = await getClient().tagManager.fetch(a_name);
 
         if (!a_tag) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(a_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(a_name)} doesn't exist.`;
         }
 
         const createOptions = {
@@ -114,12 +112,12 @@ class TagAliasCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
         const name = bold(t_name);
         const action = created ? fmt`Created tag ${name} and aliased` : "Aliased";
-        return fmt(true)`${configEmoji("ok")} ${action} tag ${name} to ${bold(a_name)}.`;
+        return fmt`${configEmoji("ok")} ${action} tag ${name} to ${bold(a_name)}.`;
     }
 }
 

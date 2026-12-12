@@ -1,34 +1,16 @@
-import { types } from "node:util";
-
 import FormattedText from "./FormattedText.js";
+import TextCallback from "./TextCallback.js";
 import TextKinds from "./TextKinds.js";
 
 import TypeTester from "../../util/TypeTester.js";
 
 import UtilError from "../../errors/UtilError.js";
 
+/** @template {(...args: any[]) => any} Ref
+ * @typedef {Parameters<Ref> extends [unknown, ...infer Args] ? Args : never} TextPrepareArgs
+ */
+
 class TextOperation {
-    static syncCallback(cb, name, trusted = false) {
-        if (typeof cb !== "function" || types.isAsyncFunction(cb)) {
-            throw new UtilError("Text operation requires a synchronous callback", name);
-        }
-
-        if (trusted) {
-            return cb;
-        }
-
-        return function (...args) {
-            const result = cb.apply(this, args);
-
-            if (TypeTester.isPromise(result)) {
-                Promise.resolve(result).catch(() => {});
-                throw new UtilError("Text operation must be synchronous", name);
-            }
-
-            return result;
-        };
-    }
-
     static scalar(value) {
         switch (typeof value) {
             case "string":
@@ -49,12 +31,16 @@ class TextOperation {
             throw new UtilError("Invalid text operation definition", name);
         }
 
-        const { kind, ref, emit, boundary = true } = definition;
+        const { kind, ref, prepare, emit } = definition,
+            boundary = definition.boundary ?? true;
+
+        const hasRef = typeof ref === "function",
+            hasPrepare = typeof prepare === "function";
 
         if (!TextKinds.has(kind) && typeof kind !== "function") {
             throw new UtilError("Invalid text operation kind", name);
-        } else if (typeof ref !== "function" || typeof emit !== "function") {
-            throw new UtilError("Text operation requires normalization and emission callbacks", name);
+        } else if (hasRef === hasPrepare || typeof emit !== "function") {
+            throw new UtilError("Text operation requires ref or prepare, and an emitter", name);
         } else if (typeof boundary !== "boolean") {
             throw new UtilError("Invalid text operation boundary", name);
         }
@@ -63,18 +49,19 @@ class TextOperation {
         this.definition = definition;
         this.slot = slot;
 
-        this._normalize = TextOperation.syncCallback(ref, name, trusted);
+        const normalize = TextCallback.compile(hasRef ? ref : prepare, name, trusted);
+        this._normalize = hasRef ? (_, args) => normalize(...args) : (formatter, args) => normalize(formatter, ...args);
         this._validateLiteral = name === "literal" && !trusted;
-        this.emit = TextOperation.syncCallback(emit, name, trusted);
+        this.emit = TextCallback.compile(emit, name, trusted);
 
-        this.kind = typeof kind === "function" ? TextOperation.syncCallback(kind, name, trusted) : kind;
+        this.kind = typeof kind === "function" ? TextCallback.compile(kind, name, trusted) : kind;
         this.boundary = boundary;
 
         Object.freeze(this);
     }
 
     normalize(formatter, args) {
-        const data = this._normalize.apply(formatter, args);
+        const data = this._normalize(formatter, args);
 
         if (this._validateLiteral && typeof data !== "string") {
             throw new UtilError("Literal normalization must return a string", this.name);

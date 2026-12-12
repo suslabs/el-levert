@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { cleanupRuntime, createCommandRuntime, getCommand, executeCommand } from "../../helpers/commandHarness.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    getCommand,
+    renderCommandContent
+} from "../../helpers/commandHarness.js";
 
 let runtime;
 
@@ -18,7 +23,7 @@ afterEach(async () => {
 describe("uptime command", () => {
     test("formats the real client uptime", async () => {
         const command = getCommand(runtime, "uptime");
-        const out = await executeCommand(command, "");
+        const out = await renderCommandContent(runtime, command, "");
 
         expect(out).toContain("The bot has been running for");
         expect(out).toContain("since **Thu, 01/01/2026");

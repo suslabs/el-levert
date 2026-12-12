@@ -4,7 +4,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -25,36 +26,40 @@ describe("reminder add command", () => {
     test("validates input and creates reminders through the real database", async () => {
         const command = getCommand(runtime, "reminder");
 
-        await expect(executeCommand(command, "add", { msg })).resolves.toContain('<date> ["message"]');
-        await expect(executeCommand(command, 'add nonsense "Pay rent"', { msg })).resolves.toContain("Invalid date");
-        await expect(executeCommand(command, 'add in 1 hour ""', { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "add", { msg })).resolves.toContain('<date> ["message"]');
+        await expect(renderCommandContent(runtime, command, 'add nonsense "Pay rent"', { msg })).resolves.toContain(
+            "Invalid date"
+        );
+        await expect(renderCommandContent(runtime, command, 'add in 1 hour ""', { msg })).resolves.toContain(
             "Invalid reminder message"
         );
-        await expect(executeCommand(command, 'add in 1 hour "Pay rent"', { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, 'add in 1 hour "Pay rent"', { msg })).resolves.toContain(
             "You will be reminded"
         );
-        await expect(executeCommand(command, "add in 2 hours", { msg })).resolves.toContain("You will be reminded");
-        await expect(executeCommand(command, 'add every 1d "Standup meeting"', { msg })).resolves.toContain(
-            "(every day)"
+        await expect(renderCommandContent(runtime, command, "add in 2 hours", { msg })).resolves.toContain(
+            "You will be reminded"
         );
-        await expect(executeCommand(command, 'add every 10d 12:46 "Check backups"', { msg })).resolves.toContain(
-            "(every 1 week, 3 days)"
-        );
-        await expect(executeCommand(command, 'add 12:46 every 1d "Standup"', { msg })).resolves.toContain(
-            "(every day)"
-        );
-        await expect(executeCommand(command, 'add 12:46 "Take meds" --every 1d', { msg })).resolves.toContain(
-            "(every day)"
-        );
-        await expect(executeCommand(command, 'add 12:46 "Test" --every invalid', { msg })).resolves.toContain(
-            "Invalid recurring interval"
-        );
-        await expect(executeCommand(command, 'add every 30s "Standup"', { msg })).resolves.toContain(
+        await expect(
+            renderCommandContent(runtime, command, 'add every 1d "Standup meeting"', { msg })
+        ).resolves.toContain("(every day)");
+        await expect(
+            renderCommandContent(runtime, command, 'add every 10d 12:46 "Check backups"', { msg })
+        ).resolves.toContain("(every 1 week, 3 days)");
+        await expect(
+            renderCommandContent(runtime, command, 'add 12:46 every 1d "Standup"', { msg })
+        ).resolves.toContain("(every day)");
+        await expect(
+            renderCommandContent(runtime, command, 'add 12:46 "Take meds" --every 1d', { msg })
+        ).resolves.toContain("(every day)");
+        await expect(
+            renderCommandContent(runtime, command, 'add 12:46 "Test" --every invalid', { msg })
+        ).resolves.toContain("Invalid recurring interval");
+        await expect(renderCommandContent(runtime, command, 'add every 30s "Standup"', { msg })).resolves.toContain(
             "Repeat interval must be at least 1 minute"
         );
-        await expect(executeCommand(command, 'add 12:46 "Test" --every 10s', { msg })).resolves.toContain(
-            "Repeat interval must be at least 1 minute"
-        );
+        await expect(
+            renderCommandContent(runtime, command, 'add 12:46 "Test" --every 10s', { msg })
+        ).resolves.toContain("Repeat interval must be at least 1 minute");
     });
 
     test("extracts and trims reply message content when message argument is omitted", async () => {
@@ -68,7 +73,7 @@ describe("reminder add command", () => {
             url: "https://discord.com/channels/guild-111/ch-67890/msg-12345"
         };
 
-        const res = await executeCommand(command, "add 1 hour", { msg, replyMsg });
+        const res = await renderCommandContent(runtime, command, "add 1 hour", { msg, replyMsg });
         expect(res).toContain("You will be reminded from replied message on");
         expect(res).toContain("Check this important task tomorrow");
         expect(res).toContain("https://discord.com/channels/guild-111/ch-67890/msg-12345");
@@ -76,7 +81,7 @@ describe("reminder add command", () => {
 
     test("stores a monthly schedule with its cutoff", async () => {
         const command = getCommand(runtime, "reminder");
-        const result = await executeCommand(command, 'add every 1 month for 1 month "Monthly"', { msg });
+        const result = await renderCommandContent(runtime, command, 'add every 1 month for 1 month "Monthly"', { msg });
         const { items } = await runtime.client.reminderManager.list({ user: msg.author.id }, { all: true });
         const reminder = items.find(item => item.msg === "Monthly");
 
@@ -112,9 +117,9 @@ describe("Merged Branch Coverage", () => {
             const command = getCommand(runtime, "reminder");
             const originalAdd = runtime.client.reminderManager.add.bind(runtime.client.reminderManager);
 
-            await expect(executeCommand(command, 'add 1 hour "say \\"hi\\""', { msg })).resolves.toContain(
-                "You will be reminded"
-            );
+            await expect(
+                renderCommandContent(runtime, command, 'add 1 hour "say \\"hi\\""', { msg })
+            ).resolves.toContain("You will be reminded");
 
             const { items: savedReminder } = await runtime.client.reminderManager.list(
                 { user: msg.author.id },
@@ -128,7 +133,7 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(command, 'add tomorrow "late"', { msg })).resolves.toContain(
+            await expect(renderCommandContent(runtime, command, 'add tomorrow "late"', { msg })).resolves.toContain(
                 "time in the past"
             );
 
@@ -138,7 +143,7 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(command, 'add tomorrow "late"', { msg })).resolves.toContain(
+            await expect(renderCommandContent(runtime, command, 'add tomorrow "late"', { msg })).resolves.toContain(
                 "Custom reminder failure"
             );
 

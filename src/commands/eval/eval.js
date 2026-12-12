@@ -1,7 +1,7 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
 
@@ -23,7 +23,7 @@ const altLangNames = {
 };
 
 function formatPathError(err) {
-    return fmt(true)`${configEmoji(err.level)} ${err.message}.`;
+    return fmt`${configEmoji(err.level)} ${err.message}.`;
 }
 
 class EvalCommand {
@@ -81,14 +81,18 @@ class EvalCommand {
             if (err.name === "TagError") {
                 return {
                     body: null,
-                    err: fmt(true)`${configEmoji("warn")} ${err.message}.`
+                    err: fmt`${configEmoji("warn")} ${err.message}.`
                 };
             } else {
                 return {
                     body: null,
-                    err: DiscordUtil.formatErrorEmbed(`${getEmoji("error")} Downloading attachment failed:`, err, {
-                        charLimit: getConfig().errorCharLimit
-                    })
+                    err: DiscordUtil.formatErrorEmbed(
+                        fmt`${configEmoji("error")} Downloading attachment failed:`,
+                        err,
+                        {
+                            charLimit: getConfig().errorCharLimit
+                        }
+                    )
                 };
             }
         }
@@ -120,7 +124,7 @@ class EvalCommand {
         if (Util.empty(body)) {
             return {
                 body: null,
-                err: `${getEmoji("error")} Can't eval an empty script.`
+                err: fmt`${configEmoji("error")} Can't eval an empty script.`
             };
         } else {
             return { body, err: null };
@@ -141,7 +145,7 @@ class EvalCommand {
             [evalOut, resCode] = await getClient().externalVM.runScript(body, lang);
         } catch (err) {
             if (err.name !== "ExternalVMError") {
-                const header = `${getEmoji("error")} Encountered exception while executing script:`;
+                const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
 
                 return DiscordUtil.formatErrorEmbed(header, err, {
                     charLimit: getConfig().errorCharLimit
@@ -153,28 +157,28 @@ class EvalCommand {
             try {
                 parsedJson = JSON.parse(err.message);
             } catch (parseErr) {
-                return fmt(true)`${configEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
+                return fmt`${configEmoji("error")} ${Util.capitalize(parseErr.message)}.`;
             }
 
             const format = Object.values(parsedJson)
                 .map(errorEntry => ArrayUtil.guaranteeArray(errorEntry).map(Util.capitalize).join(", "))
                 .join("\n");
 
-            return fmt(true)`${configEmoji("error")} ${format}.`;
+            return fmt`${configEmoji("error")} ${format}.`;
         }
 
         switch (resCode) {
             case 3:
                 break;
             case 6:
-                const compileHeader = `${getEmoji("error")} Script compilation failed:`;
+                const compileHeader = fmt`${configEmoji("error")} Script compilation failed:`;
 
                 return DiscordUtil.formatErrorEmbed(compileHeader, evalOut.compileOutput, {
                     filename: "compile_error.js",
                     charLimit: getConfig().errorCharLimit
                 });
             default:
-                return `${getEmoji("error")} ${getClient().externalVM.codes[resCode]}.`;
+                return fmt`${configEmoji("error")} ${getClient().externalVM.codes[resCode]}.`;
         }
 
         let out = "";
@@ -246,7 +250,7 @@ class EvalCommand {
                 { commandContext: ctx }
             );
         } catch (err) {
-            const header = `${getEmoji("error")} Encountered exception while executing script:`,
+            const header = fmt`${configEmoji("error")} Encountered exception while executing script:`,
                 errorOut = DiscordUtil.formatErrorEmbed(header, err, {
                     charLimit: getConfig().errorCharLimit
                 });

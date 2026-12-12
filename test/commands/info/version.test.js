@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import version from "../../../version.js";
 
-import { cleanupRuntime, createCommandRuntime, getCommand, executeCommand } from "../../helpers/commandHarness.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    getCommand,
+    renderCommandContent
+} from "../../helpers/commandHarness.js";
 
 let runtime;
 
@@ -19,6 +24,6 @@ afterEach(async () => {
 describe("version command", () => {
     test("returns the live client version", async () => {
         const command = getCommand(runtime, "version");
-        await expect(executeCommand(command, "")).resolves.toContain(version);
+        await expect(renderCommandContent(runtime, command, "")).resolves.toContain(version);
     });
 });

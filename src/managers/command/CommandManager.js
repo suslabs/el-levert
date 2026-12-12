@@ -48,7 +48,7 @@ class CommandManager extends TextCommandManager {
     }
 
     getHelp(perm) {
-        return super.getHelp(true, undefined, perm);
+        return super.getHelp(undefined, perm);
     }
 
     async load() {

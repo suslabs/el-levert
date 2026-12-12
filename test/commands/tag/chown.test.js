@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -26,7 +26,9 @@ describe("tag chown command", () => {
     test("transfers ownership through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "chown alpha newowner", { msg })).resolves.toContain("Transferred tag");
+        await expect(renderCommandContent(runtime, command, "chown alpha newowner", { msg })).resolves.toContain(
+            "Transferred tag"
+        );
         expect((await runtime.client.tagManager.fetch("alpha")).owner).toBe("newowner-id");
     });
 });

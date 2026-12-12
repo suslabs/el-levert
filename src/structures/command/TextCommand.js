@@ -7,8 +7,8 @@ import PositionalCommandReader from "../../parsers/command/reader/PositionalComm
 import TextCommandInfo from "./info/TextCommandInfo.js";
 import TextCommandContext from "./context/TextCommandContext.js";
 
-import TextKinds from "../text/TextKinds.js";
-import { fmt, bold, code, join, list, rich } from "../text/format.js";
+import { fmt, bold, code, join, list, rich, TextFormats } from "../text/format.js";
+import FormattedText from "../text/FormattedText.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -180,16 +180,15 @@ class TextCommand extends BaseCommand {
 
         const usageText = Util.empty(text) ? "No usage provided." : text;
 
-        const subcmds = this.subcommand ? [] : this.getSubcmds(context?.perm),
-            subcmdsText = this._formatSubcmdsHelp(subcmds, discord);
-
         const sections = [
             { name: "Description", value: description },
             { name: "Usage", value: usageText }
         ];
 
-        if (!Util.empty(subcmdsText)) {
-            sections.push({ name: "Subcommands", value: subcmdsText });
+        const subcmds = this.subcommand ? [] : this.getSubcmds(context?.perm);
+
+        if (!Util.empty(subcmds)) {
+            sections.push({ name: "Subcommands", value: this._formatSubcmdsHelp(subcmds) });
         }
 
         if (discord) {
@@ -197,7 +196,9 @@ class TextCommand extends BaseCommand {
                 embeds: this._buildHelpEmbeds(sections)
             };
         } else {
-            return sections.map(section => `${section.name}:\n${section.value}`).join("\n\n");
+            return sections
+                .map(({ name, value }) => `${name}:\n${FormattedText.materialize(value, false)}`)
+                .join("\n\n");
         }
     }
 
@@ -251,22 +252,18 @@ class TextCommand extends BaseCommand {
             badge = this._getSubcmdHelpBadge(subcmd),
             summary = subcmd.getSummary();
 
-        const suffix = Util.empty(summary)
-            ? ""
-            : fmt`: ${rich("discord", summary, summary, { kind: TextKinds.inline })}`;
+        const suffix = Util.empty(summary) ? "" : fmt`: ${rich(TextFormats.discord, summary)}`;
         return fmt`${bold(subcmd.name)}${args}${badge}${suffix}`;
     }
 
-    _formatSubcmdsHelp(subcmds, discord) {
-        if (Util.empty(subcmds)) {
-            return "";
-        }
-
+    _formatSubcmdsHelp(subcmds) {
         const sorted = [...subcmds].sort((a, b) => a.name.localeCompare(b.name));
-        return list(sorted.map(subcmd => this._formatSubcmdHelpEntry(subcmd))).render(discord);
+        return list(sorted.map(subcmd => this._formatSubcmdHelpEntry(subcmd)));
     }
 
     _buildHelpEmbeds(sections) {
+        sections = sections.map(({ name, value }) => ({ name, value: FormattedText.materialize(value, true) }));
+
         const totalChars = sections.reduce((sum, section) => sum + section.name.length + section.value.length, 0),
             fitsFields =
                 sections.length <= DiscordUtil.embedLimits.fields &&
@@ -278,7 +275,7 @@ class TextCommand extends BaseCommand {
         }
 
         const entries = sections.map(
-            section => fmt`${bold(section.name + ":")}\n${rich("discord", section.value, section.value)}`
+            section => fmt`${bold(section.name + ":")}\n${rich(TextFormats.discord, section.value)}`
         );
         const fullText = join(entries, "\n\n").render(true);
 

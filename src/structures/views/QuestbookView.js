@@ -8,7 +8,7 @@ import PackModes from "../PackModes.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji, heading, list, number, paragraphs, rich } from "../text/format.js";
+import { fmt, TextFormats, bold, code, configEmoji, heading, list, number, paragraphs, rich } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -23,14 +23,14 @@ class QuestbookView {
 
     async reply(ctx, quests, query, command) {
         if (Util.empty(quests)) {
-            return fmt(true)`${configEmoji("info")} Found ${bold("no")} quests matching ${bold(query)}.`;
+            return fmt`${configEmoji("info")} Found ${bold("no")} quests matching ${bold(query)}.`;
         } else if (Util.single(quests)) {
             return this.renderDetail(Util.first(quests));
         }
 
         const usage = code(`${command} <id>`),
             header = fmt`${configEmoji("info")} Found ${bold(number(quests.length))} quests.`,
-            caption = fmt(true)`${header} Click one or use ${usage}:`;
+            caption = fmt`${header} Click one or use ${usage}:`;
 
         return await new ListDetail({
             items: quests,
@@ -38,7 +38,7 @@ class QuestbookView {
             getLabel: quest => quest.id,
             render: items => this._renderList(items, caption),
 
-            dumpHeader: header.render(true),
+            dumpHeader: header,
             formatDump: () => list(quests.map(QuestbookView._formatLine)),
             filename: "quests.txt"
         }).send(ctx);
@@ -97,7 +97,7 @@ class QuestbookView {
 
     _renderList(items, caption) {
         const embed = {
-            description: list(items.map(QuestbookView._formatLine)).render(true),
+            description: list(items.map(QuestbookView._formatLine)),
             footer: { text: this.footer }
         };
 
@@ -105,7 +105,7 @@ class QuestbookView {
     }
 
     _renderFile(title, body, requires) {
-        const sections = [heading(title), rich("discord", body, body)];
+        const sections = [heading(title), rich(TextFormats.discord, body)];
 
         if (!Util.empty(requires.lines)) {
             sections.push(fmt`${heading(requires.name, 2)}\n${list(requires.lines)}`);

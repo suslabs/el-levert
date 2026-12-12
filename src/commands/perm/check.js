@@ -1,5 +1,3 @@
-import { EmbedBuilder } from "discord.js";
-
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, codeBlock, configEmoji, list } from "../../structures/text/format.js";
@@ -53,14 +51,16 @@ class PermCheckCommand {
         const subject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`;
 
         if (groups === null) {
-            return fmt(true)`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;
+            return fmt`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;
         }
 
-        const maxLevel = await getClient().permManager.maxLevel(groups),
-            header = fmt(true)`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`;
+        const maxLevel = await getClient().permManager.maxLevel(groups);
 
-        const format = formatGroups(groups),
-            embed = new EmbedBuilder().setDescription(codeBlock(format.render(false)).render(true));
+        const header = fmt`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`;
+
+        const format = formatGroups(groups);
+
+        const embed = { description: codeBlock(format.render(false)) };
 
         return {
             content: header,

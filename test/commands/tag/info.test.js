@@ -7,7 +7,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -36,22 +37,23 @@ afterEach(async () => {
 describe("tag info command", () => {
     test("returns tag info in default mode as embed", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "info alpha", { msg });
+        const out = await renderCommandReply(runtime, command, "info alpha", { msg });
 
         expect(out.content).toContain("Tag info for **alpha**");
         expect(out.embeds).toHaveLength(1);
-        expect(out.embeds[0].data.title).toBeUndefined();
-        expect(out.embeds[0].data.description).toContain("**Owner**: name-user-1 (`user-1`)");
-        expect(out.embeds[0].data.description).toContain("**Uses**: 0");
-        expect(out.embeds[0].data.description).toContain("**Type**: text");
-        expect(out.embeds[0].data.description).toContain("**Version**: new");
-        expect(out.embeds[0].data.description).toContain("**Raw type**: 01");
-        expect(out.embeds[0].data.description).toMatch(/\*\*Registered\*\*: <t:\d+>/);
+        const [embed] = out.embeds;
+        expect(embed.title).toBeUndefined();
+        expect(embed.description).toContain("**Owner**: name-user-1 (`user-1`)");
+        expect(embed.description).toContain("**Uses**: 0");
+        expect(embed.description).toContain("**Type**: text");
+        expect(embed.description).toContain("**Version**: new");
+        expect(embed.description).toContain("**Raw type**: 01");
+        expect(embed.description).toMatch(/\*\*Registered\*\*: <t:\d+>/);
     });
 
     test("returns tag info in json mode", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "info alpha json", { msg });
+        const out = await renderCommandContent(runtime, command, "info alpha json", { msg });
 
         expect(out).toContain("Tag info for **alpha**");
         expect(out).toContain('"name": "alpha"');
@@ -61,7 +63,7 @@ describe("tag info command", () => {
 
     test("returns tag info in raw mode", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "info alpha raw", { msg });
+        const out = await renderCommandContent(runtime, command, "info alpha raw", { msg });
 
         expect(out).toContain("Tag info for **alpha**");
         expect(out).toContain('"name": "alpha"');
@@ -70,7 +72,7 @@ describe("tag info command", () => {
 
     test("rejects invalid info mode", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "info alpha invalid_mode", { msg });
+        const out = await renderCommandContent(runtime, command, "info alpha invalid_mode", { msg });
 
         expect(out).toContain("Invalid info mode: `invalid_mode`");
     });
@@ -79,7 +81,7 @@ describe("tag info command", () => {
         const command = getCommand(runtime, "tag");
         runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 10 });
 
-        const out = await executeCommand(command, "info alpha", {
+        const out = await renderCommandReply(runtime, command, "info alpha", {
             msg,
             handler: runtime.client.commandHandler
         });

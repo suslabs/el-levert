@@ -1,6 +1,6 @@
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -65,7 +65,7 @@ class TagSetTypeCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -106,13 +106,13 @@ class TagSetTypeCommand {
             }
 
             if (err.message === "Tag doesn't exist") {
-                return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+                return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        return fmt(true)`${configEmoji("ok")} Updated tag ${bold(t_name)}.`;
+        return fmt`${configEmoji("ok")} Updated tag ${bold(t_name)}.`;
     }
 }
 

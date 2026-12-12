@@ -62,9 +62,12 @@ describe("PreviewHandler", () => {
             "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678"
         );
 
-        const embed = await handler.generatePreview(msg, msg.content);
-        expect(embed.data.description).toContain(`[\\[Attachment (data.bin)\\]](${url})`);
-        expect(embed.data.image).toBeUndefined();
+        const preview = await handler.generatePreview(msg, msg.content);
+        const {
+            embeds: [embed]
+        } = runtime.client.replyDelivery.renderer.render({ embeds: [preview] });
+        expect(embed.description).toContain(`[\\[Attachment (data.bin)\\]](${url})`);
+        expect(embed.image).toBeUndefined();
     });
 
     test("generates embeds from fetched messages and handles execution errors", async () => {
@@ -111,9 +114,12 @@ describe("PreviewHandler", () => {
             }
         );
 
-        const embed = await handler.generatePreview(msg, msg.content);
-        expect(embed.data.description).toContain("preview");
-        expect(embed.data.description).toContain("Jump to Message");
+        const preview = await handler.generatePreview(msg, msg.content);
+        const {
+            embeds: [embed]
+        } = runtime.client.replyDelivery.renderer.render({ embeds: [preview] });
+        expect(embed.description).toContain("preview");
+        expect(embed.description).toContain("Jump to Message");
 
         runtime.client.fetchMessage = async () => null;
         await expect(handler.execute(msg)).resolves.toBe(false);
@@ -199,9 +205,12 @@ describe("Merged Branch Coverage", () => {
                 }
             );
 
-            const embed = await handler.generatePreview(previewMsg, previewMsg.content);
-            expect(embed.data.description).toContain("Video");
-            expect(embed.data.description).not.toContain("Jump to Message");
+            const preview = await handler.generatePreview(previewMsg, previewMsg.content);
+            const {
+                embeds: [embed]
+            } = runtime.client.replyDelivery.renderer.render({ embeds: [preview] });
+            expect(embed.description).toContain("Video");
+            expect(embed.description).not.toContain("Jump to Message");
         });
 
         test("replies with warning messages for handled preview errors", async () => {
@@ -214,7 +223,12 @@ describe("Merged Branch Coverage", () => {
             const replySpy = vi.spyOn(handler, "reply").mockResolvedValue(undefined);
 
             await expect(handler.execute(msg)).resolves.toBe(true);
-            expect(replySpy).toHaveBeenCalledWith(msg, ":warning: Preview access denied.");
+            expect(replySpy).toHaveBeenCalledTimes(1);
+            const [target, warning] = replySpy.mock.calls[0];
+            expect(target).toBe(msg);
+            expect(runtime.client.replyDelivery.renderer.render(warning).content).toBe(
+                ":warning: Preview access denied."
+            );
         });
     });
 });

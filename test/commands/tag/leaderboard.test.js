@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -71,18 +71,18 @@ describe("tag leaderboard command", () => {
         await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("alpha"));
         await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("alpha"));
 
-        const defaultOut = await executeCommand(command, "leaderboard user");
+        const defaultOut = await renderCommandContent(runtime, command, "leaderboard user");
         expect(defaultOut).toContain("Your leaderboard positions:");
         expect(defaultOut).toContain("Count: **#1** (**2** tags)");
         expect(defaultOut).toContain("Size: **#1**");
 
-        const otherUserOut = await executeCommand(command, "leaderboard user user-2");
+        const otherUserOut = await renderCommandContent(runtime, command, "leaderboard user user-2");
         expect(otherUserOut).toContain("User `user-2`'s leaderboard positions:");
 
-        const directOut = await executeCommand(command, "leaderboard user-2");
+        const directOut = await renderCommandContent(runtime, command, "leaderboard user-2");
         expect(directOut).toContain("User `user-2`'s leaderboard positions:");
 
-        const selfTargetOut = await executeCommand(command, "leaderboard user user-1");
+        const selfTargetOut = await renderCommandContent(runtime, command, "leaderboard user user-1");
         expect(selfTargetOut).toContain("Your leaderboard positions:");
     });
 
@@ -115,23 +115,23 @@ describe("tag leaderboard command", () => {
         expect(directUsageOut.content).toContain("Your tag usage:");
         expect(directUsageOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
 
-        const noUsageOut = await executeCommand(command, "leaderboard user user-2 uses");
+        const noUsageOut = await renderCommandContent(runtime, command, "leaderboard user user-2 uses");
         expect(noUsageOut).toContain("User `user-2` has **no** tags with usage.");
 
-        const noUsageUsesUser2 = await executeCommand(command, "leaderboard uses user-2");
+        const noUsageUsesUser2 = await renderCommandContent(runtime, command, "leaderboard uses user-2");
         expect(noUsageUsesUser2).toContain("User `user-2` has **no** tags with usage.");
     });
 
     test("handles user leaderboard errors and empty tag states", async () => {
         const command = getCommand(runtime, "tag");
 
-        const unknownUser = await executeCommand(command, "leaderboard user unknown");
+        const unknownUser = await renderCommandContent(runtime, command, "leaderboard user unknown");
         expect(unknownUser).toContain("User `unknown` has **no** tags.");
 
         const emptyMsg = createCommandMessage("", {
             author: { id: "empty-author", username: "empty-author" }
         });
-        const emptyAuthor = await executeCommand(command, "leaderboard user", { msg: emptyMsg });
+        const emptyAuthor = await renderCommandContent(runtime, command, "leaderboard user", { msg: emptyMsg });
         expect(emptyAuthor).toContain("You have **no** tags.");
     });
 });

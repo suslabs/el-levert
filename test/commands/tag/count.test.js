@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -33,12 +33,16 @@ describe("tag count command", () => {
     test("counts tags from the real database", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "count", { msg })).resolves.toContain("There are **3** tags registered");
-        await expect(executeCommand(command, "count me", { msg })).resolves.toContain("You have **2** tags");
-        await expect(executeCommand(command, "count all", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "count", { msg })).resolves.toContain(
             "There are **3** tags registered"
         );
-        await expect(executeCommand(command, "count script", { msg })).resolves.toContain("script tag");
+        await expect(renderCommandContent(runtime, command, "count me", { msg })).resolves.toContain(
+            "You have **2** tags"
+        );
+        await expect(renderCommandContent(runtime, command, "count all", { msg })).resolves.toContain(
+            "There are **3** tags registered"
+        );
+        await expect(renderCommandContent(runtime, command, "count script", { msg })).resolves.toContain("script tag");
     });
 
     test("uses the cached user count for user-specific queries", async () => {
@@ -46,7 +50,11 @@ describe("tag count command", () => {
 
         await runtime.client.tagManager.tag_db.quotaSet("user-1", 0, 7);
 
-        await expect(executeCommand(command, "count me", { msg })).resolves.toContain("You have **7** tags");
-        await expect(executeCommand(command, "count all", { msg })).resolves.toContain("There are **3**");
+        await expect(renderCommandContent(runtime, command, "count me", { msg })).resolves.toContain(
+            "You have **7** tags"
+        );
+        await expect(renderCommandContent(runtime, command, "count all", { msg })).resolves.toContain(
+            "There are **3**"
+        );
     });
 });

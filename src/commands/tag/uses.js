@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji, number } from "../../structures/text/format.js";
 
@@ -40,21 +40,21 @@ class TagUsesCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         const uses = await tag.getUsage(),
             useNum = number(uses),
             s = uses === 1 ? "" : "s";
 
-        return fmt(true)`${configEmoji("info")} Tag ${bold(tag.name)} has been used ${bold(useNum)} time${s}.`;
+        return fmt`${configEmoji("info")} Tag ${bold(tag.name)} has been used ${bold(useNum)} time${s}.`;
     }
 }
 

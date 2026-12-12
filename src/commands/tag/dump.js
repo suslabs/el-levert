@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -49,7 +49,7 @@ class TagDumpCommand {
         let tags = await getClient().tagManager.dump(full, flags);
 
         if (Util.empty(tags)) {
-            return fmt(true)`${configEmoji("info")} There are ${bold("no")} tags registered.`;
+            return fmt`${configEmoji("info")} There are ${bold("no")} tags registered.`;
         }
 
         if (full) {
@@ -59,7 +59,7 @@ class TagDumpCommand {
                 spaces = Util.parseInt(s_text);
 
                 if (Number.isNaN(spaces) || spaces < 0) {
-                    return `${getEmoji("warn")} Invalid indentation: ${s_text}`;
+                    return fmt`${configEmoji("warn")} Invalid indentation: ${s_text}`;
                 }
             }
 

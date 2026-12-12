@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { TextFormats } from "../../../src/structures/text/TextFormats.js";
 import {
     fmt,
     bold,
@@ -56,7 +57,7 @@ describe("FormattedText", () => {
         expect(quote(codeBlock("a\n\nb", "js")).render(true)).toBe("> ```js\n> a\n> \n> b\n> ```");
         expect(list(["a", "", "b"], { ordered: true }).render(false)).toBe("1. a\n2. \n3. b");
         expect(bold("a\n\nb").render(true)).toBe("**a**\n\n**b**");
-        expect(() => link(bold("a\nb"), "https://example.com").render(true)).toThrow("Link labels must fit");
+        expect(() => link(bold("a\nb"), "https://example.com").render(true)).toThrow("Text must fit on one line");
     });
 
     test("fits encoded Discord text without splitting an escape, style, or link", () => {
@@ -110,7 +111,7 @@ describe("FormattedText", () => {
 
     test("uses portable projections and existing canonical formats", () => {
         const ms = Date.UTC(2026, 11, 9);
-        const text = fmt`${variant({ discord: bold("ok") }, "OK")} ${timestamp(ms)}`;
+        const text = fmt`${variant({ [TextFormats.discord]: bold("ok") }, "OK")} ${timestamp(ms)}`;
 
         expect(text.render(true)).toBe(`**ok** <t:${ms / 1000}>`);
         expect(text.render(false)).toBe(`OK ${DateUtil.formatDate(ms)}`);
@@ -118,8 +119,9 @@ describe("FormattedText", () => {
         expect(size(2048).render(false)).toBe(Util.formatSize(2048));
         expect(duration(2000).render(false)).toBe(Util.duration(2000, { format: true }));
         expect(shortDuration(2000).render(false)).toBe(Util.shortDuration(2000));
-        expect(rich("discord", "**raw**", "raw").render(true)).toBe("**raw**");
-        expect(rich("discord", "**raw**", "raw").render(false)).toBe("raw");
+        const native = rich(TextFormats.discord, "**raw**", { fallback: "raw" });
+        expect(native.render(true)).toBe("**raw**");
+        expect(native.render(false)).toBe("raw");
         expect(fmt(true)`${underline("u")} ${strike("s")} ${spoiler("h")}`).toBe("__u__ ~~s~~ ||h||");
     });
 
@@ -145,12 +147,12 @@ describe("FormattedText", () => {
     });
 
     test("selects a variant or its explicit, declared, or empty default", () => {
-        const values = { discord: bold("Discord"), default: "other" };
+        const values = { [TextFormats.discord]: bold("Discord"), default: "other" };
 
         expect(variant(values).render(true)).toBe("**Discord**");
         expect(variant(values).render(false)).toBe("other");
         expect(variant(values, 0).render(false)).toBe("0");
-        expect(variant({ discord: "Discord" }).render(false)).toBe("");
+        expect(variant({ [TextFormats.discord]: "Discord" }).render(false)).toBe("");
     });
 
     test("rejects malformed inputs without guessing how to render them", () => {

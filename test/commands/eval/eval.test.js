@@ -13,7 +13,9 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 function createFetchGate() {
@@ -85,9 +87,9 @@ describe("eval command", () => {
         expect(command.getSubcmd("py")).toBeNull();
         expect(command.getSubcmd("vm2")).toBeNull();
 
-        await expect(executeCommand(command, "", { msg: createCommandMessage("%eval") })).resolves.toContain(
-            "Can't eval an empty script"
-        );
+        await expect(
+            renderCommandContent(runtime, command, "", { msg: createCommandMessage("%eval") })
+        ).resolves.toContain("Can't eval an empty script");
 
         const out = await executeCommand(command, "```js\n1 + 1\n```", {
             msg: createCommandMessage("%eval ```js\\n1 + 1\\n```")
@@ -216,7 +218,9 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(command, "", { msg: attachmentMsg })).resolves.toBe(":warning: Too large.");
+            await expect(renderCommandContent(runtime, command, "", { msg: attachmentMsg })).resolves.toBe(
+                ":warning: Too large."
+            );
 
             runtime.client.tagManager.downloadBody = async () => {
                 const err = new Error("download failed");
@@ -224,7 +228,7 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(command, "", { msg: attachmentMsg })).resolves.toMatchObject({
+            await expect(renderCommandReply(runtime, command, "", { msg: attachmentMsg })).resolves.toMatchObject({
                 content: ":no_entry_sign: Downloading attachment failed:",
                 embeds: expect.any(Array)
             });
@@ -238,7 +242,7 @@ describe("Merged Branch Coverage", () => {
             };
 
             await expect(
-                executeCommand(command, "```js\n1 + 1\n```", { msg: createCommandMessage("%eval") })
+                renderCommandReply(runtime, command, "```js\n1 + 1\n```", { msg: createCommandMessage("%eval") })
             ).resolves.toMatchObject({
                 content: ":no_entry_sign: Encountered exception while executing script:",
                 embeds: expect.any(Array)
@@ -292,6 +296,7 @@ describe("Merged Branch Coverage", () => {
             await cleanupRuntime(runtime);
             runtime = await createCommandRuntime({
                 loadVMs: false,
+                loadHandlers: true,
                 config: {
                     enableEval: true,
                     enableInspector: true,
@@ -333,12 +338,7 @@ describe("Merged Branch Coverage", () => {
                     id: "reply-1"
                 }))
             });
-            const handler = {
-                contextReply: async (_ctx, data) =>
-                    await msg.reply(typeof data === "string" ? { content: data } : data),
-                editFromContext: async (_ctx, data) =>
-                    await editSpy(typeof data === "string" ? { content: data } : data)
-            };
+            const handler = runtime.client.commandHandler;
 
             await expect(executeCommand(command, "debug ```js\n1 + 1\n```", { handler, msg })).resolves.toBeUndefined();
 
@@ -364,7 +364,9 @@ describe("Merged Branch Coverage", () => {
                 6
             ];
 
-            await expect(executeCommand(cCommand, "```c\nint main(){}\n```", { msg })).resolves.toMatchObject({
+            await expect(
+                renderCommandReply(runtime, cCommand, "```c\nint main(){}\n```", { msg })
+            ).resolves.toMatchObject({
                 content: ":no_entry_sign: Script compilation failed:",
                 embeds: expect.any(Array)
             });
@@ -375,7 +377,7 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(cCommand, "```c\nbad\n```", { msg })).resolves.toContain(
+            await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toContain(
                 "Bad stream\nBad code"
             );
 
@@ -385,10 +387,12 @@ describe("Merged Branch Coverage", () => {
                 throw err;
             };
 
-            await expect(executeCommand(cCommand, "```c\nbad\n```", { msg })).resolves.toContain("Unexpected token");
+            await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toContain(
+                "Unexpected token"
+            );
 
             runtime.client.externalVM.runScript = async () => [{}, 1];
-            await expect(executeCommand(cCommand, "```c\nbad\n```", { msg })).resolves.toBe(
+            await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toBe(
                 ":no_entry_sign: General error."
             );
 

@@ -6,8 +6,8 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
-    executeCommand,
     getCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -17,7 +17,7 @@ let userMsg;
 let adminMsg;
 
 async function run(args, msg = userMsg) {
-    return await executeCommand(command, args, {
+    return await renderCommandContent(runtime, command, args, {
         msg
     });
 }
@@ -65,10 +65,10 @@ afterEach(async () => {
 
 describe("tag revert command", () => {
     test("exposes command usage through the standard help arguments", async () => {
-        const help = await run("revert -h");
+        const help = await renderCommandReply(runtime, command, "revert -h", { msg: userMsg });
         const usage = await run("revert");
 
-        expect(help.embeds[0].data.fields[0].value).toContain("Restores a tag to a previous revision");
+        expect(help.embeds[0].fields[0].value).toContain("Restores a tag to a previous revision");
         expect(usage).toContain("<name> [revision_id]");
     });
 

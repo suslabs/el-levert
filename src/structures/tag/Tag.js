@@ -455,7 +455,7 @@ class Tag extends BaseStructure {
             args = this.args.trim();
 
         if (this.isScript) {
-            const header = fmt(discord)`Script type is ${bold(this.getScriptType())}.`;
+            const header = fmt`Script type is ${bold(this.getScriptType())}.`;
 
             if (discord) {
                 return {
@@ -463,7 +463,7 @@ class Tag extends BaseStructure {
                     ...DiscordUtil.getFileAttach(body, `${this.name}.js`)
                 };
             } else {
-                return `${header}\n---\n${body}\n---`;
+                return fmt(false)`${header}\n---\n${body}\n---`;
             }
         }
 
@@ -471,18 +471,18 @@ class Tag extends BaseStructure {
             const header = fmt`${bold(this.name)} is an alias of ${bold(this.aliasName)}.`;
 
             if (Util.empty(this.args)) {
-                return discord ? { content: header.render(true) } : header.render(false);
+                return discord ? { content: header } : header.render(false);
             } else if (discord) {
-                const out = fmt`${header} (with args: )`;
+                const out = fmt`${header} (with args:)`;
 
-                if (Util.overSizeLimits(this.args, 500, 1)) {
+                if (Util.overSizeLimits(args, 500, 1)) {
                     return {
-                        content: out.render(true),
+                        content: out,
                         ...DiscordUtil.getFileAttach(args, `${this.name}-args.txt`)
                     };
                 }
 
-                return { content: fmt(true)`${out}\n${codeBlock(this.args)}` };
+                return { content: fmt`${out}\n${codeBlock(args)}` };
             } else {
                 return fmt(false)`${header} (with args: ${this.args})`;
             }

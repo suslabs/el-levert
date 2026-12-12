@@ -1,12 +1,21 @@
-import { EmbedBuilder } from "discord.js";
-
 import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, configEmoji, italic, join, list, number, quote, variant } from "../../structures/text/format.js";
+import {
+    fmt,
+    bold,
+    configEmoji,
+    italic,
+    join,
+    list,
+    number,
+    quote,
+    variant,
+    TextFormats
+} from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -104,7 +113,7 @@ function formatSearchResults(command, results, ranges, n, startIndex = 0) {
         const discord = fmt`${list([title], { ordered, start: idx })}\n${quote(italic(snippet))}`;
         const plain = fmt`${ordered ? idx + "." : "-"} ${tag.name} - ${snippet}`;
 
-        return variant({ discord }, plain);
+        return variant({ [TextFormats.discord]: discord }, plain);
     });
 
     return join(entries, "\n");
@@ -175,7 +184,7 @@ class TagFullSearchCommand {
             const parsed = Util.parseInt(m_text);
 
             if (Number.isNaN(parsed) || parsed < 1) {
-                return `${getEmoji("warn")} Invalid number: ${m_text}`;
+                return fmt`${configEmoji("warn")} Invalid number: ${m_text}`;
             }
 
             customLimit = Util.clamp(parsed, 1, TagFullSearchCommand.maxLimit);
@@ -190,18 +199,18 @@ class TagFullSearchCommand {
             });
 
             if (Util.empty(results)) {
-                return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
+                return fmt`${configEmoji("info")} Found ${bold("no")} similar tags.`;
             }
 
             const plus = other.oversized ? "+" : "",
                 totalMatches = other.total ?? results.length,
                 s = totalMatches === 1 ? "" : "s",
                 count = fmt`${number(totalMatches)}${plus}`,
-                header = fmt(true)`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
+                header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
 
             if (results.length > 2 * TagFullSearchCommand.defaultResultLimit) {
                 return {
-                    content: `${header}\n`,
+                    content: fmt`${header}\n`,
                     ...DiscordUtil.getFileAttach(
                         formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext).render(false),
                         "results.txt"
@@ -209,42 +218,31 @@ class TagFullSearchCommand {
                 };
             }
 
-            const embed = new EmbedBuilder().setDescription(
-                formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext).render(true)
-            );
-
-            return {
-                content: header,
-                embeds: [embed]
-            };
+            const description = formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext);
+            return ReplyView.withEmbed(header, { description });
         }
 
         const sorted = await getClient().tagManager.fullSearchSort(query);
 
         if (sorted == null || sorted.total === 0) {
-            return fmt(true)`${configEmoji("info")} Found ${bold("no")} similar tags.`;
+            return fmt`${configEmoji("info")} Found ${bold("no")} similar tags.`;
         }
 
         const s = sorted.total === 1 ? "" : "s",
             count = number(sorted.total),
-            header = fmt(true)`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
+            header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
 
         if (sorted.total <= limit) {
             const initialSlice = createuFuzzySearch.slice(sorted, 0, sorted.total);
 
-            const embed = new EmbedBuilder().setDescription(
-                formatSearchResults(
-                    this,
-                    initialSlice.results,
-                    initialSlice.ranges,
-                    TagFullSearchCommand.defaultContext
-                ).render(true)
+            const description = formatSearchResults(
+                this,
+                initialSlice.results,
+                initialSlice.ranges,
+                TagFullSearchCommand.defaultContext
             );
 
-            return {
-                content: header,
-                embeds: [embed]
-            };
+            return ReplyView.withEmbed(header, { description });
         }
 
         const precomputePages = 5;
@@ -313,7 +311,7 @@ class TagFullSearchCommand {
                         pageRanges,
                         TagFullSearchCommand.defaultContext,
                         startIndex
-                    ).render(true);
+                    );
 
                 return ReplyView.withEmbed(header, { description: desc });
             },

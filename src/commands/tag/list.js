@@ -63,7 +63,7 @@ class TagListCommand {
             const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
             if (typeof find === "undefined") {
-                return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
+                return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
             }
 
             user = find.user;
@@ -79,17 +79,15 @@ class TagListCommand {
         };
 
         const userSubject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`,
-            header = fmt(true)`${configEmoji("info")} ${userSubject} the following tags:`;
+            header = fmt`${configEmoji("info")} ${userSubject} the following tags:`;
 
         const formatEmpty = () => {
             if (user === ctx.msg.author) {
                 const usage = this.getSubcmd("dump").formatArgsHelp("").render(false);
-                return fmt(
-                    true
-                )`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
+                return fmt`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
             }
 
-            return fmt(true)`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
+            return fmt`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
         };
 
         if (paginationOpts.all) {
@@ -133,7 +131,7 @@ class TagListCommand {
 
             render: (items, { page, pageSize }) => {
                 const startIndex = (page - 1) * pageSize,
-                    desc = formatTagList(items, startIndex).render(true);
+                    desc = formatTagList(items, startIndex);
 
                 return ReplyView.withEmbed(header, { description: desc, footer: { text: footer } });
             },

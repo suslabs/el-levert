@@ -8,7 +8,7 @@ class UptimeCommand {
     };
 
     handler() {
-        return IntervalUtil.formatUptime(getClient().uptime, getClient().startedAt).render(false);
+        return IntervalUtil.formatUptime(getClient().uptime, getClient().startedAt);
     }
 }
 

@@ -4,7 +4,7 @@ import Paginator from "../../structures/components/Paginator.js";
 
 import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
 
@@ -47,13 +47,13 @@ class QuestbookCommand {
             book = pack?.sources.get(KnowledgeSourceTypes.questbook) ?? null;
 
         if (book === null) {
-            return `${getEmoji("info")} A questbook isn't set up for this server.`;
+            return fmt`${configEmoji("info")} A questbook isn't set up for this server.`;
         }
 
         const query = (ctx.arg("query") ?? "").trim();
 
         if (Util.empty(query)) {
-            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp()}\nQuestbook: ${book.title}`;
+            return fmt`${configEmoji("info")} ${this.formatArgsHelp()}\nQuestbook: ${book.title}`;
         }
 
         try {
@@ -75,7 +75,7 @@ class QuestbookCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
     }
 }

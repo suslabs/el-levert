@@ -6,7 +6,9 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 import { createDiscordInteraction } from "../../helpers/discordStubs.js";
 
@@ -25,9 +27,9 @@ afterEach(async () => {
 describe("tag search command", () => {
     test("searches tag names through the real fuzzy search path", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "search alp 2");
+        const out = await renderCommandReply(runtime, command, "search alp 2");
 
-        const content = out.content ?? out;
+        const content = out.content;
         expect(content).toContain("similar tag");
         expect(content).toContain("alpha");
     });
@@ -38,7 +40,7 @@ describe("tag search command", () => {
         const alpha = await runtime.client.tagManager.fetch("alpha");
         await runtime.client.tagManager.hide(alpha);
 
-        const out = await executeCommand(command, "search alpha 2");
+        const out = await renderCommandContent(runtime, command, "search alpha 2");
         expect(out).toContain("Found **no** similar tags");
     });
 
@@ -64,9 +66,9 @@ describe("tag search command", () => {
         await addTag(runtime, "ck_fastgif", "two");
 
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "search ck all");
+        const out = await renderCommandReply(runtime, command, "search ck all");
 
-        const content = out.content ?? out;
+        const content = out.content;
         expect(content).toContain("Found **2** similar tags");
         expect(content).toContain("ck\\_base2n");
         expect(content).toContain("ck\\_fastgif");
@@ -77,9 +79,9 @@ describe("tag search command", () => {
         await addTag(runtime, "backpack", "two");
 
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "search ck all");
+        const out = await renderCommandReply(runtime, command, "search ck all");
 
-        const content = out.content ?? out;
+        const content = out.content;
         expect(content).toContain("ck\\_base2n");
         expect(content).not.toContain("backpack");
     });
@@ -88,9 +90,9 @@ describe("tag search command", () => {
         await addTag(runtime, "ck_font_customemoji", "one");
 
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "search customemji 5");
+        const out = await renderCommandReply(runtime, command, "search customemji 5");
 
-        const content = out.content ?? out;
+        const content = out.content;
         expect(content).toContain("ck\\_font\\_customemoji");
     });
 });

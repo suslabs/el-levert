@@ -45,15 +45,23 @@ describe("ping command", () => {
             expect.objectContaining({
                 msg
             }),
-            ":information_source: Pinging...",
+            expect.anything(),
             {}
         );
         expect(handler.editFromContext).toHaveBeenCalledWith(
             expect.objectContaining({
                 msg
             }),
-            ":white_check_mark: Pong!\n**Total latency:** `123ms`\n**Server latency:** `12ms`",
+            expect.anything(),
             {}
+        );
+
+        const renderer = runtime.client.replyDelivery.renderer;
+        const [, sending] = handler.contextReply.mock.calls[0];
+        const [, sent] = handler.editFromContext.mock.calls[0];
+        expect(renderer.render(sending).content).toBe(":information_source: Pinging...");
+        expect(renderer.render(sent).content).toBe(
+            ":white_check_mark: Pong!\n**Total latency:** `123ms`\n**Server latency:** `12ms`"
         );
     });
 });

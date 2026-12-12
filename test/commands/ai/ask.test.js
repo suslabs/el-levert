@@ -297,7 +297,7 @@ describe("a command", () => {
 
         expect(command.name).toBe("ask");
         expect(command.aliases).toContain("a");
-        expect(out).toContain("question");
+        expect(runtime.client.replyDelivery.renderer.render(out).content).toContain("question");
         expect(recorder.sent).toEqual([]);
     });
 
@@ -2760,6 +2760,6 @@ describe("a command", () => {
         const command = getCommand(runtime, "a"),
             out = await command.handler(createAskContext("hello", createRecorder()));
 
-        expect(out).toContain("AI is currently unavailable");
+        expect(runtime.client.replyDelivery.renderer.render(out).content).toContain("AI is currently unavailable");
     });
 });

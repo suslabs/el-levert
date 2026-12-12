@@ -15,8 +15,18 @@ import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import TextKinds from "../text/TextKinds.js";
-import { fmt, bold, configEmoji, italic, join, list, rich, shortDuration, userMention } from "../text/format.js";
+import {
+    fmt,
+    TextFormats,
+    bold,
+    configEmoji,
+    italic,
+    join,
+    list,
+    rich,
+    shortDuration,
+    userMention
+} from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -93,7 +103,7 @@ class AIReplyView extends InteractiveView {
         const limit = AIReplyView._getDescriptionLimit(embed),
             tailLimit = Math.max(0, limit - Math.min(answer.length, AIReplyView.maxPreviewLength) - 2);
 
-        const sources = result.sources.map(source => rich("discord", source, source, { kind: TextKinds.inline }));
+        const sources = result.sources.map(source => rich(TextFormats.discord, source));
         const { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
 
         const preview = AIReplyView._fitText(answer, limit, extras);
@@ -117,17 +127,14 @@ class AIReplyView extends InteractiveView {
     }
 
     renderCooldown(waitTime) {
-        return fmt(
-            true
-        )`${configEmoji("clock")} You are asking too fast. Please slow down! (${bold(shortDuration(waitTime))})`;
+        return fmt`${configEmoji("clock")} You are asking too fast. Please slow down! (${bold(shortDuration(waitTime))})`;
     }
 
     renderCancelled() {
-        const embed = this._createEmbed(this.name)
-            .setColor(AIReplyView.errorColor)
-            .setDescription(fmt(true)`${configEmoji("error")} Thinking cancelled.`);
+        const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor);
+        const description = fmt`${configEmoji("error")} Thinking cancelled.`;
 
-        return this._createPayload([embed]);
+        return this._createPayload([{ ...embed.data, description }]);
     }
 
     renderError(err) {

@@ -4,6 +4,8 @@ import { EmbedBuilder } from "discord.js";
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import InteractionModes from "../../../src/structures/interaction/InteractionModes.js";
 
+import { TextFormats } from "../../../src/structures/text/TextFormats.js";
+
 import Util from "../../../src/util/Util.js";
 
 import { createDiscordInteraction, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
@@ -224,7 +226,7 @@ describe("Paginator", () => {
             const spec = {
                 items: ["item"],
                 render: () => ({ content: "Header", embeds: [new EmbedBuilder().setDescription("x".repeat(100))] }),
-                formatDump: () => variant({ discord: "x".repeat(100) }, "item"),
+                formatDump: () => variant({ [TextFormats.discord]: "x".repeat(100) }, "item"),
                 filename: "export.txt",
                 dumpHeader: "Results"
             };
@@ -256,15 +258,16 @@ describe("Paginator", () => {
     });
 
     test("reuses the rendered header after inspecting a page", async () => {
-        const [{ default: TextFormatter }, { default: TextOperations }, { default: TextFormats }] = await Promise.all([
-            import("../../../src/structures/text/TextFormatter.js"),
-            import("../../../src/structures/text/TextOperations.js"),
-            import("../../../src/structures/text/TextFormats.js")
-        ]);
+        const [{ default: TextFormatter }, { default: TextOperations }, { default: builtinTextFormats }] =
+            await Promise.all([
+                import("../../../src/structures/text/TextFormatter.js"),
+                import("../../../src/structures/text/TextOperations.js"),
+                import("../../../src/structures/text/formats/index.js")
+            ]);
         const emit = vi.fn(TextOperations.literal.emit);
         const formatter = new TextFormatter({
             operations: [{ ...TextOperations, literal: { ...TextOperations.literal, emit } }],
-            formats: [TextFormats]
+            formats: builtinTextFormats
         });
         const header = formatter.helpers.literal("Header");
         const body = formatter.helpers.literal("Body");

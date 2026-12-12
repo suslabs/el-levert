@@ -1,5 +1,7 @@
 import { getClient } from "../../LevertClient.js";
 
+import FormattedText from "../../structures/text/FormattedText.js";
+
 import Util from "../../util/Util.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
@@ -54,7 +56,10 @@ class VMEvalCommand {
                         enableInspector: true,
                         inspectorSourceUrl: "file:///eval.js",
                         inspectorTitle: `eval inspector [${user_id}]`,
-                        onInspectorReady: info => console.log(getInspectorAttachOutput(info))
+                        onInspectorReady: info => {
+                            const output = getInspectorAttachOutput(info);
+                            console.log(FormattedText.materialize(output, false));
+                        }
                     }
                 );
 

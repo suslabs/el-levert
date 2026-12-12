@@ -48,9 +48,7 @@ class PermCommand {
             connector = options.connector ?? "with";
 
         if (!getClient().permManager.canManageLevel(ctx.perm, level)) {
-            return fmt(
-                true
-            )`${configEmoji("warn")} Can't ${action} ${connector} a level that is higher than or equal to ${pronoun}. (${bold(ctx.perm)} <= ${bold(level)})`;
+            return fmt`${configEmoji("warn")} Can't ${action} ${connector} a level that is higher than or equal to ${pronoun}. (${bold(ctx.perm)} <= ${bold(level)})`;
         }
 
         return null;

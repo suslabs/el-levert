@@ -1,4 +1,4 @@
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -50,7 +50,7 @@ class TagRevertCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -64,27 +64,23 @@ class TagRevertCommand {
             });
 
             if (restored === null) {
-                return fmt(true)`${configEmoji("ok")} Reverted tag ${bold(t_name)} by deleting it.`;
+                return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} by deleting it.`;
             } else if (restored._currentTag != null && restored._currentTag.name !== restored.name) {
-                return fmt(
-                    true
-                )`${configEmoji("ok")} Reverted tag ${bold(restored._currentTag.name)} to ${bold(restored.name)}.`;
+                return fmt`${configEmoji("ok")} Reverted tag ${bold(restored._currentTag.name)} to ${bold(restored.name)}.`;
             } else if (restored.name !== t_name) {
-                return fmt(true)`${configEmoji("ok")} Reverted tag ${bold(t_name)} to ${bold(restored.name)}.`;
+                return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} to ${bold(restored.name)}.`;
             }
 
             const restoredRev = restored._previousRevision ?? restored._targetRevision,
                 revNum = restoredRev.subjectIndex ?? revisionId;
 
-            return fmt(
-                true
-            )`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revNum)}.`;
+            return fmt`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revNum)}.`;
         } catch (err) {
             if (err.name !== "TagError") {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
     }
 }

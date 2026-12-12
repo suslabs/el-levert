@@ -1,6 +1,6 @@
 import BaseStructure from "../BaseStructure.js";
 
-import { fmt, bold, indent, list, variant } from "../text/format.js";
+import { fmt, bold, indent, list, variant, TextFormats } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -45,17 +45,17 @@ class Group extends BaseStructure {
         let users;
 
         if (Util.empty(this.users)) {
-            users = variant({ discord: list(["None"]) }, indent("None"));
+            users = variant({ [TextFormats.discord]: list(["None"]) }, indent("None"));
         } else {
             const members = this.users.map(user => user.format());
-            users = variant({ discord: list(members) }, indent(list(members, { ordered: true })));
+            users = variant({ [TextFormats.discord]: list(members) }, indent(list(members, { ordered: true })));
         }
 
         return fmt`${title}\n${users}`;
     }
 
     format(full = false) {
-        const name = variant({ discord: bold(this.name) }, fmt`"${this.name}"`),
+        const name = variant({ [TextFormats.discord]: bold(this.name) }, fmt`"${this.name}"`),
             level = bold(this.level);
 
         if (full) {

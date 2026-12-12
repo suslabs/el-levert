@@ -7,7 +7,7 @@ function getInspectorAttachOutput(info) {
 
     const launchConfig = codeBlock(JSON.stringify(info.launchConfig, null, 4), "json");
 
-    return fmt(true)`Inspector session created.
+    return fmt`Inspector session created.
 DevTools: ${info.devtoolsUrl}
 Target List: ${info.listUrl}
 WebSocket: ${info.websocketUrl}

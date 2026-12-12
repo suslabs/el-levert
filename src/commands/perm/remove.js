@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -44,7 +44,7 @@ class PermRemoveCommand {
             [g_name, err] = getClient().permManager.checkName(g_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -53,11 +53,11 @@ class PermRemoveCommand {
         const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
-            return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
+            return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
         }
 
         if (group === null) {
-            return fmt(true)`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
         }
 
         {
@@ -80,18 +80,14 @@ class PermRemoveCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
         if (removed) {
-            return fmt(
-                true
-            )`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(find.user)} from group ${bold(g_name)}.`;
+            return fmt`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(find.user)} from group ${bold(g_name)}.`;
         }
 
-        return fmt(
-            true
-        )`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is not in group ${bold(g_name)}.`;
+        return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is not in group ${bold(g_name)}.`;
     }
 }
 

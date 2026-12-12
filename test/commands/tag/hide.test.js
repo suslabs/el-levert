@@ -7,6 +7,7 @@ import {
     createCommandRuntime,
     getCommand,
     executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -29,12 +30,12 @@ describe("tag hide command", () => {
     test("hides tags through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "hide alpha", { msg })).resolves.toContain("Hid tag");
+        await expect(renderCommandContent(runtime, command, "hide alpha", { msg })).resolves.toContain("Hid tag");
 
         const tag = await runtime.client.tagManager.fetch("alpha");
         expect(tag.isHidden).toBe(true);
 
-        const listOut = await executeCommand(command, "list", { msg });
+        const listOut = await renderCommandContent(runtime, command, "list", { msg });
         expect(listOut).toContain("You don't have any tags");
 
         const listAllOut = await renderCommandReply(runtime, command, "list --all", { msg });
@@ -49,14 +50,16 @@ describe("tag hide command", () => {
         const command = getCommand(runtime, "tag");
 
         await executeCommand(command, "hide alpha", { msg });
-        await expect(executeCommand(command, "hide alpha", { msg })).resolves.toContain("Tag is already hidden");
+        await expect(renderCommandContent(runtime, command, "hide alpha", { msg })).resolves.toContain(
+            "Tag is already hidden"
+        );
     });
 
     test("fails if user is not tag owner or mod", async () => {
         const command = getCommand(runtime, "tag");
         await addTag(runtime, "other", "body", "someone_else");
 
-        await expect(executeCommand(command, "hide other", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "hide other", { msg })).resolves.toContain(
             "You can only hide your own tags"
         );
     });

@@ -249,7 +249,7 @@ import { fmt, bold, number } from "../../structures/text/format.js";
 return fmt`Tag ${bold(tag.name)} has ${number(count)} uses.`;
 ```
 
-Keep values composed until the output boundary. Discord replies accept formatted values in message content and raw embed text fields. Use `text.render(true)` for a Discord builder that requires a string, `text.render(true, limit)` for bounded Discord text, and `text.render(false)` for a plain label or export. Use `fmt(mode)` when the caller already knows which string it needs. Tables, nested lists, timestamps, code, and links use the same composition API.
+Keep values composed until the output boundary. Discord replies accept formatted values in message content and embed text fields. Use `text.render(true, limit)` when a Discord API needs a string immediately, and `text.render(false)` for a plain label or export. The limit is optional. Named selectors such as `TextFormats.discord` are exported alongside `fmt`, and `fmt(mode)` renders a template immediately.
 
 Use `table(rows, { header, columns, language })` for a one-shot formatted block. Each row is an array and its cells can contain formatted text. Use `Table` from `src/structures/text/table/Table.js` to build or edit a table independently.
 
@@ -272,9 +272,11 @@ const csv = report.render("csv");
 
 `table(report)` captures the current rows and presentation. Later edits to `report` appear in its next render or capture. Caller-supplied value objects and formatting callbacks retain their identity. A descriptor such as `{ value: "Totals", colSpan: 2, align: "center" }` specifies spans or cell presentation. Standalone output supports text, ANSI, Markdown, HTML, CSV, TSV, and JSON. For incrementally received rows, use `TableStream.open(writable, { columns })` with fixed column widths, `writeRows()` for each batch, and `finish()` to close the table. The caller owns the writable.
 
-Keep stored data and attachment bytes in their original representation. Use `rich(mode, markup, fallback)` when combining preformatted source material with bot-authored text. The producer supplies the target format and portable representation explicitly.
+Keep stored data and attachment bytes in their original representation. Use `rich(mode, markup, { fallback })` for preformatted source material. The target receives native markup and other formats render the fallback as ordinary text. The fallback defaults to the source string. Use `richBlock` for material that needs block boundaries, or `verbatim(text)` when the same string should pass through every output verbatim.
 
-Use `configEmoji("info")` for a configured reply icon. Declare new operations in `TextOperations.js` with documented normalizer arguments and a synchronous portable emitter. Run `node scripts/generate-text-exports.js` to update the named imports and argument hints. Use `--check` to verify the generated file and its types. To add an output format, declare its class in `TextFormats.js` and provide its native overrides. A derived `TextFormatter` can combine the shipped declarations with its own operation and format maps. Render shared fragments in a derived catalogue using the same operation declarations.
+Use `configEmoji("info")` for a configured reply icon. Declare portable operations in `CoreTextOperations.js` and Discord-specific operations in `formats/DiscordTextOperations.js`. An operation declares its `kind`, an `emit(data, out)` callback, and either `ref(...args)` for a standalone normalizer or `prepare(formatter, ...args)` when it needs composition. Document the normalizer arguments and run `node scripts/generate-text-exports.js` to update the named imports and argument hints. Use `--check` to verify the generated file and its types.
+
+To add an output format, derive from `TextFormat`, declare a `static $name` and declare native emitters in `static operations`. Override `writeLiteral(text, atLineStart)` to escape text and `createWriter(binding, limit)` for custom output layout. Pass the class, a class map, or nested groups of either in `new TextFormatter({ operations, formats })`. Render selectors, `rich`, and `variant` trim and lowercase selectors. A writer still receives the format's declared name. Format hooks and emitters run synchronously, with asynchronous data preparation before composition. A derived catalogue can render shared fragments whose operation declarations it includes.
 
 # Commands
 

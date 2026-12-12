@@ -1,6 +1,6 @@
 import AIReply from "../../structures/ai/AIReply.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
 
@@ -33,13 +33,13 @@ class AskCommand {
 
     async handler(ctx) {
         if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
-            return `${getEmoji("error")} AI is currently unavailable.`;
+            return fmt`${configEmoji("error")} AI is currently unavailable.`;
         }
 
         const question = (ctx.arg("question") ?? "").trim();
 
         if (Util.empty(question)) {
-            return fmt(true)`${configEmoji("info")} ${this.formatArgsHelp("question")}`;
+            return fmt`${configEmoji("info")} ${this.formatArgsHelp("question")}`;
         }
 
         await new AIReply(ctx).answer(question);

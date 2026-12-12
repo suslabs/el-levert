@@ -7,6 +7,7 @@ import {
     addAdmin,
     addTag,
     executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 import Tag from "../../../src/structures/tag/Tag.js";
@@ -45,15 +46,15 @@ describe("tag command", () => {
             err: null
         });
 
-        await expect(executeCommand(command, "", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "", { msg })).resolves.toContain(
             "add|alias|aliases|audit|audit_clear|chown"
         );
-        await expect(executeCommand(command, "bad*", { msg })).resolves.toContain("must consist");
+        await expect(renderCommandContent(runtime, command, "bad*", { msg })).resolves.toContain("must consist");
 
-        await expect(executeCommand(command, "add alpha body one", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "add alpha body one", { msg })).resolves.toContain(
             "Created tag **alpha**"
         );
-        await expect(executeCommand(command, "add alpine body two", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "add alpine body two", { msg })).resolves.toContain(
             "Created tag **alpine**"
         );
 
@@ -62,7 +63,7 @@ describe("tag command", () => {
             options: { useConfigLimits: true }
         });
 
-        const missing = await executeCommand(command, "alpah", { msg });
+        const missing = await renderCommandContent(runtime, command, "alpah", { msg });
         expect(missing).toContain("doesn't exist");
         expect(missing).toContain("Did you mean:");
     });
@@ -70,15 +71,15 @@ describe("tag command", () => {
     test("handles binary and script tag creation and blocks binary execution", async () => {
         const command = getCommand(runtime, "tag");
 
-        const scriptOut = await executeCommand(command, "add myscript ```js\nreturn 42;\n```", { msg });
+        const scriptOut = await renderCommandContent(runtime, command, "add myscript ```js\nreturn 42;\n```", { msg });
         expect(scriptOut).toContain("Created script tag **myscript**");
 
         await runtime.client.tagManager.add("mybintag", new Uint8Array([1, 2, 3]), msg.author.id, { type: "binary" });
 
-        const execOut = await executeCommand(command, "mybintag", { msg });
+        const execOut = await renderCommandContent(runtime, command, "mybintag", { msg });
         expect(execOut).toContain("Tag **mybintag** is a binary tag.");
 
-        const missing = await executeCommand(command, "mybinta", { msg });
+        const missing = await renderCommandContent(runtime, command, "mybinta", { msg });
         expect(missing).not.toContain("mybintag");
     });
 
@@ -119,12 +120,13 @@ describe("Merged Branch Coverage", () => {
     let userMsg;
     let adminMsg;
     let guildMsg;
-    let FormattedText;
 
     async function run(args, msg = userMsg) {
-        const reply = await executeCommand(command, args, { msg });
+        return await renderCommandContent(runtime, command, args, { msg });
+    }
 
-        return reply instanceof FormattedText ? runtime.client.replyDelivery.renderer.render(reply).content : reply;
+    async function render(args, msg = userMsg) {
+        return await renderCommandReply(runtime, command, args, { msg });
     }
 
     beforeEach(async () => {
@@ -132,8 +134,6 @@ describe("Merged Branch Coverage", () => {
             loadVMs: false,
             loadHandlers: true
         });
-        ({ default: FormattedText } = await import("../../../src/structures/text/FormattedText.js"));
-
         command = getCommand(runtime, "tag");
 
         await addAdmin(runtime);
@@ -170,12 +170,13 @@ describe("Merged Branch Coverage", () => {
 
     describe("tag command branches", () => {
         test("covers parseBase text, empty, and attachment error branches", async () => {
-            expect(await command.parseBase("", null)).toMatchObject({
+            const empty = await command.parseBase("", null);
+            expect(empty).toMatchObject({
                 body: null,
                 meta: null,
-                attachment: false,
-                err: ":warning: Tag body is empty."
+                attachment: false
             });
+            expect(empty.err.render(true)).toBe(":warning: Tag body is empty.");
 
             expect(await command.parseBase("ivm ```js\nreturn 1;\n```", null)).toMatchObject({
                 body: "return 1;",
@@ -234,30 +235,24 @@ describe("Merged Branch Coverage", () => {
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockRejectedValueOnce(
                 new TagError("Attachment rejected")
             );
-            expect(
-                await command.parseBase("ignored", {
-                    attachments: new Map([["file", {}]])
-                })
-            ).toMatchObject({
-                attachment: false,
-                err: ":warning: Attachment rejected."
+            const rejected = await command.parseBase("ignored", {
+                attachments: new Map([["file", {}]])
             });
+            expect(rejected.attachment).toBe(false);
+            expect(rejected.err.render(true)).toBe(":warning: Attachment rejected.");
 
             const downloadErr = new Error("network");
             downloadErr.stack = "stack-trace";
 
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockRejectedValueOnce(downloadErr);
 
-            expect(
-                await command.parseBase("ignored", {
-                    attachments: new Map([["file", {}]])
-                })
-            ).toMatchObject({
-                attachment: false,
-                err: {
-                    content: ":no_entry_sign: Downloading attachment failed:"
-                }
+            const failed = await command.parseBase("ignored", {
+                attachments: new Map([["file", {}]])
             });
+            expect(failed.attachment).toBe(false);
+            expect(runtime.client.replyDelivery.renderer.render(failed.err).content).toBe(
+                ":no_entry_sign: Downloading attachment failed:"
+            );
 
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockResolvedValueOnce({
                 body: "downloaded body",
@@ -399,7 +394,7 @@ describe("Merged Branch Coverage", () => {
             });
             vi.spyOn(runtime.client.previewHandler, "removeLink").mockReturnValueOnce("");
 
-            expect(await run("alpha")).toEqual({
+            expect(await executeCommand(command, "alpha", { msg: userMsg })).toEqual({
                 data: { embeds: [{ description: "preview" }] },
                 options: { limitType: "none" }
             });
@@ -411,7 +406,7 @@ describe("Merged Branch Coverage", () => {
                 new Error("Preview failed")
             );
 
-            expect(await run("alpha")).toEqual({
+            expect(await executeCommand(command, "alpha", { msg: userMsg })).toEqual({
                 data: "https://example.com/watch?v=2",
                 options: { limitType: "none" }
             });
@@ -453,12 +448,7 @@ describe("Merged Branch Coverage", () => {
                     id: "reply-1"
                 }))
             });
-            const handler = {
-                contextReply: async (_ctx, data) =>
-                    await msg.reply(typeof data === "string" ? { content: data } : data),
-                editFromContext: async (_ctx, data) =>
-                    await editSpy(typeof data === "string" ? { content: data } : data)
-            };
+            const handler = runtime.client.commandHandler;
 
             vi.spyOn(runtime.client.tagManager, "execute").mockImplementationOnce(
                 async (_tag, _args, _values, options) => {
@@ -645,16 +635,15 @@ describe("Merged Branch Coverage", () => {
             expect(await run("info bad*", adminMsg)).toContain("must consist");
             expect(await run("info missing", adminMsg)).toContain("doesn't exist");
 
-            const infoOut = await run("info alpha", adminMsg);
+            const infoOut = await render("info alpha", adminMsg);
             expect(infoOut).toMatchObject({
                 content: expect.stringContaining("Tag info for **alpha**")
             });
 
             runtime.client.commandHandler.outCharLimit = 20;
-            const infoFile = await run("info alpha raw", adminMsg);
-            expect(infoFile).toMatchObject({
-                content: ":information_source: Tag info for **alpha**:"
-            });
+            const infoFile = await executeCommand(command, "info alpha raw", { msg: adminMsg });
+            expect(infoFile.content.render(true)).toBe(":information_source: Tag info for **alpha**:");
+            expect(infoFile.files).toHaveLength(1);
 
             runtime.client.commandHandler.outCharLimit = 1900;
 
@@ -663,7 +652,7 @@ describe("Merged Branch Coverage", () => {
             expect(await run("raw bad*")).toContain("must consist");
             expect(await run("raw missing")).toContain("doesn't exist");
 
-            const rawOut = await run("raw alpha");
+            const rawOut = await render("raw alpha");
             expect(rawOut).toMatchObject({
                 files: expect.any(Array)
             });
@@ -773,7 +762,7 @@ describe("Merged Branch Coverage", () => {
                     oversized: false
                 }
             });
-            expect(await run("search alpha all")).toMatchObject({
+            expect(await render("search alpha all")).toMatchObject({
                 content: expect.stringContaining("Found **41** similar tags")
             });
 
@@ -784,7 +773,7 @@ describe("Merged Branch Coverage", () => {
             expect(await run("random alp")).toContain("No** tags matching the prefix");
 
             vi.spyOn(runtime.client.tagManager, "random").mockResolvedValueOnce("alpha");
-            const randomOut = await run("random alp");
+            const randomOut = await executeCommand(command, "random alp", { msg: userMsg });
             expect(randomOut).toEqual({ data: "body", options: { useConfigLimits: true } });
 
             expect(await run("leaderboard")).toContain("<count|size|uses|user>");
@@ -868,12 +857,12 @@ describe("Merged Branch Coverage", () => {
                     })
                 }
             ]);
-            expect(await run("dump full 2")).toMatchObject({
+            expect(await render("dump full 2")).toMatchObject({
                 files: expect.any(Array)
             });
 
             vi.spyOn(runtime.client.tagManager, "dump").mockResolvedValueOnce(["alpha", "beta"]);
-            expect(await run("dump inline")).toMatchObject({
+            expect(await render("dump inline")).toMatchObject({
                 files: expect.any(Array)
             });
 
@@ -902,7 +891,7 @@ describe("Merged Branch Coverage", () => {
                 }
             });
 
-            expect(await run("fullsearch alpha all")).toMatchObject({
+            expect(await render("fullsearch alpha all")).toMatchObject({
                 content: expect.stringContaining("Found **1** matching tag")
             });
 
@@ -927,7 +916,7 @@ describe("Merged Branch Coverage", () => {
                 }
             });
 
-            expect(await run("fullsearch alpha all")).toMatchObject({
+            expect(await render("fullsearch alpha all")).toMatchObject({
                 content: expect.stringContaining("Found **17** matching tags")
             });
 
@@ -952,7 +941,7 @@ describe("Merged Branch Coverage", () => {
                 }
             });
 
-            const out = await run("fullsearch alpha all");
+            const out = await render("fullsearch alpha all");
 
             expect(out.content).toContain("Found **17+** matching tags");
             expect(out.files).toHaveLength(1);
@@ -974,7 +963,7 @@ describe("Merged Branch Coverage", () => {
                 perm: 0
             };
             const err = await command.checkOwner(tag, otherCtx, "delete");
-            expect(err).toContain("You can only delete your own tags");
+            expect(err.render(true)).toContain("You can only delete your own tags");
 
             const modCtx = {
                 msg: { author: { id: "user-2" } },

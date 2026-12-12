@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -35,7 +35,11 @@ describe("perm add command", () => {
     test("adds users to groups through the real permission manager", async () => {
         const command = getCommand(runtime, "perm");
 
-        await expect(executeCommand(command, "add mods alice", { msg: adminMsg })).resolves.toContain("Added user");
-        await expect(executeCommand(command, "add mods alice", { msg: adminMsg })).resolves.toContain("already a part");
+        await expect(renderCommandContent(runtime, command, "add mods alice", { msg: adminMsg })).resolves.toContain(
+            "Added user"
+        );
+        await expect(renderCommandContent(runtime, command, "add mods alice", { msg: adminMsg })).resolves.toContain(
+            "already a part"
+        );
     });
 });

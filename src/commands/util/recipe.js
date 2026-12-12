@@ -5,7 +5,9 @@ import RecipeView from "../../structures/views/RecipeView.js";
 
 import KnowledgeSourceTypes from "../../sources/KnowledgeSourceTypes.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
@@ -80,7 +82,7 @@ class RecipeCommand {
             recipes = pack?.sources.get(KnowledgeSourceTypes.recipes) ?? null;
 
         if (recipes === null) {
-            return RecipeView.notice(`${getEmoji("info")} Recipes aren't set up for this server.`);
+            return RecipeView.notice(fmt`${configEmoji("info")} Recipes aren't set up for this server.`);
         }
 
         const args = parseQuery(ctx.arg("parts"));
@@ -103,7 +105,7 @@ class RecipeCommand {
                 throw err;
             }
 
-            return RecipeView.notice(`${getEmoji("warn")} ${err.message}.`);
+            return RecipeView.notice(fmt`${configEmoji("warn")} ${err.message}.`);
         }
     }
 }

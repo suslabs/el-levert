@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -37,10 +37,10 @@ describe("perm remove command", () => {
     test("removes users from groups through the real permission manager", async () => {
         const command = getCommand(runtime, "perm");
 
-        await expect(executeCommand(command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
             "Removed user"
         );
-        await expect(executeCommand(command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
             "is not in group"
         );
     });

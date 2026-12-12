@@ -6,7 +6,9 @@ import ReplyView from "../views/ReplyView.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
@@ -91,7 +93,7 @@ class AIReplyControls {
         if (typeof question === "undefined") {
             return false;
         } else if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
-            await ctx.reply(`${getEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
+            await ctx.reply(fmt`${configEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
             return true;
         }
 
@@ -99,7 +101,7 @@ class AIReplyControls {
 
         return await ctx.runInteractionCommand(async () => {
             if (interactionContext.session.hasPendingAction) {
-                await ctx.reply(`${getEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+                await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
                 return true;
             }
 

@@ -7,7 +7,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -61,7 +61,7 @@ describe("Merged Branch Coverage", () => {
         test("covers empty and populated reminder output", async () => {
             const command = getCommand(runtime, "reminder");
 
-            await expect(executeCommand(command, "list", { msg })).resolves.toBe(
+            await expect(renderCommandContent(runtime, command, "list", { msg })).resolves.toBe(
                 ":information_source: You have **no** reminders."
             );
 

@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -46,14 +46,14 @@ class TagEditCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         {
@@ -78,7 +78,7 @@ class TagEditCommand {
             [body, err] = getClient().tagManager.checkBody(body, false, meta.type === "binary");
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -101,7 +101,7 @@ class TagEditCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
         return this.parentCmd.formatTagReply("Edited", newTag, t_name, parsed);

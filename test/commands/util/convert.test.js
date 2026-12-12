@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { cleanupRuntime, createCommandRuntime, executeCommand, getCommand } from "../../helpers/commandHarness.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    renderCommandContent,
+    getCommand
+} from "../../helpers/commandHarness.js";
 import ConversionUtil from "../../../src/util/commands/ConversionUtil.js";
 
 let runtime;
@@ -28,12 +33,12 @@ describe("convert command", () => {
     test("validates inputs and formats converted values", async () => {
         const command = getCommand(runtime, "convert");
 
-        await expect(executeCommand(command, "")).resolves.toContain("convert");
-        await expect(executeCommand(command, "abc eu rf")).resolves.toContain("Invalid input value");
-        await expect(executeCommand(command, "1 eu rf")).resolves.toContain("4 RF/t");
-        await expect(executeCommand(command, "1 eu ae")).resolves.toContain("2 AE/t");
-        await expect(executeCommand(command, "2 b mb")).resolves.toContain("2,000 mB/t");
-        await expect(executeCommand(command, "1 eu mb")).resolves.toContain("Can't convert **eu**");
+        await expect(renderCommandContent(runtime, command, "")).resolves.toContain("convert");
+        await expect(renderCommandContent(runtime, command, "abc eu rf")).resolves.toContain("Invalid input value");
+        await expect(renderCommandContent(runtime, command, "1 eu rf")).resolves.toContain("4 RF/t");
+        await expect(renderCommandContent(runtime, command, "1 eu ae")).resolves.toContain("2 AE/t");
+        await expect(renderCommandContent(runtime, command, "2 b mb")).resolves.toContain("2,000 mB/t");
+        await expect(renderCommandContent(runtime, command, "1 eu mb")).resolves.toContain("Can't convert **eu**");
     });
 
     test("converts numeric values between compatible units", () => {

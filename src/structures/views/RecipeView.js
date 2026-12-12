@@ -1,5 +1,4 @@
 import { AxiosError } from "axios";
-import { EmbedBuilder } from "discord.js";
 
 import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
 import ListDetail from "./ListDetail.js";
@@ -13,7 +12,6 @@ import PackModes from "../PackModes.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import FormattedText from "../text/FormattedText.js";
 import { fmt, bold, code, configEmoji, italic, join, paragraphs, url as formatUrl } from "../text/format.js";
 
 import Util from "../../util/Util.js";
@@ -58,8 +56,8 @@ class RecipeView {
     static color = 0xa78bfa;
 
     static notice(description) {
-        const text = FormattedText.materialize(description, true);
-        return new ReplyView([new EmbedComponent(RecipeView._createEmbed().setDescription(text))]);
+        const embed = new EmbedComponent({ color: RecipeView.color, description });
+        return new ReplyView([embed]);
     }
 
     static help(command, pack) {
@@ -150,10 +148,6 @@ class RecipeView {
         }).send(ctx);
     }
 
-    static _createEmbed() {
-        return new EmbedBuilder().setColor(RecipeView.color);
-    }
-
     _alternatives(machine = null) {
         const names = (this.data.alternatives ?? [])
             .filter(alt => machine === null || alt.hasMachine)
@@ -240,22 +234,24 @@ class RecipeView {
     }
 
     _result(title, description, image = null) {
-        description = description.render(true);
-        const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
+        const embed = {
+            color: RecipeView.color,
+            title,
+            description,
+            footer: { text: this.footer }
+        };
 
         if (image !== null) {
-            embed.setImage(image);
+            embed.image = { url: image };
         }
 
-        if (Util.empty(description)) {
-            return new ReplyView([new EmbedComponent(embed)]);
-        }
-
-        const preview = new ReplyView([new EmbedComponent({ ...embed.data, description })]);
-        const { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(preview);
+        const detail = new ReplyView([new EmbedComponent(embed)]),
+            { view, payload, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail);
 
         if (oversized) {
-            const file = AttachmentComponent.fromText(description, "recipes.md");
+            const file = AttachmentComponent.fromText(Util.first(payload.embeds).description, "recipes.md");
+
+            delete embed.description;
             return new ReplyView([new EmbedComponent(embed), file]);
         }
 

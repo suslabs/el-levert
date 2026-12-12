@@ -11,6 +11,7 @@ import {
     createCommandRuntime,
     executeCommand,
     getCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -81,7 +82,7 @@ describe("questbook command", () => {
     test("shows the server's questbook when the query is missing", async () => {
         const command = await setup();
 
-        await expect(executeCommand(command, "")).resolves.toContain("Questbook: Test Pack");
+        await expect(renderCommandContent(runtime, command, "")).resolves.toContain("Questbook: Test Pack");
     });
 
     test("only answers in servers set up for a modpack with a questbook", async () => {
@@ -89,7 +90,7 @@ describe("questbook command", () => {
 
         for (const guildId of ["guild-2", null]) {
             const msg = createDiscordMessage("%qb steel", { guildId });
-            await expect(executeCommand(command, "steel", { msg })).resolves.toBe(
+            await expect(renderCommandContent(runtime, command, "steel", { msg })).resolves.toBe(
                 ":information_source: A questbook isn't set up for this server."
             );
         }
@@ -174,7 +175,9 @@ describe("questbook command", () => {
                 .sort()
         ).toEqual(["2", "3"]);
 
-        await expect(executeCommand(command, "gap")).resolves.toContain("Found **no** quests matching **gap**.");
+        await expect(renderCommandContent(runtime, command, "gap")).resolves.toContain(
+            "Found **no** quests matching **gap**."
+        );
     });
 
     test("paginates more than one page of matches and keeps the quest buttons", async () => {
@@ -312,7 +315,7 @@ describe("questbook command", () => {
     test("reports a questbook missing a mode the modpack has", async () => {
         const command = await setup({ modes: ["normal", "expert"] });
 
-        await expect(executeCommand(command, "steel --expert")).resolves.toBe(
+        await expect(renderCommandContent(runtime, command, "steel --expert")).resolves.toBe(
             ":warning: The Test Pack questbook has no expert mode."
         );
     });

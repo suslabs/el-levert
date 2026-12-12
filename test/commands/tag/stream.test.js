@@ -7,7 +7,9 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -84,7 +86,7 @@ describe("tag stream command and fake tag system", () => {
 
     test("returns help message when called with empty arguments", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "stream", { msg });
+        const out = await renderCommandContent(runtime, command, "stream", { msg });
 
         expect(out).toContain("tag1 > tag2 > ... > tagN");
     });
@@ -144,7 +146,9 @@ describe("tag stream command and fake tag system", () => {
     test("allows user tags to alias to stream", async () => {
         const command = getCommand(runtime, "tag");
 
-        const aliasRes = await executeCommand(command, "alias mychain stream source_tag | upper", { msg });
+        const aliasRes = await renderCommandContent(runtime, command, "alias mychain stream source_tag | upper", {
+            msg
+        });
         expect(aliasRes).toContain("aliased");
 
         const out = await executeCommand(command, "mychain", { msg });
@@ -163,7 +167,7 @@ describe("tag stream command and fake tag system", () => {
     test("returns warning when tag in pipeline does not exist", async () => {
         const command = getCommand(runtime, "tag");
 
-        const out = await executeCommand(command, "stream nonexistent_tag | upper", { msg });
+        const out = await renderCommandContent(runtime, command, "stream nonexistent_tag | upper", { msg });
         expect(out).toContain("doesn't exist");
     });
 
@@ -182,13 +186,13 @@ describe("tag stream command and fake tag system", () => {
 
     test("returns help text including operators when called with -help", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "stream -help", { msg });
+        const out = await renderCommandReply(runtime, command, "stream -help", { msg });
 
         expect(out.embeds).toHaveLength(1);
-        expect(out.embeds[0].data.fields[0].name).toBe("Description");
-        expect(out.embeds[0].data.fields[1].name).toBe("Usage");
+        expect(out.embeds[0].fields[0].name).toBe("Description");
+        expect(out.embeds[0].fields[1].name).toBe("Usage");
 
-        const desc = out.embeds[0].data.fields[0].value;
+        const desc = out.embeds[0].fields[0].value;
         expect(desc).toContain("echo");
         expect(desc).toContain("unembed");
         expect(desc).toContain("unescape");
@@ -202,13 +206,19 @@ describe("tag stream command and fake tag system", () => {
     test("blocks creating, editing, renaming, or aliasing on top of fake tags", async () => {
         const command = getCommand(runtime, "tag");
 
-        expect(await executeCommand(command, "add stream test", { msg })).toContain("is a __command__, not a __tag__");
-        expect(await executeCommand(command, "add pipe test", { msg })).toContain("is a __command__, not a __tag__");
-        expect(await executeCommand(command, "edit stream test", { msg })).toContain("is a __command__, not a __tag__");
-        expect(await executeCommand(command, "rename stream test", { msg })).toContain(
+        expect(await renderCommandContent(runtime, command, "add stream test", { msg })).toContain(
             "is a __command__, not a __tag__"
         );
-        expect(await executeCommand(command, "alias stream test", { msg })).toContain(
+        expect(await renderCommandContent(runtime, command, "add pipe test", { msg })).toContain(
+            "is a __command__, not a __tag__"
+        );
+        expect(await renderCommandContent(runtime, command, "edit stream test", { msg })).toContain(
+            "is a __command__, not a __tag__"
+        );
+        expect(await renderCommandContent(runtime, command, "rename stream test", { msg })).toContain(
+            "is a __command__, not a __tag__"
+        );
+        expect(await renderCommandContent(runtime, command, "alias stream test", { msg })).toContain(
             "is a __command__, not a __tag__"
         );
     });

@@ -5,18 +5,20 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import UtilError from "../../errors/UtilError.js";
 
 /** @import { TextValue } from "./FormattedText.js" */
+/** @import TextFormatter from "./TextFormatter.js" */
 
 class TextLayout {
     /**
+     * @param {TextFormatter} formatter
      * @param {TextValue} value
      * @param {1|2|3} [level]
      */
-    static heading(value, level = 1) {
-        if (![1, 2, 3].includes(level)) {
+    static heading(formatter, value, level = 1) {
+        if (!Number.isSafeInteger(level) || level < 1 || level > 3) {
             throw new UtilError("Text heading level must be 1, 2, or 3", level);
         }
 
-        return { value: this.inline(value), level };
+        return { value: formatter.inline(value), level };
     }
 
     static emitHeading(data, out) {
@@ -24,15 +26,16 @@ class TextLayout {
     }
 
     /**
+     * @param {TextFormatter} formatter
      * @param {TextValue} value
      * @param {number} [spaces]
      */
-    static indent(value, spaces = 4) {
+    static indent(formatter, value, spaces = 4) {
         if (!Number.isSafeInteger(spaces) || spaces < 0) {
             throw new UtilError("Text indentation must be a nonnegative integer", spaces);
         }
 
-        return { value: this.normalize(value), prefix: " ".repeat(spaces) };
+        return { value: formatter.normalize(value), prefix: " ".repeat(spaces) };
     }
 
     static emitIndent(data, out) {
@@ -40,11 +43,12 @@ class TextLayout {
     }
 
     /**
+     * @param {TextFormatter} formatter
      * @param {TextValue} value
      * @param {FormattedText} [children]
      */
-    static item(value, children) {
-        value = this.normalize(value);
+    static item(formatter, value, children) {
+        value = formatter.normalize(value);
 
         if (typeof children === "undefined") {
             return { value };
@@ -65,10 +69,11 @@ class TextLayout {
     }
 
     /**
+     * @param {TextFormatter} formatter
      * @param {TextValue[]} items
      * @param {{ordered?: boolean, start?: number}} [options]
      */
-    static list(items, options) {
+    static list(formatter, items, options) {
         if (!Array.isArray(items)) {
             throw new UtilError("Text list requires an array");
         }
@@ -86,7 +91,7 @@ class TextLayout {
             throw new UtilError("Text list numbering exceeds the safe integer range", start);
         }
 
-        return { items: items.map(value => this.normalize(value)), ordered, start };
+        return { items: items.map(value => formatter.normalize(value)), ordered, start };
     }
 
     static emitList(data, out, minIndent = 4) {
@@ -102,17 +107,18 @@ class TextLayout {
     }
 
     /**
+     * @param {TextFormatter} formatter
      * @param {[TextValue, TextValue][]} entries
      * @param {{separator?: TextValue, boldLabels?: boolean}} [options]
      */
-    static keyValues(entries, options) {
+    static keyValues(formatter, entries, options) {
         if (!Array.isArray(entries)) {
             throw new UtilError("Text entries must be an array of key/value pairs");
         }
 
         options = ObjectUtil.guaranteeObject(options);
 
-        const separator = this.inline(options.separator ?? ": "),
+        const separator = formatter.inline(options.separator ?? ": "),
             boldLabels = options.boldLabels ?? false;
 
         if (typeof boldLabels !== "boolean") {
@@ -125,7 +131,7 @@ class TextLayout {
             }
 
             const [label, value] = pair;
-            return [boldLabels ? this.helpers.bold(label) : this.inline(label), this.normalize(value)];
+            return [boldLabels ? formatter.helpers.bold(label) : formatter.inline(label), formatter.normalize(value)];
         });
 
         return { values, separator };

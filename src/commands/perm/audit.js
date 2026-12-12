@@ -6,7 +6,7 @@ import ReplyView from "../../structures/views/ReplyView.js";
 
 import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 
-import { getClient, getConfig, getEmoji } from "../../LevertClient.js";
+import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -35,18 +35,13 @@ async function getDetail(revisionId) {
             throw err;
         }
 
-        return `${getEmoji("warn")} ${err.message}.`;
+        return fmt`${configEmoji("warn")} ${err.message}.`;
     }
 
-    const response = await RevisionAuditUtil.createDetailResponse(detail, {
+    return await RevisionAuditUtil.createDetailResponse(detail, {
         filePrefix: "permission-revision",
         label: detail.label ?? getLabel(detail.revision)
     });
-
-    return {
-        ...response,
-        content: `${getEmoji("info")} ${response.content}`
-    };
 }
 
 class PermAuditCommand {
@@ -126,7 +121,7 @@ class PermAuditCommand {
             const detailId = RevisionAuditUtil.parseRevisionId(ctx.arg("scopeArgs"));
 
             if (detailId === null) {
-                return fmt(true)`${configEmoji("warn")} Invalid revision ID: ${code(ctx.arg("scopeArgs"))}.`;
+                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(ctx.arg("scopeArgs"))}.`;
             }
 
             return await getDetail(detailId);
@@ -151,7 +146,7 @@ class PermAuditCommand {
         const dates = DateUtil.parseRange(ctx.arg("from"), ctx.arg("to"));
 
         if (dates.error) {
-            return `${getEmoji("warn")} ${dates.error}`;
+            return fmt`${configEmoji("warn")} ${dates.error}`;
         }
 
         const { from, to } = dates;
@@ -173,13 +168,13 @@ class PermAuditCommand {
         const isPerSubject = Util.nonemptyString(subject),
             scopeLabel = isPerSubject ? fmt` for ${bold(subject)}` : "";
 
-        const dumpHeader = fmt(true)`${configEmoji("info")} Permission audit${scopeLabel}:`;
+        const dumpHeader = fmt`${configEmoji("info")} Permission audit${scopeLabel}:`;
 
         if (paginationOpts.all) {
             const { items: allRevisions } = await getClient().permManager.audit(filterOpts, { all: true });
 
             if (Util.empty(allRevisions)) {
-                return fmt(true)`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
+                return fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
             }
 
             return await Paginator.dumpAll(ctx, {
@@ -196,7 +191,7 @@ class PermAuditCommand {
         const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
 
         if (initialRes.totalCount === 0) {
-            return fmt(true)`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
+            return fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
         }
 
         return await new PageView({
@@ -213,7 +208,7 @@ class PermAuditCommand {
             },
 
             render: async (items, { page }) => {
-                const header = fmt(true)`${configEmoji("info")} Permission audit page ${bold(page)}${scopeLabel}:`;
+                const header = fmt`${configEmoji("info")} Permission audit page ${bold(page)}${scopeLabel}:`;
 
                 const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
                     perSubject: isPerSubject

@@ -50,10 +50,10 @@ class PermRemoveAllCommand {
                     out = fmt`${out}\nUser doesn't have any permissions.`;
                 }
 
-                return out.render(true);
+                return out;
             }
 
-            return fmt(true)`${configEmoji("warn")} User ${name} not found.`;
+            return fmt`${configEmoji("warn")} User ${name} not found.`;
         }
 
         const theirLevel = await getClient().permManager.maxLevel(find.user.id);
@@ -72,16 +72,14 @@ class PermRemoveAllCommand {
         });
 
         if (!removed) {
-            const out = fmt(
-                    true
-                )`${configEmoji("info")} User ${DiscordUtil.formatUser(find.user)} doesn't have any permissions`,
-                findIsOwner = getClient().permManager.isOwner(find.user.id);
+            const findIsOwner = getClient().permManager.isOwner(find.user.id),
+                suffix = findIsOwner ? " other than being the bot owner." : ".";
 
-            return out + (findIsOwner ? " other than being the bot owner." : ".");
+            return fmt`${configEmoji("info")} User ${DiscordUtil.formatUser(find.user)} doesn't have any permissions${suffix}`;
         }
 
         const owner = DiscordUtil.formatUser(find.user, null, { possessive: true });
-        return fmt(true)`${configEmoji("ok")} Removed ${owner} permissions.`;
+        return fmt`${configEmoji("ok")} Removed ${owner} permissions.`;
     }
 }
 

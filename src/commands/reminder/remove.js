@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -42,7 +42,7 @@ class ReminderRemoveCommand {
             [dbIdx, err] = getClient().reminderManager.checkIndex(dbIdx, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -58,17 +58,17 @@ class ReminderRemoveCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return fmt(true)`${configEmoji("warn")} Reminder ${bold(index)} doesn't exist.`;
+                    return fmt`${configEmoji("warn")} Reminder ${bold(index)} doesn't exist.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
         if (!removed) {
-            return `${getEmoji("info")} You don't have any reminders.`;
+            return fmt`${configEmoji("info")} You don't have any reminders.`;
         }
 
-        return fmt(true)`${configEmoji("info")} Removed reminder ${bold(index)}.`;
+        return fmt`${configEmoji("info")} Removed reminder ${bold(index)}.`;
     }
 }
 

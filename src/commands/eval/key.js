@@ -1,6 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
-import { codeBlock } from "../../structures/text/format.js";
+import { fmt, codeBlock, configEmoji } from "../../structures/text/format.js";
 
 class EvalKeyCommand {
     static info = {
@@ -14,8 +14,8 @@ class EvalKeyCommand {
         const key = getClient().tagVM.httpPublicKey;
 
         return key === null
-            ? `${getEmoji("info")} VM HTTP request signing is disabled.`
-            : codeBlock(key.trim(), "pem").render(true);
+            ? fmt`${configEmoji("info")} VM HTTP request signing is disabled.`
+            : codeBlock(key.trim(), "pem");
     }
 }
 

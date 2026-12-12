@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
@@ -42,14 +42,14 @@ class TagOwnerCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         let owner = await tag.getOwner(false, true, ctx.msg.guild.id);
@@ -58,7 +58,7 @@ class TagOwnerCommand {
             owner = await tag.getOwner(false);
 
             if (owner === null) {
-                return `${getEmoji("warn")} Tag owner not found.`;
+                return fmt`${configEmoji("warn")} Tag owner not found.`;
             }
         }
 
@@ -66,7 +66,7 @@ class TagOwnerCommand {
             format: "owner"
         });
 
-        return fmt(true)`${configEmoji("info")} Tag ${bold(t_name)} is owned by ${ownerText}.`;
+        return fmt`${configEmoji("info")} Tag ${bold(t_name)} is owned by ${ownerText}.`;
     }
 }
 

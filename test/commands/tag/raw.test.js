@@ -5,7 +5,8 @@ import {
     cleanupRuntime,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -22,7 +23,7 @@ afterEach(async () => {
 describe("tag raw command", () => {
     test("returns raw tag data through the real tag structure", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "raw alpha");
+        const out = await renderCommandReply(runtime, command, "raw alpha");
 
         expect(out.files).toHaveLength(1);
     });
@@ -31,7 +32,7 @@ describe("tag raw command", () => {
         const command = getCommand(runtime, "tag");
         await executeCommand(command, "alias beta alpha");
 
-        const out = await executeCommand(command, "raw beta");
+        const out = await renderCommandReply(runtime, command, "raw beta");
         expect(out.content).toContain("**beta** is an alias of **alpha**:");
         expect(out.files[0].attachment.toString()).toContain("body");
     });
@@ -41,7 +42,7 @@ describe("tag raw command", () => {
         await executeCommand(command, "alias beta alpha");
         await executeCommand(command, "alias gamma beta");
 
-        const out = await executeCommand(command, "raw gamma");
+        const out = await renderCommandReply(runtime, command, "raw gamma");
         expect(out.content).toContain("**gamma** is an alias of **beta** -> **alpha**:");
         expect(out.files[0].attachment.toString()).toContain("body");
     });

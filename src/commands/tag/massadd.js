@@ -1,9 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { getClient, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getLogger } from "../../LevertClient.js";
 
-import { fmt, join } from "../../structures/text/format.js";
+import { fmt, join, configEmoji } from "../../structures/text/format.js";
 
 import FileUtil from "../../util/misc/FileUtil.js";
 
@@ -56,7 +56,7 @@ class TagMassAddCommand {
             [tagPrefix, err] = getClient().tagManager.checkNew(tagPrefix, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -98,7 +98,7 @@ class TagMassAddCommand {
             }
         }
 
-        return join(out, "\n").render(true);
+        return join(out, "\n");
     }
 }
 

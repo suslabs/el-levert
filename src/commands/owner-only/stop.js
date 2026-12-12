@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 class StopCommand {
     static info = {
@@ -9,7 +11,7 @@ class StopCommand {
     };
 
     async handler(ctx) {
-        await ctx.reply(`${getEmoji("info")} Stopping bot...`);
+        await ctx.reply(fmt`${configEmoji("info")} Stopping bot...`);
 
         await getClient().stop(true);
     }

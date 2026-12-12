@@ -9,8 +9,9 @@ import ComponentSession from "../interaction/ComponentSession.js";
 
 import CommandReaderKinds from "../../parsers/command/reader/CommandReaderKinds.js";
 
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
+import { fmt, configEmoji } from "../text/format.js";
 import FormattedText from "../text/FormattedText.js";
 
 import Util from "../../util/Util.js";
@@ -115,14 +116,14 @@ class Paginator {
             items = result.items;
 
         if (Util.empty(items)) {
-            return spec.emptyMessage ?? `${getEmoji("info")} Found no results.`;
+            return spec.emptyMessage ?? fmt`${configEmoji("info")} Found no results.`;
         }
 
         if (typeof spec.formatDump !== "function") {
-            return `${getEmoji("info")} Found ${items.length} results.`;
+            return fmt`${configEmoji("info")} Found ${items.length} results.`;
         }
 
-        const header = spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Full export:`;
+        const header = spec.dumpHeader ?? spec.header ?? fmt`${configEmoji("info")} Full export:`;
 
         const dump = await spec.formatDump(items, ctx);
 
@@ -279,13 +280,13 @@ class Paginator {
             return rendered;
         }
 
-        const { view, content, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(rendered);
+        const { view, payload, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(rendered);
 
         if (!oversized) {
             return view;
         }
 
-        const header = content ?? spec.dumpHeader ?? spec.header ?? `${getEmoji("info")} Results:`;
+        const header = payload.content ?? spec.dumpHeader ?? spec.header ?? fmt`${configEmoji("info")} Results:`;
 
         const dump = await spec.formatDump(items, ctx);
         return Paginator._createDumpFile(header, dump, spec.filename ?? "page.txt");
@@ -373,7 +374,7 @@ class Paginator {
             info = { page: Math.min(page, totalPages), limit, pageSize: limit, totalPages, totalCount };
 
         const body = Util.empty(items)
-            ? (this.spec.emptyMessage ?? `${getEmoji("info")} Found no results.`)
+            ? (this.spec.emptyMessage ?? fmt`${configEmoji("info")} Found no results.`)
             : await Paginator.renderPage(ctx, this.spec, items, info);
 
         return { body, items, info, window };

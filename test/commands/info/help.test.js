@@ -5,7 +5,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -25,7 +25,7 @@ describe("help command", () => {
         const command = getCommand(runtime, "help");
         const msg = createCommandMessage("%help");
 
-        const out = await executeCommand(command, "", { msg });
+        const out = await renderCommandContent(runtime, command, "", { msg });
 
         expect(out).toContain("Available commands");
         expect(out).toContain("`tag/t`");

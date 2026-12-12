@@ -6,7 +6,9 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandContent,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -25,28 +27,28 @@ afterEach(async () => {
 describe("tag aliases command", () => {
     test("returns warning for non-existent tag", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "aliases nonexistent", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases nonexistent", { msg });
 
         expect(out).toContain("Tag **nonexistent** doesn't exist.");
     });
 
     test("returns warning for invalid tag name", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "aliases invalid!name", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases invalid!name", { msg });
 
-        expect(out).toContain("The tag name must consist of Latin characters, numbers, _ or -.");
+        expect(out).toContain("The tag name must consist of Latin characters, numbers, \\_ or -.");
     });
 
     test("prevents manipulating commands", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "aliases add", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases add", { msg });
 
         expect(out).toContain("is a __command__, not a __tag__");
     });
 
     test("returns no aliases when a tag has no aliases pointing to it", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
 
         expect(out).toContain("Tag **alpha** has **no** aliases.");
     });
@@ -55,7 +57,7 @@ describe("tag aliases command", () => {
         const command = getCommand(runtime, "tag");
         await executeCommand(command, "alias beta alpha", { msg });
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(out).toContain("Tag **alpha** has **1** alias: **beta**");
     });
 
@@ -64,7 +66,7 @@ describe("tag aliases command", () => {
         await executeCommand(command, "alias zebra alpha", { msg });
         await executeCommand(command, "alias beta alpha", { msg });
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(out).toContain("Tag **alpha** has **2** aliases: **beta**, **zebra**");
     });
 
@@ -72,7 +74,7 @@ describe("tag aliases command", () => {
         const command = getCommand(runtime, "tag");
         await executeCommand(command, "alias beta alpha default_value", { msg });
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(out).toContain("Tag **alpha** has **1** alias: **beta** (args: `default_value`)");
     });
 
@@ -83,7 +85,7 @@ describe("tag aliases command", () => {
         const aliasTag = await runtime.client.tagManager.fetch("beta");
         await runtime.client.tagManager.hide(aliasTag);
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(out).toContain("Tag **alpha** has **1** alias: **beta** *(hidden)*");
     });
 
@@ -91,7 +93,7 @@ describe("tag aliases command", () => {
         const command = getCommand(runtime, "tag");
         await executeCommand(command, "alias under_score alpha", { msg });
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(out).toContain("Tag **alpha** has **1** alias: **under\\_score**");
     });
 
@@ -123,7 +125,7 @@ describe("tag aliases command", () => {
             await executeCommand(command, `alias alias_${String(i).padStart(2, "0")} alpha`, { msg });
         }
 
-        const out = await executeCommand(command, "aliases alpha", { msg });
+        const out = await renderCommandReply(runtime, command, "aliases alpha", { msg });
         expect(out).toHaveProperty("content");
         expect(out.content).toContain("Tag **alpha** has **21** aliases:");
         expect(out).toHaveProperty("files");
@@ -138,12 +140,12 @@ describe("tag aliases command", () => {
         await executeCommand(command, "alias delta gamma bound_val", { msg });
         await executeCommand(command, "alias epsilon delta", { msg });
 
-        const outAlpha = await executeCommand(command, "aliases alpha", { msg });
+        const outAlpha = await renderCommandContent(runtime, command, "aliases alpha", { msg });
         expect(outAlpha).toContain(
             "Tag **alpha** has **3** aliases: **beta**, **delta** (args: `bound_val`), **gamma**"
         );
 
-        const outDelta = await executeCommand(command, "aliases delta", { msg });
+        const outDelta = await renderCommandContent(runtime, command, "aliases delta", { msg });
         expect(outDelta).toContain("Tag **delta** has **1** alias: **epsilon**");
     });
 

@@ -10,7 +10,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -30,7 +30,9 @@ describe("tag edit command", () => {
     test("edits tags through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "edit alpha new body", { msg })).resolves.toContain("Edited tag");
+        await expect(renderCommandContent(runtime, command, "edit alpha new body", { msg })).resolves.toContain(
+            "Edited tag"
+        );
         expect((await runtime.client.tagManager.fetch("alpha")).body).toBe("new body");
     });
 
@@ -38,7 +40,7 @@ describe("tag edit command", () => {
         const command = getCommand(runtime, "tag"),
             url = "https://media.discordapp.net/attachments/1/2/file.png";
 
-        await expect(executeCommand(command, `edit alpha ${url}`, { msg })).resolves.toBe(
+        await expect(renderCommandContent(runtime, command, `edit alpha ${url}`, { msg })).resolves.toBe(
             `:white_check_mark: Edited tag **alpha**.\n${command.attachmentWarning.render(true)}`
         );
 
@@ -54,7 +56,7 @@ describe("tag edit command", () => {
             isFile: false
         });
 
-        await expect(executeCommand(command, "edit alpha", { msg: attachMsg })).resolves.toBe(
+        await expect(renderCommandContent(runtime, command, "edit alpha", { msg: attachMsg })).resolves.toBe(
             `:white_check_mark: Edited tag **alpha** using the attached image.\n${command.attachmentWarning.render(true)}`
         );
     });
@@ -72,7 +74,7 @@ describe("tag edit command", () => {
             }
         });
 
-        const ownerRes = await executeCommand(command, `edit alpha ${filePath}`, { msg: ownerMsg });
+        const ownerRes = await renderCommandContent(runtime, command, `edit alpha ${filePath}`, { msg: ownerMsg });
         expect(ownerRes).toContain("Edited script tag");
         expect(ownerRes).toContain(command.localFileWarning.render(true));
 
@@ -84,7 +86,7 @@ describe("tag edit command", () => {
 
         await addAdmin(runtime, msg.author.id);
 
-        const adminRes = await executeCommand(command, `edit alpha ${filePath}`, { msg });
+        const adminRes = await renderCommandContent(runtime, command, `edit alpha ${filePath}`, { msg });
         expect(adminRes).toContain("Edited tag");
         expect(adminRes).not.toContain(command.localFileWarning.render(true));
 

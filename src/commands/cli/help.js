@@ -1,5 +1,7 @@
 import { getClient } from "../../LevertClient.js";
 
+import { fmt } from "../../structures/text/format.js";
+
 class HelpCommand {
     static info = {
         name: "help",
@@ -8,7 +10,7 @@ class HelpCommand {
 
     handler() {
         const help = getClient().cliCommandManager.getHelp();
-        return `Available commands are:\n${help}`;
+        return fmt`Available commands are:\n${help}`;
     }
 }
 

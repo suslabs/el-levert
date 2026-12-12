@@ -9,7 +9,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 const minute = Util.durationMillis.minute;
@@ -36,24 +36,30 @@ describe("reminder snooze command", () => {
     test("validates input and snoozes reminders through reminderManager", async () => {
         const command = getCommand(runtime, "reminder");
 
-        await expect(executeCommand(command, "snooze", { msg })).resolves.toContain("[index] <duration>");
-        await expect(executeCommand(command, "snooze nonsense", { msg })).resolves.toContain("Invalid duration");
+        await expect(renderCommandContent(runtime, command, "snooze", { msg })).resolves.toContain(
+            "[index] <duration>"
+        );
+        await expect(renderCommandContent(runtime, command, "snooze nonsense", { msg })).resolves.toContain(
+            "Invalid duration"
+        );
 
-        await expect(executeCommand(command, "snooze 10m", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "snooze 10m", { msg })).resolves.toContain(
             "You don't have any reminders to snooze."
         );
 
         await runtime.client.reminderManager.add(msg.author.id, Date.now() + minute, "Pay bill", false);
 
-        const out = await executeCommand(command, "snooze 15m", { msg });
+        const out = await renderCommandContent(runtime, command, "snooze 15m", { msg });
         expect(out).toContain("Reminder snoozed until");
         expect(out).not.toContain("Pay bill");
 
-        const outWithIdx = await executeCommand(command, "snooze 1 30m", { msg });
+        const outWithIdx = await renderCommandContent(runtime, command, "snooze 1 30m", { msg });
         expect(outWithIdx).toContain("Reminder snoozed until");
         expect(outWithIdx).not.toContain("Pay bill");
 
-        await expect(executeCommand(command, "snooze 5 10m", { msg })).resolves.toContain("doesn't exist");
+        await expect(renderCommandContent(runtime, command, "snooze 5 10m", { msg })).resolves.toContain(
+            "doesn't exist"
+        );
     });
 
     test("consumes a reminder prompt only once and rejects the overlapping action", async () => {

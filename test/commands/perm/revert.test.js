@@ -5,8 +5,8 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
-    executeCommand,
     getCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -15,7 +15,7 @@ let command;
 let adminMsg;
 
 async function run(args) {
-    return await executeCommand(command, args, {
+    return await renderCommandContent(runtime, command, args, {
         msg: adminMsg
     });
 }

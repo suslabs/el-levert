@@ -6,7 +6,8 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    executeCommand,
+    renderCommandReply
 } from "../../helpers/commandHarness.js";
 import { createDiscordInteraction } from "../../helpers/discordStubs.js";
 
@@ -24,7 +25,7 @@ afterEach(async () => {
 describe("tag fullsearch command", () => {
     test("full-searches tag bodies through the real database", async () => {
         const command = getCommand(runtime, "tag");
-        const out = await executeCommand(command, "fullsearch second");
+        const out = await renderCommandReply(runtime, command, "fullsearch second");
 
         expect(out.content).toContain("matching tag");
         expect(out.embeds).toHaveLength(1);
@@ -37,10 +38,10 @@ describe("tag fullsearch command", () => {
         const hiddenTag = await runtime.client.tagManager.fetch("hiddenone");
         await runtime.client.tagManager.hide(hiddenTag);
 
-        const out = await executeCommand(command, "fullsearch second");
+        const out = await renderCommandReply(runtime, command, "fullsearch second");
         expect(out.content).toContain("Found **1** matching tag");
-        expect(out.embeds[0].data.description).toContain("alpha");
-        expect(out.embeds[0].data.description).not.toContain("hiddenone");
+        expect(out.embeds[0].description).toContain("alpha");
+        expect(out.embeds[0].description).not.toContain("hiddenone");
     });
 
     test("renders the last page outside the initial search window", async () => {

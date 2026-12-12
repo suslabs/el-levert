@@ -6,7 +6,7 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
-    executeCommand
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 
 let runtime;
@@ -36,10 +36,10 @@ describe("perm update_group command", () => {
         const command = getCommand(runtime, "perm");
 
         await expect(
-            executeCommand(command, "update_group mods unchanged unchanged", { msg: adminMsg })
+            renderCommandContent(runtime, command, "update_group mods unchanged unchanged", { msg: adminMsg })
         ).resolves.toContain("No group changes provided");
-        await expect(executeCommand(command, "update_group mods helpers 6", { msg: adminMsg })).resolves.toContain(
-            "Updated group"
-        );
+        await expect(
+            renderCommandContent(runtime, command, "update_group mods helpers 6", { msg: adminMsg })
+        ).resolves.toContain("Updated group");
     });
 });

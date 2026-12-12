@@ -10,7 +10,7 @@ class VersionCommand {
     };
 
     handler() {
-        return fmt(true)`${configEmoji("info")} Current bot version: ${bold(getClient().version)}`;
+        return fmt`${configEmoji("info")} Current bot version: ${bold(getClient().version)}`;
     }
 }
 

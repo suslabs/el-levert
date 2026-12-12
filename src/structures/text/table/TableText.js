@@ -7,12 +7,16 @@ import ObjectUtil from "../../../util/ObjectUtil.js";
 import UtilError from "../../../errors/UtilError.js";
 
 /** @import { TableOptionsInput, TableRows } from "./TableOptions.js" */
+/** @import TextFormatter from "../TextFormatter.js" */
 /** @typedef {{language?: string}} TableCaptureOptions */
 /** @typedef {TableOptionsInput & TableCaptureOptions} TableTextOptions */
 
 class TableText {
-    /** @param {[rows: TableRows, options?: TableTextOptions] | [table: Table, options?: TableCaptureOptions]} args */
-    static normalize(...args) {
+    /**
+     * @param {TextFormatter} formatter
+     * @param {[rows: TableRows, options?: TableTextOptions] | [table: Table, options?: TableCaptureOptions]} args
+     */
+    static normalize(formatter, ...args) {
         let [rows, options] = args;
         options = ObjectUtil.guaranteeObject(options);
 
@@ -30,7 +34,7 @@ class TableText {
             table = new Table(rows, options);
         }
 
-        return { snapshot: table.snapshot(), formatter: this, language };
+        return { snapshot: table.snapshot(), formatter, language };
     }
 
     static draw({ snapshot, formatter }, out) {

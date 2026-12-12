@@ -1,4 +1,5 @@
 import FormattedText from "./FormattedText.js";
+import TextCallback from "./TextCallback.js";
 import TextOperation from "./TextOperation.js";
 import TextKinds from "./TextKinds.js";
 
@@ -8,22 +9,38 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import UtilError from "../../errors/UtilError.js";
 
 class TextWriter {
-    constructor(format, mode, emit, emitLiteral, plain) {
-        this.format = format;
-        this.mode = mode;
+    constructor(binding) {
+        this.mode = binding.name;
+        this.formatKey = binding.key;
 
-        this._emit = emit;
-        this._emitLiteral = emitLiteral;
-        this._plain = plain;
+        this._writeLiteral = binding.writeLiteral;
+        this._emit = binding.emit;
+        this._emitLiteral = binding.emitLiteral;
+        this._plain = binding.plain;
 
         this._chunks = [];
         this._literals = [];
-
         this._prefixes = [];
-        this._breaks = 0;
-        this._trailing = 0;
-        this._atStart = true;
-        this._inlineDepth = 0;
+
+        this._resetLayout();
+    }
+
+    render(value) {
+        const result = this.value(value);
+
+        if (this.value !== TextWriter.prototype.value) {
+            TextCallback.result(result, this.mode, "Text writer value");
+        }
+
+        return this.finish();
+    }
+
+    reset() {
+        this._chunks.length = 0;
+        this._literals.length = 0;
+        this._prefixes.length = 0;
+
+        this._resetLayout();
     }
 
     value(value) {
@@ -122,6 +139,13 @@ class TextWriter {
         return this._chunks.join("");
     }
 
+    _resetLayout() {
+        this._breaks = 0;
+        this._trailing = 0;
+        this._atStart = true;
+        this._inlineDepth = 0;
+    }
+
     _block(value) {
         this._flush();
 
@@ -143,7 +167,7 @@ class TextWriter {
         const text = Util.single(this._literals) ? Util.first(this._literals) : this._literals.join("");
         this._literals.length = 0;
 
-        this._append(this.format.writeLiteral(text, this._atStart || this._breaks > 0), true);
+        this._append(this._writeLiteral(text, this._atStart || this._breaks > 0), true);
     }
 
     _append(text) {
@@ -171,28 +195,27 @@ class TextWriter {
         this._breaks = 0;
     }
 
-    _write(text) {
+    _write(text, onChunk) {
         if (Util.empty(text)) {
             return;
         }
 
         if (this._inlineDepth > 0 && /[\r\n]/.test(text)) {
-            throw new UtilError("Link labels must fit on one line");
+            throw new UtilError("Text must fit on one line");
         }
 
         if (Util.empty(this._prefixes)) {
             this._chunks.push(text);
             this._trackLine(text);
-            return;
-        }
-
-        if (!text.includes("\n") || text === "\n") {
+            onChunk?.();
+        } else if (!text.includes("\n") || text === "\n") {
             this._writeLine(text);
-            return;
-        }
-
-        for (const part of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
-            this._writeLine(Util.first(part));
+            onChunk?.();
+        } else {
+            for (const part of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+                this._writeLine(Util.first(part));
+                onChunk?.();
+            }
         }
     }
 

@@ -47,7 +47,7 @@ class TagCountCommand {
                 const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 
                 if (typeof find === "undefined") {
-                    return fmt(true)`${configEmoji("warn")} User ${code(u_name)} not found.`;
+                    return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
                 }
 
                 user = find.user;
@@ -61,15 +61,15 @@ class TagCountCommand {
             registered = count > 0 ? number(count) : "no";
 
         if (own) {
-            return fmt(true)`${configEmoji("info")} You have ${bold(registered)} tag${s}.`;
+            return fmt`${configEmoji("info")} You have ${bold(registered)} tag${s}.`;
         } else if (typeof user !== "undefined") {
-            return fmt(true)`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${s}.`;
+            return fmt`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${s}.`;
         } else {
             const are = count === 1 ? "is" : "are",
                 flagName = Util.first(flags.filter(name => name !== null)),
                 areType = flagName ? flagName + " " : "";
 
-            return fmt(true)`${configEmoji("info")} There ${are} ${bold(registered)} ${areType}tag${s} registered.`;
+            return fmt`${configEmoji("info")} There ${are} ${bold(registered)} ${areType}tag${s} registered.`;
         }
     }
 }

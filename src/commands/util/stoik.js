@@ -1,9 +1,6 @@
-import { EmbedBuilder } from "discord.js";
-
 import Stoik from "../../parsers/stoik/Stoik.js";
 import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
-
-import { getEmoji } from "../../LevertClient.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { fmt, bold, code, configEmoji, join, table, underline } from "../../structures/text/format.js";
 
@@ -20,9 +17,7 @@ function evaluate(ctx, side) {
             throw err;
         }
 
-        const out = fmt(
-            true
-        )`${configEmoji("warn")} Malformed ${bold(side + "-hand side")} expression. ${formatError(err)}`;
+        const out = fmt`${configEmoji("warn")} Malformed ${bold(side + "-hand side")} expression. ${formatError(err)}`;
 
         return [null, out];
     }
@@ -103,10 +98,10 @@ class StoikCommand {
             right = ctx.arg("right");
 
         if (Util.empty(left) || Util.empty(right)) {
-            return `${getEmoji("warn")} No expression provided. Please format the equation like:
-\`Reactant1 + Reactant2 -> Product1 + Product2\`
+            return fmt`${configEmoji("warn")} No expression provided. Please format the equation like:
+${code("Reactant1 + Reactant2 -> Product1 + Product2")}
 
-Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
+Example: ${code("3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3")}`;
         }
 
         let leftMolec, rightMolec, err;
@@ -126,7 +121,7 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
             [balanced, infoRows] = Stoik.checkBalance(equation);
 
         const status = balanced ? "is balanced" : "is not balanced";
-        const header = fmt(true)`${configEmoji(balanced ? "ok" : "error")} Your reaction ${underline(status)}.`;
+        const header = fmt`${configEmoji(balanced ? "ok" : "error")} Your reaction ${underline(status)}.`;
 
         for (const val of infoRows) {
             for (const [key, value] of Object.entries(val)) {
@@ -155,12 +150,7 @@ Example: \`3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3\``;
             language: "lua"
         });
 
-        const embed = new EmbedBuilder().setDescription(layout.render(true));
-
-        return {
-            content: header,
-            embeds: [embed]
-        };
+        return ReplyView.withEmbed(header, { description: layout });
     }
 }
 

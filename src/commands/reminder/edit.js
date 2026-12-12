@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -85,7 +85,7 @@ class ReminderEditCommand {
             interval = IntervalUtil.parse(every, true);
 
             if (interval === null) {
-                return fmt(true)`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
+                return fmt`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
             }
         }
 
@@ -93,7 +93,7 @@ class ReminderEditCommand {
             const parsed = ReminderSchedule.parse(date, interval ?? null);
 
             if (parsed === null) {
-                return fmt(true)`${configEmoji("warn")} Invalid date: ${code(date)}.`;
+                return fmt`${configEmoji("warn")} Invalid date: ${code(date)}.`;
             }
 
             start = parsed.date;
@@ -125,20 +125,20 @@ class ReminderEditCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return fmt(true)`${configEmoji("warn")} Reminder ${bold(idx)} doesn't exist.`;
+                    return fmt`${configEmoji("warn")} Reminder ${bold(idx)} doesn't exist.`;
                 case "Invalid start time":
-                    return `${getEmoji("warn")} Can't set a reminder for a time in the past.`;
+                    return fmt`${configEmoji("warn")} Can't set a reminder for a time in the past.`;
                 case "Invalid reminder interval":
-                    return `${getEmoji("warn")} Invalid recurring interval.`;
+                    return fmt`${configEmoji("warn")} Invalid recurring interval.`;
                 case "Invalid reminder end time":
-                    return `${getEmoji("warn")} The repeat end must be on or after the first reminder.`;
+                    return fmt`${configEmoji("warn")} The repeat end must be on or after the first reminder.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 
         const format = reminder.format();
-        return fmt(true)`${configEmoji("info")} Updated reminder ${bold(idx)}: ${format}`;
+        return fmt`${configEmoji("info")} Updated reminder ${bold(idx)}: ${format}`;
     }
 }
 

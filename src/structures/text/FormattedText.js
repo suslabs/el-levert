@@ -1,5 +1,6 @@
 /** @typedef {string|number|bigint|boolean} TextScalar */
 /** @typedef {TextScalar|FormattedText} TextValue */
+/** @import { TextMode } from "./TextFormats.js" */
 
 class FormattedText {
     static materialize(value, mode) {
@@ -16,6 +17,10 @@ class FormattedText {
         Object.freeze(this);
     }
 
+    /**
+     * @param {TextMode} mode
+     * @param {number} [limit]
+     */
     render(mode, limit) {
         return this.formatter.render(this, mode, limit);
     }

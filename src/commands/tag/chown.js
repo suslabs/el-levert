@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -50,24 +50,24 @@ class TagChownCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
         if (Util.empty(t_args)) {
-            return `${getEmoji("warn")} Invalid target user. You must specifically mention the target user.`;
+            return fmt`${configEmoji("warn")} Invalid target user. You must specifically mention the target user.`;
         }
 
         const find = Util.first(await getClient().findUsers(t_args, { sv_id: ctx.guildId }));
 
         if (typeof find === "undefined") {
-            return fmt(true)`${configEmoji("warn")} User ${code(t_args)} not found.`;
+            return fmt`${configEmoji("warn")} User ${code(t_args)} not found.`;
         }
 
         const tag = await getClient().tagManager.fetch(t_name);
 
         if (tag === null) {
-            return fmt(true)`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
+            return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
         {
@@ -87,14 +87,14 @@ class TagChownCommand {
                 throw err;
             }
 
-            return `${getEmoji("warn")} ${err.message}.`;
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
         const owner = DiscordUtil.formatUser(find, null, {
             format: "owner"
         });
 
-        return fmt(true)`${configEmoji("ok")} Transferred tag ${bold(t_name)} to ${owner}.`;
+        return fmt`${configEmoji("ok")} Transferred tag ${bold(t_name)} to ${owner}.`;
     }
 }
 

@@ -7,6 +7,7 @@ import {
     createCommandRuntime,
     getCommand,
     executeCommand,
+    renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
@@ -30,7 +31,7 @@ describe("tag unhide command", () => {
         await executeCommand(command, "hide alpha", { msg });
         expect((await runtime.client.tagManager.fetch("alpha")).isHidden).toBe(true);
 
-        await expect(executeCommand(command, "unhide alpha", { msg })).resolves.toContain("Unhid tag");
+        await expect(renderCommandContent(runtime, command, "unhide alpha", { msg })).resolves.toContain("Unhid tag");
 
         const tag = await runtime.client.tagManager.fetch("alpha");
         expect(tag.isHidden).toBe(false);
@@ -43,7 +44,9 @@ describe("tag unhide command", () => {
     test("fails if tag is not hidden", async () => {
         const command = getCommand(runtime, "tag");
 
-        await expect(executeCommand(command, "unhide alpha", { msg })).resolves.toContain("Tag is not hidden");
+        await expect(renderCommandContent(runtime, command, "unhide alpha", { msg })).resolves.toContain(
+            "Tag is not hidden"
+        );
     });
 
     test("fails to unhide binary tags", async () => {
@@ -51,7 +54,7 @@ describe("tag unhide command", () => {
 
         await runtime.client.tagManager.add("bintag", new Uint8Array([1, 2, 3]), msg.author.id, { type: "binary" });
 
-        await expect(executeCommand(command, "unhide bintag", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "unhide bintag", { msg })).resolves.toContain(
             "Binary tags cannot be unhidden"
         );
     });
@@ -60,7 +63,7 @@ describe("tag unhide command", () => {
         const command = getCommand(runtime, "tag");
         await addTag(runtime, "other", "body", "someone_else");
 
-        await expect(executeCommand(command, "unhide other", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "unhide other", { msg })).resolves.toContain(
             "You can only unhide your own tags"
         );
     });

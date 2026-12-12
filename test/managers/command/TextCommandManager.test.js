@@ -69,7 +69,7 @@ describe("TextCommandManager", () => {
             })
         ]);
 
-        const help = manager.getHelp();
+        const help = manager.getHelp().render(false);
         expect(help).toContain("Information commands");
         expect(help).toContain("Misc commands");
         expect(help).toContain("alpha");

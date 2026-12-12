@@ -1,10 +1,9 @@
-import { EmbedBuilder } from "discord.js";
-
 import Tag from "../../structures/tag/Tag.js";
+import ReplyView from "../../structures/views/ReplyView.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, keyValues, paragraphs, timestamp } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji, keyValues, paragraphs, timestamp } from "../../structures/text/format.js";
 
 import Util from "../Util.js";
 import DiscordUtil from "../DiscordUtil.js";
@@ -46,8 +45,7 @@ const RevisionAuditUtil = Object.freeze({
             })
         );
 
-        const ref = fmt`#${revNum}`,
-            header = fmt(true)`${titlePrefix} ${bold(ref)} for ${bold(label)}:`;
+        const header = fmt`${configEmoji("info")} ${titlePrefix} ${bold("#" + revNum)} for ${bold(label)}:`;
 
         const entries = [
             ["Operation", code(revision.operation)],
@@ -64,23 +62,22 @@ const RevisionAuditUtil = Object.freeze({
             entries.splice(-2, 0, ["Global ID", code("#" + revision.id)]);
         }
 
-        const summary = keyValues(entries);
-        const description = Util.empty(fields)
-            ? fmt(true)`${summary}\n\nNo tracked fields changed.`
-            : summary.render(true);
+        const summary = keyValues(entries),
+            description = Util.empty(fields) ? fmt`${summary}\n\nNo tracked fields changed.` : summary;
 
-        const embed = new EmbedBuilder().setDescription(description);
+        const embed = { description };
 
         if (!Util.empty(fields)) {
-            embed.addFields(
-                fields.map(({ name, before, after }) => ({
-                    name,
-                    value: fmt(true)`Before: ${before}\nAfter: ${after}`
-                }))
-            );
+            embed.fields = fields.map(({ name, before, after }) => ({
+                name,
+                value: fmt`Before: ${before}\nAfter: ${after}`
+            }));
         }
 
-        if (DiscordUtil.embedComponentsOverSizeLimit(embed)) {
+        const reply = ReplyView.withEmbed(header, embed),
+            { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(reply, false);
+
+        if (oversized) {
             const changes = fields.map(({ name, before, after }) => fmt`${name}:\n- ${before}\n+ ${after}`),
                 detail = Util.empty(changes) ? "No tracked fields changed." : paragraphs(changes);
 
@@ -90,7 +87,7 @@ const RevisionAuditUtil = Object.freeze({
             return { content: header, ...attach };
         }
 
-        return { content: header, embeds: [embed] };
+        return view;
     },
 
     formatRevisionList: async (revisions, getLabel, options) => {
@@ -115,7 +112,7 @@ const RevisionAuditUtil = Object.freeze({
         const description = await RevisionAuditUtil.formatRevisionList(revisions, getLabel, options);
 
         return {
-            description: description.render(true),
+            description,
             footer: { text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` }
         };
     },
@@ -186,7 +183,7 @@ const RevisionAuditUtil = Object.freeze({
 
             if (fromId === null) {
                 return {
-                    error: `Invalid revision ID: \`${scopeArgs}\`.`
+                    error: fmt`Invalid revision ID: ${code(scopeArgs)}.`
                 };
             }
 
@@ -195,14 +192,14 @@ const RevisionAuditUtil = Object.freeze({
 
                 if (toId === null) {
                     return {
-                        error: `Invalid revision range: \`${scopeArgs}\`.`
+                        error: fmt`Invalid revision range: ${code(scopeArgs)}.`
                     };
                 }
             }
 
             if (!Util.empty(tokens)) {
                 return {
-                    error: `Invalid revision range: \`${scopeArgs}\`.`
+                    error: fmt`Invalid revision range: ${code(scopeArgs)}.`
                 };
             }
         }

@@ -7,7 +7,7 @@ import ReplyResult from "../../structures/command/ReplyResult.js";
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 
-import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji, join, underline } from "../../structures/text/format.js";
 
@@ -166,7 +166,7 @@ class TagCommand {
                 attachedImage: false,
                 fromReply: false,
                 localFile: false,
-                err: `${getEmoji("warn")} Tag body is empty.`
+                err: fmt`${configEmoji("warn")} Tag body is empty.`
             };
         }
 
@@ -187,7 +187,7 @@ class TagCommand {
                     attachedImage: false,
                     fromReply: false,
                     localFile: false,
-                    err: `${getEmoji("warn")} ${err.message}.`
+                    err: fmt`${configEmoji("warn")} ${err.message}.`
                 };
             } else {
                 return {
@@ -197,9 +197,13 @@ class TagCommand {
                     attachedImage: false,
                     fromReply: false,
                     localFile: false,
-                    err: DiscordUtil.formatErrorEmbed(`${getEmoji("error")} Downloading attachment failed:`, err, {
-                        charLimit: getConfig().errorCharLimit
-                    })
+                    err: DiscordUtil.formatErrorEmbed(
+                        fmt`${configEmoji("error")} Downloading attachment failed:`,
+                        err,
+                        {
+                            charLimit: getConfig().errorCharLimit
+                        }
+                    )
                 };
             }
         }
@@ -228,7 +232,7 @@ class TagCommand {
                     attachedImage: false,
                     fromReply: false,
                     localFile: false,
-                    err: `${getEmoji(parsedBody.err.level)} ${parsedBody.err.message}.`
+                    err: fmt`${configEmoji(parsedBody.err.level)} ${parsedBody.err.message}.`
                 };
             }
 
@@ -259,9 +263,7 @@ class TagCommand {
 
     checkCommand(name) {
         if (this.matchesSubcmd(name)) {
-            return fmt(
-                true
-            )`${configEmoji("invalid")} ${bold(name)} is a ${underline("command")}, not a ${underline("tag")}. You can't manipulate commands.`;
+            return fmt`${configEmoji("invalid")} ${bold(name)} is a ${underline("command")}, not a ${underline("tag")}. You can't manipulate commands.`;
         }
 
         return null;
@@ -276,7 +278,7 @@ class TagCommand {
             const owner = await tag.getOwner(),
                 ownerText = owner === "not found" ? " Tag owner not found." : fmt` The tag is owned by ${code(owner)}.`;
 
-            return fmt(true)`${configEmoji("warn")} You can only ${action} your own tags.${ownerText}`;
+            return fmt`${configEmoji("warn")} You can only ${action} your own tags.${ownerText}`;
         }
 
         return null;
@@ -284,9 +286,7 @@ class TagCommand {
 
     async handler(ctx) {
         if (Util.empty(ctx.argsText)) {
-            return fmt(
-                true
-            )`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("tag_name")} ${code("[tag_args]")}`;
+            return fmt`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("tag_name")} ${code("[tag_args]")}`;
         }
 
         let t_name = ctx.arg("tagName"),
@@ -300,9 +300,7 @@ class TagCommand {
             });
 
             if (Util.empty(t_name)) {
-                return fmt(
-                    true
-                )`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("debug")} ${code("tag_name [tag_args]")}`;
+                return fmt`${configEmoji("info")} ${this.formatSubcmdHelp()} ${bold("debug")} ${code("tag_name [tag_args]")}`;
             }
         }
 
@@ -311,7 +309,7 @@ class TagCommand {
             [t_name, err] = getClient().tagManager.checkName(t_name, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -327,7 +325,7 @@ class TagCommand {
                 out = fmt`${out}\nDid you mean: ${names}?`;
             }
 
-            return out.render(true);
+            return out;
         }
 
         if (tag.isAlias) {
@@ -397,7 +395,7 @@ class TagCommand {
             out.push(this.localFileWarning);
         }
 
-        return join(out, "\n").render(true);
+        return join(out, "\n");
     }
 
     formatError(err, tag) {
@@ -407,25 +405,23 @@ class TagCommand {
             case "TagError":
                 switch (err.message) {
                     case "Tag recursion detected":
-                        return fmt(
-                            true
-                        )`${configEmoji("warn")} Epic recursion fail: ${join(err.ref.map(bold), " -> ")}`;
+                        return fmt`${configEmoji("warn")} Epic recursion fail: ${join(err.ref.map(bold), " -> ")}`;
                     case "Hop not found":
-                        return fmt(true)`${configEmoji("warn")} Tag ${bold(err.ref)} doesn't exist.`;
+                        return fmt`${configEmoji("warn")} Tag ${bold(err.ref)} doesn't exist.`;
                     case "Tag is a binary tag": {
                         const name = Util.nonemptyString(err.ref) ? err.ref : tagName,
                             target = Util.nonemptyString(name) ? fmt` ${bold(name)}` : "";
 
-                        return fmt(true)`${configEmoji("warn")} Tag${target} is a binary tag.`;
+                        return fmt`${configEmoji("warn")} Tag${target} is a binary tag.`;
                     }
                     default:
-                        return `${getEmoji("warn")} ${err.message}.`;
+                        return fmt`${configEmoji("warn")} ${err.message}.`;
                 }
             case "ClientError":
-                return `${getEmoji("error")} Can't execute script tag. ${err.message}.`;
+                return fmt`${configEmoji("error")} Can't execute script tag. ${err.message}.`;
             default: {
                 const target = Util.nonemptyString(tagName) ? fmt` ${bold(tagName)}` : "",
-                    header = fmt(true)`${configEmoji("error")} Encountered exception while executing tag${target}:`;
+                    header = fmt`${configEmoji("error")} Encountered exception while executing tag${target}:`;
 
                 return DiscordUtil.formatErrorEmbed(header, err, {
                     charLimit: getConfig().errorCharLimit

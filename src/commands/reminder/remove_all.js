@@ -1,4 +1,6 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
+
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 class ReminderRemoveAllCommand {
     static info = {
@@ -13,10 +15,10 @@ class ReminderRemoveAllCommand {
         const removed = await getClient().reminderManager.removeAll(ctx.msg.author.id);
 
         if (removed) {
-            return `${getEmoji("info")} Removed all reminders.`;
+            return fmt`${configEmoji("info")} Removed all reminders.`;
         }
 
-        return `${getEmoji("info")} You don't have any reminders.`;
+        return fmt`${configEmoji("info")} You don't have any reminders.`;
     }
 }
 

@@ -5,9 +5,9 @@ import CommandOperation from "../../structures/command/CommandOperation.js";
 import CommandContext from "../../structures/command/context/CommandContext.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
 
-import { getClient, getConfig, getEmoji, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
-import { fmt, bold } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -68,7 +68,10 @@ class CommandHandler extends MessageHandler {
 
         const replyBusy =
             typeof onBusy === "function"
-                ? FunctionUtil.bindArgs(onBusy, `${getEmoji("warn")} Please wait for the previous command to finish.`)
+                ? FunctionUtil.bindArgs(
+                      onBusy,
+                      fmt`${configEmoji("warn")} Please wait for the previous command to finish.`
+                  )
                 : null;
 
         return this.userTracker.withUser(reservation, () => operation.run(cb), replyBusy);
@@ -286,8 +289,10 @@ class CommandHandler extends MessageHandler {
         let outRes = null,
             outErr = null;
 
-        const timer = context.isInteraction ? null : this._startProcessingTimer(context),
-            timeoutError = new CommandError(fmt(true)`Timed out executing command ${bold(cmd.name)}.`);
+        const timer = context.isInteraction ? null : this._startProcessingTimer(context);
+
+        const timeout = fmt`Timed out executing command ${bold(cmd.name)}.`,
+            timeoutError = new CommandError(timeout.render(false));
 
         Benchmark.startTiming("command_execute");
 
@@ -305,7 +310,7 @@ class CommandHandler extends MessageHandler {
 
         const outInfo = {
             elapsed: Benchmark.stopTiming("command_execute", false),
-            timedOut: outErr === timeoutError
+            timeout: outErr === timeoutError ? timeout : null
         };
 
         CommandHandler._logExecutionTime(outInfo.elapsed);
@@ -317,13 +322,12 @@ class CommandHandler extends MessageHandler {
         await this._addDelay(info.elapsed, true);
 
         if (execErr !== null) {
-            if (info.timedOut) {
-                const timeoutMsg = `${getEmoji("error")} ${execErr.message}`;
-                await context.reply(timeoutMsg);
+            if (info.timeout !== null) {
+                await context.reply(fmt`${configEmoji("error")} ${info.timeout}`);
                 return;
             }
 
-            const out = fmt(true)`executing command ${bold(cmd.name)}`;
+            const out = fmt`executing command ${bold(cmd.name)}`;
 
             await this.contextReplyWithError(context, execErr, "command", out);
             return;
@@ -371,7 +375,7 @@ class CommandHandler extends MessageHandler {
     }
 
     async _sendProcessingReply(context) {
-        return await context.sendProcessingReply(`${getEmoji("waiting")} Processing command...`);
+        return await context.sendProcessingReply(fmt`${configEmoji("waiting")} Processing command...`);
     }
 }
 

@@ -13,7 +13,7 @@ class UptimeCommand {
 
     handler() {
         const uptime = IntervalUtil.formatUptime(getClient().uptime, getClient().startedAt);
-        return fmt(true)`${configEmoji("info")} ${uptime}`;
+        return fmt`${configEmoji("info")} ${uptime}`;
     }
 }
 

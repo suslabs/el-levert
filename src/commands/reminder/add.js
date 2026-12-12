@@ -1,4 +1,4 @@
-import { getClient, getEmoji } from "../../LevertClient.js";
+import { getClient } from "../../LevertClient.js";
 
 import { fmt, code, configEmoji } from "../../structures/text/format.js";
 
@@ -66,13 +66,13 @@ class ReminderAddCommand {
         const interval = Util.empty(every) ? null : IntervalUtil.parse(every, true);
 
         if (Util.nonemptyString(every) && interval === null) {
-            return fmt(true)`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
+            return fmt`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
         }
 
         const parsed = ReminderSchedule.parse(date, interval);
 
         if (parsed === null) {
-            return fmt(true)`${configEmoji("warn")} Invalid date: ${code(date)}.`;
+            return fmt`${configEmoji("warn")} Invalid date: ${code(date)}.`;
         }
 
         const intervalError = this.parentCmd.checkInterval(parsed.interval);
@@ -96,7 +96,7 @@ class ReminderAddCommand {
             [message, err] = getClient().reminderManager.checkMessage(message, false);
 
             if (err !== null) {
-                return `${getEmoji("warn")} ${err}.`;
+                return fmt`${configEmoji("warn")} ${err}.`;
             }
         }
 
@@ -118,13 +118,13 @@ class ReminderAddCommand {
 
             switch (err.message) {
                 case "Invalid start time":
-                    return `${getEmoji("warn")} Can't add a reminder for a time in the past.`;
+                    return fmt`${configEmoji("warn")} Can't add a reminder for a time in the past.`;
                 case "Invalid reminder interval":
-                    return `${getEmoji("warn")} Invalid recurring interval.`;
+                    return fmt`${configEmoji("warn")} Invalid recurring interval.`;
                 case "Invalid reminder end time":
-                    return `${getEmoji("warn")} The repeat end date must be on or after the first reminder.`;
+                    return fmt`${configEmoji("warn")} The repeat end date must be on or after the first reminder.`;
                 default:
-                    return `${getEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}.`;
             }
         }
 

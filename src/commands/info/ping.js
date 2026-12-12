@@ -1,4 +1,4 @@
-import { getEmoji } from "../../LevertClient.js";
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import Benchmark from "../../util/misc/Benchmark.js";
@@ -14,7 +14,7 @@ class PingCommand {
     async handler(ctx) {
         Benchmark.startTiming("ping");
 
-        const sentMessage = await ctx.reply(`${getEmoji("info")} Pinging...`);
+        const sentMessage = await ctx.reply(fmt`${configEmoji("info")} Pinging...`);
 
         const sentTimestamp = sentMessage.createdTimestamp,
             originalTimestamp = ctx.msg.createdTimestamp;
@@ -22,13 +22,13 @@ class PingCommand {
         const totalLatency = Util.timeDelta(sentTimestamp, originalTimestamp),
             serverLatency = Benchmark.stopTiming("ping", false);
 
-        const totalWarn = totalLatency > Util.durationMillis.second ? ` ${getEmoji("warn")}` : "",
-            serverWarn = serverLatency > 100 ? ` ${getEmoji("warn")}` : "";
+        const totalWarn = totalLatency > Util.durationMillis.second ? fmt` ${configEmoji("warn")}` : "",
+            serverWarn = serverLatency > 100 ? fmt` ${configEmoji("warn")}` : "";
 
         await ctx.edit(
-            `${getEmoji("ok")} Pong!
-**Total latency:** \`${totalLatency}ms\`${totalWarn}
-**Server latency:** \`${serverLatency}ms\`${serverWarn}`
+            fmt`${configEmoji("ok")} Pong!
+${bold("Total latency:")} ${code(totalLatency + "ms")}${totalWarn}
+${bold("Server latency:")} ${code(serverLatency + "ms")}${serverWarn}`
         );
     }
 }

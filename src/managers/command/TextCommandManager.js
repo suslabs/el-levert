@@ -44,20 +44,29 @@ class TextCommandManager extends BaseCommandManager {
         return [cmd, parsed.name, parsed.argsText, parsed];
     }
 
-    getHelp(discord = false, indentation = 4, ...etc) {
+    getHelp(indentation = 4, ...etc) {
         const categories = this._categorizeCommands(true, ...etc);
 
-        const headers = this._getCategoryHeaders(categories, discord),
-            names = this._getCategoryCmdNames(categories, discord, indentation);
+        const spaces = " ".repeat(indentation),
+            sections = [];
 
-        const format = Array.from(
-            {
-                length: categories.size
-            },
-            (_, i) => headers[i] + names[i]
-        );
+        let num = 1;
 
-        return format.join("\n\n");
+        for (const [name, cmds] of categories) {
+            const names = join(
+                cmds.map(cmd => code(cmd.getName())),
+                ", "
+            );
+
+            if (this._isInvalidCategory(name)) {
+                sections.push(fmt`- ${names}`);
+            } else {
+                const title = Util.capitalize(categoryNames[name] ?? CaseUtil.toWords(name));
+                sections.push(fmt`${num++}. ${title} commands:\n${spaces}- ${names}`);
+            }
+        }
+
+        return join(sections, "\n\n");
     }
 
     _getCommandContent(str) {
@@ -99,56 +108,6 @@ class TextCommandManager extends BaseCommandManager {
         }
 
         return new Map(entries);
-    }
-
-    _getCategoryHeaders(categories, discord = false) {
-        if (!(categories instanceof Map)) {
-            const perm = categories;
-            categories = this._categorizeCommands(perm, true);
-        }
-
-        const headers = Array(categories.size),
-            categoryKeys = categories.keys();
-
-        let i = 0,
-            num = 1;
-
-        for (const name of categoryKeys) {
-            const foundName = categoryNames[name],
-                formattedName = Util.nonemptyString(foundName)
-                    ? Util.capitalize(foundName)
-                    : Util.capitalize(CaseUtil.toWords(name));
-
-            headers[i++] = this._isInvalidCategory(name) ? "" : fmt(discord)`${num++}. ${formattedName} commands:`;
-        }
-
-        return headers;
-    }
-
-    _getCategoryCmdNames(categories, discord = false, indentation = 0) {
-        if (!(categories instanceof Map)) {
-            const perm = categories;
-            categories = this._categorizeCommands(perm, true);
-        }
-
-        const namesFormat = Array(categories.size),
-            categoryEntries = categories.entries();
-
-        const spaces = " ".repeat(indentation);
-
-        let i = 0;
-
-        for (const [name, cmds] of categoryEntries) {
-            const formattedNames = join(
-                    cmds.map(cmd => code(cmd.getName())),
-                    ", "
-                ),
-                prefix = this._isInvalidCategory(name) ? "" : "\n" + spaces;
-
-            namesFormat[i++] = fmt(discord)`${prefix}- ${formattedNames}`;
-        }
-
-        return namesFormat;
     }
 }
 
