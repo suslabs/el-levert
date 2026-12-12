@@ -7,7 +7,7 @@ import PositionalCommandReader from "../../parsers/command/reader/PositionalComm
 import TextCommandInfo from "./info/TextCommandInfo.js";
 import TextCommandContext from "./context/TextCommandContext.js";
 
-import { fmt, bold, code, join, list, rich, TextFormats } from "../text/format.js";
+import { fmt, bold, code, join, list, rich, richBlock, TextFormats } from "../text/format.js";
 import FormattedText from "../text/FormattedText.js";
 
 import Util from "../../util/Util.js";
@@ -180,15 +180,16 @@ class TextCommand extends BaseCommand {
 
         const usageText = Util.empty(text) ? "No usage provided." : text;
 
+        const subcmds = this.subcommand ? [] : this.getSubcmds(context?.perm),
+            subcmdsText = this._formatSubcmdsHelp(subcmds);
+
         const sections = [
             { name: "Description", value: description },
             { name: "Usage", value: usageText }
         ];
 
-        const subcmds = this.subcommand ? [] : this.getSubcmds(context?.perm);
-
-        if (!Util.empty(subcmds)) {
-            sections.push({ name: "Subcommands", value: this._formatSubcmdsHelp(subcmds) });
+        if (subcmdsText !== null) {
+            sections.push({ name: "Subcommands", value: subcmdsText });
         }
 
         if (discord) {
@@ -257,6 +258,10 @@ class TextCommand extends BaseCommand {
     }
 
     _formatSubcmdsHelp(subcmds) {
+        if (Util.empty(subcmds)) {
+            return null;
+        }
+
         const sorted = [...subcmds].sort((a, b) => a.name.localeCompare(b.name));
         return list(sorted.map(subcmd => this._formatSubcmdHelpEntry(subcmd)));
     }
@@ -275,7 +280,7 @@ class TextCommand extends BaseCommand {
         }
 
         const entries = sections.map(
-            section => fmt`${bold(section.name + ":")}\n${rich(TextFormats.discord, section.value)}`
+            section => fmt`${bold(section.name + ":")}\n${richBlock(TextFormats.discord, section.value)}`
         );
         const fullText = join(entries, "\n\n").render(true);
 

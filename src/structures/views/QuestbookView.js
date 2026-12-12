@@ -8,7 +8,18 @@ import PackModes from "../PackModes.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, TextFormats, bold, code, configEmoji, heading, list, number, paragraphs, rich } from "../text/format.js";
+import {
+    fmt,
+    bold,
+    code,
+    configEmoji,
+    heading,
+    list,
+    number,
+    paragraphs,
+    richBlock,
+    TextFormats
+} from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -105,7 +116,7 @@ class QuestbookView {
     }
 
     _renderFile(title, body, requires) {
-        const sections = [heading(title), rich(TextFormats.discord, body)];
+        const sections = [heading(title), richBlock(TextFormats.discord, body)];
 
         if (!Util.empty(requires.lines)) {
             sections.push(fmt`${heading(requires.name, 2)}\n${list(requires.lines)}`);

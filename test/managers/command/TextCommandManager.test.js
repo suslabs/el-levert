@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
@@ -52,6 +52,10 @@ describe("TextCommandManager", () => {
             "zeta.js",
             'class ZetaCommand { static info = { name: "zeta", prefix: "!", aliases: ["z"], description: "Zeta", category: "misc" }; async handler() { return "ok"; } }\n\nexport default ZetaCommand;'
         );
+        await writeCommand(
+            "other.js",
+            'class OtherCommand { static info = { name: "other", prefix: "!" }; async handler() { return "ok"; } }\n\nexport default OtherCommand;'
+        );
 
         manager = new TestTextCommandManager(true, tempDir, "!");
         await manager.load();
@@ -69,10 +73,17 @@ describe("TextCommandManager", () => {
             })
         ]);
 
-        const help = manager.getHelp().render(false);
-        expect(help).toContain("Information commands");
-        expect(help).toContain("Misc commands");
-        expect(help).toContain("alpha");
-        expect(help).toContain("zeta/z");
+        const headers = vi.spyOn(manager, "_getCategoryHeaders");
+        const names = vi.spyOn(manager, "_getCategoryCmdNames");
+        const help = manager.getHelp(2);
+
+        expect(headers).toHaveBeenCalledWith(expect.any(Map));
+        expect(names).toHaveBeenCalledWith(headers.mock.calls[0][0], 2);
+        expect(help.render(false)).toBe(
+            "- other\n\n1. Information commands:\n  - alpha\n\n2. Misc commands:\n  - zeta/z"
+        );
+        const discordHelp = help.render(true);
+        expect(discordHelp).toContain("`alpha`");
+        expect(discordHelp).toContain("`zeta/z`");
     });
 });

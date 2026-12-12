@@ -5,7 +5,7 @@ import TextCommand from "../../structures/command/TextCommand.js";
 
 import categoryNames from "./categoryNames.json" assert { type: "json" };
 
-import { fmt, code, join } from "../../structures/text/format.js";
+import { fmt, code, indent, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -47,25 +47,10 @@ class TextCommandManager extends BaseCommandManager {
     getHelp(indentation = 4, ...etc) {
         const categories = this._categorizeCommands(true, ...etc);
 
-        const spaces = " ".repeat(indentation),
-            sections = [];
+        const headers = this._getCategoryHeaders(categories),
+            names = this._getCategoryCmdNames(categories, indentation);
 
-        let num = 1;
-
-        for (const [name, cmds] of categories) {
-            const names = join(
-                cmds.map(cmd => code(cmd.getName())),
-                ", "
-            );
-
-            if (this._isInvalidCategory(name)) {
-                sections.push(fmt`- ${names}`);
-            } else {
-                const title = Util.capitalize(categoryNames[name] ?? CaseUtil.toWords(name));
-                sections.push(fmt`${num++}. ${title} commands:\n${spaces}- ${names}`);
-            }
-        }
-
+        const sections = headers.map((header, i) => fmt`${header}${names[i]}`);
         return join(sections, "\n\n");
     }
 
@@ -108,6 +93,51 @@ class TextCommandManager extends BaseCommandManager {
         }
 
         return new Map(entries);
+    }
+
+    _getCategoryHeaders(categories) {
+        if (!(categories instanceof Map)) {
+            categories = this._categorizeCommands(true, categories);
+        }
+
+        const headers = Array(categories.size);
+
+        let i = 0,
+            num = 1;
+
+        for (const name of categories.keys()) {
+            if (this._isInvalidCategory(name)) {
+                headers[i++] = "";
+            } else {
+                const foundName = categoryNames[name],
+                    title = Util.capitalize(Util.nonemptyString(foundName) ? foundName : CaseUtil.toWords(name));
+
+                headers[i++] = fmt`${num++}. ${title} commands:`;
+            }
+        }
+
+        return headers;
+    }
+
+    _getCategoryCmdNames(categories, indentation = 0) {
+        if (!(categories instanceof Map)) {
+            categories = this._categorizeCommands(true, categories);
+        }
+
+        const names = Array(categories.size);
+        let i = 0;
+
+        for (const [name, cmds] of categories) {
+            const formattedNames = join(
+                cmds.map(cmd => code(cmd.getName())),
+                ", "
+            );
+
+            const line = fmt`- ${formattedNames}`;
+            names[i++] = this._isInvalidCategory(name) ? line : fmt`\n${indent(line, indentation)}`;
+        }
+
+        return names;
     }
 }
 

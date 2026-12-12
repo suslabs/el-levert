@@ -1,4 +1,5 @@
 import { AxiosError } from "axios";
+import { EmbedBuilder } from "discord.js";
 
 import RecipeWorkerClient from "../../sources/RecipeWorkerClient.js";
 import ListDetail from "./ListDetail.js";
@@ -12,7 +13,7 @@ import PackModes from "../PackModes.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji, italic, join, paragraphs, url as formatUrl } from "../text/format.js";
+import { fmt, bold, code, configEmoji, indent, italic, join, paragraphs, url as formatUrl } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -56,8 +57,8 @@ class RecipeView {
     static color = 0xa78bfa;
 
     static notice(description) {
-        const embed = new EmbedComponent({ color: RecipeView.color, description });
-        return new ReplyView([embed]);
+        const embed = RecipeView._createEmbed();
+        return new ReplyView([new EmbedComponent({ ...embed.data, description })]);
     }
 
     static help(command, pack) {
@@ -148,6 +149,10 @@ class RecipeView {
         }).send(ctx);
     }
 
+    static _createEmbed() {
+        return new EmbedBuilder().setColor(RecipeView.color);
+    }
+
     _alternatives(machine = null) {
         const names = (this.data.alternatives ?? [])
             .filter(alt => machine === null || alt.hasMachine)
@@ -201,7 +206,12 @@ class RecipeView {
         const inputs = recipe.ins ? fmt`from ${bold(formatText(recipe.ins, limit))}` : "",
             outputs = recipe.outs ? fmt`→ ${bold(formatText(recipe.outs, limit))}` : "";
 
-        return inputs || outputs ? fmt`${summary}\n  ${join([inputs, outputs].filter(Boolean), " ")}` : summary;
+        if (!inputs && !outputs) {
+            return summary;
+        }
+
+        const materials = join([inputs, outputs].filter(Boolean), " ");
+        return fmt`${summary}${indent(materials, 2)}`;
     }
 
     _describeUse(use, limit) {
@@ -234,24 +244,17 @@ class RecipeView {
     }
 
     _result(title, description, image = null) {
-        const embed = {
-            color: RecipeView.color,
-            title,
-            description,
-            footer: { text: this.footer }
-        };
+        const embed = RecipeView._createEmbed().setTitle(title).setFooter({ text: this.footer });
 
         if (image !== null) {
-            embed.image = { url: image };
+            embed.setImage(image);
         }
 
-        const detail = new ReplyView([new EmbedComponent(embed)]),
-            { view, payload, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail);
+        const detail = new ReplyView([new EmbedComponent({ ...embed.data, description })]),
+            { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail);
 
         if (oversized) {
-            const file = AttachmentComponent.fromText(Util.first(payload.embeds).description, "recipes.md");
-
-            delete embed.description;
+            const file = AttachmentComponent.fromText(description.render(true), "recipes.md");
             return new ReplyView([new EmbedComponent(embed), file]);
         }
 

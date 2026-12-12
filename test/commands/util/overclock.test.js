@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
     cleanupRuntime,
@@ -118,14 +118,25 @@ describe("overclock command", () => {
     });
 
     test("supports automatic JSON and bulk recipes", async () => {
-        const command = getCommand(runtime, "overclock"),
-            auto = await executeCommand(command, "32 20s --auto"),
-            bulk = await renderCommandContent(runtime, command, "--bulk\n32 20s\n120 20s");
+        const command = getCommand(runtime, "overclock");
+        const auto = await executeCommand(command, "32 20s --auto");
 
         expect(JSON.parse(auto)).toEqual(expect.any(Array));
-        expect(bulk).toContain("Recipe 1:");
-        expect(bulk).toContain("Recipe 2:");
-        expect(bulk).toContain("```lua");
+
+        const renderer = runtime.client.replyDelivery.renderer;
+        const render = vi.spyOn(renderer, "render");
+
+        try {
+            const result = await executeCommand(command, "--bulk\n32 20s\n120 20s");
+            expect(render).not.toHaveBeenCalled();
+
+            const bulk = renderer.render(result).content;
+            expect(bulk).toContain("Recipe 1:");
+            expect(bulk).toContain("Recipe 2:");
+            expect(bulk).toContain("```lua");
+        } finally {
+            render.mockRestore();
+        }
     });
 
     test("supports voltage targeting via option and flags", async () => {

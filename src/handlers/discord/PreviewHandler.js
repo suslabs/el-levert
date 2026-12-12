@@ -1,4 +1,4 @@
-import { ChannelType } from "discord.js";
+import { ChannelType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
 
@@ -7,7 +7,7 @@ import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
-import { fmt, configEmoji, link, paragraphs, rich, TextFormats } from "../../structures/text/format.js";
+import { fmt, configEmoji, link, paragraphs, richBlock, TextFormats } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -57,7 +57,7 @@ class PreviewHandler extends MessageHandler {
         let image;
 
         if (!Util.empty(body)) {
-            sections.push(rich(TextFormats.discord, body));
+            sections.push(richBlock(TextFormats.discord, body));
         }
 
         if (!Util.empty(prevMsg.attachments)) {
@@ -98,19 +98,14 @@ class PreviewHandler extends MessageHandler {
             avatar = prevMsg.author.displayAvatarURL(),
             timestamp = prevMsg.editedTimestamp ?? prevMsg.createdTimestamp;
 
-        const embed = {
-            author: { name: username, icon_url: avatar },
-            description: paragraphs(sections),
-            timestamp: new Date(timestamp).toISOString(),
-            footer: { text: `From ${channel}` }
-        };
-
-        if (typeof image !== "undefined") {
-            embed.image = { url: image };
-        }
+        const embed = new EmbedBuilder()
+            .setAuthor({ name: username, iconURL: avatar })
+            .setTimestamp(timestamp)
+            .setImage(image)
+            .setFooter({ text: `From ${channel}` });
 
         PreviewHandler._logGenerateTime();
-        return embed;
+        return { ...embed.data, description: paragraphs(sections) };
     }
 
     async execute(msg) {

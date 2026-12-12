@@ -273,8 +273,15 @@ describe("Tag", () => {
         });
         expect(alias.getRaw()).toContain("with args");
         expect(alias.getRaw(true)).toMatchObject({ files: expect.any(Array) });
-        alias.args = "";
-        expect(alias.getRaw(true).content.render(true)).toContain("alias of");
+
+        alias.args = " ".repeat(500) + "value";
+        const inline = alias.getRaw(true);
+        expect(inline.files).toBeUndefined();
+        expect(inline.content.render(true)).toContain("\n```\nvalue\n```");
+        expect(alias.getRaw()).toContain("(with args: value)");
+
+        alias.args = "   ";
+        expect(alias.getRaw(true).content.render(true)).toBe("**alias** is an alias of **target**.");
 
         expect(() => alias.aliasTo(null)).toThrow("No target tag provided");
         expect(() => alias.setVersion("")).toThrow("Invalid version");

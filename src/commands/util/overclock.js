@@ -4,9 +4,6 @@ import OverclockArgumentParser from "../../util/commands/overclocking/OverclockA
 import { OverclockingValues } from "../../structures/OverclockingValues.js";
 
 import OverclockingModes from "../../util/commands/overclocking/OverclockingModes.js";
-import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
-
-import { getClient } from "../../LevertClient.js";
 
 import {
     fmt,
@@ -19,7 +16,6 @@ import {
     table,
     verbatim
 } from "../../structures/text/format.js";
-import FormattedText from "../../structures/text/FormattedText.js";
 
 import Util from "../../util/Util.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
@@ -101,7 +97,7 @@ function buildConfig(recipe, ctx) {
     };
 }
 
-function renderOutput(oc) {
+function renderOutput(oc, serialize) {
     if (oc.auto) {
         return JSON.stringify(oc.outputs);
     }
@@ -117,15 +113,17 @@ function renderOutput(oc) {
 
     const header = fmt`${configEmoji("info")} Input: ${bold(power)} for ${bold(duration)}`;
 
-    const embed = { footer: { text: oc.notes }, description: report };
+    const embed = { footer: { text: oc.notes }, description: serialize ? report.render(true) : report };
 
-    return {
-        content: header,
+    const out = {
+        content: serialize ? header.render(true) : header,
         embeds: [embed]
     };
+
+    return serialize ? JSON.stringify(out) : out;
 }
 
-function runRecipe(cmd, input, ctx) {
+function runRecipe(cmd, input, ctx, serialize = false) {
     let recipe;
 
     try {
@@ -150,7 +148,7 @@ function runRecipe(cmd, input, ctx) {
         return getCalculationErrorText(err);
     }
 
-    return renderOutput(oc);
+    return renderOutput(oc, serialize);
 }
 
 function runBulk(cmd, input, ctx) {
@@ -159,19 +157,9 @@ function runBulk(cmd, input, ctx) {
 
     for (let i = 0; i < lines.length; i++) {
         const lineContext = ctx.withArgs(lines[i]),
-            result = runRecipe(cmd, lineContext.arg("parts"), ctx);
+            result = runRecipe(cmd, lineContext.arg("parts"), ctx, true);
 
-        let output;
-
-        if (result instanceof FormattedText) {
-            output = result;
-        } else if (typeof result === "string") {
-            output = verbatim(result);
-        } else {
-            const payload = getClient().replyDelivery.renderer.render(result, { limitType: MessageLimitTypes.none });
-            output = verbatim(JSON.stringify(payload));
-        }
-
+        const output = typeof result === "string" ? verbatim(result) : result;
         outputs.push(fmt`Recipe ${i + 1}:\n${output}`);
     }
 

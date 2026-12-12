@@ -470,7 +470,7 @@ class Tag extends BaseStructure {
         if (this.isAlias) {
             const header = fmt`${bold(this.name)} is an alias of ${bold(this.aliasName)}.`;
 
-            if (Util.empty(this.args)) {
+            if (Util.empty(args)) {
                 return discord ? { content: header } : header.render(false);
             } else if (discord) {
                 const out = fmt`${header} (with args:)`;
@@ -484,7 +484,7 @@ class Tag extends BaseStructure {
 
                 return { content: fmt`${out}\n${codeBlock(args)}` };
             } else {
-                return fmt(false)`${header} (with args: ${this.args})`;
+                return fmt(false)`${header} (with args: ${args})`;
             }
         }
 

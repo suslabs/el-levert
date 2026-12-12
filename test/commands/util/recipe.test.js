@@ -264,7 +264,7 @@ test("preserves the hot ingot step and keeps recipe text when the card request f
     const embed = Util.first(detail.embeds);
     expect(embed.title).toBe("Hot Steel Ingot");
     expect(Util.first(params("/card"))).toMatchObject({ item: "ingotHotSteel", r: "16" });
-    expect(embed.description).toContain("from **Steel Dust (1)** → **Steel Ingot (1)**");
+    expect(embed.description).toContain("\n  from **Steel Dust (1)** → **Steel Ingot (1)**");
     expect(embed.description).toContain("<https://sayaisha.github.io/NomiCodex/?item=ingotSteel>");
     expect(embed.image).toBeUndefined();
 });
