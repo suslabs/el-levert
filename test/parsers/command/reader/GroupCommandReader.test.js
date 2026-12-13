@@ -20,8 +20,8 @@ describe("GroupCommandReader", () => {
         session.addResult(new CommandArgumentResult("server_port", "8080", 8080, true));
 
         expect(reader.read(session)).toEqual({
-            host: "localhost",
-            port: 8080
+            input: { host: "localhost", port: 8080 },
+            valid: true
         });
     });
 
@@ -38,7 +38,16 @@ describe("GroupCommandReader", () => {
         session.addResult(new CommandArgumentResult("item_present", "val", "val", true));
 
         expect(reader.read(session)).toEqual({
-            present: "val"
+            input: { present: "val" },
+            valid: true
         });
+    });
+
+    test("propagates an invalid child without diagnostics", () => {
+        const reader = new GroupCommandReader({ properties: { port: { name: "server_port" } } });
+        const session = new CommandParseSession({});
+        session.addResult(new CommandArgumentResult("server_port", "bad", null, false));
+
+        expect(reader.read(session)).toEqual({ input: { port: null }, valid: false });
     });
 });

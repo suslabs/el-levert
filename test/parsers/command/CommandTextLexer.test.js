@@ -145,6 +145,59 @@ describe("CommandTextLexer", () => {
         expect(tokens[0].value).toBe("trailing\\");
     });
 
+    test("peeks at complete raw tokens without advancing the cursor", () => {
+        const lexer = new CommandTextLexer('  "false" rest');
+
+        expect(lexer.peekToken(6)).toBeNull();
+        const token = lexer.peekToken(7);
+        expect(token.index + token.raw.length).toBe(9);
+        expect(String(token.value)).toBe("false");
+        expect(lexer.idx).toBe(0);
+        expect(lexer.nextToken()).toEqual(token);
+    });
+
+    test("keeps a bounded probe within the token's raw-character limit", () => {
+        const lexer = new CommandTextLexer('"unfinished' + "rest".repeat(200));
+        let idx = 0;
+        let furthest = 0;
+        Object.defineProperty(lexer, "idx", {
+            get: () => idx,
+            set: value => {
+                idx = value;
+                furthest = Math.max(furthest, idx);
+            }
+        });
+
+        expect(lexer.peekToken(12)).toBeNull();
+        expect(furthest).toBe(12);
+        expect(lexer.idx).toBe(0);
+        expect(() => lexer.nextToken()).toThrow(ParserError);
+    });
+
+    test("normalizes supplied and nullish separators through the same lexer entry point", () => {
+        const defaultSeparators = CommandTextLexer.normalizeSeparators(null);
+        expect(Object.isFrozen(defaultSeparators)).toBe(false);
+        expect(new CommandTextLexer("one->two", "->").lex().map(token => token.value)).toEqual(["one", "two"]);
+        expect(new CommandTextLexer("one\ntwo", null).lex().map(token => token.value)).toEqual(["one", "two"]);
+    });
+
+    test("consumes peeked tokens and standalone boundary literals cleanly", () => {
+        const lexer = new CommandTextLexer("  =  hello  ");
+        lexer.skipSeparators();
+        expect(lexer.consumeStandalone("=")).toBe(true);
+
+        const token = lexer.peekToken(10);
+        expect(lexer.idx).toBe(3);
+        lexer.consume(token);
+        expect(lexer.str.slice(lexer.idx)).toBe("  ");
+        lexer.skipSeparators();
+        expect(lexer.done).toBe(true);
+
+        const nonBoundary = new CommandTextLexer("==foo");
+        expect(nonBoundary.consumeStandalone("=")).toBe(false);
+        expect(nonBoundary.idx).toBe(0);
+    });
+
     test("preserves non-quote escape character inside quotes", () => {
         const lexer = new CommandTextLexer('"hello\\world"'),
             tokens = lexer.lex();

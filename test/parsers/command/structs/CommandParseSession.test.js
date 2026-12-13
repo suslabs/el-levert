@@ -5,26 +5,29 @@ import CommandArgumentResult from "../../../../src/parsers/command/structs/Comma
 import CommandValidationIssue from "../../../../src/parsers/command/structs/CommandValidationIssue.js";
 
 describe("CommandParseSession", () => {
-    test("valid reflects presence of issues and invalid results", () => {
+    test("valid reflects syntax and result verdicts independently of issues", () => {
         const session = new CommandParseSession({});
 
         expect(session.valid).toBe(true);
 
-        session.addResult(new CommandArgumentResult("arg1", "val", "val", true));
+        const issue = new CommandValidationIssue("notice", "Diagnostic");
+        session.addResult(new CommandArgumentResult("arg1", "val", "val", true, [issue]));
         expect(session.valid).toBe(true);
 
         session.addResult(new CommandArgumentResult("arg2", "bad", null, false));
         expect(session.valid).toBe(false);
 
         const session2 = new CommandParseSession({});
-        session2.addIssue(new CommandValidationIssue("unclosed_quote", "Unclosed quote"));
+        session2.failSyntax();
         expect(session2.valid).toBe(false);
+        expect(session2.issues).toEqual([]);
     });
 
     test("resolves source values from args, results, and context", () => {
         const session = new CommandParseSession({
             argsText: "hello world",
-            customProp: 42
+            customProp: 42,
+            prevArg: "context fallback"
         });
 
         expect(session.getSourceValue("args")).toBe("hello world");
@@ -32,6 +35,9 @@ describe("CommandParseSession", () => {
 
         session.addResult(new CommandArgumentResult("prevArg", "raw", "parsedValue", true));
         expect(session.getSourceValue("prevArg")).toBe("parsedValue");
+
+        session.addResult(new CommandArgumentResult("prevArg", "", "", true));
+        expect(session.getSourceValue("prevArg")).toBe("");
     });
 
     test("caches pattern regex matches per source and pattern", () => {
@@ -55,31 +61,25 @@ describe("CommandParseSession", () => {
         expect(execCalls).toBe(1);
     });
 
-    test("removes argument ranges from remainingText in reverse order", () => {
-        const session = new CommandParseSession({
-            argsText: "zero one two three"
-        });
+    test("exposes the projected default source separately from the scanner input", () => {
+        const session = new CommandParseSession({ argsText: "  --limit 3 hello " });
+        session.openTextSource("args", "hello", new Map());
 
-        // "one " is index 5..9, "three" is index 13..18
-        session.removeArgsRanges([
-            [5, 9],
-            [13, 18]
-        ]);
-
-        expect(session.remainingText).toBe("zero two ");
+        expect(session.getSourceText("args")).toBe("  --limit 3 hello ");
+        expect(session.getSourceValue("args")).toBe("hello");
+        expect(session.getTextSource("args")).toEqual({ text: "hello", offset: 0 });
     });
 
-    test("attaches named issues to corresponding argument results", () => {
-        const session = new CommandParseSession({});
+    test("returns undefined option occurrences when a source was not scanned and serves option-stripped named values", () => {
+        const session = new CommandParseSession({ argsText: "  plain  ", custom: "alpha --flag beta" });
+        const reader = {};
 
-        session.addResult(new CommandArgumentResult("opt", "val", "val", true));
-        session.addIssue(new CommandValidationIssue("duplicate_option", "Duplicate", { name: "opt" }));
+        expect(session.getOptionOccurrences("args", reader)).toBeUndefined();
+        expect(session.getSourceValue("args")).toBe("plain");
+        expect(session.hasTextSource("args")).toBe(false);
 
-        session.applyNamedIssues();
-
-        const result = session.results.get("opt");
-        expect(result.valid).toBe(false);
-        expect(result.issues).toHaveLength(1);
-        expect(result.issues[0].code).toBe("duplicate_option");
+        session.openTextSource("custom", "alpha beta", new Map());
+        expect(session.getSourceValue("custom")).toBe("alpha beta");
+        expect(session.getSourceText("custom")).toBe("alpha --flag beta");
     });
 });

@@ -101,6 +101,25 @@ describe("Paginator", () => {
         expect(Paginator.getOptions(context().clone({ commandName: "install" })).all).toBe(false);
     });
 
+    test("applies defaults without a bound command and reports declared option failures", () => {
+        expect(Paginator.getOptions(context().clone({ command: null }), { limit: 4 })).toEqual({
+            page: 1,
+            limit: 4,
+            offset: 0,
+            all: false
+        });
+        expect(Paginator.getOptions(context().clone({ command: {} }), { limit: 4 })).toEqual({
+            page: 1,
+            limit: 4,
+            offset: 0,
+            all: false
+        });
+        expect(Paginator.getOptions(context(), { defaultLimit: 7 }).limit).toBe(7);
+        expect(() => Paginator.getOptions(context('--limit "unfinished'))).toThrow("Unclosed quote");
+        expect(() => Paginator.getOptions(context("--limit invalid"))).toThrow("limit: Invalid integer");
+        expect(() => Paginator.getOptions(context("--all false --all true"))).toThrow("Duplicate option: all");
+    });
+
     test("uses initial data, then clamps and refetches the last page after data shrinks", async () => {
         let items = ["one", "two", "three"];
         const fetch = vi.fn(({ offset, limit }) => ({

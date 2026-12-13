@@ -27,10 +27,7 @@ class PermListCommand {
         subcommand: true,
         args: "[--page <num>] [--limit <num>] [--all]",
         description: "List all registered permission groups, their permission levels, and member users.",
-        arguments: Paginator.getArguments({
-            defaultLimit: PermListCommand.defaultLimit,
-            maxLimit: PermListCommand.maxLimit
-        })
+        arguments: Paginator.getArguments()
     };
 
     async handler(ctx) {

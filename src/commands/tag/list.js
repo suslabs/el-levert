@@ -45,7 +45,7 @@ class TagListCommand {
         description: "List all tags registered under your account, or under another specified user's account.",
         usage: "- [user]: Username, mention, or user ID to inspect tags for (defaults to yourself).",
         arguments: [
-            ...Paginator.getArguments({ defaultLimit: TagListCommand.defaultLimit }),
+            ...Paginator.getArguments(),
             {
                 name: "userName",
                 kind: "positional",

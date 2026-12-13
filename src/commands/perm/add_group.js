@@ -37,9 +37,8 @@ class PermAddGroupCommand {
     };
 
     async handler(ctx) {
-        let g_name = ctx.arg("groupName"),
-            levelText = ctx.arg("levelText"),
-            level = ctx.arg("level");
+        let g_name = ctx.arg("groupName");
+        const levelText = ctx.arg("levelText");
 
         if (Util.empty(g_name) || Util.empty(levelText)) {
             return this.formatUsageReply();
@@ -54,13 +53,11 @@ class PermAddGroupCommand {
             }
         }
 
-        {
-            let err;
-            [level, err] = getClient().permManager.checkLevel(level, false);
+        const levelArg = ctx.arg("level", { validate: true }),
+            [level, err] = getClient().permManager.checkLevel(levelArg.valid ? levelArg.value : null, false);
 
-            if (err !== null) {
-                return fmt`${configEmoji("warn")} ${err}.`;
-            }
+        if (err !== null) {
+            return fmt`${configEmoji("warn")} ${err}.`;
         }
 
         {

@@ -68,4 +68,42 @@ describe("TextCommandContext", () => {
         expect(() => ctx.arg("nonExistentArg")).toThrow(CommandError);
         expect(() => ctx.arg("nonExistentArg")).toThrow(/Unknown argument name/);
     });
+
+    test("reports a syntax failure when the session has no diagnostic", () => {
+        const ctx = new TextCommandContext({ command: dummyCommand, argsText: "first second" });
+        ctx.parseArgs().failSyntax();
+
+        expect(() => ctx.arg("tagName")).toThrow("Invalid command syntax");
+    });
+
+    test("uses the same validity check for named and zero-name access", () => {
+        const command = new DummyCommand({
+            name: "dummy",
+            arguments: [{ name: "debug", kind: "option", type: "boolean" }]
+        });
+        const ctx = new TextCommandContext({ command, argsText: "--debug=maybe" });
+        const result = ctx.arg("debug", { validate: true });
+
+        expect(result.issues).toMatchObject([{ code: "invalid_boolean" }]);
+        expect(() => ctx.arg("debug")).toThrow("debug: Invalid boolean");
+
+        result.issues.length = 0;
+        expect(() => ctx.arg("debug")).toThrow("Invalid argument: debug");
+        expect(() => ctx.arg()).toThrow("Invalid argument: debug");
+        expect(ctx.arg({ validate: true })).toEqual({ debug: result });
+        expect(ctx.withArgs("--debug=false").arg()).toEqual({ debug: false });
+    });
+
+    test("reparses when an already parsed context changes commands or sourced properties", () => {
+        const ctx = new TextCommandContext({ command: dummyCommand, argsText: "first second" });
+        const body = new DummyCommand({ name: "body", arguments: [{ name: "body", kind: "rest" }] });
+        const property = new DummyCommand({ name: "property", arguments: [{ name: "value", from: "raw" }] });
+
+        expect(ctx.arg("tagName")).toBe("first");
+        expect(body.createContext(ctx).arg("body")).toBe("first second");
+
+        const sourced = new TextCommandContext({ command: property, raw: "before" });
+        expect(sourced.arg("value")).toBe("before");
+        expect(sourced.clone({ raw: "after" }).arg("value")).toBe("after");
+    });
 });

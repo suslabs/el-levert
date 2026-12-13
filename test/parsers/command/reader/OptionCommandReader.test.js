@@ -1,124 +1,125 @@
 import { describe, expect, test } from "vitest";
 
+import CommandOptionParser from "../../../../src/parsers/command/CommandOptionParser.js";
+import CommandTextLexer from "../../../../src/parsers/command/CommandTextLexer.js";
 import OptionCommandReader from "../../../../src/parsers/command/reader/OptionCommandReader.js";
 
 import CommandParseSession from "../../../../src/parsers/command/structs/CommandParseSession.js";
 
+import ParserError from "../../../../src/errors/ParserError.js";
+
+function readOption(reader, argsText) {
+    const scan = new CommandOptionParser([reader]).scan(argsText);
+    const session = new CommandParseSession({ argsText });
+    session.openTextSource("args", scan.text, scan.occurrences);
+    return { result: reader.read(session), text: scan.text };
+}
+
 describe("OptionCommandReader", () => {
-    test("reads dashed options and removes them from remainingText", () => {
-        const reader = new OptionCommandReader({
-            name: "mode",
-            syntax: "dashed",
-            type: "string"
-        });
+    test("decodes the value inside the span it claims", () => {
+        const reader = new OptionCommandReader({ name: "msg" });
+        const lexer = new CommandTextLexer('--msg="it\'s a test" remaining');
+        const head = lexer.peekBareWord("--msg".length, ["="]);
+        lexer.idx = head.end;
 
-        const session = new CommandParseSession({
-            argsText: "--mode strict other words"
-        });
-
-        expect(reader.read(session)).toBe("strict");
-        expect(session.remainingText.trim()).toBe("other words");
+        const occurrence = reader.readOccurrence(lexer, head, () => false);
+        expect(occurrence).toMatchObject({ start: 0, valid: true });
+        expect(String(occurrence.input)).toBe("it's a test");
+        expect(lexer.str.slice(lexer.idx)).toBe(" remaining");
     });
 
-    test("reads options with quotes and embedded apostrophes", () => {
-        const reader = new OptionCommandReader({
-            name: "msg",
-            syntax: "dashed",
-            type: "string"
-        });
+    test("does not claim the next option when its separate value is absent", () => {
+        const reader = new OptionCommandReader({ name: "title" });
+        const lexer = new CommandTextLexer("--title = --debug");
+        const head = lexer.peekBareWord("--title".length, ["="]);
+        lexer.idx = head.end;
 
-        const session = new CommandParseSession({
-            argsText: '--msg="it\'s a test" remaining'
+        const occurrence = reader.readOccurrence(lexer, head, () => true);
+        expect(occurrence).toMatchObject({
+            start: 0,
+            input: undefined,
+            valid: false,
+            issues: [{ code: "missing_option_value" }]
         });
-
-        expect(reader.read(session)).toBe("it's a test");
-        expect(session.remainingText.trim()).toBe("remaining");
+        expect(lexer.str.slice(lexer.idx)).toBe(" --debug");
     });
 
-    test("reads boolean flags and leaves remaining text untouched", () => {
-        const reader = new OptionCommandReader({
-            name: "force",
-            syntax: "dashed",
-            type: "boolean"
-        });
-
-        const session = new CommandParseSession({
-            argsText: "--force mytag"
-        });
-
-        expect(reader.read(session)).toBe("true");
-        expect(session.remainingText.trim()).toBe("mytag");
-    });
-
-    test("reports duplicate options", () => {
-        const reader = new OptionCommandReader({
-            name: "level",
-            syntax: "dashed",
-            type: "string"
-        });
-
-        const session = new CommandParseSession({
-            argsText: "--level high --level low"
-        });
-
-        expect(reader.read(session)).toBe("low");
-        expect(session.issues).toHaveLength(1);
-        expect(session.issues[0].code).toBe("duplicate_option");
-    });
-
-    test("reads named syntax options (key=value)", () => {
-        const reader = new OptionCommandReader({
-            name: "tag",
-            syntax: "named",
-            type: "string"
-        });
-
-        const session = new CommandParseSession({
-            argsText: "tag=test1234 other content"
-        });
-
-        expect(reader.read(session)).toBe("test1234");
-        expect(session.remainingText.trim()).toBe("other content");
-    });
-
-    test("reads options with aliases and both syntax", () => {
+    test("recognizes exactly its declared named, long and short spellings", () => {
         const reader = new OptionCommandReader({
             name: "output",
             aliases: ["out"],
-            syntax: "both",
-            type: "string"
+            shorthand: "o",
+            syntax: "both"
         });
+        expect(reader.spellings).toEqual(new Set(["--output", "--out", "-o", "output", "out"]));
 
-        const dashedSession = new CommandParseSession({
-            argsText: "--out=file.txt tail"
+        expect(readOption(reader, "out:file.txt tail")).toEqual({
+            result: { input: "file.txt", valid: true },
+            text: "tail"
         });
-        expect(reader.read(dashedSession)).toBe("file.txt");
-        expect(dashedSession.remainingText.trim()).toBe("tail");
-
-        const namedSession = new CommandParseSession({
-            argsText: "out=file2.txt tail"
+        expect(readOption(reader, "--out file.txt tail")).toEqual({
+            result: { input: "file.txt", valid: true },
+            text: "tail"
         });
-        expect(reader.read(namedSession)).toBe("file2.txt");
-        expect(namedSession.remainingText.trim()).toBe("tail");
+        expect(readOption(reader, "-o file.txt tail").result.input).toBe("file.txt");
     });
 
-    test("reads boolean option with explicit literal value", () => {
-        const reader = new OptionCommandReader({
-            name: "silent",
-            syntax: "dashed",
-            type: "boolean"
-        });
+    test("aggregates repeats with their original offsets and retains the last value", () => {
+        const reader = new OptionCommandReader({ name: "level" });
+        const { result } = readOption(reader, " --level high --level low");
 
-        const sessionOff = new CommandParseSession({
-            argsText: "--silent off myarg"
+        expect(result).toMatchObject({
+            input: "low",
+            valid: false,
+            issues: [{ code: "duplicate_option", ref: { name: "level", index: 14 } }]
         });
-        expect(reader.read(sessionOff)).toBe("off");
-        expect(sessionOff.remainingText.trim()).toBe("myarg");
+    });
 
-        const sessionZero = new CommandParseSession({
-            argsText: "--silent 0 myarg"
+    test("distinguishes an omitted option, a bare flag, and a quoted boolean", () => {
+        const reader = new OptionCommandReader({ name: "silent", type: "boolean" });
+
+        expect(readOption(reader, "myarg").result).toEqual({ input: undefined, valid: true });
+        expect(readOption(reader, "--silent myarg")).toEqual({
+            result: { input: "true", valid: true },
+            text: "myarg"
         });
-        expect(reader.read(sessionZero)).toBe("0");
-        expect(sessionZero.remainingText.trim()).toBe("myarg");
+        const { result, text } = readOption(reader, '--silent "off" myarg');
+        expect(String(result.input)).toBe("off");
+        expect(text).toBe("myarg");
+    });
+
+    test("returns undefined when read without a prior option scan on that source", () => {
+        const reader = new OptionCommandReader({ name: "debug", type: "boolean" });
+        const session = new CommandParseSession({ argsText: "--debug" });
+
+        expect(reader.read(session)).toEqual({ input: undefined, valid: true });
+    });
+
+    test("advances past multi-character attached delimiters and rejects spaced non-standalone assignments", () => {
+        const reader = new OptionCommandReader({ name: "opt" });
+        const lexer = new CommandTextLexer("--opt:=value next");
+        const head = lexer.peekBareWord(10, [":="]);
+        lexer.idx = head.end;
+
+        expect(reader.readOccurrence(lexer, head, () => false)).toEqual({
+            start: 0,
+            input: "value",
+            valid: true
+        });
+        expect(lexer.str.slice(lexer.idx)).toBe(" next");
+
+        const spacedLexer = new CommandTextLexer("--opt ==value");
+        const spacedHead = spacedLexer.peekBareWord(10, ["="]);
+        spacedLexer.idx = spacedHead.end;
+
+        expect(reader.readOccurrence(spacedLexer, spacedHead, () => false)).toEqual({
+            start: 0,
+            input: "==value",
+            valid: true
+        });
+    });
+
+    test("throws ParserError for unsupported option syntax", () => {
+        expect(() => new OptionCommandReader({ name: "opt", syntax: "invalid" })).toThrow(ParserError);
     });
 });

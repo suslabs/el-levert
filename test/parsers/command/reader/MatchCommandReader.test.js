@@ -14,8 +14,8 @@ describe("MatchCommandReader", () => {
             argsText: "123-abc"
         });
 
-        expect(reader0.read(session)).toBe("123");
-        expect(reader1.read(session)).toBe("abc");
+        expect(reader0.read(session)).toEqual({ input: "123", valid: true });
+        expect(reader1.read(session)).toEqual({ input: "abc", valid: true });
     });
 
     test("returns undefined when pattern does not match", () => {
@@ -28,7 +28,7 @@ describe("MatchCommandReader", () => {
             argsText: "not-a-number"
         });
 
-        expect(reader.read(session)).toBeUndefined();
+        expect(reader.read(session)).toEqual({ input: undefined, valid: true });
     });
 
     test("returns undefined when pattern is null", () => {
@@ -40,6 +40,6 @@ describe("MatchCommandReader", () => {
             argsText: "hello"
         });
 
-        expect(reader.read(session)).toBeUndefined();
+        expect(reader.read(session)).toEqual({ input: undefined, valid: true });
     });
 });

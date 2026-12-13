@@ -8,11 +8,17 @@ import ParserError from "../../errors/ParserError.js";
 
 class CommandTextLexer {
     static quotes = ['"', "'"];
-    static defaultSeparators = [" ", "\n"];
+    static defaultSeparators = Object.freeze([" ", "\n"]);
 
-    constructor(str, separators = CommandTextLexer.defaultSeparators) {
+    static normalizeSeparators(separators) {
+        return separators == null
+            ? [...this.defaultSeparators]
+            : ArrayUtil.guaranteeArray(separators).filter(Util.nonemptyString);
+    }
+
+    constructor(str, separators) {
         this.str = String(str ?? "");
-        this.separators = ArrayUtil.guaranteeArray(separators);
+        this.separators = CommandTextLexer.normalizeSeparators(separators);
         this.idx = 0;
     }
 
@@ -29,14 +35,22 @@ class CommandTextLexer {
         }
     }
 
-    nextToken() {
-        this._skipSeparators();
+    isSeparator(idx = this.idx) {
+        return this._getSeparatorLength(idx) > 0;
+    }
 
-        if (this.idx >= this.str.length) {
-            return null;
+    skipSeparators() {
+        let length = this._getSeparatorLength(this.idx);
+
+        while (length > 0) {
+            this.idx += length;
+            length = this._getSeparatorLength(this.idx);
         }
+    }
 
-        return this._readToken();
+    nextToken(strict = true) {
+        this.skipSeparators();
+        return this.done ? null : this._readToken(strict);
     }
 
     lex() {
@@ -51,17 +65,71 @@ class CommandTextLexer {
         return tokens;
     }
 
-    _getSeparatorLength(idx) {
-        return this.separators.find(separator => separator && this.str.startsWith(separator, idx))?.length ?? 0;
+    peekToken(maxLen) {
+        const idx = this.idx;
+        this.skipSeparators();
+
+        try {
+            return this.done ? null : this._readToken(true, maxLen);
+        } finally {
+            this.idx = idx;
+        }
     }
 
-    _skipSeparators() {
-        let length = this._getSeparatorLength(this.idx);
+    consume(token) {
+        this.idx = token.index + token.raw.length;
+    }
 
-        while (length > 0 && this.idx < this.str.length) {
-            this.idx += length;
-            length = this._getSeparatorLength(this.idx);
+    consumeStandalone(literal) {
+        if (!this.str.startsWith(literal, this.idx)) {
+            return false;
         }
+
+        const next = this.idx + literal.length;
+
+        if (next < this.str.length && !this.isSeparator(next)) {
+            return false;
+        }
+
+        this.idx = next;
+        return true;
+    }
+
+    peekBareWord(maxLen, delimiters) {
+        const start = this.idx;
+
+        let end = start,
+            attached = null;
+
+        while (end < this.str.length) {
+            attached = this._findPrefix(end, delimiters);
+
+            if (attached !== null || this.isSeparator(end)) {
+                break;
+            }
+
+            const char = this.str[end];
+
+            if (end - start === maxLen || char === "\\" || CommandTextLexer.quotes.includes(char)) {
+                return null;
+            }
+
+            end++;
+        }
+
+        if (start === end) {
+            return null;
+        }
+
+        return { spelling: this.str.slice(start, end), start, end, attached };
+    }
+
+    _findPrefix(idx, list) {
+        return list.find(entry => entry && this.str.startsWith(entry, idx)) ?? null;
+    }
+
+    _getSeparatorLength(idx) {
+        return this._findPrefix(idx, this.separators)?.length ?? 0;
     }
 
     _isOpeningQuote(char, start, idx) {
@@ -92,72 +160,53 @@ class CommandTextLexer {
         );
     }
 
-    _readToken() {
-        const start = this.idx;
+    _readToken(strict, maxLen = Infinity) {
+        const start = this.idx,
+            end = start + maxLen;
 
         let cooked = "",
-            inQuote = false,
-            quoteChar = null;
+            quote = null;
 
-        while (this.idx < this.str.length) {
-            if (!inQuote && this._getSeparatorLength(this.idx) > 0) {
+        while (!this.done) {
+            if (quote === null && this.isSeparator()) {
                 break;
+            } else if (this.idx >= end) {
+                return null;
             }
 
             const char = this.str[this.idx];
 
-            if (!inQuote) {
-                if (char === "\\") {
-                    const nextChar = this.str[this.idx + 1];
+            if (char === "\\") {
+                const next = this.str[this.idx + 1];
 
-                    if (typeof nextChar !== "undefined") {
-                        cooked += nextChar;
-                        this.idx += 2;
-                        continue;
+                if (typeof next !== "undefined" && (quote === null || next === quote || next === "\\")) {
+                    if (this.idx + 1 >= end) {
+                        return null;
                     }
 
-                    cooked += "\\";
-                    this.idx += 1;
-                    continue;
-                }
-
-                if (this._isOpeningQuote(char, start, this.idx)) {
-                    inQuote = true;
-                    quoteChar = char;
-                    this.idx += 1;
-                    continue;
-                }
-
-                cooked += char;
-                this.idx += 1;
-                continue;
-            }
-
-            if (char === "\\") {
-                const nextChar = this.str[this.idx + 1];
-
-                if (nextChar === quoteChar || nextChar === "\\") {
-                    cooked += nextChar;
+                    cooked += next;
                     this.idx += 2;
                     continue;
                 }
-
-                cooked += "\\";
-                this.idx += 1;
+            } else if (char === quote) {
+                quote = null;
+                this.idx++;
                 continue;
-            }
-
-            if (char === quoteChar) {
-                inQuote = false;
-                this.idx += 1;
+            } else if (quote === null && this._isOpeningQuote(char, start, this.idx)) {
+                quote = char;
+                this.idx++;
                 continue;
             }
 
             cooked += char;
-            this.idx += 1;
+            this.idx++;
         }
 
-        if (inQuote) {
+        if (quote !== null && strict) {
+            if (maxLen !== Infinity) {
+                return null;
+            }
+
             throw new ParserError("Unclosed quote", start);
         }
 

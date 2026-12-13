@@ -7,6 +7,7 @@ version: 1.0.0
 
 # Code Style
 
+- **Keep classes focused, cohesive, and aligned with consecrated OOP patterns.** Never solve a problem lazily by merging cleanly separated responsibilities into oversized spaghetti god classes or reducing existing specialized classes into thin no-op pass-through wrappers. Keep each class single-purpose, clean, and maintainable.
 - **Never perform mechanical replacements.** Evaluate every file and expression individually on readability, nesting depth, and intent. Only decompose genuinely multi-level nested object expressions or complex spreads; leave simple single-level object literals, inline `: undefined` properties, and straightforward expressions alone instead of mechanically expanding them.
 - Format changed code with Prettier. Keep edits scoped to relevant files and write readable, direct code without obfuscation.
 - Prefer `const`. In source code, group declarations when they share a clear purpose and the group stays easy to scan. Use a blank line between distinct concerns, such as reading a command argument and looking up the corresponding user. Use a blank line between related declarations when a substantial initializer obscures their connection. Judge this in context. Let test setup and assertions determine how test declarations read. Normalize input parameters in place at function entry rather than creating aliases.

@@ -28,10 +28,7 @@ class TagSearchCommand {
             requireArgs: true
         },
         arguments: [
-            ...Paginator.getArguments({
-                defaultLimit: TagSearchCommand.defaultResultLimit,
-                maxLimit: TagSearchCommand.maxResultLimit
-            }),
+            ...Paginator.getArguments(),
             {
                 name: "tagName",
                 kind: "positional",

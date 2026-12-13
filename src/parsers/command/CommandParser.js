@@ -1,10 +1,9 @@
+import CommandOptionParser from "./CommandOptionParser.js";
 import { GroupCommandReader } from "./reader/index.js";
 import CommandReaderClasses from "./reader/CommandReaderClasses.js";
-import CommandReaderKinds from "./reader/CommandReaderKinds.js";
 
 import { GroupCommandType } from "./type/index.js";
 import CommandTypeClasses from "./type/CommandTypeClasses.js";
-import CommandTypeNames from "./type/CommandTypeNames.js";
 
 import CommandArgumentSchema from "./schema/CommandArgumentSchema.js";
 import commandArgumentShorthands from "./schema/commandArgumentShorthands.js";
@@ -13,10 +12,14 @@ import CommandParseSession from "./structs/CommandParseSession.js";
 import CommandArgument from "./structs/CommandArgument.js";
 import CommandValidationIssue from "./structs/CommandValidationIssue.js";
 
+import CommandReaderKinds from "./reader/CommandReaderKinds.js";
+import CommandTypeNames from "./type/CommandTypeNames.js";
+
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 import CommandError from "../../errors/CommandError.js";
+import ParserError from "../../errors/ParserError.js";
 
 class CommandParser {
     static parseInvocation(raw, content = raw) {
@@ -50,10 +53,12 @@ class CommandParser {
         this.command = command;
         this.config = ObjectUtil.guaranteeObject(command.info?.parser);
 
-        this.arguments = [];
-        this.requireArgs = false;
-
         this._compileArguments();
+        this._optionParsers = this._compileOptions();
+    }
+
+    hasArgument(name) {
+        return this.arguments.some(arg => arg.name === name);
     }
 
     parse(context) {
@@ -65,22 +70,37 @@ class CommandParser {
             this._handleParseError(session, err);
         }
 
-        session.applyNamedIssues();
         return session;
+    }
+
+    _prepareSource(session, from) {
+        const parser = this._optionParsers.get(from);
+
+        if (
+            typeof parser === "undefined" ||
+            session.hasTextSource(from) ||
+            session.results.get(from)?.valid === false
+        ) {
+            return;
+        }
+
+        const scanned = parser.scan(session.getSourceText(from));
+        session.openTextSource(from, scanned.text, scanned.occurrences);
     }
 
     _parseArguments(session) {
         for (const arg of this.arguments) {
+            this._prepareSource(session, arg.from);
             session.addResult(arg.parse(session));
         }
     }
 
     _handleParseError(session, err) {
-        if (err.name !== "ParserError") {
+        if (!(err instanceof ParserError)) {
             throw err;
         }
 
-        session.addIssue(new CommandValidationIssue("unclosed_quote", err.message, { index: err.index }));
+        session.failSyntax(new CommandValidationIssue("unclosed_quote", err.message, { index: err.ref }));
     }
 
     _compileArguments() {
@@ -91,10 +111,33 @@ class CommandParser {
             this._compileArgument(arg, compiled);
         }
 
+        this._checkSources(compiled);
         this.arguments = compiled;
 
         const hasRequired = compiled.some(arg => arg.valid?.required === true);
         this.requireArgs = this.config.requireArgs === true || hasRequired;
+    }
+
+    _checkSources(args) {
+        const names = new Set();
+
+        for (const arg of args) {
+            if (arg.name === "args" || names.has(arg.name)) {
+                throw new CommandError(`Conflicting command argument name: ${arg.name}`);
+            }
+
+            names.add(arg.name);
+        }
+
+        const parsed = new Set();
+
+        for (const arg of args) {
+            if (names.has(arg.from) && !parsed.has(arg.from)) {
+                throw new CommandError(`Argument "${arg.name}" reads "${arg.from}" before it is parsed`);
+            }
+
+            parsed.add(arg.name);
+        }
     }
 
     _compileArgument(arg, compiled) {
@@ -183,6 +226,31 @@ class CommandParser {
     _normalizeTypeName(type) {
         const name = typeof type === "string" ? type : (type?.name ?? CommandTypeNames.string);
         return commandArgumentShorthands.type.fields[name] ?? name;
+    }
+
+    _compileOptions() {
+        const sources = new Map();
+
+        for (const arg of this.arguments) {
+            if (arg.reader?.kind !== CommandReaderKinds.option) {
+                continue;
+            }
+
+            if (!sources.has(arg.from)) {
+                sources.set(arg.from, []);
+            }
+
+            sources.get(arg.from).push(arg.reader);
+        }
+
+        const parsers = new Map();
+
+        for (const [from, readers] of sources) {
+            const leading = from === "args" && this.config.leadingOptions === true;
+            parsers.set(from, new CommandOptionParser(readers, leading));
+        }
+
+        return parsers;
     }
 }
 

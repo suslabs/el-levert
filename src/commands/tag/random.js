@@ -23,8 +23,7 @@ class TagRandomCommand {
             },
             {
                 name: "tagArgs",
-                kind: "positional",
-                index: 1
+                kind: "rest"
             }
         ]
     };

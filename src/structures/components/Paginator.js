@@ -28,8 +28,7 @@ class Paginator {
     static getArguments(options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
-            pageName = options.pageName ?? "page",
+        const pageName = options.pageName ?? "page",
             limitName = options.limitName ?? "limit",
             allName = options.allName ?? "all";
 
@@ -42,8 +41,7 @@ class Paginator {
             Paginator._makeArg(limitName, {
                 shorthand: "l",
                 aliases: ["l"],
-                type: "integer",
-                defaultValue: defaultLimit
+                type: "integer"
             }),
             Paginator._makeArg(allName, {
                 shorthand: "a",
@@ -62,14 +60,12 @@ class Paginator {
             defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
             maxLimit = options.maxLimit ?? 50;
 
-        const results = ctx.parseArgs().results;
+        const all = options.all ?? Paginator._readOption(ctx, allName) ?? false;
 
-        const all = options.all ?? results.get(allName)?.value ?? false;
-
-        const rawLimit = options.limit ?? results.get(limitName)?.value ?? defaultLimit,
+        const rawLimit = options.limit ?? Paginator._readOption(ctx, limitName) ?? defaultLimit,
             limit = Util.clamp(Number.isSafeInteger(rawLimit) ? rawLimit : defaultLimit, 1, maxLimit);
 
-        const rawPage = options.page ?? results.get(pageName)?.value ?? 1,
+        const rawPage = options.page ?? Paginator._readOption(ctx, pageName) ?? 1,
             page = Util.clamp(
                 Number.isSafeInteger(rawPage) ? rawPage : 1,
                 1,
@@ -255,6 +251,10 @@ class Paginator {
             ...options,
             ...(Util.empty(aliases) ? {} : { aliases })
         });
+    }
+
+    static _readOption(ctx, name) {
+        return ctx.command?.parser?.hasArgument(name) ? ctx.arg(name) : undefined;
     }
 
     static _validateResult(result) {

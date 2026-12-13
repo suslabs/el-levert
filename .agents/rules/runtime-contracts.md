@@ -7,6 +7,7 @@ version: 1.0.0
 
 # Runtime Contracts
 
+- **Protect layer contracts; never turn contract owners into no-ops behind a centralized god class.** Keep state containers, orchestrators/scanners, and concrete strategies/handlers strictly within their consecrated runtime roles. Do not pull leaf parsing, validation policy, or variant behavior into a central source, session, or coordinator class in a way that guts existing contract classes into pass-through stubs or cross-couples every layer.
 - Never apply mechanical replacements to nullish checks, optional chaining, error handling, or fallbacks. Judge each expression individually by actual runtime semantics and contract guarantees.
 - Distinguish invariants from real variants. Trust structures guaranteed by types, lifecycle, or control flow; do not add optional chaining, type checks, or nullish guards to invariant members. Fail clearly when an invariant is broken.
 - Use `?.` and `??` for genuinely optional values and hooks. Preserve explicit function checks for polymorphic callbacks and duck-typed capabilities. For optional hooks with a fallback, use an early-return guard. Resolve multi-source optional fallback chains with explicit `if / else if / else`, not nested ternaries inside `??`.

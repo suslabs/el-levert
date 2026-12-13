@@ -28,8 +28,7 @@ class TagMassAddCommand {
             },
             {
                 name: "rest",
-                kind: "positional",
-                index: 1
+                kind: "rest"
             },
             {
                 name: "owner",
@@ -40,8 +39,7 @@ class TagMassAddCommand {
             {
                 name: "inputDir",
                 from: "rest",
-                kind: "positional",
-                index: 1
+                kind: "rest"
             }
         ]
     };

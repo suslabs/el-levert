@@ -51,12 +51,12 @@ class CommandArgumentSchema {
         this._validateArgs = this._ajv.compile(arraySchema);
     }
 
-    static _normalizeArgument(rawArg) {
+    static _normalizeArgument(rawArg, from = "args") {
         const arg = {
             ...ObjectUtil.guaranteeObject(rawArg)
         };
 
-        arg.from ??= "args";
+        arg.from ??= from;
         arg.type = this._normalizeType(arg.type ?? CommandTypeNames.string);
 
         this._normalizeValid(arg);
@@ -133,10 +133,8 @@ class CommandArgumentSchema {
         const properties = {};
 
         for (const [key, value] of Object.entries(ObjectUtil.guaranteeObject(arg.properties))) {
-            properties[key] = this._normalizeArgument({
-                ...ObjectUtil.guaranteeObject(value),
-                name: key
-            });
+            const child = { ...ObjectUtil.guaranteeObject(value), name: key };
+            properties[key] = this._normalizeArgument(child, arg.from);
         }
 
         arg.properties = properties;

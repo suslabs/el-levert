@@ -1,22 +1,21 @@
-import Util from "../../../util/Util.js";
-import ArrayUtil from "../../../util/ArrayUtil.js";
+import RegexUtil from "../../../util/misc/RegexUtil.js";
 
 class CommandParseSession {
     constructor(context) {
         this.context = context;
-
         this.argsText = String(context.argsText ?? "");
-        this.remainingText = this.argsText;
-        this.argsIndex = 0;
 
-        this.matchCache = new Map();
-
+        this.syntaxValid = true;
         this.results = new Map();
         this.issues = [];
+
+        this._sources = new Map();
+        this._occurrences = new Map();
+        this._matches = new Map();
     }
 
     get valid() {
-        if (!Util.empty(this.issues)) {
+        if (!this.syntaxValid) {
             return false;
         }
 
@@ -29,41 +28,24 @@ class CommandParseSession {
         return true;
     }
 
-    addIssue(issue) {
-        this.issues.push(issue);
+    failSyntax(issue) {
+        this.syntaxValid = false;
+
+        if (typeof issue !== "undefined") {
+            this.issues.push(issue);
+        }
     }
 
     addResult(result) {
         this.results.set(result.name, result);
     }
 
-    applyNamedIssues() {
-        const namedIssues = this.issues.filter(issue => typeof issue.ref?.name === "string");
-
-        if (Util.empty(namedIssues)) {
-            return;
-        }
-
-        const grouped = ArrayUtil.groupBy(namedIssues, issue => issue.ref.name);
-
-        for (const [name, issues] of Object.entries(grouped)) {
-            const result = this.results.get(name);
-
-            if (typeof result === "undefined") {
-                continue;
-            }
-
-            result.issues.push(...issues);
-            result.valid = false;
-        }
-    }
-
     getSourceValue(from = "args") {
-        if (from === "args") {
-            return this.remainingText.trim();
-        }
-
-        if (this.results.has(from)) {
+        if (this._occurrences.has(from)) {
+            return this._sources.get(from).text;
+        } else if (from === "args") {
+            return this._sources.get(from)?.text ?? this.argsText.trim();
+        } else if (this.results.has(from)) {
             return this.results.get(from).value;
         }
 
@@ -71,46 +53,63 @@ class CommandParseSession {
     }
 
     getSourceText(from = "args") {
-        return String(this.getSourceValue(from) ?? "");
+        if (from === "args") {
+            return this.argsText;
+        } else if (this.results.has(from)) {
+            return String(this.results.get(from).value ?? "");
+        }
+
+        return String(this.context[from] ?? "");
+    }
+
+    openTextSource(from, text, occurrences) {
+        const source = { text, offset: 0 };
+        this._sources.set(from, source);
+
+        if (typeof occurrences !== "undefined") {
+            this._occurrences.set(from, occurrences);
+        }
+
+        return source;
+    }
+
+    hasTextSource(from) {
+        return this._sources.has(from);
+    }
+
+    getTextSource(from = "args") {
+        const source = this._sources.get(from);
+
+        if (typeof source !== "undefined") {
+            return source;
+        }
+
+        const text = this.getSourceText(from);
+        return this.openTextSource(from, from === "args" ? text.trim() : text);
+    }
+
+    getOptionOccurrences(from = "args", reader) {
+        return this._occurrences.get(from)?.get(reader);
     }
 
     getPatternMatch(pattern, from = "args") {
-        let cache = this.matchCache.get(from);
+        let cache = this._matches.get(from);
 
         if (typeof cache === "undefined") {
             cache = new WeakMap();
-            this.matchCache.set(from, cache);
+            this._matches.set(from, cache);
         }
 
-        const text = this.getSourceText(from),
+        const text = this.getTextSource(from).text,
             cached = cache.get(pattern);
 
         if (cached?.text === text) {
             return cached.match;
         }
 
-        const lastIndex = pattern.lastIndex;
-        pattern.lastIndex = 0;
-
-        const match = pattern.exec(text);
-        pattern.lastIndex = lastIndex;
-
-        cache.set(pattern, {
-            text,
-            match
-        });
-
+        const match = RegexUtil.execFromStart(pattern, text);
+        cache.set(pattern, { text, match });
         return match;
-    }
-
-    removeArgsRanges(ranges) {
-        let text = this.remainingText;
-
-        for (const [start, end] of ranges.sort((a, b) => b[0] - a[0])) {
-            text = text.slice(0, start) + text.slice(end);
-        }
-
-        this.remainingText = text;
     }
 }
 

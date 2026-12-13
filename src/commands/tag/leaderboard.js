@@ -71,10 +71,7 @@ class TagLeaderboardCommand {
             requireArgs: true
         },
         arguments: [
-            ...Paginator.getArguments({
-                defaultLimit: TagLeaderboardCommand.defaultLimit,
-                maxLimit: TagLeaderboardCommand.maxLimit
-            }),
+            ...Paginator.getArguments(),
             {
                 name: "leaderboardType",
                 kind: "positional",

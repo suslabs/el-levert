@@ -12,7 +12,7 @@ describe("ListCommandReader", () => {
             argsText: "alpha beta gamma"
         });
 
-        expect(reader.read(session)).toEqual(["alpha", "beta", "gamma"]);
+        expect(reader.read(session)).toEqual({ input: ["alpha", "beta", "gamma"], valid: true });
     });
 
     test("reads text with quoted values preserved", () => {
@@ -22,7 +22,8 @@ describe("ListCommandReader", () => {
             argsText: 'one "two three" four'
         });
 
-        const list = reader.read(session);
+        const { input: list, valid } = reader.read(session);
+        expect(valid).toBe(true);
         expect(list.length).toBe(3);
         expect(list[0]).toBe("one");
         expect(list[1].value).toBe("two three");
@@ -38,18 +39,19 @@ describe("ListCommandReader", () => {
             argsText: "a,b,c"
         });
 
-        expect(reader.read(session)).toEqual(["a", "b", "c"]);
+        expect(reader.read(session)).toEqual({ input: ["a", "b", "c"], valid: true });
     });
 
-    test("does not advance session argsIndex", () => {
+    test("does not advance the source offset or start reading at it", () => {
         const reader = new ListCommandReader();
 
         const session = new CommandParseSession({
             argsText: "1 2 3"
         });
 
-        session.argsIndex = 0;
-        reader.read(session);
-        expect(session.argsIndex).toBe(0);
+        const source = session.getTextSource();
+        source.offset = 2;
+        expect(reader.read(session).input).toEqual(["1", "2", "3"]);
+        expect(source.offset).toBe(2);
     });
 });

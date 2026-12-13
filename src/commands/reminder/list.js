@@ -25,7 +25,7 @@ class ReminderListCommand {
         subcommand: true,
         args: "[--page <num>] [--limit <num>] [--all]",
         description: "List all active scheduled reminders for your account.",
-        arguments: [...Paginator.getArguments({ defaultLimit: ReminderListCommand.defaultLimit })]
+        arguments: Paginator.getArguments()
     };
 
     async handler(ctx) {

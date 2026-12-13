@@ -98,6 +98,23 @@ describe("eval command", () => {
         expect(out).toEqual({ data: "2", options: { useConfigLimits: true } });
     });
 
+    test("passes raw and fenced scripts with command quotes and flag spellings unchanged to the VM", async () => {
+        const command = getCommand(runtime, "eval");
+        const script =
+            '"tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung tung".split(" ").length + 1';
+
+        for (const [body, expected] of [
+            [script, "21"],
+            [`\`\`\`js\n${script}\n\`\`\``, "21"],
+            ["/ --debug /.source", " --debug "]
+        ]) {
+            const msg = createCommandMessage(`%eval ${body}`);
+            await expect(executeCommand(command, body, { msg })).resolves.toMatchObject({ data: expected });
+        }
+
+        await expect(executeCommand(command, "--debug=maybe 1 + 1")).rejects.toThrow("debug: Invalid boolean");
+    });
+
     test("keeps a longer eval running after an overlapping eval finishes", async () => {
         const command = getCommand(runtime, "eval");
         const gates = {

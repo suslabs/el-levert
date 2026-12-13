@@ -23,11 +23,11 @@ describe("PositionalCommandReader", () => {
             reader1 = new PositionalCommandReader({ index: 1 });
 
         const session = new CommandParseSession({
-            argsText: "test1234 a'b"
+            argsText: "test1234 a'b \"rest needs no quotes"
         });
 
-        expect(reader0.read(session)).toBe("test1234");
-        expect(reader1.read(session)).toBe("a'b");
+        expect(reader0.read(session)).toEqual({ input: "test1234", valid: true });
+        expect(reader1.read(session)).toEqual({ input: "a'b \"rest needs no quotes", valid: true });
     });
 
     test("read() returns undefined when index is out of bounds", () => {
@@ -37,6 +37,6 @@ describe("PositionalCommandReader", () => {
             argsText: "one two"
         });
 
-        expect(reader.read(session)).toBeUndefined();
+        expect(reader.read(session)).toEqual({ input: undefined, valid: true });
     });
 });

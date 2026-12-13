@@ -128,8 +128,8 @@ describe("CommandParser", () => {
 
         expect(session.valid).toBe(false);
         expect(session.results.get("debug").value).toBe(true);
-        expect(session.issues).toHaveLength(1);
-        expect(session.issues[0].code).toBe("duplicate_option");
+        expect(session.results.get("debug").issues).toMatchObject([{ code: "duplicate_option" }]);
+        expect(session.syntaxValid).toBe(true);
     });
 
     test("keeps list reads independent from positional consumption", () => {
@@ -221,12 +221,17 @@ describe("CommandParser", () => {
                         pattern,
                         index: 3
                     }
+                },
+                {
+                    name: "debug",
+                    kind: "option",
+                    type: "boolean"
                 }
             ]
         });
 
         const session = parser.parse({
-            argsText: 'tomorrow "hello there" remaining words'
+            argsText: 'tomorrow "hello there" remaining words --debug'
         });
 
         expect(session.valid).toBe(true);
@@ -285,13 +290,94 @@ describe("CommandParser", () => {
         });
 
         const session = parser.parse({
-            argsText: 'hello "world'
+            argsText: '"world'
         });
 
         expect(session.valid).toBe(false);
         expect(session.issues.length).toBe(1);
         expect(session.issues[0].code).toBe("unclosed_quote");
         expect(session.issues[0].message).toBe("Unclosed quote");
+        expect(session.issues[0].ref.index).toBe(0);
+    });
+
+    test("retains the original index of a malformed committed option value", () => {
+        const parser = new CommandParser({ arguments: [{ name: "title", kind: "option" }] });
+        const session = parser.parse({ argsText: '  --title="unfinished' });
+
+        expect(session.syntaxValid).toBe(false);
+        expect(session.issues).toMatchObject([{ code: "unclosed_quote", ref: { index: 10 } }]);
+    });
+
+    test("validates global and sticky regexes from zero without changing the configured index", () => {
+        const regex = /word/gy;
+        regex.lastIndex = 3;
+        const parser = new CommandParser({ arguments: [{ name: "word", kind: "rest", valid: { regex } }] });
+
+        expect(parser.parse({ argsText: "word" }).valid).toBe(true);
+        expect(parser.parse({ argsText: "word" }).valid).toBe(true);
+        expect(parser.parse({ argsText: "xword" }).valid).toBe(false);
+        expect(regex.lastIndex).toBe(3);
+    });
+
+    test("rejects forward argument sources and preserves named context input and typed dependencies", () => {
+        const number = { name: "number", from: "argsText", type: "integer" };
+        const copy = { name: "copy", from: "number", type: "any" };
+
+        expect(() => new CommandParser({ arguments: [copy, number] })).toThrow("before it is parsed");
+
+        const parser = new CommandParser({ arguments: [number, copy] });
+        expect(parser.parse({ argsText: "42" }).results.get("copy").value).toBe(42);
+        expect(parser.parse({ argsText: "bad" }).results.get("copy")).toMatchObject({
+            valid: false,
+            value: undefined,
+            issues: [{ code: "invalid_integer" }]
+        });
+    });
+
+    test("passes the option-stripped source to a readerless argument declared before its option", () => {
+        const parser = new CommandParser({
+            arguments: [{ name: "text" }, { name: "debug", kind: "option", type: "boolean" }]
+        });
+        const session = parser.parse({ argsText: "hello --debug" });
+
+        expect(session.results.get("text").value).toBe("hello");
+        expect(session.results.get("debug").value).toBe(true);
+    });
+
+    test("passes the option-stripped text to readerless arguments on named sources", () => {
+        const parser = new CommandParser({
+            arguments: [
+                { name: "flag", from: "custom", kind: "option", type: "boolean" },
+                { name: "body", from: "custom" }
+            ]
+        });
+        const session = parser.parse({ argsText: "ignored", custom: "alpha --flag omega" });
+
+        expect(session.results.get("flag").value).toBe(true);
+        expect(session.results.get("body").value).toBe("alpha  omega");
+    });
+
+    test("inherits a group's named source and carries a failed child result into the group", () => {
+        const parser = new CommandParser({
+            arguments: [
+                {
+                    name: "server",
+                    kind: "group",
+                    from: "settings",
+                    properties: { port: { kind: "positional", type: "integer" } }
+                }
+            ]
+        });
+
+        expect(parser.parse({ argsText: "1000", settings: "8080" }).results.get("server")).toMatchObject({
+            value: { port: 8080 },
+            valid: true
+        });
+        expect(parser.parse({ argsText: "1000", settings: "invalid" }).results.get("server")).toMatchObject({
+            value: { port: null },
+            valid: false,
+            issues: [{ code: "invalid_integer" }]
+        });
     });
 
     test("computes requireArgs from config and child arguments", () => {

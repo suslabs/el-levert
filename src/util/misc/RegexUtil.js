@@ -19,6 +19,21 @@ const RegexUtil = Object.freeze({
         return RegexUtil.flagsRegex.test(flags) && !Util.hasDuplicates(flags);
     },
 
+    execFromStart: (pattern, str) => {
+        if (!pattern.global && !pattern.sticky) {
+            return pattern.exec(str);
+        }
+
+        const idx = pattern.lastIndex;
+        pattern.lastIndex = 0;
+
+        try {
+            return pattern.exec(str);
+        } finally {
+            pattern.lastIndex = idx;
+        }
+    },
+
     firstGroup: (match, name) => {
         if (!match || typeof match.groups === "undefined") {
             return null;

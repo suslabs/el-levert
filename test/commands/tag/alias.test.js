@@ -25,12 +25,14 @@ afterEach(async () => {
 describe("tag alias command", () => {
     test("creates aliases through the real tag manager", async () => {
         const command = getCommand(runtime, "tag");
+        const args = '"unfinished   \\path';
 
         await expect(
-            renderCommandContent(runtime, command, "alias alias_name target args", { msg })
+            renderCommandContent(runtime, command, `alias alias_name target ${args}`, { msg })
         ).resolves.toContain("aliased");
         expect(await runtime.client.tagManager.fetch("alias_name")).toMatchObject({
-            aliasName: "target"
+            aliasName: "target",
+            args
         });
     });
 });

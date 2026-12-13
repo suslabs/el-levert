@@ -39,12 +39,7 @@ class BaseCommand extends BaseStructure {
 
     createContext(data) {
         if (data instanceof this.constructor.contextClass) {
-            return data.command === this
-                ? data
-                : data.clone({
-                      command: this,
-                      _parsedArgs: undefined
-                  });
+            return data.command === this ? data : data.clone({ command: this });
         }
 
         data = ObjectUtil.guaranteeObject(data);

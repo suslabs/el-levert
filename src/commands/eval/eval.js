@@ -30,17 +30,21 @@ class EvalCommand {
     static info = {
         name: "eval",
         aliases: ["e", "exec"],
-        args: "<script> [--debug]",
+        args: "[--debug] <script>",
         description:
             "Execute Javascript code in an isolated sandbox environment or run code in other languages using subcommands.",
-        usage: "- <script>: Javascript code, a Discord file URL, or a file attachment.\n- --debug, -d: Enable debug inspector output and memory diagnostics.",
+        usage: "- <script>: Javascript code, a Discord file URL, or a file attachment.\n- --debug, -d: Enable debug inspector output and memory diagnostics. Put options before the script and use `--` before code starting with an option name or a boolean value.",
         subcommands: ["c", "cpp", "py", "vm2", "langs", "key"],
+        parser: {
+            leadingOptions: true
+        },
         arguments: [
             {
                 name: "debug",
                 kind: "option",
                 type: "boolean",
-                syntax: "both"
+                syntax: "both",
+                shorthand: "d"
             },
             {
                 name: "script",

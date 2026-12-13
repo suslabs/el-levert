@@ -66,10 +66,7 @@ class PermAuditCommand {
 - --limit <number>: Entries per page (1-20, default: 10).
 - --all: Dump all matching revisions.`,
         arguments: [
-            ...Paginator.getArguments({
-                defaultLimit: PermAuditCommand.defaultLimit,
-                maxLimit: PermAuditCommand.maxLimit
-            }),
+            ...Paginator.getArguments(),
             {
                 name: "user",
                 kind: "option",

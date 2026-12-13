@@ -1,9 +1,9 @@
+import CommandQuotedValue from "../structs/CommandQuotedValue.js";
 import CommandValidationIssue from "../structs/CommandValidationIssue.js";
 
 import CommandTypeNames from "./CommandTypeNames.js";
 
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import TypeTester from "../../../util/TypeTester.js";
 
 class BaseCommandType {
     static type = CommandTypeNames.any;
@@ -41,16 +41,13 @@ class BaseCommandType {
     }
 
     _unwrapInput(input) {
-        if (TypeTester.isObject(input) && "value" in input && "quote" in input) {
-            return input.value;
-        }
-
-        return input;
+        return input instanceof CommandQuotedValue ? input.value : input;
     }
 
     _createInvalid(code, message, input, value = null) {
         return {
             value,
+            valid: false,
             issue: new CommandValidationIssue(code, message, { input, value })
         };
     }
@@ -58,6 +55,7 @@ class BaseCommandType {
     _createSuccess(value) {
         return {
             value,
+            valid: true,
             issue: null
         };
     }

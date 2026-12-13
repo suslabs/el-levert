@@ -14,11 +14,11 @@ class MatchCommandReader extends BaseCommandReader {
 
     read(session) {
         if (this.pattern === null) {
-            return undefined;
+            return this._createSuccess(undefined);
         }
 
-        const match = session.getPatternMatch(this.pattern, this.options.from ?? "args");
-        return match?.[this.index];
+        const match = session.getPatternMatch(this.pattern, this.from);
+        return this._createSuccess(match?.[this.index]);
     }
 }
 

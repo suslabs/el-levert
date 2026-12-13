@@ -5,9 +5,6 @@ import CommandReaderKinds from "./CommandReaderKinds.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import ArrayUtil from "../../../util/ArrayUtil.js";
-
-const defaultSeparators = [" ", "\n"];
 
 class PositionalCommandReader extends BaseCommandReader {
     static kind = CommandReaderKinds.positional;
@@ -35,31 +32,39 @@ class PositionalCommandReader extends BaseCommandReader {
     constructor(options = {}) {
         super(options);
 
-        this.separators = PositionalCommandReader._normalizeSeparators(this.options.separator);
         this.index = this.options.index ?? 0;
     }
 
     read(session) {
-        const text = this.getSourceText(session),
-            tokens = this._lex(text);
+        const source = this.getTextSource(session),
+            lexer = new CommandTextLexer(source.text, this.options.separator);
 
-        if (tokens.length <= this.index) {
-            return undefined;
+        if (Util.empty(lexer.separators)) {
+            return this._createSuccess(undefined);
         }
 
-        if (!this.usesArgsSource()) {
-            return this._getTokenValue(text, tokens);
+        let token;
+
+        for (let i = 0; i <= this.index; i++) {
+            token = lexer.nextToken();
+
+            if (token === null) {
+                return this._createSuccess(undefined);
+            }
         }
 
-        session.argsIndex = Math.max(session.argsIndex, this.index + 1);
-        return this._getTokenValue(text, tokens);
+        lexer.skipSeparators();
+        source.offset = Math.max(source.offset, lexer.idx);
+
+        const input = this.index === 0 ? token.value : source.text.slice(token.index);
+        return this._createSuccess(input);
     }
 
     static _normalizeSplitConfig(options) {
         options = ObjectUtil.guaranteeObject(options);
 
         return {
-            separators: PositionalCommandReader._normalizeSeparators(options.separator),
+            separators: CommandTextLexer.normalizeSeparators(options.separator),
             nth: Number.isInteger(options.n) && options.n > 0 ? options.n : 1,
             lowercase: options.lowercase === true
         };
@@ -88,31 +93,8 @@ class PositionalCommandReader extends BaseCommandReader {
         return null;
     }
 
-    static _normalizeSeparators(separators) {
-        return ArrayUtil.guaranteeArray(separators ?? defaultSeparators)
-            .map(separator => (typeof separator === "string" ? separator : ""))
-            .filter(separator => !Util.empty(separator));
-    }
-
     static _formatSplitResult(first, second, lowercase) {
         return [lowercase ? String(first).toLowerCase() : String(first), String(second)];
-    }
-
-    _lex(text) {
-        if (Util.empty(this.separators)) {
-            return [];
-        }
-
-        const lexer = new CommandTextLexer(text, this.separators);
-        return lexer.lex();
-    }
-
-    _getTokenValue(text, tokens) {
-        if (this.index === 0) {
-            return Util.first(tokens).value;
-        }
-
-        return text.slice(tokens[this.index].index);
     }
 }
 

@@ -140,10 +140,7 @@ class TagFullSearchCommand {
             requireArgs: true
         },
         arguments: [
-            ...Paginator.getArguments({
-                defaultLimit: TagFullSearchCommand.defaultResultLimit,
-                maxLimit: TagFullSearchCommand.maxLimit
-            }),
+            ...Paginator.getArguments(),
             {
                 name: "query",
                 kind: "positional",

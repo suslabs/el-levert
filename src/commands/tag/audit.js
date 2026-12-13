@@ -59,10 +59,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
 - --limit <number>: Number of entries per page (1-20, default: 10).
 - --all: Dump all matching revisions.`,
         arguments: [
-            ...Paginator.getArguments({
-                defaultLimit: TagAuditCommand.defaultLimit,
-                maxLimit: TagAuditCommand.maxLimit
-            }),
+            ...Paginator.getArguments(),
             {
                 name: "user",
                 kind: "option",

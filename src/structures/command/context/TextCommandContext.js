@@ -1,7 +1,6 @@
 import BaseCommandContext from "./BaseCommandContext.js";
 
 import Util from "../../../util/Util.js";
-import ObjectUtil from "../../../util/ObjectUtil.js";
 import TypeTester from "../../../util/TypeTester.js";
 
 import CommandError from "../../../errors/CommandError.js";
@@ -13,13 +12,24 @@ class TextCommandContext extends BaseCommandContext {
 
     static dataProps = [...BaseCommandContext.dataProps];
 
+    constructor(data) {
+        super(data);
+
+        this._parsedSession = null;
+    }
+
     parseArgs() {
         this._parsedSession ??= this.command.parser.parse(this);
         return this._parsedSession;
     }
 
     arg(...args) {
-        this._parsedSession ??= this.parseArgs();
+        const session = this.parseArgs();
+
+        if (!session.syntaxValid) {
+            const issue = Util.first(session.issues);
+            throw new CommandError(issue?.message ?? "Invalid command syntax", issue);
+        }
 
         let options = {},
             names = args;
@@ -36,49 +46,40 @@ class TextCommandContext extends BaseCommandContext {
         const validate = options.validate ?? false;
 
         if (Util.empty(names)) {
-            if (!Util.empty(this._parsedSession.issues)) {
-                throw new CommandError(Util.first(this._parsedSession.issues).message);
-            }
-
-            const obj = {};
-
-            for (const [name, result] of this._parsedSession.results.entries()) {
-                obj[name] = validate ? result : result.value;
-            }
-
-            return obj;
+            return Object.fromEntries(
+                Array.from(session.results, ([name, result]) => [name, this._getArgumentValue(result, validate)])
+            );
         }
 
         const results = [];
 
         for (const name of names) {
-            const result = this._parsedSession.results.get(name);
+            const result = session.results.get(name);
 
-            if (!result) {
-                if (!Util.empty(this._parsedSession.issues)) {
-                    throw new CommandError(Util.first(this._parsedSession.issues).message);
-                }
-
+            if (typeof result === "undefined") {
                 throw new CommandError(`Unknown argument name: ${name}`);
             }
 
-            if (validate) {
-                results.push(result);
-            } else {
-                results.push(result.value);
-            }
+            results.push(this._getArgumentValue(result, validate));
         }
 
         return Util.single(names) ? Util.first(results) : results;
     }
 
-    withArgs(argsText, overrides) {
-        overrides = ObjectUtil.guaranteeObject(overrides);
+    _getArgumentValue(result, validate) {
+        if (validate) {
+            return result;
+        } else if (!result.valid) {
+            const issue = Util.first(result.issues),
+                msg =
+                    typeof issue === "undefined"
+                        ? `Invalid argument: ${result.name}`
+                        : `${result.name}: ${issue.message}`;
 
-        return super.withArgs(argsText, {
-            ...overrides,
-            _parsedSession: undefined
-        });
+            throw new CommandError(msg, issue);
+        }
+
+        return result.value;
     }
 }
 

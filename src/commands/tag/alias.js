@@ -25,8 +25,7 @@ class TagAliasCommand {
             },
             {
                 name: "tagArgs",
-                kind: "positional",
-                index: 1
+                kind: "rest"
             },
             {
                 name: "aliasName",
@@ -38,8 +37,7 @@ class TagAliasCommand {
             {
                 name: "aliasArgs",
                 from: "tagArgs",
-                kind: "positional",
-                index: 1
+                kind: "rest"
             }
         ]
     };

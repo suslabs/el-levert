@@ -1,80 +1,45 @@
 import { describe, expect, test } from "vitest";
 
+import PositionalCommandReader from "../../../../src/parsers/command/reader/PositionalCommandReader.js";
 import RestCommandReader from "../../../../src/parsers/command/reader/RestCommandReader.js";
 
 import CommandParseSession from "../../../../src/parsers/command/structs/CommandParseSession.js";
 
 describe("RestCommandReader", () => {
-    test("reads remaining text from session argsIndex", () => {
-        const reader = new RestCommandReader();
+    test("passes the entire remainder through without lexing it", () => {
+        const session = new CommandParseSession({ argsText: '"one".split(" ")' });
+        const rest = new RestCommandReader();
 
-        const session = new CommandParseSession({
-            argsText: "one two three four"
-        });
-
-        session.argsIndex = 1;
-
-        expect(reader.read(session)).toBe("two three four");
-        expect(session.argsIndex).toBe(4);
+        expect(rest.read(session)).toEqual({ input: '"one".split(" ")', valid: true });
+        expect(rest.read(session)).toEqual({ input: "", valid: true });
     });
 
-    test("reads entire text when argsIndex is 0", () => {
-        const reader = new RestCommandReader();
-
+    test("preserves a raw tail after a quoted positional prefix", () => {
         const session = new CommandParseSession({
-            argsText: "hello world"
+            argsText: '"one two"   "unfinished   \\path\n next'
         });
+        const position = new PositionalCommandReader();
+        const rest = new RestCommandReader();
 
-        expect(reader.read(session)).toBe("hello world");
-        expect(session.argsIndex).toBe(2);
+        expect(String(position.read(session).input)).toBe("one two");
+        expect(rest.read(session)).toEqual({ input: '"unfinished   \\path\n next', valid: true });
     });
 
-    test("reads rest text containing apostrophes", () => {
-        const reader = new RestCommandReader();
+    test("starts after the furthest positional token even when the last read had a lower index", () => {
+        const session = new CommandParseSession({ argsText: "one two three four" });
+        const rest = new RestCommandReader();
 
-        const session = new CommandParseSession({
-            argsText: "test1234 a'b don't stop"
-        });
-
-        session.argsIndex = 1;
-
-        expect(reader.read(session)).toBe("a'b don't stop");
+        expect(new PositionalCommandReader({ index: 1 }).read(session).input).toBe("two three four");
+        expect(new PositionalCommandReader().read(session).input).toBe("one");
+        expect(rest.read(session).input).toBe("three four");
     });
 
-    test("returns empty string when argsIndex is at or past end", () => {
-        const reader = new RestCommandReader();
+    test("uses each source's own offset and honors custom separators", () => {
+        const session = new CommandParseSession({ argsText: "original args", custom: "one -> two words" });
+        const position = new PositionalCommandReader({ from: "custom", separator: "->" });
 
-        const session = new CommandParseSession({
-            argsText: "one two"
-        });
-
-        session.argsIndex = 2;
-
-        expect(reader.read(session)).toBe("");
-    });
-
-    test("reads from non-args source directly without argsIndex manipulation", () => {
-        const reader = new RestCommandReader({
-            from: "custom"
-        });
-
-        const session = new CommandParseSession({
-            argsText: "args text",
-            custom: "custom raw content"
-        });
-
-        expect(reader.read(session)).toBe("custom raw content");
-        expect(session.argsIndex).toBe(0);
-    });
-
-    test("returns empty string and resets argsIndex to 0 for empty input", () => {
-        const reader = new RestCommandReader();
-
-        const session = new CommandParseSession({
-            argsText: "    "
-        });
-
-        expect(reader.read(session)).toBe("");
-        expect(session.argsIndex).toBe(0);
+        expect(position.read(session).input).toBe("one ");
+        expect(new RestCommandReader({ from: "custom" }).read(session).input).toBe("two words");
+        expect(new RestCommandReader().read(session).input).toBe("original args");
     });
 });
