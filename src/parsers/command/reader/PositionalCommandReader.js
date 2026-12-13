@@ -74,20 +74,22 @@ class PositionalCommandReader extends BaseCommandReader {
         let count = 0;
 
         for (let i = 0; i < str.length; i++) {
-            for (const separator of separators) {
-                if (!str.startsWith(separator, i)) {
-                    continue;
-                }
+            const match = CommandTextLexer.findPrefix(str, i, separators);
 
-                count++;
-
-                if (count === nth) {
-                    return {
-                        index: i,
-                        length: separator.length
-                    };
-                }
+            if (match === null) {
+                continue;
             }
+
+            count++;
+
+            if (count === nth) {
+                return {
+                    index: i,
+                    length: match.length
+                };
+            }
+
+            i += match.length - 1;
         }
 
         return null;

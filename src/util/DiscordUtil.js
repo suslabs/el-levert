@@ -113,7 +113,7 @@ let DiscordUtil = {
         }
     },
 
-    codeblockRegex: /(?<!\\)(?:`{3}([\S]+\n)?([\s\S]*?)`{3}|`([^`\n]+)`)/g,
+    codeblockRegex: /(?<!\\)(?:`{3}([\S]+\r?\n)?([\s\S]*?)`{3}|`([^`\r\n]+)`)/g,
 
     findCodeblocks: str => {
         const matches = str.matchAll(DiscordUtil.codeblockRegex);

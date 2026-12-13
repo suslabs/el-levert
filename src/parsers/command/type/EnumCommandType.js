@@ -23,9 +23,9 @@ class EnumCommandType extends BaseCommandType {
                 coerced = String(input);
                 break;
             case "number":
-                coerced = Number(input);
+                coerced = this._coerceNumber(input);
 
-                if (Number.isNaN(coerced)) {
+                if (coerced === null) {
                     return this._createInvalid("invalid_enum", `Value must be one of: ${values.join(", ")}`, input);
                 }
 
@@ -52,6 +52,21 @@ class EnumCommandType extends BaseCommandType {
         }
 
         return this._createSuccess(coerced);
+    }
+
+    _coerceNumber(input) {
+        if (typeof input === "number") {
+            return Number.isNaN(input) ? null : input;
+        }
+
+        const trimmed = typeof input === "string" ? input.trim() : "";
+
+        if (Util.empty(trimmed)) {
+            return null;
+        }
+
+        const num = Number(trimmed);
+        return Number.isNaN(num) ? null : num;
     }
 }
 

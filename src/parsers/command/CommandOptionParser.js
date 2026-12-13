@@ -1,5 +1,7 @@
 import CommandTextLexer from "./CommandTextLexer.js";
 
+import Util from "../../util/Util.js";
+
 import CommandError from "../../errors/CommandError.js";
 
 class CommandOptionParser {
@@ -9,6 +11,10 @@ class CommandOptionParser {
         this._maxLen = CommandOptionParser._endMarker.length;
 
         for (const reader of readers) {
+            if (Util.empty(reader.spellings)) {
+                throw new CommandError(`Option "${reader.name ?? ""}" has no valid spellings`);
+            }
+
             for (const spelling of reader.spellings) {
                 if (
                     spelling === CommandOptionParser._endMarker ||

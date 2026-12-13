@@ -16,6 +16,22 @@ class CommandTextLexer {
             : ArrayUtil.guaranteeArray(separators).filter(Util.nonemptyString);
     }
 
+    static findPrefix(str, idx, list) {
+        if (!Array.isArray(list)) {
+            return null;
+        }
+
+        let match = null;
+
+        for (const entry of list) {
+            if (entry && entry.length > (match?.length ?? 0) && str.startsWith(entry, idx)) {
+                match = entry;
+            }
+        }
+
+        return match;
+    }
+
     constructor(str, separators) {
         this.str = String(str ?? "");
         this.separators = CommandTextLexer.normalizeSeparators(separators);
@@ -95,7 +111,7 @@ class CommandTextLexer {
         return true;
     }
 
-    peekBareWord(maxLen, delimiters) {
+    peekBareWord(maxLen = Infinity, delimiters = null) {
         const start = this.idx;
 
         let end = start,
@@ -125,7 +141,7 @@ class CommandTextLexer {
     }
 
     _findPrefix(idx, list) {
-        return list.find(entry => entry && this.str.startsWith(entry, idx)) ?? null;
+        return CommandTextLexer.findPrefix(this.str, idx, list);
     }
 
     _getSeparatorLength(idx) {
@@ -145,13 +161,7 @@ class CommandTextLexer {
         return prevChar === "=" || prevChar === ":";
     }
 
-    _isQuotedToken(raw) {
-        return raw.length >= 2 && CommandTextLexer.quotes.some(quote => raw.startsWith(quote) && raw.endsWith(quote));
-    }
-
-    _createToken(cooked, raw, start) {
-        const quoted = this._isQuotedToken(raw);
-
+    _createToken(cooked, raw, start, quoted) {
         return new CommandToken(
             quoted ? "quoted" : "text",
             quoted ? new CommandQuotedValue(cooked, Util.first(raw)) : cooked,
@@ -164,8 +174,11 @@ class CommandTextLexer {
         const start = this.idx,
             end = start + maxLen;
 
-        let cooked = "",
-            quote = null;
+        let cooked = "";
+
+        let quote = null,
+            outerOpen = false,
+            quoted = false;
 
         while (!this.done) {
             if (quote === null && this.isSeparator()) {
@@ -175,6 +188,10 @@ class CommandTextLexer {
             }
 
             const char = this.str[this.idx];
+
+            if (quote === null) {
+                quoted = false;
+            }
 
             if (char === "\\") {
                 const next = this.str[this.idx + 1];
@@ -190,9 +207,12 @@ class CommandTextLexer {
                 }
             } else if (char === quote) {
                 quote = null;
+                quoted = outerOpen;
+                outerOpen = false;
                 this.idx++;
                 continue;
             } else if (quote === null && this._isOpeningQuote(char, start, this.idx)) {
+                outerOpen = this.idx === start;
                 quote = char;
                 this.idx++;
                 continue;
@@ -211,7 +231,7 @@ class CommandTextLexer {
         }
 
         const raw = this.str.slice(start, this.idx);
-        return this._createToken(cooked, raw, start);
+        return this._createToken(cooked, raw, start, quoted);
     }
 }
 
