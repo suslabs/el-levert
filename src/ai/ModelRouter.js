@@ -101,14 +101,6 @@ class ModelRouter {
         );
     }
 
-    static _canFallback(status) {
-        return (
-            status === httpStatusCodes.NOT_FOUND ||
-            ModelRouter._isKeyRejected(status) ||
-            ModelRouter._canCoolDown(status)
-        );
-    }
-
     static _getProviderKeyId(provider, keyIdx) {
         return `${provider}#${keyIdx}`;
     }
@@ -267,6 +259,12 @@ class ModelRouter {
         );
     }
 
+    _failMidStream(state, spec, keyIdx, stream, error) {
+        const failure =
+            error == null ? null : { status: typeof error.code === "number" ? error.code : null, data: { error } };
+        this._fail(state, spec, keyIdx, stream, "stopped mid-answer", failure);
+    }
+
     async _requestWithKeys(spec, body, state, options, stream, deadline) {
         const provider = this._getProviderFor(spec);
 
@@ -291,7 +289,19 @@ class ModelRouter {
                     throw new AIError("Ran out of time");
                 }
 
-                const attempt = await this._tryRequest(spec, i, body, state, options, stream, deadline);
+                let attempt;
+
+                try {
+                    attempt = await this._tryRequest(spec, i, body, state, options, stream, deadline);
+                } catch (err) {
+                    if (!stream || !(err instanceof AIError) || options.signal?.aborted) {
+                        throw err;
+                    }
+
+                    this._failMidStream(state, spec, i, stream, { message: err.message });
+                    await options.onRestart();
+                    continue;
+                }
 
                 if (attempt === null) {
                     this._fail(state, spec, i, stream, "took too long to respond", {
@@ -301,7 +311,7 @@ class ModelRouter {
                     const { res, out } = attempt;
 
                     if (out === null) {
-                        if (!ModelRouter._canFallback(res.status)) {
+                        if (!provider.canFallback(res)) {
                             throw this._createError(spec, res);
                         }
 
@@ -320,9 +330,7 @@ class ModelRouter {
                         return out;
                     }
 
-                    const { error } = out,
-                        failure = typeof error?.code === "number" ? { status: error.code, data: { error } } : null;
-                    this._fail(state, spec, i, stream, "stopped mid-answer", failure);
+                    this._failMidStream(state, spec, i, stream, out.error);
                 }
 
                 if (stream) {

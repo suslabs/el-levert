@@ -30,7 +30,6 @@ import {
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-import AIUtil from "../../util/ai/AIUtil.js";
 import { httpStatusCodes, isServerErrorStatus } from "../../util/misc/HttpStatusCodes.js";
 
 const httpUrlRegex = /^https?:\/\//i;
@@ -108,10 +107,12 @@ class AIReplyView extends InteractiveView {
 
         const preview = AIReplyView._fitText(answer, limit, extras);
 
-        embed.setDescription(AIUtil.joinSections(preview, extras));
+        embed.setDescription(AIReplyView._joinSections(preview, extras));
 
         const needsAttachment = preview !== answer || omittedSources,
-            fullAnswer = omittedSources ? AIUtil.joinSections(answer, AIUtil.formatList("Sources:", sources)) : answer;
+            fullAnswer = omittedSources
+                ? AIReplyView._joinSections(answer, AIReplyView._formatList("Sources:", sources))
+                : answer;
 
         const attachments = AIReplyView._createFiles(
             result.files,
@@ -177,11 +178,23 @@ class AIReplyView extends InteractiveView {
         return Math.min(DiscordUtil.embedLimits.description, DiscordUtil.embedCharLimit - authorLength - footerLength);
     }
 
+    static _joinSections(...sections) {
+        return sections.filter(Util.nonemptyString).join("\n\n");
+    }
+
+    static _formatList(header, items, limit) {
+        if (Util.empty(items)) {
+            return "";
+        }
+
+        return fmt`${header}\n${list(items, { ordered: true })}`.render(true, limit);
+    }
+
     static _fitText(text, limit, tail = "") {
         let fitted = text;
 
         for (;;) {
-            const length = DiscordUtil.escapeMassMentions(AIUtil.joinSections(fitted, tail)).length,
+            const length = DiscordUtil.escapeMassMentions(AIReplyView._joinSections(fitted, tail)).length,
                 excess = length - limit;
 
             if (excess <= 0 || Util.empty(fitted)) {
@@ -197,7 +210,7 @@ class AIReplyView extends InteractiveView {
         const followUps =
             limit < 3
                 ? ""
-                : AIUtil.formatList(
+                : AIReplyView._formatList(
                       "Follow-ups:",
                       items.map(item => item.label),
                       limit
@@ -223,7 +236,7 @@ class AIReplyView extends InteractiveView {
 
         const sourceText = Util.empty(lines) ? "" : "Sources:\n" + lines.join("\n");
         return {
-            extras: AIUtil.joinSections(sourceText, followUps),
+            extras: AIReplyView._joinSections(sourceText, followUps),
             omittedSources: lines.length < sources.length
         };
     }
@@ -368,7 +381,7 @@ class AIReplyView extends InteractiveView {
         const embed = this._createEmbed(`${this.name} - ${phase}...`);
 
         const limit = AIReplyView._getDescriptionLimit(embed);
-        embed.setDescription(AIReplyView._fitText(AIUtil.joinSections(statusText, preview), limit));
+        embed.setDescription(AIReplyView._fitText(AIReplyView._joinSections(statusText, preview), limit));
 
         const rows = this.session.operation?.canCancel ? [this.controls.renderCancelRow()] : [];
         return this._createPayload([embed], rows);

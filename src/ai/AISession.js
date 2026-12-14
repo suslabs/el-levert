@@ -488,7 +488,7 @@ class AISession {
         }
 
         const res = await this.calls.run(call, () => tools.execute(call.name, call.args, this));
-        this.ledger.record(res);
+        this.ledger.record(tools.getSources(call.name, AICallLedger.unwrap(res)));
 
         return res;
     }

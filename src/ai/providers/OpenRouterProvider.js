@@ -24,6 +24,13 @@ class OpenRouterProvider extends AIProvider {
         content_filter: "SAFETY"
     });
 
+    static getOptions(config) {
+        return {
+            ...super.getOptions(config),
+            thinkingLevel: config.openrouterThinkingLevel
+        };
+    }
+
     buildRequest(model, key, body, options) {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -48,7 +55,7 @@ class OpenRouterProvider extends AIProvider {
     }
 
     parseResponse(data) {
-        const message = Util.first(data.choices).message;
+        const message = Util.first(data.choices)?.message ?? {};
 
         return {
             parts: OpenRouterProvider._toParts(message.content, message.tool_calls ?? []),
@@ -72,7 +79,7 @@ class OpenRouterProvider extends AIProvider {
                 continue;
             }
 
-            const data = JSON.parse(event),
+            const data = AIProvider.parseStreamEvent(event),
                 choice = Util.first(data.choices);
 
             usage = data.usage ?? usage;
@@ -157,16 +164,11 @@ class OpenRouterProvider extends AIProvider {
     }
 
     isThinkingError(res) {
-        if (res.status !== httpStatusCodes.BAD_REQUEST) {
-            return false;
-        }
+        return OpenRouterProvider._getBadRequestMessages(res).some(OpenRouterProvider._rejectsThinking);
+    }
 
-        const raw = res.data?.error?.metadata?.raw,
-            providerError = ObjectUtil.parseJson(raw, { message: raw });
-
-        return [this.getErrorMessage(res), providerError?.error?.message, providerError?.message].some(
-            OpenRouterProvider._rejectsThinking
-        );
+    canFallback(res) {
+        return super.canFallback(res) || OpenRouterProvider._rejectsResponseFormat(res);
     }
 
     static _minEpochMs = 1e12;
@@ -175,13 +177,34 @@ class OpenRouterProvider extends AIProvider {
 
     static _thinkingParameterRegex = /\b(?:reasoning|thinking)[._ -]+(?:effort|level|parameter|config)\b/i;
     static _thinkingRegex = /\b(?:reasoning|thinking)\b/i;
+    static _schemaRegex = /\b(?:response_format|json_schema|structured[_ -]?outputs?)\b/i;
     static _unsupportedRegex = /\b(?:unsupported|not supported|does not support|doesn't support)\b/i;
+
+    static _getBadRequestMessages(res) {
+        if (res?.status !== httpStatusCodes.BAD_REQUEST) {
+            return [];
+        }
+
+        const raw = res.data?.error?.metadata?.raw,
+            providerError = ObjectUtil.parseJson(raw, { message: raw });
+
+        return [
+            res.data?.error?.message ?? res.statusText,
+            providerError?.error?.message,
+            providerError?.message
+        ].filter(Util.nonemptyString);
+    }
 
     static _rejectsThinking(message) {
         return (
-            Util.nonemptyString(message) &&
-            (OpenRouterProvider._thinkingParameterRegex.test(message) ||
-                (OpenRouterProvider._thinkingRegex.test(message) && OpenRouterProvider._unsupportedRegex.test(message)))
+            OpenRouterProvider._thinkingParameterRegex.test(message) ||
+            (OpenRouterProvider._thinkingRegex.test(message) && OpenRouterProvider._unsupportedRegex.test(message))
+        );
+    }
+
+    static _rejectsResponseFormat(res) {
+        return OpenRouterProvider._getBadRequestMessages(res).some(
+            msg => OpenRouterProvider._schemaRegex.test(msg) && OpenRouterProvider._unsupportedRegex.test(msg)
         );
     }
 
@@ -341,7 +364,7 @@ class OpenRouterProvider extends AIProvider {
         const args = Util.empty(call.args) ? {} : ObjectUtil.parseJson(call.args, {}),
             functionCall = { name: call.name, args };
 
-        if (call.id !== null) {
+        if (call.id != null) {
             functionCall.id = call.id;
         }
 
@@ -364,11 +387,11 @@ class OpenRouterProvider extends AIProvider {
     static _parseUsage(usage) {
         usage = ObjectUtil.guaranteeObject(usage);
 
-        return {
-            tokens: usage.total_tokens ?? 0,
-            cached: usage.prompt_tokens_details?.cached_tokens ?? 0,
-            reasoning: usage.completion_tokens_details?.reasoning_tokens ?? 0
-        };
+        return AIProvider.createUsage(
+            usage.total_tokens,
+            usage.prompt_tokens_details?.cached_tokens,
+            usage.completion_tokens_details?.reasoning_tokens
+        );
     }
 
     static _getFinishReason(reason) {

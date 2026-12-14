@@ -29,6 +29,7 @@ class FindUsersTool extends AITool {
     static quick = true;
 
     static resultFields = ["matches"];
+    static sourceField = null;
 
     static defaultLimit = 5;
     static maxLimit = 10;

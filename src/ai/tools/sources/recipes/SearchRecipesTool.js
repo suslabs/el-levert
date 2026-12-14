@@ -59,6 +59,7 @@ class SearchRecipesTool extends RecipeTool {
     static maxCalls = 4;
 
     static resultFields = ["recipes", "uses"];
+    static sourceField = null;
 
     static maxResults = 15;
     static maxTriageQueries = 4;
@@ -111,10 +112,9 @@ class SearchRecipesTool extends RecipeTool {
             };
         }
 
-        const results = await session.runToolCalls(queries.map(args => ({ name: this.name, args }))),
-            missing = queries
-                .filter((_, i) => !this.hasFindings(AICallLedger.unwrap(results[i])))
-                .map(({ query }) => query);
+        const rawResults = await session.runToolCalls(queries.map(args => ({ name: this.name, args }))),
+            results = rawResults.map(AICallLedger.unwrap),
+            missing = queries.filter((_, i) => !this.hasFindings(results[i])).map(({ query }) => query);
 
         if (
             missing.length === queries.length &&
@@ -256,7 +256,9 @@ class SearchRecipesTool extends RecipeTool {
 
         const forms = alternatives.filter(name => {
             const normalized = AIUtil.normalizeQuery(name);
-            return normalized.startsWith(prefix) && this._materialForms.has(normalized.slice(prefix.length));
+            return (
+                normalized.startsWith(prefix) && SearchRecipesTool._materialForms.has(normalized.slice(prefix.length))
+            );
         });
 
         return Util.empty(forms) ? [] : ArrayUtil.unique([...forms, `${item.name} (fluid)`]);

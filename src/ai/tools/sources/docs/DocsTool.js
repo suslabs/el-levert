@@ -4,6 +4,7 @@ import Util from "../../../../util/Util.js";
 
 class DocsTool extends SourceTool {
     static resultFields = ["sections"];
+    static sourceField = null;
 
     static maxCalls = 4;
 

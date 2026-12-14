@@ -16,6 +16,13 @@ class GeminiProvider extends AIProvider {
     static retryInfoType = "type.googleapis.com/google.rpc.RetryInfo";
     static quotaFailureType = "type.googleapis.com/google.rpc.QuotaFailure";
 
+    static getOptions(config) {
+        return {
+            ...super.getOptions(config),
+            toolThinkingLevel: config.toolThinkingLevel
+        };
+    }
+
     static isDailyLimit(error) {
         const failure = GeminiProvider._findDetail(error, GeminiProvider.quotaFailureType);
         return ArrayUtil.guaranteeArray(failure?.violations, null, true).some(violation =>
@@ -75,7 +82,7 @@ class GeminiProvider extends AIProvider {
             error = null;
 
         for await (const event of SSEUtil.readEvents(stream)) {
-            const data = JSON.parse(event),
+            const data = AIProvider.parseStreamEvent(event),
                 candidate = Util.first(data.candidates);
 
             usage = data.usageMetadata ?? usage;
@@ -176,12 +183,7 @@ class GeminiProvider extends AIProvider {
 
     static _parseUsage(usage) {
         usage = ObjectUtil.guaranteeObject(usage);
-
-        return {
-            tokens: usage.totalTokenCount ?? 0,
-            cached: usage.cachedContentTokenCount ?? 0,
-            reasoning: usage.thoughtsTokenCount ?? 0
-        };
+        return AIProvider.createUsage(usage.totalTokenCount, usage.cachedContentTokenCount, usage.thoughtsTokenCount);
     }
 
     static _getFinishReason(finishReason, blockReason, interrupted) {

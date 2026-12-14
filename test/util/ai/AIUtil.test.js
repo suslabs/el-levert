@@ -18,24 +18,10 @@ describe("AIUtil", () => {
         expect(AIUtil.pageText(text, { maxChars: 99999 }).text).toHaveLength(6000);
     });
 
-    test("formats elapsed time in milliseconds", () => {
+    test("formats elapsed time in milliseconds and normalizes queries", () => {
         expect(AIUtil.formatElapsed(Date.now() - 1500)).toMatch(/^1,5\d\d ms$/);
         expect(AIUtil.formatElapsed(Date.now())).toMatch(/^\d ms$/);
-    });
-
-    test("cleans lists and formats questions", () => {
-        expect(AIUtil.cleanList([" a ", "", "a", 3, null])).toEqual(["a", "3", "null"]);
-        expect(AIUtil.cleanList(null)).toEqual([]);
-
-        expect(AIUtil.formatQuestion("what is an ebf")).toBe("What is an ebf?");
-        expect(AIUtil.formatQuestion("Tell me more.")).toBe("Tell me more.");
-    });
-
-    test("formats numbered lists and joins sections", () => {
-        expect(AIUtil.formatList("Sources:", ["x", "y"])).toBe("Sources:\n1. x\n2. y");
-        expect(AIUtil.formatList("Sources:", [])).toBe("");
-
-        expect(AIUtil.joinSections("a", "", "b")).toBe("a\n\nb");
+        expect(AIUtil.normalizeQuery("  Steel   Ingot  ")).toBe("steel ingot");
     });
 
     test("ToolParams describes paging with the AIUtil bounds", () => {

@@ -1,3 +1,6 @@
+import { Buffer } from "node:buffer";
+import { Readable } from "node:stream";
+
 import { describe, expect, test, vi } from "vitest";
 
 import GeminiProvider from "../../../src/ai/providers/GeminiProvider.js";
@@ -106,5 +109,12 @@ describe("GeminiProvider", () => {
                 0
             )
         ).toBe("gemini#0");
+    });
+
+    test("rejects malformed or non-object SSE events as AIError", async () => {
+        const sse = events => Readable.from(events.map(event => Buffer.from(`data: ${event}\n\n`)));
+
+        await expect(provider.readStream(sse(["{bad-json"]), async () => {})).rejects.toThrow("malformed stream data");
+        await expect(provider.readStream(sse(["null"]), async () => {})).rejects.toThrow("malformed stream data");
     });
 });

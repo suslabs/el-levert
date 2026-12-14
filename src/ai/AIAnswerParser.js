@@ -2,7 +2,6 @@ import { bold, join } from "../structures/text/format.js";
 
 import Util from "../util/Util.js";
 import ArrayUtil from "../util/ArrayUtil.js";
-import AIUtil from "../util/ai/AIUtil.js";
 
 class AIAnswerParser {
     static marker = "[[EXTRAS]]";
@@ -40,12 +39,11 @@ class AIAnswerParser {
 
         const lists = AIAnswerParser._parseLists(text.slice(idx + AIAnswerParser.marker.length));
 
-        const followUps = ArrayUtil.unique(AIUtil.cleanList(lists.followUps).map(AIAnswerParser._formatFollowUp)).slice(
-            0,
-            AIAnswerParser.maxFollowUps
-        );
+        const followUps = ArrayUtil.unique(
+            AIAnswerParser._cleanList(lists.followUps).map(AIAnswerParser._formatFollowUp)
+        ).slice(0, AIAnswerParser.maxFollowUps);
 
-        const sources = AIUtil.cleanList(lists.sources)
+        const sources = AIAnswerParser._cleanList(lists.sources)
             .filter(source => ledger.has(source))
             .slice(0, AIAnswerParser.maxSources);
 
@@ -59,12 +57,18 @@ class AIAnswerParser {
         return { question, label };
     }
 
-    static _formatFollowUp(followUp) {
-        return AIUtil.formatQuestion(Util.trimString(followUp, AIAnswerParser.maxFollowUpLength));
-    }
-
+    static _endPunctuationRegex = /[.?!]$/;
     static _itemRegex = /^\s*(?:[-*•]|\d+[.)])\s+/;
     static _emphasisRegex = /(\*\*[^*\r\n]+\*\*)/g;
+
+    static _cleanList(items) {
+        return ArrayUtil.unique(items.map(item => item.trim()).filter(Util.nonemptyString));
+    }
+
+    static _formatFollowUp(followUp) {
+        const question = Util.capitalize(Util.trimString(followUp, AIAnswerParser.maxFollowUpLength));
+        return AIAnswerParser._endPunctuationRegex.test(question) ? question : `${question}?`;
+    }
 
     static _parseLists(trailer) {
         const lists = { followUps: [], sources: [] };

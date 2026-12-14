@@ -4,6 +4,7 @@ import AIEfforts from "../../structures/ai/AIEfforts.js";
 import { getClient, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import AIUtil from "../../util/ai/AIUtil.js";
@@ -28,6 +29,7 @@ class AITool {
 
     static quick = false;
     static resultFields = null;
+    static sourceField = "source";
 
     static hasBaseFindings(res) {
         return TypeTester.isObject(res) && typeof res.error === "undefined" && res.found !== false;
@@ -117,6 +119,31 @@ class AITool {
         return Util.empty(fields) || fields.some(key => Array.isArray(res[key]) && !Util.empty(res[key]));
     }
 
+    getSources(res) {
+        if (!this.hasFindings(res)) {
+            return [];
+        } else if (res.truncated === true && Array.isArray(res.sources)) {
+            return res.sources;
+        }
+
+        const field = this.constructor.sourceField;
+
+        if (!Util.nonemptyString(field)) {
+            return [];
+        }
+
+        const listFields = this.constructor.resultFields;
+
+        if (!Util.empty(listFields)) {
+            const entries = listFields.flatMap(key => ArrayUtil.guaranteeArray(res[key], null, true));
+            return ArrayUtil.unique(
+                entries.map(entry => (TypeTester.isObject(entry) ? entry[field] : null)).filter(Util.nonemptyString)
+            );
+        }
+
+        return Util.nonemptyString(res[field]) ? [res[field]] : [];
+    }
+
     _limitOutput(out) {
         const text = JSON.stringify(out ?? null),
             maxOutput = getClient().aiManager.maxToolOutput;
@@ -125,11 +152,18 @@ class AITool {
             return out;
         }
 
-        return {
-            truncated: true,
-            found: this.hasFindings(out),
-            partial: text.slice(0, maxOutput)
-        };
+        const sources = this.getSources(out),
+            limited = {
+                truncated: true,
+                found: this.hasFindings(out),
+                partial: text.slice(0, maxOutput)
+            };
+
+        if (!Util.empty(sources)) {
+            limited.sources = sources;
+        }
+
+        return limited;
     }
 
     async _load(...args) {

@@ -41,6 +41,7 @@ vi.mock("../../../src/LevertClient.js", () => ({
 import AITool from "../../../src/ai/tools/AITool.js";
 import AIToolRegistry from "../../../src/ai/AIToolRegistry.js";
 import OverclockTool from "../../../src/ai/tools/misc/OverclockTool.js";
+import HttpRequestTool from "../../../src/ai/tools/web/HttpRequestTool.js";
 import FindUsersTool from "../../../src/ai/tools/discord/FindUsersTool.js";
 import SearchMessagesTool from "../../../src/ai/tools/discord/SearchMessagesTool.js";
 import SearchGameDocsTool from "../../../src/ai/tools/sources/docs/SearchGameDocsTool.js";
@@ -281,6 +282,51 @@ describe("AITool", () => {
         expect(lookup.note.missing).toEqual(["missing"]);
         expect(AICallLedger.unwrap({ repeated: true, result: { recipes: [] } })).toEqual({ recipes: [] });
     });
+
+    test("extracts owning sources without leaking nested payload urls and retains them across truncation", async () => {
+        expect(
+            new HttpRequestTool().getSources({
+                source: "https://api.example.test/v1/item",
+                status: 200,
+                body: { url: "https://untrusted.example.test/payload" }
+            })
+        ).toEqual(["https://api.example.test/v1/item"]);
+
+        expect(
+            new SearchImagesTool().getSources({
+                query: "diagram",
+                results: [{ title: "Guide", url: "https://example.test/guide" }],
+                images: ["https://cdn.example.com/pic.png"]
+            })
+        ).toEqual(["https://example.test/guide"]);
+
+        expect(
+            new ReadQuestTool().getSources({
+                quests: [
+                    { id: "1", error: "No quest with this ID." },
+                    { id: "2", source: 'Quest "Two"' }
+                ]
+            })
+        ).toEqual(['Quest "Two"']);
+        expect(new ReadQuestTool().getSources({ quests: [{ id: "1", source: "Ignored", error: "missing" }] })).toEqual(
+            []
+        );
+
+        class TruncatableSourceTool extends createToolClass() {
+            execute(args) {
+                return args.out;
+            }
+        }
+
+        const tool = new TruncatableSourceTool();
+        const truncated = await tool.execute(
+            { out: { source: "https://example.test/huge", body: "x".repeat(300) } },
+            createSession()
+        );
+        expect(truncated.truncated).toBe(true);
+        expect(truncated.sources).toEqual(["https://example.test/huge"]);
+        expect(tool.getSources(truncated)).toEqual(["https://example.test/huge"]);
+    });
 });
 
 describe("AIToolRegistry", () => {
@@ -295,6 +341,10 @@ describe("AIToolRegistry", () => {
             true
         );
         expect(registry.hasFindings("does_not_exist", { error: 'Unknown tool "does_not_exist".' })).toBe(false);
+        expect(registry.getSources("search_web", { results: [{ title: "X", url: "https://example.test/x" }] })).toEqual(
+            ["https://example.test/x"]
+        );
+        expect(registry.getSources("does_not_exist", { source: "https://ignored.test" })).toEqual([]);
 
         const session = createSession({
             effort: AIEfforts.research,

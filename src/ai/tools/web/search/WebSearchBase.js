@@ -6,6 +6,7 @@ import ToolParams from "../../../../util/ai/ToolParams.js";
 
 class WebSearchBase extends WebTool {
     static resultFields = ["results"];
+    static sourceField = "url";
 
     static maxCalls = 4;
 

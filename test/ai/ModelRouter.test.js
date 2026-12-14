@@ -1,3 +1,6 @@
+import { Buffer } from "node:buffer";
+import { Readable } from "node:stream";
+
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("../../src/LevertClient.js", () => ({
@@ -101,5 +104,95 @@ describe("ModelRouter", () => {
         expect(http.request).toHaveBeenCalledTimes(2);
         expect(http.request.mock.calls[1][0].data.model).toBe("vendor/paid");
         expect(router.quotas.isLimited("openrouter:free#0")).toBe(true);
+    });
+
+    test("falls back to the next model on malformed SSE streams and unsupported json_schema errors", async () => {
+        const http = {
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: Readable.from([Buffer.from("data: {bad-json\n\n")])
+                })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: Readable.from([
+                        Buffer.from('data: {"choices":[{"delta":{"content":"recovered"},"finish_reason":"stop"}]}\n\n')
+                    ])
+                })
+                .mockResolvedValueOnce({
+                    status: 400,
+                    data: { error: { message: "Model does not support response_format json_schema" } }
+                })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: { choices: [{ message: { content: "json fallback" } }] }
+                })
+                .mockResolvedValueOnce({
+                    status: 400,
+                    data: Readable.from([
+                        Buffer.from(
+                            JSON.stringify({ error: { message: "Provider does not support structured_outputs" } })
+                        )
+                    ])
+                })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: Readable.from([
+                        Buffer.from(
+                            'data: {"choices":[{"delta":{"content":"stream schema fallback"},"finish_reason":"stop"}]}\n\n'
+                        )
+                    ])
+                })
+                .mockResolvedValueOnce({
+                    status: 400,
+                    data: Readable.from([Buffer.from(JSON.stringify({ error: { message: "Invalid input" } }))])
+                })
+        };
+
+        const provider = new OpenRouterProvider(http, ["sk-1"], { endpoint: "https://openrouter.test/api/v1" }),
+            providers = new Map([["openrouter", provider]]);
+
+        const models = [
+            ModelRouter.parseModel("openrouter:vendor/a", ["openrouter"], "openrouter"),
+            ModelRouter.parseModel("openrouter:vendor/b", ["openrouter"], "openrouter")
+        ];
+
+        const router = new ModelRouter(http, providers, models);
+        const onRestart = vi.fn();
+
+        const streamed = await router.stream(
+            { contents: [{ role: "user", parts: [{ text: "hi" }] }] },
+            router.createState(),
+            { onParts: () => {}, onRestart }
+        );
+        expect(streamed.parts).toEqual([{ text: "recovered" }]);
+        expect(onRestart).toHaveBeenCalledOnce();
+
+        const generated = await router.generate(
+            {
+                contents: [{ role: "user", parts: [{ text: "hi" }] }],
+                generationConfig: { responseSchema: { type: "object" } }
+            },
+            router.createState()
+        );
+        expect(generated.parts).toEqual([{ text: "json fallback" }]);
+
+        const schemaStreamed = await router.stream(
+            {
+                contents: [{ role: "user", parts: [{ text: "hi" }] }],
+                generationConfig: { responseSchema: { type: "object" } }
+            },
+            router.createState(),
+            { onParts: () => {}, onRestart }
+        );
+        expect(schemaStreamed.parts).toEqual([{ text: "stream schema fallback" }]);
+
+        await expect(
+            router.stream({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, router.createState(), {
+                onParts: () => {},
+                onRestart
+            })
+        ).rejects.toThrow("Invalid input");
     });
 });

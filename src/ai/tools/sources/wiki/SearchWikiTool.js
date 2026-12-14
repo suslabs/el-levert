@@ -1,6 +1,8 @@
 import SourceTool from "../SourceTool.js";
 import ReadWikiTool from "./ReadWikiTool.js";
 
+import AICallLedger from "../../../../structures/ai/AICallLedger.js";
+
 import AIPhases from "../../../../structures/ai/AIPhases.js";
 import KnowledgeSourceTypes from "../../../../sources/KnowledgeSourceTypes.js";
 
@@ -31,6 +33,7 @@ class SearchWikiTool extends SourceTool {
     static sourceType = KnowledgeSourceTypes.wiki;
 
     static resultFields = ["results"];
+    static sourceField = "url";
 
     static maxCalls = 3;
 
@@ -57,7 +60,8 @@ class SearchWikiTool extends SourceTool {
     }
 
     async preLookup(subject, session) {
-        const [wikipedia] = await session.runToolCalls([{ name: this.name, args: { query: subject } }]),
+        const [rawWikipedia] = await session.runToolCalls([{ name: this.name, args: { query: subject } }]),
+            wikipedia = AICallLedger.unwrap(rawWikipedia),
             top = Util.first(wikipedia.results ?? []);
 
         let article = null;

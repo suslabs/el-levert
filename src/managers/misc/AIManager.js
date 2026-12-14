@@ -193,16 +193,11 @@ class AIManager extends Manager {
         const providers = new Map(),
             configuredProviders = new Set(parsedModels.map(spec => spec.provider));
 
-        const thinking = {
-            gemini: { thinkingLevel: config.thinkingLevel, toolThinkingLevel: config.toolThinkingLevel },
-            openrouter: { thinkingLevel: config.openrouterThinkingLevel }
-        };
-
         for (const [name, providerClass] of Object.entries(Providers)) {
             const keys = this.keys[name] ?? [];
 
             if (!Util.empty(keys)) {
-                const options = { endpoint: config.endpoints[name], ...thinking[name] };
+                const options = providerClass.getOptions(config);
                 providers.set(name, new providerClass(http, keys, options));
             } else if (
                 configuredProviders.has(name) ||

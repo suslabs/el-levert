@@ -1,8 +1,5 @@
-import { fmt, list } from "../../structures/text/format.js";
-
 import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
-import ArrayUtil from "../ArrayUtil.js";
 
 const AIUtil = Object.freeze({
     getText: parts => {
@@ -58,29 +55,6 @@ const AIUtil = Object.freeze({
 
     formatElapsed: startTime => {
         return `${Util.formatNumber(Util.timeDelta(Date.now(), startTime))} ms`;
-    },
-
-    cleanList: list => {
-        const items = ArrayUtil.guaranteeArray(list, null, true).map(item => String(item).trim());
-        return ArrayUtil.unique(items.filter(Util.nonemptyString));
-    },
-
-    _endPunctuationRegex: /[.?!]$/,
-    formatQuestion: text => {
-        const question = Util.capitalize(text);
-        return AIUtil._endPunctuationRegex.test(question) ? question : `${question}?`;
-    },
-
-    formatList: (header, items, limit) => {
-        if (Util.empty(items)) {
-            return "";
-        }
-
-        return fmt`${header}\n${list(items, { ordered: true })}`.render(true, limit);
-    },
-
-    joinSections: (...sections) => {
-        return sections.filter(Util.nonemptyString).join("\n\n");
     }
 });
 

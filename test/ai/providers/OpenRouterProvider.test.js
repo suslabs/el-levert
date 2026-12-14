@@ -191,13 +191,23 @@ describe("OpenRouterProvider", () => {
         );
     });
 
-    test("only identifies bad requests about thinking settings", () => {
+    test("only identifies fallback-worthy bad requests for thinking or unsupported structured output", async () => {
         const fails = (status, message) => provider.isThinkingError({ status, data: { error: { message } } });
 
         expect(fails(400, "This model does not support reasoning")).toBe(true);
         expect(fails(400, "Invalid reasoning.effort")).toBe(true);
         expect(fails(400, "Missing reasoning_details for tool call")).toBe(false);
         expect(fails(429, "This model does not support reasoning")).toBe(false);
+
+        expect(
+            provider.canFallback({
+                status: 400,
+                data: { error: { metadata: { raw: '{"error":{"message":"json_schema is not supported"}}' } } }
+            })
+        ).toBe(true);
+        expect(provider.canFallback({ status: 400, data: { error: { message: "Invalid input" } } })).toBe(false);
+
+        await expect(provider.readStream(sse(["{bad-json"]), async () => {})).rejects.toThrow("malformed stream data");
     });
 
     test("reports interrupted streams and reads retry headers", async () => {
@@ -249,5 +259,25 @@ describe("OpenRouterProvider", () => {
                 0
             )
         ).toBe("openrouter:google/gemma:free#0");
+    });
+
+    test("handles empty choices and omitted tool call ids in non-streaming responses", () => {
+        expect(provider.parseResponse({ choices: [] })).toEqual({
+            parts: [],
+            usage: { tokens: 0, cached: 0, reasoning: 0 }
+        });
+
+        expect(
+            provider.parseResponse({
+                choices: [
+                    {
+                        message: {
+                            content: null,
+                            tool_calls: [{ function: { name: "ping", arguments: null } }]
+                        }
+                    }
+                ]
+            }).parts
+        ).toEqual([{ functionCall: { name: "ping", args: {} } }]);
     });
 });

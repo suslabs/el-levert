@@ -64,6 +64,11 @@ class AIToolRegistry {
         return typeof tool !== "undefined" ? tool.hasFindings(res) : AITool.hasBaseFindings(res);
     }
 
+    getSources(name, res) {
+        const tool = this.tools.get(name);
+        return typeof tool !== "undefined" ? tool.getSources(res) : [];
+    }
+
     createStep(name, args, session) {
         const tool = this.get(name, session);
 
