@@ -11,6 +11,9 @@ const { mockClient, mockConfig, mockLogger } = vi.hoisted(() => ({
             maxToolOutput: 200,
             formatLog: value => JSON.stringify(value),
             redactLogText: text => text,
+            prompt: {
+                buildPreLookupNote: (header, data) => ({ header, ...data })
+            },
             webSearcher: {
                 available: true,
                 imageAvailable: true,
@@ -37,10 +40,19 @@ vi.mock("../../../src/LevertClient.js", () => ({
 
 import AITool from "../../../src/ai/tools/AITool.js";
 import AIToolRegistry from "../../../src/ai/AIToolRegistry.js";
+import OverclockTool from "../../../src/ai/tools/misc/OverclockTool.js";
+import FindUsersTool from "../../../src/ai/tools/discord/FindUsersTool.js";
+import SearchMessagesTool from "../../../src/ai/tools/discord/SearchMessagesTool.js";
+import SearchGameDocsTool from "../../../src/ai/tools/sources/docs/SearchGameDocsTool.js";
+import ReadQuestTool from "../../../src/ai/tools/sources/questbook/ReadQuestTool.js";
+import SearchQuestsTool from "../../../src/ai/tools/sources/questbook/SearchQuestsTool.js";
+import SearchRecipesTool from "../../../src/ai/tools/sources/recipes/SearchRecipesTool.js";
+import SearchTagsTool from "../../../src/ai/tools/tag/SearchTagsTool.js";
 import WebSearchBase from "../../../src/ai/tools/web/search/WebSearchBase.js";
 import SearchImagesTool from "../../../src/ai/tools/web/search/SearchImagesTool.js";
 import SearchWebTool from "../../../src/ai/tools/web/search/SearchWebTool.js";
 
+import AICallLedger from "../../../src/structures/ai/AICallLedger.js";
 import AIEfforts from "../../../src/structures/ai/AIEfforts.js";
 import AIPhases from "../../../src/structures/ai/AIPhases.js";
 
@@ -212,6 +224,63 @@ describe("AITool", () => {
         expect(huge.found).toBe(true);
         expect(huge.partial.length).toBeLessThanOrEqual(200);
     });
+
+    test("evaluates findings according to each owning tool's result shape", async () => {
+        expect(AITool.hasBaseFindings({ table: "..." })).toBe(true);
+        expect(AITool.hasBaseFindings({ error: "boom" })).toBe(false);
+        expect(AITool.hasBaseFindings({ found: false })).toBe(false);
+        expect(AITool.hasBaseFindings(null)).toBe(false);
+
+        expect(new OverclockTool().hasFindings({ table: "..." })).toBe(true);
+        expect(new SearchWebTool().hasFindings({ query: "x", results: [{ title: "X" }] })).toBe(true);
+        expect(new SearchWebTool().hasFindings({ query: "x", results: [] })).toBe(false);
+        expect(new SearchWebTool().hasFindings({ truncated: true, found: true, partial: "{}" })).toBe(true);
+        expect(new SearchWebTool().hasFindings({ truncated: true, found: false, partial: "{}" })).toBe(false);
+
+        expect(
+            new SearchImagesTool().hasFindings({
+                query: "pure",
+                results: [],
+                images: ["https://cdn.example.com/a.webp"]
+            })
+        ).toBe(true);
+        expect(new SearchImagesTool().hasFindings({ query: "empty", results: [], images: [] })).toBe(false);
+
+        expect(new SearchGameDocsTool().hasFindings({ query: "ebf", sections: [] })).toBe(false);
+        expect(new SearchGameDocsTool().hasFindings({ query: "ebf", sections: [{ title: "EBF" }] })).toBe(true);
+
+        expect(new SearchQuestsTool().hasFindings({ query: "steel", quests: [] })).toBe(false);
+        expect(new SearchRecipesTool().hasFindings({ recipes: [], uses: [] })).toBe(false);
+        expect(new SearchRecipesTool().hasFindings({ recipes: [{ role: "make" }], uses: [] })).toBe(true);
+        expect(new SearchRecipesTool().hasFindings({ query: "x", found: false, suggestions: ["y"] })).toBe(false);
+        expect(new SearchTagsTool().hasFindings({ query: "x", tags: [] })).toBe(false);
+        expect(new FindUsersTool().hasFindings({ matches: [], note: "No users matched." })).toBe(false);
+        expect(new SearchMessagesTool().hasFindings({ totalResults: 0, count: 0, messages: [] })).toBe(false);
+
+        const readQuest = new ReadQuestTool();
+        expect(readQuest.hasFindings({ quests: [{ id: "1", error: "No quest with this ID." }] })).toBe(false);
+        expect(
+            readQuest.hasFindings({
+                quests: [
+                    { id: "1", error: "missing" },
+                    { id: "2", title: "Valid" }
+                ]
+            })
+        ).toBe(true);
+        expect(readQuest.hasFindings({ truncated: true, found: true, partial: "{}" })).toBe(true);
+
+        const searchRecipes = new SearchRecipesTool();
+        const session = createSession({
+            modpack: { sources: new Map([[SearchRecipesTool.sourceType, {}]]) },
+            getPendingTools: () => [],
+            runToolCalls: vi
+                .fn()
+                .mockResolvedValue([{ repeated: true, result: { recipes: [{ role: "make" }] } }, { recipes: [] }])
+        });
+        const lookup = await searchRecipes.preLookup([{ query: "steel" }, { query: "missing" }], session);
+        expect(lookup.note.missing).toEqual(["missing"]);
+        expect(AICallLedger.unwrap({ repeated: true, result: { recipes: [] } })).toEqual({ recipes: [] });
+    });
 });
 
 describe("AIToolRegistry", () => {
@@ -220,6 +289,12 @@ describe("AIToolRegistry", () => {
         expect(registry.getRegisteredNames()).toContain("search_images");
 
         await registry.load(mockClient.aiManager);
+
+        expect(registry.hasFindings("search_web", { results: [] })).toBe(false);
+        expect(registry.hasFindings("search_images", { results: [], images: ["https://cdn.example.com/a.webp"] })).toBe(
+            true
+        );
+        expect(registry.hasFindings("does_not_exist", { error: 'Unknown tool "does_not_exist".' })).toBe(false);
 
         const session = createSession({
             effort: AIEfforts.research,

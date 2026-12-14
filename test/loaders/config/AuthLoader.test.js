@@ -195,5 +195,12 @@ describe("AuthLoader", () => {
         expect(loader.validate({ token: "t", owner: "o" })).toBe(LoadStatus.successful);
         expect(loader.validate({ token: "", owner: "o" })).toBe(LoadStatus.failed);
         expect(loader.validate({ token: "t", owner: "" })).toBe(LoadStatus.failed);
+
+        expect(AuthLoader.formatMissingKey('"tavily" web search backend', "tavilyKey")).toBe(
+            'Cannot initialize "tavily" web search backend without an API key. Set "tavilyKey" in auth.json (or LEVERET_TAVILY_KEY in auth.env).'
+        );
+        expect(AuthLoader.formatMissingKey('"custom" provider', "customKey")).toBe(
+            'Cannot initialize "custom" provider without an API key. Set "customKey" in auth.json.'
+        );
     });
 });

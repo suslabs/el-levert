@@ -1,10 +1,15 @@
 import Util from "../../util/Util.js";
+import TypeTester from "../../util/TypeTester.js";
 import AIUtil from "../../util/ai/AIUtil.js";
 
 class AICallLedger {
     static repeatNote = "You already made this exact call; this is its result. Use it instead of calling again.";
     static budgetNote =
         "You've used this tool as many times as allowed for one answer. Answer with what you have, or say what you couldn't find.";
+
+    static unwrap(res) {
+        return TypeTester.isObject(res) && res.repeated === true ? res.result : res;
+    }
 
     constructor(tools) {
         this.tools = tools;
@@ -42,7 +47,7 @@ class AICallLedger {
         this.results.set(key, pending);
 
         const res = await pending;
-        this.found ||= AIUtil.hasFindings(res);
+        this.found ||= this.tools.hasFindings(call.name, res);
 
         return res;
     }

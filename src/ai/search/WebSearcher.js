@@ -2,6 +2,7 @@ import BrowserSearch from "./BrowserSearch.js";
 import DuckDuckGoSearch from "./DuckDuckGoSearch.js";
 import KeenableSearch from "./KeenableSearch.js";
 import TavilySearch from "./TavilySearch.js";
+import AuthLoader from "../../loaders/config/AuthLoader.js";
 
 import { getLogger } from "../../LevertClient.js";
 
@@ -11,7 +12,6 @@ import LoggerUtil from "../../util/LoggerUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import QuotaLimiter from "../../util/misc/QuotaLimiter.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
-import AIUtil from "../../util/ai/AIUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
@@ -95,7 +95,9 @@ class WebSearcher {
             const backendKeys = keys[Backend.$name] ?? [];
 
             if (Util.empty(backendKeys)) {
-                getLogger().error(AIUtil.formatMissingKey(`"${Backend.$name}" web search backend`, Backend.keyName));
+                getLogger().error(
+                    AuthLoader.formatMissingKey(`"${Backend.$name}" web search backend`, Backend.keyName)
+                );
                 continue;
             }
 

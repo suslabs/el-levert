@@ -3,8 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import TavilySearch from "../../../src/ai/search/TavilySearch.js";
 import WebSearcher from "../../../src/ai/search/WebSearcher.js";
 
-import AIUtil from "../../../src/util/ai/AIUtil.js";
-
 import AIError from "../../../src/errors/AIError.js";
 
 const mockLogger = { warn: vi.fn(), error: vi.fn() };
@@ -295,7 +293,6 @@ describe("WebSearcher", () => {
             results: [],
             images: ["https://cdn.example.com/only-image.webp"]
         });
-        expect(AIUtil.hasFindings(imageOnly)).toBe(true);
 
         searcher.backends = [];
         expect(searcher.imageAvailable).toBe(false);

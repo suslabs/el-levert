@@ -1,10 +1,7 @@
-import DefaultAuthConfig from "../../config/DefaultAuthConfig.js";
-
 import { fmt, list } from "../../structures/text/format.js";
 
 import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
-import TypeTester from "../TypeTester.js";
 import ArrayUtil from "../ArrayUtil.js";
 
 const AIUtil = Object.freeze({
@@ -29,19 +26,6 @@ const AIUtil = Object.freeze({
         }
 
         return { functionResponse };
-    },
-
-    _resultLists: ["results", "images", "sections", "recipes", "uses", "quests", "messages", "tags", "matches"],
-
-    hasFindings: res => {
-        if (!TypeTester.isObject(res) || typeof res.error !== "undefined" || res.found === false) {
-            return false;
-        } else if (res.repeated === true) {
-            return AIUtil.hasFindings(res.result);
-        }
-
-        const lists = AIUtil._resultLists.filter(key => Array.isArray(res[key]));
-        return Util.empty(lists) || lists.some(key => !Util.empty(res[key]));
     },
 
     normalizeQuery: query => query.trim().replace(/\s+/g, " ").toLowerCase(),
@@ -93,13 +77,6 @@ const AIUtil = Object.freeze({
         }
 
         return fmt`${header}\n${list(items, { ordered: true })}`.render(true, limit);
-    },
-
-    formatMissingKey: (component, keyName) => {
-        const envKey = DefaultAuthConfig.envKeys[keyName],
-            envHint = Util.nonemptyString(envKey) ? ` (or ${envKey} in auth.env)` : "";
-
-        return `Cannot initialize ${component} without an API key. Set "${keyName}" in auth.json${envHint}.`;
     },
 
     joinSections: (...sections) => {

@@ -15,6 +15,8 @@ class SearchImagesTool extends WebSearchBase {
     static searchLabel = "web image search";
     static statusVerb = "Searching for images of";
 
+    static resultFields = ["results", "images"];
+
     hasBackend(webSearcher) {
         return webSearcher.imageAvailable;
     }

@@ -1,6 +1,8 @@
 import RecipeTool from "./RecipeTool.js";
 import RecipeWorkerClient from "../../../../sources/RecipeWorkerClient.js";
 
+import AICallLedger from "../../../../structures/ai/AICallLedger.js";
+
 import { OverclockingValues } from "../../../../structures/OverclockingValues.js";
 import PackModes from "../../../../structures/PackModes.js";
 import AIPhases from "../../../../structures/ai/AIPhases.js";
@@ -56,6 +58,8 @@ class SearchRecipesTool extends RecipeTool {
 
     static maxCalls = 4;
 
+    static resultFields = ["recipes", "uses"];
+
     static maxResults = 15;
     static maxTriageQueries = 4;
     static maxTriageQueryLength = 100;
@@ -108,7 +112,9 @@ class SearchRecipesTool extends RecipeTool {
         }
 
         const results = await session.runToolCalls(queries.map(args => ({ name: this.name, args }))),
-            missing = queries.filter((_, i) => !AIUtil.hasFindings(results[i])).map(({ query }) => query);
+            missing = queries
+                .filter((_, i) => !this.hasFindings(AICallLedger.unwrap(results[i])))
+                .map(({ query }) => query);
 
         if (
             missing.length === queries.length &&

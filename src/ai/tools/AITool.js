@@ -27,6 +27,11 @@ class AITool {
     static maxCalls = Infinity;
 
     static quick = false;
+    static resultFields = null;
+
+    static hasBaseFindings(res) {
+        return TypeTester.isObject(res) && typeof res.error === "undefined" && res.found !== false;
+    }
 
     constructor() {
         const info = this.constructor.info;
@@ -101,7 +106,18 @@ class AITool {
         };
     }
 
-    static _limitOutput(out) {
+    hasFindings(res) {
+        if (!AITool.hasBaseFindings(res)) {
+            return false;
+        } else if (res.truncated === true && typeof res.found === "boolean") {
+            return res.found;
+        }
+
+        const fields = this.constructor.resultFields;
+        return Util.empty(fields) || fields.some(key => Array.isArray(res[key]) && !Util.empty(res[key]));
+    }
+
+    _limitOutput(out) {
         const text = JSON.stringify(out ?? null),
             maxOutput = getClient().aiManager.maxToolOutput;
 
@@ -111,7 +127,7 @@ class AITool {
 
         return {
             truncated: true,
-            found: AIUtil.hasFindings(out),
+            found: this.hasFindings(out),
             partial: text.slice(0, maxOutput)
         };
     }
@@ -166,7 +182,7 @@ class AITool {
             getLogger().debug(`AI tool "${this.name}" returned:${aiManager.formatLog(out)}`);
         }
 
-        return AITool._limitOutput(out);
+        return this._limitOutput(out);
     }
 }
 

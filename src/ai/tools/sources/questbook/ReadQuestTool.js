@@ -26,6 +26,16 @@ class ReadQuestTool extends QuestTool {
     static maxQuests = 5;
     static textLength = 2500;
 
+    static resultFields = ["quests"];
+
+    hasFindings(res) {
+        if (!super.hasFindings(res)) {
+            return false;
+        }
+
+        return !Array.isArray(res.quests) || res.quests.some(quest => typeof quest?.error === "undefined");
+    }
+
     getStatus() {
         return "Reading quests";
     }

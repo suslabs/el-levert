@@ -4,7 +4,7 @@ import AICallLedger from "../../../src/structures/ai/AICallLedger.js";
 
 describe("AICallLedger", () => {
     test("reuses search results across whitespace, case, and argument order", async () => {
-        const ledger = new AICallLedger({ getMaxCalls: () => Infinity });
+        const ledger = new AICallLedger({ getMaxCalls: () => Infinity, hasFindings: () => true });
         const result = { results: [{ title: "Steel Age" }] };
         const execute = vi.fn().mockResolvedValue(result);
 
@@ -15,11 +15,30 @@ describe("AICallLedger", () => {
         );
 
         expect(repeated).toMatchObject({ repeated: true, result });
+        expect(AICallLedger.unwrap(repeated)).toBe(result);
+        expect(AICallLedger.unwrap(result)).toBe(result);
         expect(execute).toHaveBeenCalledOnce();
     });
 
+    test("tracks found and foundNothing via tool registry findings checks", async () => {
+        const ledger = new AICallLedger({
+            getMaxCalls: () => Infinity,
+            hasFindings: (name, res) => (name === "search_web" ? res.results.length > 0 : false)
+        });
+
+        expect(ledger.foundNothing).toBe(false);
+
+        await ledger.run({ name: "search_web", args: { query: "empty" } }, () => Promise.resolve({ results: [] }));
+        expect(ledger.found).toBe(false);
+        expect(ledger.foundNothing).toBe(true);
+
+        await ledger.run({ name: "search_web", args: { query: "hit" } }, () => Promise.resolve({ results: [1] }));
+        expect(ledger.found).toBe(true);
+        expect(ledger.foundNothing).toBe(false);
+    });
+
     test("runs distinct calls for case-sensitive scripts, paths, and attachment contents", async () => {
-        const ledger = new AICallLedger({ getMaxCalls: () => Infinity });
+        const ledger = new AICallLedger({ getMaxCalls: () => Infinity, hasFindings: () => true });
         const execute = vi.fn().mockResolvedValue({ ok: true });
 
         const pairs = [

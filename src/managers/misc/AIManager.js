@@ -9,6 +9,7 @@ import AITriage from "../../ai/AITriage.js";
 import WebSearcher from "../../ai/search/WebSearcher.js";
 import PageReader from "../../ai/search/PageReader.js";
 import { loadStealthBrowser } from "../../ai/browser/index.js";
+import AuthLoader from "../../loaders/config/AuthLoader.js";
 import PromptLoader from "../../loaders/ai/PromptLoader.js";
 
 import { getConfig, getLogger } from "../../LevertClient.js";
@@ -20,7 +21,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 import TimedStore from "../../util/misc/TimedStore.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
-import AIUtil from "../../util/ai/AIUtil.js";
 
 import AIError from "../../errors/AIError.js";
 
@@ -208,7 +208,7 @@ class AIManager extends Manager {
                 configuredProviders.has(name) ||
                 (Util.empty(configuredProviders) && name === AIManager.defaultProvider)
             ) {
-                getLogger().error(AIUtil.formatMissingKey(`"${name}" AI provider`, `${name}Key`));
+                getLogger().error(AuthLoader.formatMissingKey(`"${name}" AI provider`, `${name}Key`));
             }
         }
 

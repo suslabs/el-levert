@@ -34,6 +34,13 @@ function createAuthData(jsonData, envData) {
 class AuthLoader extends Loader {
     static envKeys = DefaultAuthConfig.envKeys;
 
+    static formatMissingKey(component, keyName) {
+        const envKey = AuthLoader.envKeys[keyName],
+            envHint = Util.nonemptyString(envKey) ? ` (or ${envKey} in ${configPaths.authEnv})` : "";
+
+        return `Cannot initialize ${component} without an API key. Set "${keyName}" in ${configPaths.auth}${envHint}.`;
+    }
+
     constructor(logger, options) {
         options = ObjectUtil.guaranteeObject(options);
 

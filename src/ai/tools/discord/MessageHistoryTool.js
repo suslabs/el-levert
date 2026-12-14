@@ -11,6 +11,8 @@ import DiscordUtil from "../../../util/DiscordUtil.js";
 import AIError from "../../../errors/AIError.js";
 
 class MessageHistoryTool extends AITool {
+    static resultFields = ["messages"];
+
     static pageSize = 100;
     static maxContentLength = 500;
 

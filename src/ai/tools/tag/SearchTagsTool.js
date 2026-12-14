@@ -25,6 +25,8 @@ class SearchTagsTool extends TagTool {
 
     static maxCalls = 4;
 
+    static resultFields = ["tags"];
+
     static defaultLimit = 5;
     static maxLimit = 8;
 

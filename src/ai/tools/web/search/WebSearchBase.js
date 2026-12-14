@@ -5,6 +5,8 @@ import { getClient, getLogger } from "../../../../LevertClient.js";
 import ToolParams from "../../../../util/ai/ToolParams.js";
 
 class WebSearchBase extends WebTool {
+    static resultFields = ["results"];
+
     static maxCalls = 4;
 
     static defaultLimit = 5;

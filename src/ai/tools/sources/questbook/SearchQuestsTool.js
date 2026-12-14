@@ -24,6 +24,8 @@ class SearchQuestsTool extends QuestTool {
 
     static maxCalls = 4;
 
+    static resultFields = ["quests"];
+
     static defaultLimit = 5;
     static maxLimit = 10;
 

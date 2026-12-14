@@ -30,6 +30,8 @@ class SearchWikiTool extends SourceTool {
 
     static sourceType = KnowledgeSourceTypes.wiki;
 
+    static resultFields = ["results"];
+
     static maxCalls = 3;
 
     static defaultLimit = 5;

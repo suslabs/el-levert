@@ -1,3 +1,4 @@
+import AITool from "./tools/AITool.js";
 import * as Tools from "./tools/tools.js";
 
 import AIPhases from "../structures/ai/AIPhases.js";
@@ -56,6 +57,11 @@ class AIToolRegistry {
 
     getMaxCalls(name) {
         return this.tools.get(name)?.constructor.maxCalls ?? Infinity;
+    }
+
+    hasFindings(name, res) {
+        const tool = this.tools.get(name);
+        return typeof tool !== "undefined" ? tool.hasFindings(res) : AITool.hasBaseFindings(res);
     }
 
     createStep(name, args, session) {
