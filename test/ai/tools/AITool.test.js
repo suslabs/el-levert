@@ -1,0 +1,284 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+const { mockClient, mockConfig, mockLogger } = vi.hoisted(() => ({
+    mockClient: {
+        knowledgeManager: {
+            sources: {
+                get: () => null
+            }
+        },
+        aiManager: {
+            maxToolOutput: 200,
+            formatLog: value => JSON.stringify(value),
+            redactLogText: text => text,
+            webSearcher: {
+                available: true,
+                imageAvailable: true,
+                search: vi.fn(),
+                searchImages: vi.fn()
+            }
+        }
+    },
+    mockConfig: {
+        enableEval: false
+    },
+    mockLogger: {
+        debug: vi.fn(),
+        error: vi.fn(),
+        isDebugEnabled: vi.fn(() => false)
+    }
+}));
+
+vi.mock("../../../src/LevertClient.js", () => ({
+    getClient: () => mockClient,
+    getConfig: () => mockConfig,
+    getLogger: () => mockLogger
+}));
+
+import AITool from "../../../src/ai/tools/AITool.js";
+import AIToolRegistry from "../../../src/ai/AIToolRegistry.js";
+import WebSearchBase from "../../../src/ai/tools/web/search/WebSearchBase.js";
+import SearchImagesTool from "../../../src/ai/tools/web/search/SearchImagesTool.js";
+import SearchWebTool from "../../../src/ai/tools/web/search/SearchWebTool.js";
+
+import AIEfforts from "../../../src/structures/ai/AIEfforts.js";
+import AIPhases from "../../../src/structures/ai/AIPhases.js";
+
+import ToolParams from "../../../src/util/ai/ToolParams.js";
+import Util from "../../../src/util/Util.js";
+
+import AIError from "../../../src/errors/AIError.js";
+
+function createToolClass(overrides = {}) {
+    return class SampleTool extends AITool {
+        static info = {
+            name: "sample_tool",
+            emoji: "🧪",
+            phase: AIPhases.thinking,
+            description: "Sample tool.",
+            ...overrides.info
+        };
+
+        static defaultLimit = 5;
+        static maxLimit = 8;
+
+        getStatus() {
+            return "Running sample";
+        }
+
+        execute(args) {
+            return args;
+        }
+    };
+}
+
+function createSession(overrides = {}) {
+    return {
+        effort: AIEfforts.research,
+        request: { hasMessage: false, guild: null },
+        modpack: null,
+        toolPolicy: { allows: () => true },
+        toolTimeout: () => 5000,
+        runToolCalls: vi.fn().mockResolvedValue([{ results: [] }]),
+        ...overrides
+    };
+}
+
+beforeEach(() => {
+    mockClient.aiManager.maxToolOutput = 200;
+    mockClient.aiManager.webSearcher = {
+        available: true,
+        imageAvailable: true,
+        search: vi.fn().mockResolvedValue({ query: "q", results: [] }),
+        searchImages: vi.fn().mockResolvedValue({ query: "q", results: [], images: ["https://example.com/a.png"] })
+    };
+    mockLogger.debug.mockReset();
+    mockLogger.error.mockReset();
+    mockLogger.isDebugEnabled.mockReturnValue(false);
+});
+
+describe("AITool", () => {
+    test("validates required metadata and methods on construction", () => {
+        expect(() => new AITool()).toThrow("Tool must have info");
+
+        class MissingName extends createToolClass() {
+            static info = { name: "", emoji: "🧪", phase: AIPhases.thinking, description: "Desc" };
+        }
+        expect(() => new MissingName()).toThrow("Tool must have a name");
+
+        class MissingDesc extends createToolClass() {
+            static info = { name: "ok", emoji: "🧪", phase: AIPhases.thinking, description: "" };
+        }
+        expect(() => new MissingDesc()).toThrow("Tool must have a description");
+
+        class MissingEmoji extends createToolClass() {
+            static info = { name: "ok", emoji: "", phase: AIPhases.thinking, description: "Desc" };
+        }
+        expect(() => new MissingEmoji()).toThrow("Tool must have an emoji");
+
+        class InvalidPhase extends createToolClass() {
+            static info = { name: "ok", emoji: "🧪", phase: "bogus", description: "Desc" };
+        }
+        expect(() => new InvalidPhase()).toThrow("Tool must have a valid phase");
+
+        class MissingExecute extends AITool {
+            static info = { name: "ok", emoji: "🧪", phase: AIPhases.thinking, description: "Desc" };
+            getStatus() {
+                return "ok";
+            }
+        }
+        expect(() => new MissingExecute()).toThrow("execute function");
+
+        class MissingStatus extends AITool {
+            static info = { name: "ok", emoji: "🧪", phase: AIPhases.thinking, description: "Desc" };
+            execute() {
+                return {};
+            }
+        }
+        expect(() => new MissingStatus()).toThrow("getStatus function");
+    });
+
+    test("formats declarations, validates arguments, and normalizes limits", () => {
+        const ToolNoParams = createToolClass();
+        const noParams = new ToolNoParams();
+        expect(noParams.declaration).toEqual({ name: "sample_tool", description: "Sample tool." });
+
+        const ToolWithParams = createToolClass({
+            info: { parameters: ToolParams.object({ query: ToolParams.string("Query") }, ["query"]) }
+        });
+        const withParams = new ToolWithParams();
+        expect(withParams.declaration).toHaveProperty("parameters");
+
+        expect(withParams.requireString({ query: "  blast furnace  " }, "query")).toBe("blast furnace");
+        expect(() => withParams.requireString({ query: "   " }, "query")).toThrow("query is required");
+
+        expect(withParams.getLimit({})).toBe(5);
+        expect(withParams.getLimit({ limit: null })).toBe(5);
+        expect(withParams.getLimit({ limit: "bad" })).toBe(5);
+        expect(withParams.getLimit({ limit: 2.9 })).toBe(2);
+        expect(withParams.getLimit({ limit: 0 })).toBe(1);
+        expect(withParams.getLimit({ limit: 99 })).toBe(8);
+
+        const longText = "line1\nline2 " + "x".repeat(AITool.maxStatusArgLength);
+        const formatted = withParams.formatArg(longText);
+        expect(formatted).not.toContain("\n");
+        expect(formatted.endsWith("...")).toBe(true);
+        expect(formatted.length).toBe(AITool.maxStatusArgLength + 3);
+    });
+
+    test("handles load, availability gating, error isolation, and output truncation", async () => {
+        class GatedTool extends createToolClass() {
+            static quick = false;
+            load(flag) {
+                if (flag === false) {
+                    return false;
+                }
+            }
+            isAvailable(session) {
+                return session.allowChild !== false;
+            }
+            execute(args) {
+                if (args.failExpected) {
+                    throw new AIError("Expected failure");
+                } else if (args.failUnexpected) {
+                    throw new TypeError("Bug in tool");
+                }
+                return args.out;
+            }
+        }
+
+        const tool = new GatedTool();
+        const research = createSession();
+        const quick = createSession({ effort: AIEfforts.quick });
+
+        expect(tool.isAvailable(research)).toBe(true);
+        expect(tool.isAvailable(quick)).toBe(false);
+        expect(tool.isAvailable(createSession({ allowChild: false }))).toBe(false);
+
+        expect(await tool.load(false)).toBe(false);
+        expect(tool.enabled).toBe(false);
+        expect(tool.isAvailable(research)).toBe(false);
+        expect(await tool.load(true)).toBe(false);
+
+        const fresh = new GatedTool();
+        await expect(fresh.execute({ failExpected: true }, research)).resolves.toEqual({ error: "Expected failure" });
+        expect(mockLogger.error).not.toHaveBeenCalled();
+
+        await expect(fresh.execute({ failUnexpected: true }, research)).resolves.toEqual({ error: "Bug in tool" });
+        expect(mockLogger.error).toHaveBeenCalledOnce();
+
+        const huge = await fresh.execute({ out: { results: ["x".repeat(300)] } }, research);
+        expect(huge.truncated).toBe(true);
+        expect(huge.found).toBe(true);
+        expect(huge.partial.length).toBeLessThanOrEqual(200);
+    });
+});
+
+describe("AIToolRegistry", () => {
+    test("filters declarations, sorts pre-lookup tools, and handles unknown execution cleanly", async () => {
+        const registry = new AIToolRegistry();
+        expect(registry.getRegisteredNames()).toContain("search_images");
+
+        await registry.load(mockClient.aiManager);
+
+        const session = createSession({
+            effort: AIEfforts.research,
+            modpack: null,
+            toolPolicy: { allows: name => name !== "search_images" }
+        });
+
+        expect(registry.get("search_images", session)).toBeNull();
+        expect(registry.getNames(session)).not.toContain("search_images");
+
+        const preLookups = registry.getPreLookupTools(session).map(tool => tool.name);
+        expect(preLookups).toContain("search_web");
+        expect(preLookups).not.toContain("search_images");
+
+        expect(registry.createStep("does_not_exist", {}, session)).toMatchObject({
+            phase: AIPhases.thinking,
+            emoji: AIToolRegistry.unknownToolEmoji
+        });
+        await expect(registry.execute("does_not_exist", {}, session)).resolves.toEqual({
+            error: 'Unknown tool "does_not_exist".'
+        });
+        await expect(registry.execute("search_images", { query: "cat" }, session)).resolves.toEqual({
+            error: 'Unknown tool "search_images".'
+        });
+    });
+});
+
+describe("WebSearchBase hierarchy", () => {
+    test("shares parameter validation, status formatting, and delegates to search vs searchImages", async () => {
+        const searchWeb = new SearchWebTool();
+        const searchImages = new SearchImagesTool();
+        const session = createSession();
+
+        expect(searchWeb instanceof WebSearchBase).toBe(true);
+        expect(searchImages instanceof WebSearchBase).toBe(true);
+
+        expect(searchWeb.getStatus({ query: "node\njs" })).toBe('Searching the web for "node js"');
+        expect(searchImages.getStatus({ query: "ebf" })).toBe('Searching for images of "ebf"');
+
+        await expect(searchWeb.execute({ query: "  " }, session)).resolves.toEqual({ error: "query is required" });
+        await expect(searchImages.execute({ query: "" }, session)).resolves.toEqual({ error: "query is required" });
+
+        const webOut = await searchWeb.execute({ query: "gregtech", limit: 99 }, session);
+        expect(mockClient.aiManager.webSearcher.search).toHaveBeenCalledWith("gregtech", WebSearchBase.maxLimit, 5000);
+        expect(Util.empty(webOut.images)).toBe(true);
+
+        const imgOut = await searchImages.execute({ query: "gregtech", limit: 0 }, session);
+        expect(mockClient.aiManager.webSearcher.searchImages).toHaveBeenCalledWith("gregtech", 1, 5000);
+        expect(imgOut.images).toEqual(["https://example.com/a.png"]);
+
+        const lookup = await searchWeb.preLookup("Ada Lovelace", session);
+        expect(session.runToolCalls).toHaveBeenCalledWith([{ name: "search_web", args: { query: "Ada Lovelace" } }]);
+        expect(lookup).toEqual({ web: { results: [] } });
+        expect(typeof searchImages.preLookup).toBe("undefined");
+
+        mockClient.aiManager.webSearcher.imageAvailable = false;
+        expect(await searchImages.load(mockClient.aiManager)).toBe(false);
+        expect(searchImages.enabled).toBe(false);
+        expect(searchImages.isAvailable(session)).toBe(false);
+        expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining("web image search backend"));
+    });
+});

@@ -8,6 +8,7 @@ import AIError from "../../errors/AIError.js";
 
 class SearchBackend {
     static keyName = null;
+    static supportsImages = false;
 
     static maxSnippetLength = 300;
 
@@ -56,14 +57,19 @@ class SearchBackend {
 
     filterResults(results, limit) {
         return ArrayUtil.guaranteeArray(results)
-            .filter(result => typeof result?.url === "string" && HTTPUtil.getHost(result.url) !== null)
+            .filter(result => typeof result?.url === "string")
+            .map(result => ({ ...result, url: result.url.trim() }))
+            .filter(result => HTTPUtil.getHost(result.url) !== null)
             .slice(0, limit);
     }
 
     filterImages(images) {
         const urls = ArrayUtil.guaranteeArray(images)
-            .map(entry => (typeof entry === "string" ? entry : entry?.url))
-            .filter(url => typeof url === "string" && HTTPUtil.getHost(url) !== null);
+            .map(entry => {
+                const url = typeof entry === "string" ? entry : entry?.url;
+                return typeof url === "string" ? url.trim() : null;
+            })
+            .filter(url => url !== null && HTTPUtil.getHost(url) !== null);
 
         return ArrayUtil.unique(urls);
     }

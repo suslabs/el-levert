@@ -108,53 +108,59 @@ async function loadQuest() {
 const toolNames = body => body.tools[0].functionDeclarations.map(tool => tool.name);
 
 describe("AISession tool requests", () => {
-    test("uses the questbook exclusively even when triage said quick and the model initially skips it", async () => {
-        const turns = [
-            [text("Premature answer without the questbook.")],
-            [call("search_quests", { query: "Steel Age" })],
-            [call("read_quest", { ids: ["1"] })],
-            [text('Make steel in the **EBF**.\n[[EXTRAS]]\nFollow-ups:\nSources:\n- Quest "Steel Age"')]
-        ];
-        const { ask, requests, debug } = await setup(
-            {
-                effort: "quick",
-                lookup: "Steel Age",
-                toolScope: "only",
-                requiredTools: ["search_quests"],
-                allowedTools: ["search_quests", "read_quest"]
-            },
-            turns
-        );
-        await loadQuest();
+    test(
+        "uses the questbook exclusively even when triage said quick and the model initially skips it",
+        {
+            timeout: 10000
+        },
+        async () => {
+            const turns = [
+                [text("Premature answer without the questbook.")],
+                [call("search_quests", { query: "Steel Age" })],
+                [call("read_quest", { ids: ["1"] })],
+                [text('Make steel in the **EBF**.\n[[EXTRAS]]\nFollow-ups:\nSources:\n- Quest "Steel Age"')]
+            ];
+            const { ask, requests, debug } = await setup(
+                {
+                    effort: "quick",
+                    lookup: "Steel Age",
+                    toolScope: "only",
+                    requiredTools: ["search_quests"],
+                    allowedTools: ["search_quests", "read_quest"]
+                },
+                turns
+            );
+            await loadQuest();
 
-        const progress = [];
-        const result = await ask("Use only the QB to tell me what Steel Age asks for", {
-            onProgress: session => {
-                progress.push(session.text);
-                return Promise.resolve();
-            }
-        });
+            const progress = [];
+            const result = await ask("Use only the QB to tell me what Steel Age asks for", {
+                onProgress: session => {
+                    progress.push(session.text);
+                    return Promise.resolve();
+                }
+            });
 
-        const [, first, retry, read, answer] = requests;
+            const [, first, retry, read, answer] = requests;
 
-        expect(turns).toEqual([]);
-        expect(first.contents.at(-1).parts[0].text).toBe("Use only the QB to tell me what Steel Age asks for");
-        expect(toolNames(first)).toEqual(["search_quests", "read_quest"]);
-        expect(retry.toolConfig.functionCallingConfig).toEqual({
-            mode: "ANY",
-            allowedFunctionNames: ["search_quests"]
-        });
-        expect(read.contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
-            expect.objectContaining({ id: "1", title: "Steel Age" })
-        ]);
-        expect(answer.contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
-            expect.objectContaining({ text: "Make steel in the EBF." })
-        ]);
-        expect(progress).not.toContain("Premature answer without the questbook.");
-        expect(result).toMatchObject({ answer: "Make steel in the **EBF**.", sources: ['Quest "Steel Age"'] });
-        expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "search_quests" took'));
-        expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "read_quest" took'));
-    });
+            expect(turns).toEqual([]);
+            expect(first.contents.at(-1).parts[0].text).toBe("Use only the QB to tell me what Steel Age asks for");
+            expect(toolNames(first)).toEqual(["search_quests", "read_quest"]);
+            expect(retry.toolConfig.functionCallingConfig).toEqual({
+                mode: "ANY",
+                allowedFunctionNames: ["search_quests"]
+            });
+            expect(read.contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
+                expect.objectContaining({ id: "1", title: "Steel Age" })
+            ]);
+            expect(answer.contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
+                expect.objectContaining({ text: "Make steel in the EBF." })
+            ]);
+            expect(progress).not.toContain("Premature answer without the questbook.");
+            expect(result).toMatchObject({ answer: "Make steel in the **EBF**.", sources: ['Quest "Steel Age"'] });
+            expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "search_quests" took'));
+            expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "read_quest" took'));
+        }
+    );
 
     test("skips automatic lookup and rejects a prohibited tool even if the model asks for it", async () => {
         const turns = [

@@ -2726,7 +2726,7 @@ describe("a command", () => {
         });
 
         script.push(
-            calls([call("search_web", { query: "reactor diagram" })]),
+            calls([call("search_images", { query: "reactor diagram" })]),
             calls([
                 call("show_image", { url: `${server.url}/diagram_head_blocked.jpg` }),
                 call("attach_image", { url: `${server.url}/diagram_ok.png`, embed: true })
@@ -2750,6 +2750,52 @@ describe("a command", () => {
             "attachment://diagram_ok.png"
         ]);
         expect(payload.embeds[0].url).toBeUndefined();
+    });
+
+    test("hides search_images when Tavily is unavailable and strips images from search_web results", async () => {
+        const script = [];
+
+        const bodies = await setup(script, {
+            auth: { geminiKey: "test-key", keenableKey: "keen-key" },
+            routes: {
+                "GET /guide.html": () => ({
+                    headers: { "content-type": "text/html" },
+                    body: `<title>Reactor Guide</title><main><img src="/diagram_ok.png"><p>${"cool ".repeat(60)}</p></main>`
+                })
+            }
+        });
+
+        const originalRequest = runtime.client.aiManager.http.request.bind(runtime.client.aiManager.http);
+
+        vi.spyOn(runtime.client.aiManager.http, "request").mockImplementation(async config => {
+            if (config.url === "https://api.keenable.ai/v1/search") {
+                return {
+                    status: 200,
+                    headers: {},
+                    data: {
+                        results: [{ title: "Reactor Guide", url: `${server.url}/guide.html`, snippet: "Guide" }]
+                    }
+                };
+            }
+
+            return await originalRequest(config);
+        });
+
+        script.push(
+            calls([call("search_web", { query: "reactor guide" })]),
+            answer(["Read the guide."]),
+            extras([], [])
+        );
+
+        const recorder = createRecorder();
+        await getCommand(runtime, "a").handler(createAskContext("tell me about reactor guides", recorder));
+
+        expect(script).toEqual([]);
+        expect(bodies[0].body.tools[0].functionDeclarations.some(tool => tool.name === "search_images")).toBe(false);
+
+        const webRes = bodies[1].body.contents.at(-1).parts[0].functionResponse.response;
+        expect(webRes.images).toBeUndefined();
+        expect(webRes.results[0].images).toBeUndefined();
     });
 
     test("reports that AI is unavailable when AIManager failed to initialize", async () => {

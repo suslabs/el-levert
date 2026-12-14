@@ -109,6 +109,45 @@ describe("AIManager", () => {
         expect(manager.tools.get("search_web", new AISession({}))).toBeNull();
     });
 
+    test("enables search_images only when an image-capable search backend such as Tavily is configured", async () => {
+        runtime = await createCommandRuntime({
+            config: { enableAI: true },
+            auth: { geminiKey: "test-key", keenableKey: "keen-key" }
+        });
+
+        const withoutTavily = runtime.client.aiManager;
+        const { default: AISession } = await import("../../../src/ai/AISession.js");
+        const research = new AISession({});
+        research.effort = AIEfforts.research;
+
+        expect(withoutTavily.webSearcher.imageAvailable).toBe(false);
+        expect(withoutTavily.tools.tools.get("search_images").enabled).toBe(false);
+        expect(withoutTavily.tools.get("search_images", research)).toBeNull();
+        expect(withoutTavily.tools.get("search_web", research)).not.toBeNull();
+
+        await cleanupRuntime(runtime);
+
+        runtime = await createCommandRuntime({
+            config: { enableAI: true },
+            auth: { geminiKey: "test-key", tavilyKey: "tavily-key" }
+        });
+
+        const withTavily = runtime.client.aiManager;
+        const { default: NextAISession } = await import("../../../src/ai/AISession.js");
+        const nextResearch = new NextAISession({});
+        nextResearch.effort = AIEfforts.research;
+        const quick = new NextAISession({});
+        quick.effort = AIEfforts.quick;
+
+        expect(withTavily.webSearcher.imageAvailable).toBe(true);
+        expect(withTavily.tools.tools.get("search_images").enabled).toBe(true);
+        expect(withTavily.tools.get("search_images", nextResearch)).not.toBeNull();
+        expect(withTavily.tools.get("search_images", quick)).toBeNull();
+        expect(withTavily.tools.tools.get("search_images").getStatus({ query: "blast furnace" })).toBe(
+            'Searching for images of "blast furnace"'
+        );
+    });
+
     test("loads the answer and triage prompts without template placeholders", async () => {
         runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
 
@@ -266,6 +305,7 @@ describe("AIManager", () => {
             "search_gregtech_docs",
             "search_script_docs",
             "search_web",
+            "search_images",
             "fetch_web_page",
             "execute_javascript",
             "unit_convert",

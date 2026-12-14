@@ -33,6 +33,10 @@ class AITool {
 
         if (!TypeTester.isObject(info)) {
             throw new AIError("Tool must have info");
+        } else if (!Util.nonemptyString(info.name)) {
+            throw new AIError("Tool must have a name");
+        } else if (!Util.nonemptyString(info.description)) {
+            throw new AIError("Tool must have a description");
         } else if (!Util.nonemptyString(info.emoji)) {
             throw new AIError("Tool must have an emoji");
         } else if (!AIPhases.has(info.phase)) {
@@ -79,7 +83,10 @@ class AITool {
     }
 
     getLimit(args, maxLimit = this.constructor.maxLimit) {
-        return Util.clamp(args.limit ?? this.constructor.defaultLimit, 1, maxLimit);
+        const raw = args.limit == null ? this.constructor.defaultLimit : Math.trunc(Number(args.limit)),
+            limit = Number.isFinite(raw) ? raw : this.constructor.defaultLimit;
+
+        return Util.clamp(limit, 1, maxLimit);
     }
 
     formatArg(value) {
@@ -110,6 +117,10 @@ class AITool {
     }
 
     async _load(...args) {
+        if (!this.enabled) {
+            return false;
+        }
+
         if (typeof this._childLoad === "function" && (await this._childLoad(...args)) === false) {
             this.enabled = false;
         }

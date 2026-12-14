@@ -31,7 +31,7 @@ const AIUtil = Object.freeze({
         return { functionResponse };
     },
 
-    _resultLists: ["results", "sections", "recipes", "uses", "quests", "messages", "tags", "matches"],
+    _resultLists: ["results", "images", "sections", "recipes", "uses", "quests", "messages", "tags", "matches"],
 
     hasFindings: res => {
         if (!TypeTester.isObject(res) || typeof res.error !== "undefined" || res.found === false) {

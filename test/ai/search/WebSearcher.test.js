@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
+import TavilySearch from "../../../src/ai/search/TavilySearch.js";
 import WebSearcher from "../../../src/ai/search/WebSearcher.js";
+
+import AIUtil from "../../../src/util/ai/AIUtil.js";
 
 import AIError from "../../../src/errors/AIError.js";
 
@@ -154,15 +157,24 @@ describe("WebSearcher", () => {
         searcher.destroy();
     });
 
-    test("collects unique images from Tavily search and read web pages", async () => {
+    test("collects unique images from Tavily searchImages and read web pages, while plain search omits images", async () => {
         const http = {
-            request: vi.fn().mockResolvedValue({
-                status: 200,
-                data: {
-                    results: [{ title: "EBF", url: "https://example.com/ebf", content: "Guide" }],
-                    images: [{ url: "https://example.com/top.png" }, "https://example.com/shared.png"]
-                }
-            })
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: {
+                        results: [{ title: "EBF", url: "https://example.com/ebf", content: "Guide" }],
+                        images: [{ url: "https://example.com/top.png" }, "https://example.com/shared.png"]
+                    }
+                })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: {
+                        results: [{ title: "EBF", url: "https://example.com/ebf", content: "Guide" }],
+                        images: [{ url: "https://example.com/ignored.png" }]
+                    }
+                })
         };
         const reader = {
             read: vi.fn().mockResolvedValue({
@@ -173,24 +185,121 @@ describe("WebSearcher", () => {
         };
         const searcher = new WebSearcher(http, null, reader, { tavily: ["tavily-key"] });
 
-        await expect(searcher.search("ebf diagram", 3, 1000)).resolves.toMatchObject({
+        expect(searcher.imageAvailable).toBe(true);
+
+        const imageResult = await searcher.searchImages("ebf diagram", 3, 1000);
+        expect(imageResult).toMatchObject({
             query: "ebf diagram",
             images: ["https://example.com/top.png", "https://example.com/shared.png", "https://example.com/page.jpg"],
-            results: [
-                {
-                    title: "EBF",
-                    url: "https://example.com/ebf",
-                    content: "Guide body",
-                    images: ["https://example.com/shared.png", "https://example.com/page.jpg"]
-                }
-            ]
+            results: [{ title: "EBF", url: "https://example.com/ebf", snippet: "Guide" }]
         });
+        expect(imageResult.results[0].content).toBeUndefined();
+        expect(imageResult.results[0].images).toBeUndefined();
 
-        expect(http.request).toHaveBeenCalledWith(
+        expect(http.request).toHaveBeenNthCalledWith(
+            1,
             expect.objectContaining({
                 data: expect.objectContaining({ include_images: true })
             })
         );
+
+        const textResult = await searcher.search("ebf guide", 3, 1000);
+        expect(textResult.images).toBeUndefined();
+        expect(textResult.results[0].images).toBeUndefined();
+        expect(http.request).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                data: expect.objectContaining({ include_images: false })
+            })
+        );
+        searcher.destroy();
+    });
+
+    test("disables image search when only non-image backends are configured and shares cooldowns", async () => {
+        const keenableOnly = new WebSearcher(createHttp([]), null, null, { keenable: ["keen-key"] });
+        expect(keenableOnly.available).toBe(true);
+        expect(keenableOnly.imageAvailable).toBe(false);
+        await expect(keenableOnly.searchImages("reactor", 3, 1000)).rejects.toThrow("no image search backend");
+        keenableOnly.destroy();
+
+        const http = {
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({ status: 429 })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: { results: [{ title: "Keen", url: "https://example.com", snippet: "Text" }] }
+                })
+        };
+        const both = new WebSearcher(http, null, null, { keenable: ["keen-key"], tavily: ["tavily-key"] });
+
+        await expect(both.searchImages("reactor", 3, 1000)).rejects.toThrow("HTTP 429");
+        await expect(both.search("reactor", 3, 1000)).resolves.toMatchObject({
+            results: [{ title: "Keen", snippet: "Text" }]
+        });
+        expect(http.request).toHaveBeenCalledTimes(2);
+        both.destroy();
+    });
+
+    test("filters/trims image URLs, handles image-only hits, caps maxImages, and survives page read errors", async () => {
+        const tavilyImages = [
+            " https://cdn.example.com/1.png ",
+            { url: "https://cdn.example.com/1.png" },
+            { url: "ftp://invalid.example.com/bad.png" },
+            "not-a-url",
+            ...Array.from({ length: 14 }, (_, i) => `https://cdn.example.com/pic-${i}.jpg`)
+        ];
+        const http = createHttp([
+            {
+                status: 200,
+                data: {
+                    results: [
+                        { title: "Good", url: " https://example.com/ok ", content: "x".repeat(450) },
+                        { title: "Blocked", url: "https://example.com/blocked", content: "Snippet" }
+                    ],
+                    images: tavilyImages
+                }
+            },
+            {
+                status: 200,
+                data: {
+                    results: [{ title: "Ignored", url: "javascript:alert(1)", content: "Bad" }],
+                    images: ["https://cdn.example.com/only-image.webp"]
+                }
+            }
+        ]);
+
+        const reader = {
+            read: vi
+                .fn()
+                .mockResolvedValueOnce({ title: "Good", text: "Body", images: ["https://cdn.example.com/extra.png"] })
+                .mockRejectedValueOnce(new AIError("HTTP 403", 403))
+        };
+
+        const searcher = new WebSearcher(http, null, reader, { keenable: ["keen"], tavily: ["tavily"] });
+
+        const capped = await searcher.searchImages("diagrams", 3, 1000);
+        expect(capped.results).toHaveLength(2);
+        expect(capped.results[0]).toEqual({
+            title: "Good",
+            url: "https://example.com/ok",
+            snippet: `${"x".repeat(TavilySearch.maxSnippetLength)}...`
+        });
+        expect(capped.images).toHaveLength(WebSearcher.maxImages);
+        expect(capped.images[0]).toBe("https://cdn.example.com/1.png");
+        expect(capped.images).not.toContain("ftp://invalid.example.com/bad.png");
+
+        const imageOnly = await searcher.searchImages("pure image", 3, 1000);
+        expect(imageOnly).toEqual({
+            query: "pure image",
+            results: [],
+            images: ["https://cdn.example.com/only-image.webp"]
+        });
+        expect(AIUtil.hasFindings(imageOnly)).toBe(true);
+
+        searcher.backends = [];
+        expect(searcher.imageAvailable).toBe(false);
+        await expect(searcher.searchImages("pure image", 3, 1000)).rejects.toThrow("no image search backend");
         searcher.destroy();
     });
 });

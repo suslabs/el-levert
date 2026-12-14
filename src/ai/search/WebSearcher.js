@@ -56,25 +56,16 @@ class WebSearcher {
         return !Util.empty(this.backends);
     }
 
+    get imageAvailable() {
+        return this.backends.some(backend => backend.constructor.supportsImages);
+    }
+
     async search(query, limit, timeout) {
-        const deadline = Util.createDeadline(timeout);
+        return await this._runSearch(query, limit, timeout, false);
+    }
 
-        const { results, backendImages } = await this._searchBackends(query, limit, deadline),
-            remaining = Util.getRemainingTime(deadline);
-
-        const readResults = await Promise.all(results.map((result, i) => this._readResult(result, i, remaining))),
-            images = ArrayUtil.unique([...backendImages, ...readResults.flatMap(result => result.images ?? [])]).slice(
-                0,
-                WebSearcher.maxImages
-            );
-
-        const out = { query, results: readResults };
-
-        if (!Util.empty(images)) {
-            out.images = images;
-        }
-
-        return out;
+    async searchImages(query, limit, timeout) {
+        return await this._runSearch(query, limit, timeout, true);
     }
 
     destroy() {
@@ -114,8 +105,52 @@ class WebSearcher {
         }
     }
 
-    async _searchBackends(query, limit, deadline) {
-        const candidates = this._entries.filter(entry => this.quotas.canRequest(entry.id));
+    async _runSearch(query, limit, timeout, includeImages) {
+        const entries = this._entries.filter(
+            entry =>
+                this.backends.includes(entry.backend) && (!includeImages || entry.backend.constructor.supportsImages)
+        );
+
+        if (Util.empty(entries)) {
+            throw new AIError(
+                includeImages
+                    ? "Web image search is unavailable because no image search backend is configured"
+                    : "Web search is unavailable because no search backend is configured"
+            );
+        }
+
+        const deadline = Util.createDeadline(timeout);
+
+        const { results, backendImages } = await this._searchBackends(entries, query, limit, deadline, {
+                images: includeImages
+            }),
+            remaining = Util.getRemainingTime(deadline);
+
+        const pages = await Promise.all(
+            results.map((result, i) => this._readResult(result, i, remaining, includeImages))
+        );
+
+        const out = {
+            query,
+            results: pages.map(page => page.result)
+        };
+
+        if (includeImages) {
+            const images = ArrayUtil.unique([...backendImages, ...pages.flatMap(page => page.images)]).slice(
+                0,
+                WebSearcher.maxImages
+            );
+
+            if (!Util.empty(images)) {
+                out.images = images;
+            }
+        }
+
+        return out;
+    }
+
+    async _searchBackends(entries, query, limit, deadline, options) {
+        const candidates = entries.filter(entry => this.quotas.canRequest(entry.id));
 
         if (Util.empty(candidates)) {
             throw new AIError("All web search backends are temporarily blocked or rate-limited; try again later");
@@ -134,11 +169,11 @@ class WebSearcher {
                 release = this.quotas.acquire(entry.id);
 
             try {
-                const { results, images } = await entry.backend.search(query, limit, timeout);
+                const { results, images } = await entry.backend.search(query, limit, timeout, options);
 
                 release(true);
 
-                if (!Util.empty(results) || i === candidates.length - 1) {
+                if (!Util.empty(results) || (options?.images && !Util.empty(images)) || i === candidates.length - 1) {
                     return { results, backendImages: images };
                 }
 
@@ -165,26 +200,30 @@ class WebSearcher {
         throw lastError;
     }
 
-    async _readResult(result, i, timeout) {
-        if (i >= WebSearcher.readCount || timeout === 0) {
-            return result;
+    async _readResult(result, i, timeout, includeImages) {
+        if (i >= WebSearcher.readCount || timeout === 0 || this.pageReader == null) {
+            return { result, images: [] };
         }
 
         try {
             const page = await this.pageReader.read(result.url, timeout),
-                out = { ...result, content: Util.trimString(page.text, WebSearcher.readLength) };
+                nextResult = includeImages
+                    ? result
+                    : { ...result, content: Util.trimString(page.text, WebSearcher.readLength) };
 
-            if (!Util.empty(page.images)) {
-                out.images = page.images;
-            }
-
-            return out;
+            return {
+                result: nextResult,
+                images: includeImages ? (page.images ?? []) : []
+            };
         } catch (err) {
             if (!WebSearcher._canFallBack(err)) {
                 throw err;
             }
 
-            return { ...result, readError: err.message };
+            return {
+                result: includeImages ? result : { ...result, readError: err.message },
+                images: []
+            };
         }
     }
 }
