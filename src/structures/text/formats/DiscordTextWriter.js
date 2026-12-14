@@ -6,13 +6,14 @@ class DiscordTextWriter extends TextWriter {
     constructor(binding, limit) {
         super(binding);
 
-        if (typeof limit !== "undefined") {
-            this._fit = { limit, size: 0, index: 0, atomic: 0, boundary: null };
-            this._recordLiteral = this._recordFit.bind(this, true);
-        }
-
         this._styles = [];
         this._opened = [];
+        this._space = "";
+
+        if (typeof limit !== "undefined") {
+            this._fit = DiscordTextWriter._createFit(limit);
+            this._recordLiteral = this._recordFit.bind(this, true);
+        }
     }
 
     render(value) {
@@ -24,6 +25,18 @@ class DiscordTextWriter extends TextWriter {
             }
 
             return this._truncated();
+        }
+    }
+
+    reset() {
+        super.reset();
+
+        this._styles.length = 0;
+        this._opened.length = 0;
+        this._space = "";
+
+        if (typeof this._fit !== "undefined") {
+            this._fit = DiscordTextWriter._createFit(this._fit.limit);
         }
     }
 
@@ -69,9 +82,25 @@ class DiscordTextWriter extends TextWriter {
         this._recordFit(false);
     }
 
+    line(count = 1) {
+        this._flushStyles();
+        super.line(count);
+    }
+
+    prefix(first, next, cb, options) {
+        super.prefix(
+            first,
+            next,
+            () => {
+                cb();
+                this._flushStyles();
+            },
+            options
+        );
+    }
+
     finish() {
-        this._flush();
-        this._syncStyles([]);
+        this._flushStyles();
 
         if (typeof this._fit !== "undefined") {
             this._measureFit();
@@ -86,11 +115,21 @@ class DiscordTextWriter extends TextWriter {
 
     static _overflow = Symbol("Text limit exceeded");
     static _paragraphBreak = /(\r?\n(?:[\t ]*\r?\n)+)/;
+    static _ellipsis = "...";
+
+    static _createFit(limit) {
+        return { limit, size: 0, index: 0, atomic: 0, boundary: null };
+    }
+
+    _block(value) {
+        this._flushStyles();
+        super._block(value);
+    }
 
     _append(text, literal = false) {
         this._writeBreaks(text);
 
-        if (Util.empty(this._styles) && Util.empty(this._opened)) {
+        if (Util.empty(this._styles) && Util.empty(this._opened) && Util.empty(this._space)) {
             this._writeRun(text, literal);
         } else {
             for (const part of text.split(DiscordTextWriter._paragraphBreak)) {
@@ -113,16 +152,20 @@ class DiscordTextWriter extends TextWriter {
         const start = text.search(/\S/);
 
         if (start === -1) {
-            this._closeStyles(text.includes("\n") ? [] : this._styles);
-            this._writeRun(text, false);
+            this._writeTrailingSpace(text);
             return;
         }
 
         const leading = text.slice(0, start);
 
         this._closeStyles(leading.includes("\n") ? [] : this._styles);
-        this._write(leading);
-        this._syncStyles(this._styles);
+        this._flushSpace();
+
+        if (!Util.empty(leading)) {
+            this._writeRun(leading, false);
+        }
+
+        this._openStyles(this._styles);
 
         const end = text.trimEnd().length;
         this._writeRun(text.slice(start, end), literal);
@@ -130,8 +173,7 @@ class DiscordTextWriter extends TextWriter {
         const trailing = text.slice(end);
 
         if (!Util.empty(trailing)) {
-            this._syncStyles([]);
-            this._writeRun(trailing, false);
+            this._writeTrailingSpace(trailing);
         }
     }
 
@@ -143,9 +185,43 @@ class DiscordTextWriter extends TextWriter {
         }
     }
 
+    _flushStyles() {
+        this._flush();
+        this._syncStyles([]);
+    }
+
+    _writeTrailingSpace(space) {
+        if (space.includes("\n")) {
+            this._syncStyles([]);
+            this._writeRun(space, false);
+            return;
+        }
+
+        this._closeStyles(this._styles);
+
+        if (Util.empty(this._opened)) {
+            this._flushSpace();
+            this._writeRun(space, false);
+        } else {
+            this._space += space;
+        }
+    }
+
+    _flushSpace() {
+        if (!Util.empty(this._space)) {
+            const space = this._space;
+            this._space = "";
+            this._writeRun(space, false);
+        }
+    }
+
     _syncStyles(styles) {
         this._closeStyles(styles);
+        this._flushSpace();
+        this._openStyles(styles);
+    }
 
+    _openStyles(styles) {
         for (let i = this._opened.length; i < styles.length; i++) {
             this._write(styles[i].open);
             this._opened.push(styles[i]);
@@ -197,7 +273,7 @@ class DiscordTextWriter extends TextWriter {
         const index = fit.index - 1,
             last = this._chunks[index];
 
-        const available = fit.limit - 3 - close.length - (fit.size - last.length);
+        const available = fit.limit - DiscordTextWriter._ellipsis.length - close.length - (fit.size - last.length);
 
         if (available >= last.length) {
             fit.boundary = { index, length: last.length, close };
@@ -219,11 +295,16 @@ class DiscordTextWriter extends TextWriter {
         const { boundary, limit } = this._fit;
 
         if (boundary === null) {
-            return "...".slice(0, limit);
+            return DiscordTextWriter._ellipsis.slice(0, limit);
         }
 
         const { index, length, close } = boundary;
-        return this._chunks.slice(0, index).join("") + this._chunks[index].slice(0, length) + close + "...";
+        return (
+            this._chunks.slice(0, index).join("") +
+            this._chunks[index].slice(0, length) +
+            close +
+            DiscordTextWriter._ellipsis
+        );
     }
 }
 

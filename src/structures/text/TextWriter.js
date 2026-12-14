@@ -139,6 +139,28 @@ class TextWriter {
         return this._chunks.join("");
     }
 
+    static _lineBreaks = Object.freeze(["\r\n", "\n"]);
+
+    static _countBreaks(text, fromEnd = false, max = Infinity) {
+        let pos = fromEnd ? text.length : 0,
+            count = 0;
+
+        while (count < max && (fromEnd ? pos > 0 : pos < text.length)) {
+            const br = TextWriter._lineBreaks.find(sep =>
+                fromEnd ? text.endsWith(sep, pos) : text.startsWith(sep, pos)
+            );
+
+            if (typeof br === "undefined") {
+                break;
+            }
+
+            pos += fromEnd ? -br.length : br.length;
+            count++;
+        }
+
+        return [count, pos];
+    }
+
     _resetLayout() {
         this._breaks = 0;
         this._trailing = 0;
@@ -180,13 +202,8 @@ class TextWriter {
             return;
         }
 
-        const missing = this._breaks - this._trailing;
-
-        let existing = 0;
-
-        while (existing < missing && text[existing] === "\n") {
-            existing++;
-        }
+        const missing = this._breaks - this._trailing,
+            [existing] = TextWriter._countBreaks(text, false, missing);
 
         if (!Util.empty(this._chunks) && existing < missing) {
             this._write("\n".repeat(missing - existing));
@@ -208,7 +225,7 @@ class TextWriter {
             this._chunks.push(text);
             this._trackLine(text);
             onChunk?.();
-        } else if (!text.includes("\n") || text === "\n") {
+        } else if (!text.includes("\n") || TextWriter._lineBreaks.includes(text)) {
             this._writeLine(text);
             onChunk?.();
         } else {
@@ -222,7 +239,7 @@ class TextWriter {
     _writeLine(line) {
         if (this._atStart) {
             for (const prefix of this._prefixes) {
-                if (line !== "\n" || prefix.blank) {
+                if (!TextWriter._lineBreaks.includes(line) || prefix.blank) {
                     this._chunks.push(prefix.pending ? prefix.first : prefix.next);
                     prefix.pending = false;
                 }
@@ -240,14 +257,10 @@ class TextWriter {
     }
 
     _trackLine(text) {
-        let i = text.length;
+        const [breaks, end] = TextWriter._countBreaks(text, true);
 
-        while (i > 0 && text[i - 1] === "\n") {
-            i--;
-        }
-
-        this._atStart = i < text.length;
-        this._trailing = i === 0 ? this._trailing + text.length : text.length - i;
+        this._atStart = breaks > 0;
+        this._trailing = end === 0 ? this._trailing + breaks : breaks;
     }
 }
 

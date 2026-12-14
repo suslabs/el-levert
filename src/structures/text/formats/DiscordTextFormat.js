@@ -44,48 +44,56 @@ class DiscordTextFormat extends TextFormat {
     writeLiteral(text, atLineStart) {
         let angleOpen = false;
 
-        return text.replace(DiscordTextFormat._literalRegex, (match, url, line, spaces, marker, digits, offset) => {
-            if (typeof url !== "undefined") {
-                return match;
-            } else if (typeof line !== "undefined") {
-                if (offset === 0 && !atLineStart) {
+        return text.replace(
+            DiscordTextFormat._literalRegex,
+            (match, url, line, spaces, marker, digits, punct, offset) => {
+                if (typeof url !== "undefined") {
                     return match;
+                } else if (typeof line !== "undefined") {
+                    if (offset === 0 && Util.empty(line) && !atLineStart) {
+                        return match;
+                    }
+
+                    const prefix = typeof digits === "undefined" ? "\\" + marker : digits + "\\" + punct;
+                    return line + spaces + prefix;
                 }
 
-                const prefix = typeof digits === "undefined" ? "\\" + marker : digits + "\\.";
-                return line + spaces + prefix;
-            }
-
-            switch (match) {
-                case "<":
-                    angleOpen = true;
-                    return "\\<";
-                case ">": {
-                    const escape = angleOpen;
-                    angleOpen = false;
-                    return escape ? "\\>" : ">";
+                switch (match) {
+                    case "<":
+                        angleOpen = true;
+                        return "\\<";
+                    case ">": {
+                        const escape = angleOpen;
+                        angleOpen = false;
+                        return escape ? "\\>" : ">";
+                    }
+                    case "|":
+                        return DiscordTextFormat._escapePipe(text, offset);
+                    default:
+                        return "\\" + match;
                 }
-                case "|":
-                    return DiscordTextFormat._escapePipe(text, offset);
-                default:
-                    return "\\" + match;
             }
-        });
+        );
     }
 
-    static _literalRegex = new RegExp(
-        [
-            /(https?:\/\/[^\s<>[\](){}\x60*|\\]+)/,
-            /(^|\n)([ \t]*)(?:([#>+-])(?=[># \t]|$)|([0-9]+)\.(?=[ \t]|$))/,
-            /@(?:everyone|here)|[\\\x60*_~|[\]<>]/
-        ]
-            .map(regex => regex.source)
-            .join("|"),
-        "g"
-    );
-
+    static _mentions = Object.freeze(["everyone", "here"]);
+    static _literalRegex = DiscordTextFormat._buildLiteralRegex();
     static _inlineCodeBreakRegex = /[\x60\r\n]/;
     static _emojiShortcodeRegex = /^:\w+:$/;
+
+    static _buildLiteralRegex() {
+        const urlChar = String.raw`[^\s<>[\](){}\x60*|\\]`,
+            urlParens = `\\((?:${urlChar}|\\(${urlChar}*\\))*\\)`,
+            url = `(https?:\\/\\/(?:${urlChar}|${urlParens})+)`;
+
+        const lineEnd = String.raw` \t\r\n`,
+            line = `(^|\\n)([ \\t]*)(?:([#>+-])(?=[>#${lineEnd}]|$)|([0-9]+)([.)])(?=[${lineEnd}]|$))`;
+
+        const mentions = `@(?:${DiscordTextFormat._mentions.join("|")})`,
+            escaped = String.raw`[\\\x60*_~|[\]<>]`;
+
+        return new RegExp([url, line, mentions, escaped].join("|"), "g");
+    }
 
     static _escapePipe(text, i) {
         const prev = text[i - 1],
