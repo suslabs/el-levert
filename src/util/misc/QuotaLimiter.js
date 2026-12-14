@@ -49,7 +49,7 @@ class QuotaLimiter extends BaseLimiter {
             return 0;
         }
 
-        return Math.max(0, item.until - time);
+        return Util.getRemainingTime(item.until, -1, null, time);
     }
 
     isLimited(key, now) {
@@ -67,7 +67,7 @@ class QuotaLimiter extends BaseLimiter {
         const id = this.constructor._getId(key) ?? BaseLimiter.defaultKey,
             current = this._store.get(id, now) ?? null;
 
-        const remaining = current ? current.until - now : 0;
+        const remaining = current === null ? 0 : Util.getRemainingTime(current.until, -1, null, now);
 
         if (!Number.isFinite(delay) || delay <= 0) {
             delay = null;
@@ -91,7 +91,12 @@ class QuotaLimiter extends BaseLimiter {
         const extra = TypeTester.isObject(data) ? data : null,
             grace = this._getBackoffDelay(hits);
 
-        this._store.set(id, { ...extra, hits, until: now + resolvedDelay, probing: false }, resolvedDelay + grace, now);
+        this._store.set(
+            id,
+            { ...extra, hits, until: Util.createDeadline(resolvedDelay, now), probing: false },
+            resolvedDelay + grace,
+            now
+        );
         return resolvedDelay;
     }
 

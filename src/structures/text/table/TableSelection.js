@@ -2,6 +2,7 @@ import TableGrid from "./TableGrid.js";
 import TableOptions from "./TableOptions.js";
 
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 
 import UtilError from "../../../errors/UtilError.js";
@@ -107,7 +108,7 @@ class TableSelection {
 
         const keys = Array.from(columns, col => snapshot._column(col));
 
-        if (new Set(keys).size !== keys.length) {
+        if (ArrayUtil.hasDuplicates(keys)) {
             throw new UtilError("Duplicate table selection column");
         }
 

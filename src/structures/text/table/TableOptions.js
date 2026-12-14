@@ -2,6 +2,7 @@ import TablePaint from "./TablePaint.js";
 import TableStyle from "./TableStyle.js";
 
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import TypeTester from "../../../util/TypeTester.js";
 
@@ -249,7 +250,7 @@ class TableOptions {
         horizontalRules: (value, key) => TableOptions._enum(value, key, TableStyle.horizontalModes),
         verticalRules: (value, key) => TableOptions._enum(value, key, TableStyle.verticalModes),
         sectionRules: TableOptions._boolean,
-        rulesAfter: (value, key) => Object.freeze([...new Set(TableOptions._expect(value, key, Array.isArray))]),
+        rulesAfter: (value, key) => Object.freeze(ArrayUtil.unique(TableOptions._expect(value, key, Array.isArray))),
         columnGap: TableOptions._nonnegative,
         tabSize: TableOptions._positive,
         maxWidth: TableOptions._positive,

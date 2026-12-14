@@ -14,18 +14,18 @@ class BrowserSearch extends SearchBackend {
     async search(query, limit, timeout) {
         const url = HTTPUtil.appendQuery(BrowserSearch.url, { q: query, ia: "web" });
 
-        const deadline = Util.createDeadline(timeout);
-
-        const results = await this.browser.withPage(async page => {
-            const remaining = Util.getRemainingTime(deadline, -1, 1);
+        const results = await this.browser.withPage(async (page, deadline = Util.createDeadline(timeout)) => {
+            const gotoTimeout = Util.getRemainingTime(deadline, -1, 1);
 
             await page.goto(url, {
                 waitUntil: "domcontentloaded",
-                timeout: remaining === -1 ? 0 : remaining
+                timeout: gotoTimeout === -1 ? 0 : gotoTimeout
             });
+
+            const waitTimeout = Util.getRemainingTime(deadline, -1, 1);
             await page.waitForSelector(
                 BrowserSearch.resultSelector,
-                remaining === -1 ? {} : { signal: AbortSignal.timeout(remaining) }
+                waitTimeout === -1 ? {} : { signal: AbortSignal.timeout(waitTimeout) }
             );
 
             // runs inside the page, so it can't use anything from this module

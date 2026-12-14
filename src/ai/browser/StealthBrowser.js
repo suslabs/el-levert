@@ -3,6 +3,7 @@ import StealthPlugin from "puppeteer-extra-plugin-stealth";
 
 import BrowserProxy from "./BrowserProxy.js";
 
+import Util from "../../util/Util.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 import AIError from "../../errors/AIError.js";
@@ -21,14 +22,22 @@ class StealthBrowser {
     }
 
     async withPage(callback, timeout) {
+        const deadline = Util.createDeadline(timeout);
+
         try {
-            const browser = await this._getBrowser(timeout),
-                context = await browser.createBrowserContext({ downloadBehavior: { policy: "deny" } });
+            const remaining = Util.getRemainingTime(deadline, -1, 1),
+                browser = await this._getBrowser(remaining === -1 ? 0 : remaining);
+
+            if (Util.getRemainingTime(deadline) === 0) {
+                throw new AIError("Timed out launching the browser");
+            }
+
+            const context = await browser.createBrowserContext({ downloadBehavior: { policy: "deny" } });
 
             try {
                 const page = await context.newPage();
                 await StealthBrowser._preparePage(page);
-                return await callback(page);
+                return await callback(page, deadline);
             } finally {
                 if (browser.connected) {
                     await context.close();
@@ -78,11 +87,13 @@ class StealthBrowser {
             args.push(`--proxy-server=http://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>", "--disable-quic");
         }
 
+        const launchTimeout = Util.normalizeLimit(timeout);
+
         try {
             return await puppeteer.launch({
                 headless: true,
                 args,
-                timeout: timeout != null && timeout > 0 ? timeout : 0
+                timeout: launchTimeout === -1 ? 0 : launchTimeout
             });
         } catch (err) {
             await this._proxy?.close();

@@ -1,12 +1,13 @@
 import { Buffer } from "node:buffer";
 
 import Util from "../util/Util.js";
+import TypeTester from "../util/TypeTester.js";
 import RegexUtil from "../util/misc/RegexUtil.js";
 
 function* collectStrings(value) {
     if (typeof value === "string") {
         yield value;
-    } else if (value !== null && typeof value === "object") {
+    } else if (TypeTester.isObject(value)) {
         for (const child of Object.values(value)) {
             yield* collectStrings(child);
         }

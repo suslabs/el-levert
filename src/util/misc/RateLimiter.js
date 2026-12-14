@@ -68,8 +68,10 @@ class RateLimiter extends BaseLimiter {
             return 0;
         }
 
-        const oldest = Util.first(bucket);
-        return Math.max(0, oldest + this.window - time);
+        const oldest = Util.first(bucket),
+            expiresAt = Util.createDeadline(this.window, oldest);
+
+        return expiresAt === null ? 0 : Util.getRemainingTime(expiresAt, -1, null, time);
     }
 
     canRequest(key, now) {

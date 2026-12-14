@@ -376,7 +376,7 @@ class ModelRouter {
             return { status: rejectedStatus, retryIn: 0 };
         }
 
-        return { status: soonest.status, retryIn: Math.max(0, soonest.until - Date.now()) };
+        return { status: soonest.status, retryIn: Util.getRemainingTime(soonest.until) };
     }
 
     async _send(body, state, options, stream) {

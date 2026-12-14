@@ -49,7 +49,19 @@ const HTMLUtil = Object.freeze({
     _imgTagRegex: /<img\b[^>]*?>/gi,
     _imgSrcRegex: /\b(?:src|data-src)=["']([^"']+)["']/i,
     _tinyDimensionRegex: /\b(?:width|height)=["']?1(?:px)?["']?(?:\s|>|\/)/i,
-    _svgUrlRegex: /\.svg(?:[?#]|$)/i,
+
+    isWebImageUrl: url => {
+        if (typeof url !== "string" || url.length === 0 || /\.svg(?:[?#]|$)/i.test(url)) {
+            return false;
+        }
+
+        try {
+            const { protocol } = new URL(url);
+            return protocol === "http:" || protocol === "https:";
+        } catch {
+            return false;
+        }
+    },
 
     extractImages: (html, baseUrl, limit = HTMLUtil.maxExtractedImages) => {
         if (!Util.nonemptyString(html)) {
@@ -99,13 +111,9 @@ const HTMLUtil = Object.freeze({
                 continue;
             }
 
-            if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
-                continue;
-            }
-
             const href = resolved.toString();
 
-            if (!HTMLUtil._svgUrlRegex.test(href)) {
+            if (HTMLUtil.isWebImageUrl(href)) {
                 urls.push(href);
             }
         }

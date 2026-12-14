@@ -428,5 +428,11 @@ describe("Util", () => {
         expect(Util.getRemainingTime(Date.now() - 100)).toBe(0);
         expect(Util.getRemainingTime(Date.now() - 100, 2000, 1)).toBe(1);
         expect(Util.getRemainingTime(Date.now() + 5000, 2000, 1)).toBe(2000);
+
+        const fixedDeadline = Util.createDeadline(5000, 1000);
+        expect(fixedDeadline).toBe(6000);
+        expect(Util.getRemainingTime(fixedDeadline, -1, null, 2500)).toBe(3500);
+        expect(Util.getRemainingTime(fixedDeadline, 2000, 1, 2500)).toBe(2000);
+        expect(Util.getRemainingTime(fixedDeadline, -1, null, 7000)).toBe(0);
     });
 });

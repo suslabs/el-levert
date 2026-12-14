@@ -1,3 +1,5 @@
+import vm from "node:vm";
+
 import { describe, expect, test, vi } from "vitest";
 
 import PageReader from "../../../src/ai/search/PageReader.js";
@@ -65,5 +67,43 @@ describe("PageReader", () => {
 
         expect(page.images).toEqual(["https://example.com/hero.png", "https://cdn.example.com/diagram.webp?size=lg"]);
         expect(browser.withPage).not.toHaveBeenCalled();
+    });
+
+    test("honors an exhausted deadline passed into browser.withPage", async () => {
+        const page = { goto: vi.fn() };
+        const browser = { withPage: callback => callback(page, Date.now() - 10) };
+        const reader = readerFor("text/html", "Blocked", browser, 403);
+
+        await expect(reader.read(url, 1000)).rejects.toThrow("Timed out opening the page");
+        expect(page.goto).not.toHaveBeenCalled();
+    });
+
+    test("serializes HTMLUtil image filtering into an isolated Chromium evaluator without closures", () => {
+        const meta = [
+            { getAttribute: () => "https://cdn.example.com/og.png" },
+            { getAttribute: () => "/relative.png" }
+        ];
+        const imgs = [
+            { currentSrc: "https://cdn.example.com/photo.jpg", src: "", naturalWidth: 200, naturalHeight: 200 },
+            { currentSrc: "https://cdn.example.com/icon.svg", src: "", naturalWidth: 200, naturalHeight: 200 },
+            { currentSrc: "https://cdn.example.com/tiny.png", src: "", naturalWidth: 16, naturalHeight: 16 },
+            { currentSrc: "javascript:alert(1)", src: "", naturalWidth: 200, naturalHeight: 200 }
+        ];
+        const document = {
+            title: "Isolated",
+            querySelector: sel =>
+                sel.includes("main") ? { innerText: "Body ".repeat(50), querySelectorAll: () => imgs } : null,
+            querySelectorAll: () => meta,
+            body: { innerText: "", querySelectorAll: () => imgs }
+        };
+
+        const context = vm.createContext({ document, URL });
+        const fn = vm.runInContext(`(${PageReader._readPage.toString()})`, context);
+
+        expect(fn(200, 8)).toEqual({
+            title: "Isolated",
+            text: "Body ".repeat(50).trim(),
+            images: ["https://cdn.example.com/og.png", "https://cdn.example.com/photo.jpg"]
+        });
     });
 });

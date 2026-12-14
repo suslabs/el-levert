@@ -1,5 +1,6 @@
 import IntervalLoop from "./IntervalLoop.js";
 
+import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
 
@@ -65,7 +66,7 @@ class TimedStore {
     }
 
     set(key, value, ttl = this._ttl, now = Date.now()) {
-        this._items.set(key, { value, expiresAt: TimedStore._getExpiresAt(ttl, now) });
+        this._items.set(key, { value, expiresAt: Util.createDeadline(ttl, now) });
         return this;
     }
 
@@ -76,7 +77,7 @@ class TimedStore {
             return false;
         }
 
-        entry.expiresAt = TimedStore._getExpiresAt(ttl, now);
+        entry.expiresAt = Util.createDeadline(ttl, now);
         return true;
     }
 
@@ -104,10 +105,6 @@ class TimedStore {
     destroy() {
         this._sweepLoop?.stop();
         this.clear();
-    }
-
-    static _getExpiresAt(ttl, now) {
-        return ttl > 0 ? now + ttl : null;
     }
 
     _isExpired(entry, now) {

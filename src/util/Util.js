@@ -776,13 +776,13 @@ let Util = {
         return Util.validUrlRegex.test(url);
     },
 
-    createDeadline: timeout => {
+    createDeadline: (timeout, now = Date.now()) => {
         timeout = Util.normalizeLimit(timeout);
-        return timeout === -1 ? null : Date.now() + timeout;
+        return timeout === -1 ? null : now + timeout;
     },
 
-    getRemainingTime: (deadline, cap = -1, min = null) => {
-        const left = deadline === null ? -1 : Math.max(0, deadline - Date.now());
+    getRemainingTime: (deadline, cap = -1, min = null, now = Date.now()) => {
+        const left = deadline === null ? -1 : Math.max(0, deadline - now);
 
         let out;
 

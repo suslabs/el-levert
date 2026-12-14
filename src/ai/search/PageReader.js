@@ -5,8 +5,8 @@ import { isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
 
 import AIError from "../../errors/AIError.js";
 
-// Evaluated in Chromium, so this function must be self-contained.
-function pageText(minLength) {
+// Evaluated in Chromium, so this function only uses DOM globals and passed helpers.
+function pageText(minLength, maxImages, isWebImageUrl) {
     const doc = globalThis.document,
         text = (doc.querySelector("main, article") ?? doc.body)?.innerText.trim() ?? "";
 
@@ -20,7 +20,7 @@ function pageText(minLength) {
     for (const el of meta) {
         const content = el.getAttribute("content");
 
-        if (content && /^https?:\/\//i.test(content) && !/\.svg(?:[?#]|$)/i.test(content)) {
+        if (isWebImageUrl(content)) {
             urls.add(content);
         }
     }
@@ -30,7 +30,7 @@ function pageText(minLength) {
     for (const img of root?.querySelectorAll("img") ?? []) {
         const src = img.currentSrc || img.src;
 
-        if (!src || !/^https?:\/\//i.test(src) || /\.svg(?:[?#]|$)/i.test(src)) {
+        if (!isWebImageUrl(src)) {
             continue;
         }
 
@@ -40,7 +40,7 @@ function pageText(minLength) {
 
         urls.add(src);
 
-        if (urls.size >= 8) {
+        if (urls.size >= maxImages) {
             break;
         }
     }
@@ -118,11 +118,30 @@ class PageReader {
         return { title: "", text: String(data) };
     }
 
+    static _createPageReader(fn, utils) {
+        const declarations = Object.entries(utils)
+            .map(([name, util]) => `const ${name} = ${util.toString()};`)
+            .join("\n");
+
+        return new Function(
+            "minLength",
+            "maxImages",
+            `${declarations}\nreturn (${fn.toString()})(minLength, maxImages, ${Object.keys(utils).join(", ")});`
+        );
+    }
+
+    static _readPage = PageReader._createPageReader(pageText, { isWebImageUrl: HTMLUtil.isWebImageUrl });
+
     static async _readRendered(page, timeout) {
         let rendered;
 
         try {
-            const content = await page.waitForFunction(pageText, { timeout }, PageReader.minTextLength);
+            const content = await page.waitForFunction(
+                PageReader._readPage,
+                { timeout },
+                PageReader.minTextLength,
+                HTMLUtil.maxExtractedImages
+            );
 
             try {
                 rendered = await content.jsonValue();
@@ -134,7 +153,7 @@ class PageReader {
                 throw err;
             }
 
-            rendered = await page.evaluate(pageText, 0);
+            rendered = await page.evaluate(PageReader._readPage, 0, HTMLUtil.maxExtractedImages);
         }
 
         if (rendered != null && Util.empty(rendered.images)) {
@@ -145,9 +164,7 @@ class PageReader {
     }
 
     async _render(url, timeout) {
-        const deadline = Util.createDeadline(timeout);
-
-        return await this.browser.withPage(async page => {
+        return await this.browser.withPage(async (page, deadline = Util.createDeadline(timeout)) => {
             const remaining = Util.getRemainingTime(deadline);
 
             if (remaining === 0) {

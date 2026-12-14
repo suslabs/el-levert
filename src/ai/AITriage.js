@@ -72,7 +72,7 @@ class AITriage {
             .filter(name => typeof name === "string")
             .map(name => name.trim().toLowerCase());
 
-        return Array.from(new Set(names.filter(name => registered.includes(name))));
+        return ArrayUtil.unique(names.filter(name => registered.includes(name)));
     }
 
     static _buildSchema(triageTools) {

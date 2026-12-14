@@ -6,6 +6,7 @@ import { hideBin } from "yargs/helpers";
 import GatewayClient from "./GatewayClient.js";
 
 import Util from "../src/util/Util.js";
+import TypeTester from "../src/util/TypeTester.js";
 import ObjectUtil from "../src/util/ObjectUtil.js";
 import FileUtil from "../src/util/misc/FileUtil.js";
 
@@ -76,7 +77,7 @@ async function main() {
         });
 
         console.log("\n--- Script Output ---");
-        console.log(typeof res.data.output === "object" ? JSON.stringify(res.data.output, null, 2) : res.data.output);
+        console.log(TypeTester.isObject(res.data.output) ? JSON.stringify(res.data.output, null, 2) : res.data.output);
         console.log("---------------------\n");
 
         client.close();
