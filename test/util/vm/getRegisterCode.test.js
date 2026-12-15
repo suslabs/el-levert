@@ -14,6 +14,8 @@ describe("getRegisterCode", () => {
 
         expect(code).toContain("api.run");
         expect(code).toContain("$0.applySync");
+        expect(code).toContain("try {");
+        expect(code).toContain("Error.captureStackTrace");
     });
 
     test("generates string-function wrappers and embedded error classes", () => {

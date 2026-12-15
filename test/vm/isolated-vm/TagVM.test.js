@@ -405,6 +405,97 @@ describe("TagVM", () => {
         }
     });
 
+    test("preserves legacy http -1 error semantics without leaking host internals or node frames", async () => {
+        const msg = createDiscordMessage("hello");
+
+        let uncaughtErr;
+
+        try {
+            await vm.runScript('http.request("http://127.0.0.1")', { msg });
+        } catch (err) {
+            uncaughtErr = err;
+        }
+
+        expect(uncaughtErr).toBeDefined();
+        expect(uncaughtErr.message).toBe("Request failed with status code -1");
+        expect(uncaughtErr.stack).not.toContain("FakeHTTP.js");
+        expect(uncaughtErr.stack).not.toContain("VMUtil.js");
+        expect(uncaughtErr.stack).not.toContain("file:///");
+        expect(uncaughtErr.stack).not.toContain("node:internal");
+        expect(uncaughtErr.stack).toContain("(<evaluated script>)");
+        expect(uncaughtErr.stack).toContain("(<isolated-vm boundary>)");
+
+        const caughtInGuest = await vm.runScript(
+            '(() => { try { http.request("http://127.0.0.1"); } catch (e) { return JSON.stringify({ msg: e.message, stack: e.stack }); } })()',
+            { msg }
+        );
+        const parsed = JSON.parse(caughtInGuest);
+
+        expect(parsed.msg).toBe("Request failed with status code -1");
+        expect(parsed.stack).not.toContain("FakeHTTP.js");
+        expect(parsed.stack).not.toContain("VMUtil.js");
+        expect(parsed.stack).not.toContain("file:///");
+        expect(parsed.stack).not.toContain("node:internal");
+        expect(parsed.stack).not.toContain("(<isolated-vm boundary>)");
+        expect(parsed.stack).toContain("(<evaluated script>)");
+
+        const { FakeHTTP } = await import("../../../src/vm/isolated-vm/classes/FakeHTTP.js"),
+            originalAdapter = FakeHTTP.client.defaults.adapter;
+
+        FakeHTTP.client.defaults.adapter = async reqConfig => {
+            const err = new Error("Server failed");
+            err.response = {
+                status: 500,
+                statusText: "Internal Server Error",
+                headers: {},
+                data: null
+            };
+            err.config = reqConfig;
+            throw err;
+        };
+
+        let statusErr;
+
+        try {
+            await vm.runScript('http.request("http://example.com")', { msg });
+        } catch (err) {
+            statusErr = err;
+        } finally {
+            FakeHTTP.client.defaults.adapter = originalAdapter;
+        }
+
+        expect(statusErr).toBeDefined();
+        expect(statusErr.message).toBe("Request failed with status code 500");
+        expect(statusErr.stack).not.toContain("file:///");
+        expect(statusErr.stack).not.toContain("node:internal");
+
+        FakeHTTP.client.defaults.adapter = reqConfig =>
+            new Promise((_, reject) => {
+                setTimeout(() => {
+                    const err = new Error("timeout of 20ms exceeded");
+                    err.code = "ECONNABORTED";
+                    err.config = reqConfig;
+                    reject(err);
+                }, 20);
+            });
+
+        let httpTimeoutErr;
+
+        try {
+            await vm.runScript('http.request({ url: "http://example.com", timeout: 20 })', { msg });
+        } catch (err) {
+            httpTimeoutErr = err;
+        } finally {
+            FakeHTTP.client.defaults.adapter = originalAdapter;
+        }
+
+        expect(httpTimeoutErr).toBeDefined();
+        expect(httpTimeoutErr.message).toBe("Request failed with status code -1");
+        expect(httpTimeoutErr.stack).not.toContain("file:///");
+        expect(httpTimeoutErr.stack).not.toContain("node:internal");
+        expect(httpTimeoutErr.stack).toContain("(<evaluated script>)");
+    });
+
     test("processes reply payloads and mapped VM error branches directly", () => {
         expect(
             vm._processReply(

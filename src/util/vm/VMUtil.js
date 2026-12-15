@@ -210,7 +210,7 @@ let VMUtil = {
         return reqConfig;
     },
 
-    getResponseData: (res, reqError, reqConfig) => {
+    getResponseData: (res, reqError, reqConfig, errorClass = UtilError) => {
         const errorType = reqConfig?.errorType ?? VMHttpErrorTypes.legacy;
 
         const resStatus = res?.status ?? -1,
@@ -235,7 +235,7 @@ let VMUtil = {
                 if (reqError == null) {
                     return resData;
                 } else {
-                    throw new UtilError(`Request failed with status code ${resStatus}`);
+                    throw new errorClass(`Request failed with status code ${resStatus}`);
                 }
             case VMHttpErrorTypes.value: {
                 const ok = res?.status >= 100 && res?.status < 300,
@@ -321,6 +321,17 @@ let VMUtil = {
 
     _ivmBoundary: "(<isolated-vm boundary>)",
     _compileScript: "compileScript",
+    _hostFrameRegex: /(?:\(|^at\s+)(?:file:\/\/\/|node:)/,
+
+    _stripHostFrames: stackFrames => {
+        const cleaned = stackFrames.filter(frame => !VMUtil._hostFrameRegex.test(frame));
+
+        if (Util.single(cleaned) && Util.first(cleaned).startsWith("at " + VMUtil._ivmBoundary)) {
+            return [];
+        }
+
+        return cleaned;
+    },
 
     rewriteIVMStackTrace: err => {
         return VMUtil.rewriteStackTrace(err, (msgLine, stackFrames) => {
@@ -328,11 +339,13 @@ let VMUtil = {
                 hostLine = stackFrames.findIndex(frame => frame.includes(VMUtil._compileScript));
 
             if (boundaryLine >= 0) {
-                return [msgLine, stackFrames.slice(0, boundaryLine + 1)];
+                return [msgLine, VMUtil._stripHostFrames(stackFrames.slice(0, boundaryLine + 1))];
             } else if (hostLine >= 0) {
-                return [msgLine, stackFrames.slice(0, hostLine)];
+                return [msgLine, VMUtil._stripHostFrames(stackFrames.slice(0, hostLine))];
             } else if (err?.name === "VMError" || vmErrorMessages.has(err?.message)) {
                 return [msgLine, []];
+            } else if (stackFrames.some(frame => VMUtil._hostFrameRegex.test(frame))) {
+                return [msgLine, VMUtil._stripHostFrames(stackFrames)];
             }
 
             return false;

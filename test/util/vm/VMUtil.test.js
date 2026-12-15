@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 import VMHttpErrorTypes from "../../../src/util/vm/VMHttpErrorTypes.js";
 import VMUtil from "../../../src/util/vm/VMUtil.js";
 
+import VMError from "../../../src/errors/VMError.js";
+
 describe("VMUtil", () => {
     test("resolves nested properties and removes circular references", () => {
         const source = { root: { child: { value: 4 } } };
@@ -234,6 +236,11 @@ describe("VMUtil", () => {
             )
         ).toThrow("Request failed with status code 500");
 
+        expect(() => VMUtil.getResponseData(null, new Error("network"), {}, VMError)).toThrow(VMError);
+        expect(() => VMUtil.getResponseData(null, new Error("network"), {}, VMError)).toThrow(
+            "Request failed with status code -1"
+        );
+
         expect(
             VMUtil.getResponseData(
                 {
@@ -430,5 +437,29 @@ describe("VMUtil", () => {
         errNoFrames.stack = "Error: message\nline 2";
         VMUtil.rewriteIVMStackTrace(errNoFrames);
         expect(errNoFrames.stack).toBe("Error: message\nline 2");
+
+        const errHostAboveBoundary = new Error("Request failed with status code -1");
+        errHostAboveBoundary.stack = [
+            "Error: Request failed with status code -1",
+            "    at Object.getResponseData (file:///home/app/src/util/vm/VMUtil.js:238:27)",
+            "    at request (file:///home/app/src/vm/isolated-vm/classes/FakeHTTP.js:89:32)",
+            "    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)",
+            "    at (<isolated-vm boundary>)"
+        ].join("\n");
+        VMUtil.rewriteIVMStackTrace(errHostAboveBoundary);
+        expect(errHostAboveBoundary.stack).toBe("Error: Request failed with status code -1");
+
+        const errMixedAboveBoundary = new Error("Request failed with status code -1");
+        errMixedAboveBoundary.stack = [
+            "Error: Request failed with status code -1",
+            "    at Object.getResponseData (file:///home/app/src/util/vm/VMUtil.js:238:27)",
+            "    at (<evaluated script>):3:10",
+            "    at (<isolated-vm boundary>)",
+            "    at async EvalContext.runScript (file:///home/app/src/vm/isolated-vm/context/EvalContext.js:143:18)"
+        ].join("\n");
+        VMUtil.rewriteIVMStackTrace(errMixedAboveBoundary);
+        expect(errMixedAboveBoundary.stack).toBe(
+            "Error: Request failed with status code -1\n    at (<evaluated script>):3:10\n    at (<isolated-vm boundary>)"
+        );
     });
 });

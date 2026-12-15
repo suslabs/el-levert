@@ -26,12 +26,33 @@ function classDeclaration(_class, global) {
     return classCode;
 }
 
-function resultBody(call, ret, errName) {
-    if (ret) {
+function hostCallBlock(call, wrapperName) {
+    const resDecl = Codegen.declaration("res", "", false),
+        tryBody = Codegen.assignment("res", call);
+
+    const errMsg = `err?.message ?? ${Codegen.call("String", "err", false)}`,
+        errDecl = Codegen.declaration("outErr", Codegen.instantiate("Error", errMsg, false), true),
+        captureCall = Codegen.call("Error.captureStackTrace", ["outErr", wrapperName]),
+        captureGuard = Codegen.if('typeof Error.captureStackTrace === "function"', captureCall),
+        catchBody = [errDecl, captureGuard, Codegen.throw(null, "outErr")].join("\n\n");
+
+    return `${resDecl}\n\n${Codegen.tryCatch(tryBody, catchBody)}`;
+}
+
+function resultBody(call, ret, errName, wrapTry = false, wrapperName = "") {
+    let body;
+
+    if (wrapTry) {
+        body = hostCallBlock(call, wrapperName);
+    } else if (ret) {
         return Codegen.return(call);
+    } else {
+        body = Codegen.declaration("res", call, true);
     }
 
-    let body = Codegen.declaration("res", call, true);
+    if (ret) {
+        return `${body}\n\n${Codegen.return("res")}`;
+    }
 
     if (!Util.empty(errName)) {
         body += "\n\n" + Codegen.throw(errName, "res");
@@ -40,11 +61,11 @@ function resultBody(call, ret, errName) {
     return body;
 }
 
-function refFuncBody(type, ret, errName) {
+function refFuncBody(type, ret, errName, wrapperName) {
     const callOptionsText = Codegen.object(VMFunction.callOptions),
         call = Codegen.call(Codegen.access(["$0", type]), ["undefined", "args", callOptionsText]);
 
-    return resultBody(call, ret, errName);
+    return resultBody(call, ret, errName, true, wrapperName);
 }
 
 function refFuncDeclaration(objName, funcName, ret, errName, type) {
@@ -54,10 +75,9 @@ function refFuncDeclaration(objName, funcName, ret, errName, type) {
         name = Codegen.access([objName, name]);
     }
 
-    const body = refFuncBody(type, ret, errName),
-        decl = Codegen.function(null, "...args", body, {
-            arrow: true
-        });
+    const wrapperName = Codegen.isIdentifier(funcName) ? funcName : "__vmFn",
+        body = refFuncBody(type, ret, errName, wrapperName),
+        decl = Codegen.function(wrapperName, "...args", body);
 
     return Codegen.assignment(name, decl);
 }

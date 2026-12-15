@@ -100,13 +100,45 @@ class VMFunction extends BaseStructure {
             ref = FunctionUtil.bindArgs(ref, evalContext);
         }
 
-        const evalRefs = [ref].concat(otherRefs).filter(Boolean);
+        const evalRefs = [ref].concat(otherRefs).filter(Boolean).map(VMFunction._wrapHostRef);
         await vmContext.evalClosure(code, evalRefs, VMFunction.registerOptions);
 
         if (this.singleContext) {
             this.context = evalContext;
             this.registered = true;
         }
+    }
+
+    static _sanitizeHostError(err) {
+        let name = "Error",
+            msg;
+
+        if (TypeTester.isObject(err)) {
+            if (Util.nonemptyString(err.name)) {
+                name = err.name;
+            }
+
+            msg = typeof err.message === "string" ? err.message : String(err);
+        } else {
+            msg = String(err);
+        }
+
+        const clean = new VMError(msg);
+        clean.name = name;
+        clean.stack = Util.empty(msg) ? name : `${name}: ${msg}`;
+
+        return clean;
+    }
+
+    static _wrapHostRef(func) {
+        return (...args) =>
+            Util.maybeAsyncThen(
+                () => func(...args),
+                undefined,
+                err => {
+                    throw VMFunction._sanitizeHostError(err);
+                }
+            );
     }
 
     static _resolveReference(ref, propertyMap) {

@@ -248,7 +248,7 @@ const HTTPUtil = Object.freeze({
             }
         },
 
-    createAxiosClient: (options, ErrorClass = UtilError) => {
+    createAxiosClient: (options, errorClass = UtilError) => {
         options = ObjectUtil.guaranteeObject(options);
 
         const allowLocalhostRequests = options.allowLocalhostRequests ?? false,
@@ -301,7 +301,7 @@ const HTTPUtil = Object.freeze({
             const isStreamed = data instanceof Stream || data instanceof FormData || data instanceof Blob;
 
             if (data && !isStreamed && Util.getByteLength(data) > maxUploadSize) {
-                throw new ErrorClass(`Request body exceeds maximum upload size of ${maxUploadSize} bytes`);
+                throw new errorClass(`Request body exceeds maximum upload size of ${maxUploadSize} bytes`);
             }
 
             reqConfig.data = data;

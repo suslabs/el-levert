@@ -103,4 +103,64 @@ describe("VMFunction", () => {
         expect(() => VMFunction._resolveBinds(null, [], propertyMap)).toThrow("unresolved ref");
         expect(Object.values(FuncTypes)).toContain("applySync");
     });
+
+    test("sanitizes host stacks for sync and async errors across registered bridge callbacks", async () => {
+        const evalClosure = vi.fn();
+        const propertyMap = new Map();
+
+        const syncFail = new VMFunction(
+            {
+                name: "syncFail",
+                ref() {
+                    const err = new VMError("sync broken");
+                    err.stack = "VMError: sync broken\n    at host (file:///app/src/Host.js:10:5)";
+                    throw err;
+                }
+            },
+            propertyMap
+        );
+
+        await syncFail.register({ context: { evalClosure } }, propertyMap);
+        const wrappedSync = evalClosure.mock.calls[0][1][0];
+
+        let caughtSync;
+        try {
+            wrappedSync();
+        } catch (err) {
+            caughtSync = err;
+        }
+
+        expect(caughtSync).toBeInstanceOf(VMError);
+        expect(caughtSync.message).toBe("sync broken");
+        expect(caughtSync.stack).toBe("VMError: sync broken");
+
+        evalClosure.mockClear();
+
+        const asyncFail = new VMFunction(
+            {
+                name: "asyncFail",
+                type: FuncTypes.syncPromise,
+                async ref() {
+                    const err = new Error("async broken");
+                    err.stack = "Error: async broken\n    at host (file:///app/src/FakeHTTP.js:89:32)";
+                    throw err;
+                }
+            },
+            propertyMap
+        );
+
+        await asyncFail.register({ context: { evalClosure } }, propertyMap);
+        const wrappedAsync = evalClosure.mock.calls[0][1][0];
+
+        let caughtAsync;
+        try {
+            await wrappedAsync();
+        } catch (err) {
+            caughtAsync = err;
+        }
+
+        expect(caughtAsync.name).toBe("Error");
+        expect(caughtAsync.message).toBe("async broken");
+        expect(caughtAsync.stack).toBe("Error: async broken");
+    });
 });

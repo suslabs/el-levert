@@ -104,7 +104,7 @@ const FakeHTTP = Object.freeze({
             getLogger().error(msg, LoggerUtil.formatErrorSummary(err));
         }
 
-        const resData = VMUtil.getResponseData(res, reqErr, reqConfig);
+        const resData = VMUtil.getResponseData(res, reqErr, reqConfig, VMError);
         return new ExternalCopy(resData).copyInto();
     }
 });
