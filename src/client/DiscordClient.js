@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import axios from "axios";
 import discord from "discord.js";
 
@@ -11,6 +13,7 @@ import ArrayUtil from "../util/ArrayUtil.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import DiscordUtil from "../util/DiscordUtil.js";
 import { isErrorCode } from "../util/discord/ErrorCodes.js";
+import StreamUtil from "../util/misc/StreamUtil.js";
 import createuFuzzySearch from "../util/search/uFuzzySearch.js";
 
 import ClientError from "../errors/ClientError.js";
@@ -838,6 +841,16 @@ class DiscordClient {
         return normalized.map(key => resolved.get(key) ?? null);
     }
 
+    async refreshAttachmentUrl(url) {
+        const [refreshed] = await this.refreshAttachmentUrls(url);
+
+        if (refreshed === null) {
+            throw new ClientError("Discord did not refresh attachment URL", url);
+        }
+
+        return refreshed;
+    }
+
     async refreshExpiredAttachmentUrls(urls, now = Date.now()) {
         urls = ArrayUtil.guaranteeArray(urls);
 
@@ -901,17 +914,27 @@ class DiscordClient {
             ...ArrayUtil.guaranteeArray(options.allowedContentTypes, null, true)
         ]);
 
-        const isString = typeof msg === "string",
-            attach = isString ? null : DiscordUtil.getFirstAttachment(msg),
-            rawUrl = isString ? msg : (msg.fileUrl ?? attach?.url);
+        const isString = typeof msg === "string";
+
+        let attach = null,
+            rawUrl,
+            msgAttachInfo = null;
+
+        if (isString) {
+            rawUrl = msg;
+        } else {
+            attach = DiscordUtil.getFirstAttachment(msg);
+            rawUrl = msg.fileUrl ?? attach?.url;
+            msgAttachInfo = msg.attachInfo;
+        }
 
         if (!Util.nonemptyString(rawUrl)) {
             throw new ClientError("Message doesn't have any attachments");
         }
 
-        const attachInfo =
-                (isString ? null : msg.attachInfo) ?? options.attachInfo ?? DiscordUtil.parseAttachmentUrl(rawUrl),
-            [ctypePrefs, extensions] = ArrayUtil.split(ctypes, type => type.startsWith("."));
+        const attachInfo = msgAttachInfo ?? options.attachInfo ?? DiscordUtil.parseAttachmentUrl(rawUrl);
+
+        const [ctypePrefs, extensions] = ArrayUtil.split(ctypes, type => type.startsWith("."));
 
         if (!Util.empty(extensions)) {
             if (Util.empty(attachInfo?.ext)) {
@@ -925,31 +948,64 @@ class DiscordClient {
             DiscordClient._checkAttachmentContentType(ctypePrefs, attach.contentType);
         }
 
-        let url = rawUrl;
-
-        if (options.refresh) {
-            const [refreshed] = await this.refreshAttachmentUrls(url);
-
-            if (refreshed === null) {
-                throw new ClientError("Discord did not refresh attachment URL", url);
-            }
-
-            url = refreshed;
-        }
+        const url = options.refresh ? await this.refreshAttachmentUrl(rawUrl) : rawUrl;
 
         const res = await axios.request({ url, responseType: "stream" }),
-            contentType = attach?.contentType ?? res.headers["content-type"];
+            rawContentType = String(attach?.contentType ?? res.headers["content-type"] ?? "");
 
         if (attach === null) {
             try {
-                DiscordClient._checkAttachmentContentType(ctypePrefs, contentType);
+                DiscordClient._checkAttachmentContentType(ctypePrefs, rawContentType);
             } catch (err) {
                 res.data.destroy();
                 throw err;
             }
         }
 
-        return { attach, attachInfo, contentType, stream: res.data };
+        const contentTypes = rawContentType.split(";"),
+            contentType = Util.first(contentTypes).trim().toLowerCase();
+
+        let ext = "";
+
+        if (Util.nonemptyString(attachInfo?.ext)) {
+            ext = attachInfo.ext.toLowerCase();
+        } else if (Util.nonemptyString(attach?.name)) {
+            ext = path.extname(attach.name).toLowerCase();
+        }
+
+        return { attach, attachInfo, contentType, ext, stream: res.data };
+    }
+
+    async readAttachment(opened, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        if (!TypeTester.isObject(opened) || opened.stream == null) {
+            throw new ClientError("Invalid opened attachment", opened);
+        }
+
+        const limit = Util.normalizeLimit(options.maxSize, { allowZero: true }),
+            maxBytes = limit === -1 ? Infinity : limit;
+
+        const sizeError = () =>
+            new ClientError("Attachment exceeds maximum size", {
+                size: opened.attach?.size,
+                maxSize: limit
+            });
+
+        if (opened.attach?.size > maxBytes) {
+            opened.stream.destroy?.();
+            throw sizeError();
+        }
+
+        try {
+            return await StreamUtil.read(opened.stream, maxBytes);
+        } catch (err) {
+            if (err.name === "UtilError" && err.message === "Stream exceeds maximum size") {
+                throw sizeError();
+            }
+
+            throw err;
+        }
     }
 
     async findUserById(user_id, options) {
@@ -1148,7 +1204,7 @@ class DiscordClient {
             return;
         }
 
-        if (contentType == null) {
+        if (Util.empty(contentType)) {
             throw new ClientError("Attachment doesn't have a content type");
         } else if (!Util.hasPrefix(ctypePrefs, contentType)) {
             throw new ClientError("Invalid content type: " + contentType, contentType);

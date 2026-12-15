@@ -60,19 +60,15 @@ class WebTool extends AITool {
             return url;
         }
 
-        let refreshed;
-
         try {
-            [refreshed] = await getClient().refreshAttachmentUrls([url]);
+            return await getClient().refreshAttachmentUrl(url);
         } catch (err) {
+            if (err.name === "ClientError" && err.message === "Discord did not refresh attachment URL") {
+                throw new AIError("This Discord attachment no longer exists or can't be accessed");
+            }
+
             throw new AIError(`Failed to refresh Discord attachment: ${err.message}`);
         }
-
-        if (refreshed === null) {
-            throw new AIError("This Discord attachment no longer exists or can't be accessed");
-        }
-
-        return refreshed;
     }
 
     async fetchImage(value, session, options) {

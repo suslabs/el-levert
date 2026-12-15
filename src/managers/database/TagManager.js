@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import DBManager from "./DBManager.js";
 import TagRevisionManager from "./revision/TagRevisionManager.js";
 import TagDatabase from "../../database/TagDatabase.js";
@@ -22,7 +20,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import { BinaryExtensions, TextExtensions } from "../../util/misc/FileExtensions.js";
-import StreamUtil from "../../util/misc/StreamUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
@@ -30,6 +27,17 @@ import VMLanguage from "../../util/vm/VMLanguage.js";
 import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
 import TagError from "../../errors/TagError.js";
+
+function getBodyName(type) {
+    switch (type) {
+        case "tag":
+            return "tag";
+        case "eval":
+            return "script";
+        default:
+            throw new TagError("Invalid body type:" + type, type);
+    }
+}
 
 class TagManager extends DBManager {
     static $name = "tagManager";
@@ -847,23 +855,43 @@ class TagManager extends DBManager {
     }
 
     async downloadBody(t_args, msg, type) {
-        const name = TagManager._getBodyName(type);
+        const name = getBodyName(type);
 
-        const attach = DiscordUtil.getFirstAttachment(msg),
-            request = TagManager._getAttachmentRequest(t_args, msg, attach);
+        const [target, openOptions] = TagManager._getAttachmentTarget(t_args, msg);
 
-        if (request === null) {
+        if (target === null) {
             return null;
         }
 
+        let meta, maxSize;
+
         try {
-            return await this._readAttachmentBody(request, attach, name);
+            const res = await getClient().openAttachment(target, openOptions);
+            meta = TagManager._getAttachmentMeta(res, name);
+            maxSize = this._getMaxTagSize(meta.isBinary, meta.isScript);
+
+            const maxBytes = maxSize === -1 ? Infinity : Math.round(maxSize) * Util.dataBytes.kilobyte,
+                data = await getClient().readAttachment(res, { maxSize: maxBytes });
+
+            return {
+                body: meta.isBinary ? ArrayUtil.toUint8Array(data) : data.toString(),
+                language: meta.language,
+                isScript: meta.isScript,
+                isBinary: meta.isBinary,
+                isFile: true
+            };
         } catch (err) {
-            if (!Util.hasPrefix(["Message doesn't have", "Invalid content type"], err.message)) {
+            if (meta != null && err.name === "ClientError" && err.message === "Attachment exceeds maximum size") {
+                throw new TagError(`${meta.typeLabel}s can take up at most ${maxSize} kb`);
+            } else if (!Util.hasPrefix(["Message doesn't have", "Invalid content type"], err.message)) {
                 throw err;
             }
 
-            return TagManager._getTextBody(t_args, msg);
+            const trimmedArgs = t_args?.trimEnd() ?? "",
+                attachmentUrls = DiscordUtil.getAttachmentUrls(msg).join(" ");
+
+            const body = trimmedArgs + (Util.empty(trimmedArgs) ? "" : " ") + attachmentUrls;
+            return { body, isScript: false, isBinary: false, isFile: false };
         }
     }
 
@@ -908,57 +936,41 @@ class TagManager extends DBManager {
         return tag;
     }
 
-    static _getBodyName(type) {
-        switch (type) {
-            case "tag":
-                return "tag";
-            case "eval":
-                return "script";
-            default:
-                throw new TagError("Invalid body type:" + type, type);
-        }
-    }
-
-    static _getAttachmentRequest(t_args, msg, attach) {
-        const openOptions = {
-            allowedContentTypes: fileContentTypes
-        };
+    static _getAttachmentTarget(t_args, msg) {
+        const attach = DiscordUtil.getFirstAttachment(msg),
+            openOptions = {
+                allowedContentTypes: fileContentTypes
+            };
 
         if (attach !== null || Util.nonemptyString(msg.fileUrl)) {
-            return {
-                target: msg,
-                openOptions
-            };
+            return [msg, openOptions];
         }
 
         const value = t_args?.trim() ?? "",
             attachInfo = DiscordUtil.parseAttachmentUrl(value);
 
         if (attachInfo === null) {
-            return null;
+            return [null, null];
         }
 
         const ext = attachInfo.ext.toLowerCase();
 
         if (!TextExtensions.has(ext) && ext !== BinaryExtensions.bin) {
-            return null;
+            return [null, null];
         }
 
-        return {
-            target: value,
-            openOptions: {
+        return [
+            value,
+            {
                 ...openOptions,
                 attachInfo,
                 refresh: true
             }
-        };
+        ];
     }
 
-    static _getAttachmentMeta(res, attach, name) {
-        const contentType = Util.first(res.contentType.split(";")).trim().toLowerCase(),
-            ext = (res.attachInfo?.ext ?? (attach?.name ? path.extname(attach.name) : "")).toLowerCase();
-
-        if (binaryContentTypes.includes(contentType) && binaryExtensions.includes(ext)) {
+    static _getAttachmentMeta(res, name) {
+        if (binaryContentTypes.includes(res.contentType) && binaryExtensions.includes(res.ext)) {
             return {
                 isBinary: true,
                 isScript: false,
@@ -967,7 +979,7 @@ class TagManager extends DBManager {
             };
         }
 
-        const language = VMLanguage.resolveScript({ ext, contentType }, ""),
+        const language = VMLanguage.resolveScript({ ext: res.ext, contentType: res.contentType }, ""),
             isScript = Util.nonemptyString(language);
 
         return {
@@ -976,34 +988,6 @@ class TagManager extends DBManager {
             language,
             typeLabel: isScript ? "Script" : Util.capitalize(name)
         };
-    }
-
-    static async _readAttachmentStream(res, attach, maxSize, typeLabel) {
-        const maxBytes = maxSize === -1 ? Infinity : Math.round(maxSize) * Util.dataBytes.kilobyte,
-            sizeError = () => new TagError(`${typeLabel}s can take up at most ${maxSize} kb`);
-
-        if (attach?.size > maxBytes) {
-            res.stream.destroy();
-            throw sizeError();
-        }
-
-        try {
-            return await StreamUtil.read(res.stream, maxBytes);
-        } catch (err) {
-            if (err.name === "UtilError" && err.message === "Stream exceeds maximum size") {
-                throw sizeError();
-            }
-
-            throw err;
-        }
-    }
-
-    static _getTextBody(t_args, msg) {
-        const trimmedArgs = t_args?.trimEnd() ?? "",
-            attachmentUrls = DiscordUtil.getAttachmentUrls(msg).join(" ");
-
-        const body = trimmedArgs + (Util.empty(trimmedArgs) ? "" : " ") + attachmentUrls;
-        return { body, isScript: false, isBinary: false, isFile: false };
     }
 
     _resolveUsageName(tag, rows, targetTag) {
@@ -1076,23 +1060,6 @@ class TagManager extends DBManager {
         }
 
         return tagSize;
-    }
-
-    async _readAttachmentBody(request, attach, name) {
-        const res = await getClient().openAttachment(request.target, request.openOptions);
-
-        const { isBinary, isScript, language, typeLabel } = TagManager._getAttachmentMeta(res, attach, name),
-            maxSize = this._getMaxTagSize(isBinary, isScript);
-
-        const data = await TagManager._readAttachmentStream(res, attach, maxSize, typeLabel);
-
-        return {
-            body: isBinary ? ArrayUtil.toUint8Array(data) : data.toString(),
-            language,
-            isScript,
-            isBinary,
-            isFile: true
-        };
     }
 
     async _updateQuota(user, sizeDiff, countDiff, tx) {

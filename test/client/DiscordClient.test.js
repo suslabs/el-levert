@@ -14,6 +14,7 @@ vi.mock("../../src/LevertClient.js", () => ({
 
 import DiscordClient from "../../src/client/DiscordClient.js";
 import StreamUtil from "../../src/util/misc/StreamUtil.js";
+import ClientError from "../../src/errors/ClientError.js";
 import createHttpStubServer from "../helpers/httpStubServer.js";
 
 let server;
@@ -1257,8 +1258,39 @@ describe("DiscordClient", () => {
         });
         expect((await StreamUtil.read(stream)).toString()).toBe("body");
 
-        const { stream: limitedStream } = await client.openAttachment(message);
-        await expect(StreamUtil.read(limitedStream, 2)).rejects.toThrow("Stream exceeds maximum size");
+        const opened = await client.openAttachment(message);
+        expect(opened.contentType).toBe("text/plain");
+        expect(opened.ext).toBe(".txt");
+        expect((await client.readAttachment(opened, { maxSize: -1 })).toString()).toBe("body");
+
+        const limited = await client.openAttachment(message);
+        await expect(client.readAttachment(limited, { maxSize: 2 })).rejects.toThrow("Attachment exceeds maximum size");
+        expect(limited.stream.destroyed).toBe(true);
+
+        const oversizedAttach = await client.openAttachment({
+            attachments: [
+                {
+                    name: "SCRIPT.TS",
+                    contentType: "Application/TypeScript; charset=utf-8",
+                    url: `${server.url}/file.txt`,
+                    size: 10
+                }
+            ]
+        });
+        expect(oversizedAttach.contentType).toBe("application/typescript");
+        expect(oversizedAttach.ext).toBe(".ts");
+        const sizeErr = await client.readAttachment(oversizedAttach, { maxSize: 4 }).catch(err => err);
+        expect(sizeErr).toBeInstanceOf(ClientError);
+        expect(sizeErr).toMatchObject({
+            message: "Attachment exceeds maximum size",
+            ref: {
+                size: 10,
+                maxSize: 4
+            }
+        });
+        expect(oversizedAttach.stream.destroyed).toBe(true);
+
+        await expect(client.readAttachment(null)).rejects.toThrow("Invalid opened attachment");
 
         await expect(
             client.openAttachment(
@@ -1284,7 +1316,12 @@ describe("DiscordClient", () => {
             refresh: true,
             allowedContentTypes: ["text/"]
         });
-        expect((await StreamUtil.read(refreshed.stream)).toString()).toBe("body");
+        expect((await client.readAttachment(refreshed)).toString()).toBe("body");
+
+        client.client.rest.post.mockResolvedValueOnce({
+            refreshed_urls: [{ original: rawUrl, refreshed: `${server.url}/file.txt` }]
+        });
+        await expect(client.refreshAttachmentUrl(rawUrl)).resolves.toBe(`${server.url}/file.txt`);
 
         client.client.rest.post.mockResolvedValueOnce({ refreshed_urls: [] });
         await expect(client.openAttachment(rawUrl, { refresh: true })).rejects.toThrow(

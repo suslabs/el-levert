@@ -57,7 +57,7 @@ class SedHandler extends MessageHandler {
             username = sedMsg.author.displayName,
             avatar = sedMsg.author.displayAvatarURL(),
             timestamp = sedMsg.editedTimestamp ?? sedMsg.createdTimestamp,
-            image = sedMsg.attachments.at(0)?.url,
+            image = DiscordUtil.getFirstAttachment(sedMsg)?.url,
             channel = DiscordUtil.formatChannelName(sedMsg.channel);
 
         const embed = new EmbedBuilder()

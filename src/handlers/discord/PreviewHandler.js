@@ -60,9 +60,10 @@ class PreviewHandler extends MessageHandler {
             sections.push(richBlock(TextFormats.discord, body));
         }
 
-        if (!Util.empty(prevMsg.attachments)) {
-            let attach = prevMsg.attachments.first(),
-                attachType = "";
+        const attach = DiscordUtil.getFirstAttachment(prevMsg);
+
+        if (attach !== null) {
+            let attachType = "";
 
             switch (Util.splitAt(attach.contentType ?? "", "/")[0]) {
                 case "image":
