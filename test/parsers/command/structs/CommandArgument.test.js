@@ -202,7 +202,7 @@ describe("CommandArgument", () => {
         expect(coerce).not.toHaveBeenCalled();
     });
 
-    test("keeps plain value/quote objects intact and rejects non-array list inputs cleanly", () => {
+    test("keeps plain value/quote objects intact cleanly", () => {
         const plainObj = { value: "UPPER", quote: "'" };
         const session = new CommandParseSession({ custom: plainObj });
         const passthrough = new CommandArgument("obj", "custom", null, new BaseCommandType(), null, true, "any");
@@ -211,16 +211,6 @@ describe("CommandArgument", () => {
             input: plainObj,
             value: plainObj,
             valid: true
-        });
-
-        const reader = new ListCommandReader();
-        reader.read = () => ({ input: "bad", valid: false });
-        const listArg = new CommandArgument("items", "args", reader, new StringCommandType(), null, false, "string");
-
-        expect(listArg.parse(new CommandParseSession({}))).toMatchObject({
-            value: [],
-            valid: false,
-            issues: []
         });
     });
 });

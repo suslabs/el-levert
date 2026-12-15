@@ -96,10 +96,6 @@ class TextCommandManager extends BaseCommandManager {
     }
 
     _getCategoryHeaders(categories) {
-        if (!(categories instanceof Map)) {
-            categories = this._categorizeCommands(true, categories);
-        }
-
         const headers = Array(categories.size);
 
         let i = 0,
@@ -120,10 +116,6 @@ class TextCommandManager extends BaseCommandManager {
     }
 
     _getCategoryCmdNames(categories, indentation = 0) {
-        if (!(categories instanceof Map)) {
-            categories = this._categorizeCommands(true, categories);
-        }
-
         const names = Array(categories.size);
         let i = 0;
 

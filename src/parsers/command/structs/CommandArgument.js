@@ -125,10 +125,6 @@ class CommandArgument {
     }
 
     _coerceListInput(input, issues) {
-        if (!Array.isArray(input)) {
-            return { value: [], valid: false };
-        }
-
         const value = [];
 
         let valid = true;
@@ -200,7 +196,7 @@ class CommandArgument {
     }
 
     _getLengthValue(value) {
-        return this.typeName === CommandTypeNames.script ? (value.body ?? "") : String(value);
+        return this.typeName === CommandTypeNames.script ? value.body : String(value);
     }
 
     _hasLength() {
