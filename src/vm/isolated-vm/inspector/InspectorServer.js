@@ -172,7 +172,12 @@ class InspectorServer {
 
     _getReqUrl(req) {
         const host = req.headers.host ?? `${this.host}:${this.port}`;
-        return new URL(HTTPUtil.joinUrl("http://", host, req.url));
+
+        try {
+            return new URL(HTTPUtil.joinUrl("http://", host, req.url));
+        } catch {
+            return null;
+        }
     }
 
     _getSessionPath(session, type) {
@@ -236,8 +241,14 @@ class InspectorServer {
     }
 
     _httpReqHandler = (req, res) => {
-        const url = this._getReqUrl(req),
-            session = this._getSessionForHttp(url.pathname);
+        const url = this._getReqUrl(req);
+
+        if (url === null) {
+            this._write404(res);
+            return;
+        }
+
+        const session = this._getSessionForHttp(url.pathname);
 
         if (session === null) {
             this._write404(res);
@@ -261,15 +272,23 @@ class InspectorServer {
         }
     };
 
+    _destroyUpgrade404(socket) {
+        socket.write(`HTTP/1.1 ${httpStatusCodes.NOT_FOUND} ${getHttpStatusText(httpStatusCodes.NOT_FOUND)}\r\n\r\n`);
+        socket.destroy();
+    }
+
     _httpUpgradeHandler = (req, socket, head) => {
-        const url = this._getReqUrl(req),
-            session = this._getSessionForWs(url.pathname);
+        const url = this._getReqUrl(req);
+
+        if (url === null) {
+            this._destroyUpgrade404(socket);
+            return;
+        }
+
+        const session = this._getSessionForWs(url.pathname);
 
         if (session === null) {
-            socket.write(
-                `HTTP/1.1 ${httpStatusCodes.NOT_FOUND} ${getHttpStatusText(httpStatusCodes.NOT_FOUND)}\r\n\r\n`
-            );
-            socket.destroy();
+            this._destroyUpgrade404(socket);
             return;
         }
 

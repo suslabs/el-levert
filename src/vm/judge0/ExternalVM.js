@@ -53,7 +53,7 @@ class ExternalVM {
                 if (err.response.status === 422) {
                     throw new VMError(JSON.stringify(data));
                 } else {
-                    throw new VMError(data.error);
+                    throw new VMError(data?.error ?? JSON.stringify(data));
                 }
             }
 
@@ -101,21 +101,12 @@ class ExternalVM {
     }
 
     async getOutput(token) {
-        let data = (await axios.get(HTTPUtil.joinUrl(this.base, token, this.outputUrl))).data;
-
-        data = Object.assign(
-            {
-                stdout: "",
-                stderr: "",
-                compile_output: ""
-            },
-            data
-        );
+        const data = (await axios.get(HTTPUtil.joinUrl(this.base, token, this.outputUrl))).data ?? {};
 
         return {
-            stdout: Buffer.from(data.stdout, "base64").toString("utf-8"),
-            stderr: Buffer.from(data.stderr, "base64").toString("utf-8"),
-            compileOutput: Buffer.from(data.compile_output, "base64").toString("utf-8")
+            stdout: Buffer.from(data.stdout ?? "", "base64").toString("utf-8"),
+            stderr: Buffer.from(data.stderr ?? "", "base64").toString("utf-8"),
+            compileOutput: Buffer.from(data.compile_output ?? "", "base64").toString("utf-8")
         };
     }
 

@@ -255,6 +255,19 @@ describe("InspectorServer", () => {
                     userId: "user-a"
                 })
             ).toThrow("User already has an active inspector session.");
+
+            const badReqRes = await new Promise((resolve, reject) => {
+                const socket = net.connect(port, "127.0.0.1", () => {
+                    socket.write("GET /json/list HTTP/1.1\r\nHost: invalid host header\r\nConnection: close\r\n\r\n");
+                });
+
+                let raw = "";
+                socket.on("data", chunk => (raw += String(chunk)));
+                socket.on("end", () => resolve(raw));
+                socket.on("error", reject);
+            });
+
+            expect(badReqRes).toContain("404 Not Found");
         } finally {
             server.close();
         }

@@ -2,6 +2,7 @@ import ivm from "isolated-vm";
 
 import VMHttpAdapter from "../VMHttpAdapter.js";
 import VMRequestAuth from "../VMRequestAuth.js";
+import { VMErrors } from "../VMErrors.js";
 
 import { getLogger } from "../../../LevertClient.js";
 
@@ -70,6 +71,10 @@ const FakeHTTP = Object.freeze({
         }
 
         const rootContext = context?.rootContext ?? context;
+
+        if (context?.abortSignal?.aborted || (context?.timeLimit > 0 && context.timeRemaining <= 0)) {
+            throw new VMError(VMErrors.timeout.out);
+        }
 
         if (rateLimiter !== null && !rateLimiter.check(rootContext)) {
             throw new VMError("HTTP request rate limit exceeded");

@@ -51,7 +51,7 @@ const Codegen = {
 
         const last_nl = code.lastIndexOf("\n");
 
-        let replaced = last_nl ? code.slice(last_nl) : code;
+        let replaced = last_nl !== -1 ? code.slice(last_nl + 1) : code;
         replaced = replaced.replaceAll(" ", "");
 
         return code + (Codegen.isStatement(replaced) ? "" : ";");
@@ -61,7 +61,7 @@ const Codegen = {
         const type = isConst ? "const" : "let";
 
         name = String(name).trim();
-        value = String(value ?? "").trim() ?? "";
+        value = String(value ?? "").trim();
 
         const body = Util.empty(value) ? `${type} ${name}` : `${type} ${name} = ${value}`;
         return statement ? Codegen.statement(body, true) : body;
@@ -229,8 +229,6 @@ const Codegen = {
         if (arrow) {
             header += "=> ";
         } else {
-            name = name?.trim?.();
-
             if (!Util.empty(name)) {
                 header = `${name}${header}`;
             }

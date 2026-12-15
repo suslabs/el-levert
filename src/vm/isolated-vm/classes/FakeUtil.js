@@ -11,6 +11,8 @@ import { getClient, getConfig } from "../../../LevertClient.js";
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 
+import VMError from "../../../errors/VMError.js";
+
 const FakeUtil = Object.freeze({
     getInfo: _ => ({
         version: getClient().version,
@@ -24,20 +26,66 @@ const FakeUtil = Object.freeze({
     }),
 
     delay: (context, ms) => {
-        ms = Math.round(ms);
+        ms = Number(ms);
+
+        if (!Number.isFinite(ms)) {
+            throw new VMError("Delay must be a finite number");
+        }
+
+        ms = Util.clamp(Math.round(ms), 0, 2147483647);
+
+        const signal = context.abortSignal;
+
+        if (signal.aborted) {
+            throw new VMError(VMErrors.timeout.out);
+        }
+
+        const remaining = context.timeRemaining,
+            hasLimit = Number.isFinite(remaining);
+
+        if (hasLimit && remaining <= 0) {
+            throw new VMError(VMErrors.timeout.out);
+        }
 
         return new Promise((resolve, reject) => {
-            let resolveTimer, rejectTimer;
+            let resolveTimer = null,
+                rejectTimer = null;
+
+            const cleanup = () => {
+                if (resolveTimer !== null) {
+                    clearTimeout(resolveTimer);
+                    resolveTimer = null;
+                }
+
+                if (rejectTimer !== null) {
+                    clearTimeout(rejectTimer);
+                    rejectTimer = null;
+                }
+
+                signal.removeEventListener("abort", onAbort);
+            };
+
+            const onAbort = () => {
+                cleanup();
+                reject(new VMError(VMErrors.timeout.out));
+            };
+
+            signal.addEventListener("abort", onAbort, { once: true });
 
             resolveTimer = setTimeout(() => {
-                clearTimeout(rejectTimer);
+                cleanup();
                 resolve();
             }, ms);
 
-            rejectTimer = setTimeout(() => {
-                clearTimeout(resolveTimer);
-                reject(new Error(VMErrors.timeout.out));
-            }, context.timeRemaining);
+            if (hasLimit) {
+                rejectTimer = setTimeout(
+                    () => {
+                        cleanup();
+                        reject(new VMError(VMErrors.timeout.out));
+                    },
+                    Util.clamp(Math.round(remaining), 0, 2147483647)
+                );
+            }
         });
     },
 
@@ -136,6 +184,10 @@ const FakeUtil = Object.freeze({
 
     findUserById: async user_id => {
         let user = await getClient().findUserById(user_id);
+
+        if (user === null) {
+            return null;
+        }
 
         user = new FakeUser(user).fixedUser;
         return new ExternalCopy(user).copyInto();

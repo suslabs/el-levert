@@ -99,8 +99,13 @@ describe("TagVM", () => {
         expect(context.enableInspector).toBe(false);
         await expect(context.runScript("vm.timeRemaining() >= 0")).resolves.toEqual([true, null]);
         await expect(context.vmObjects.set("msg", Object, [{}])).rejects.toThrow("Object msg already exists");
+        expect(() => context.vmObjects.delete("missing")).toThrow("Object missing not found");
+        expect(context.vmObjects.delete("missing", false)).toBeNull();
 
         vm._disposeContext(context, null);
+
+        const uninitialized = vm._createContext({ memLimit: vm.memLimit, timeLimit: vm.timeLimit }, inspectorOptions);
+        expect(() => vm._disposeContext(uninitialized, null)).not.toThrow();
     });
 
     test("uses the real reply path", async () => {
@@ -339,6 +344,12 @@ describe("TagVM", () => {
         await expect(
             vm.runScript("(async () => (await util.findUserById('abc')).globalName)()", { msg })
         ).resolves.toBe("global-abc");
+
+        runtime.client.findUserById = async () => null;
+
+        await expect(
+            vm.runScript("(async () => (await util.findUserById('missing')) === null)()", { msg })
+        ).resolves.toBe("true");
 
         await expect(
             vm.runScript(
@@ -751,4 +762,43 @@ describe("TagVM inspector sessions", () => {
             await Promise.allSettled([first, second]);
         }
     }, 20000);
+});
+
+describe("TagVM unlimited timeLimit", () => {
+    let runtime;
+    let vm;
+
+    beforeEach(async () => {
+        runtime = await createRuntime({
+            loadManagers: true,
+            config: {
+                enableEval: true,
+                vmInspector: { enable: false },
+                memLimit: 64,
+                timeLimit: -1
+            }
+        });
+
+        vm = runtime.client.tagVM;
+    }, 20000);
+
+    afterEach(async () => {
+        await cleanupRuntime(runtime);
+        runtime = null;
+        vm = null;
+    }, 20000);
+
+    test("supports util.delay when timeLimit is disabled and cleans up aborted delays", async () => {
+        const msg = createDiscordMessage("hello");
+
+        await expect(vm.runScript('(util.delay(15), "done")', { msg })).resolves.toBe("done");
+        await expect(vm.runScript("util.delay(Infinity)", { msg })).rejects.toThrow("Delay must be a finite number");
+
+        const { default: FakeUtil } = await import("../../../src/vm/isolated-vm/classes/FakeUtil.js"),
+            aborter = new AbortController(),
+            pendingDelay = FakeUtil.delay({ abortSignal: aborter.signal, timeRemaining: NaN }, 60000);
+
+        aborter.abort();
+        await expect(pendingDelay).rejects.toThrow(VMErrors.timeout.out);
+    });
 });

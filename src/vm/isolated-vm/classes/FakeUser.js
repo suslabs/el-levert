@@ -2,7 +2,7 @@ class FakeUser {
     constructor(member) {
         this.member = member ?? undefined;
 
-        if (typeof member === "undefined") {
+        if (typeof this.member === "undefined") {
             this.fixedUser = {};
             return this;
         }

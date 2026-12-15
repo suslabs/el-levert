@@ -363,4 +363,35 @@ describe("FakeHTTP security checks", () => {
         const resA3 = await FakeHTTP.request(contextA, { url: "http://127.0.0.1", errorType: "value" });
         expect(resA3).toBeDefined();
     });
+
+    test("fails fast on aborted or exhausted VM contexts without burning rate limit quota", async () => {
+        resetFakeAxios();
+        initFakeAxios({
+            allowLocalhostRequests: true,
+            maxRequests: 1,
+            rateLimitWindow: 2000
+        });
+
+        const aborter = new AbortController();
+        aborter.abort();
+
+        await expect(
+            FakeHTTP.request(
+                { rootContext: { id: "aborted-ctx" }, abortSignal: aborter.signal },
+                { url: "http://127.0.0.1" }
+            )
+        ).rejects.toThrow("Script execution timed out");
+
+        const sharedRoot = { id: "exhausted-ctx" };
+        await expect(
+            FakeHTTP.request({ rootContext: sharedRoot, timeLimit: 50, timeRemaining: 0 }, { url: "http://127.0.0.1" })
+        ).rejects.toThrow("Script execution timed out");
+
+        // Fresh request with remaining time on same root was not blocked by rate limiter
+        const okRes = await FakeHTTP.request(
+            { rootContext: sharedRoot, timeLimit: 50, timeRemaining: 25 },
+            { url: "http://127.0.0.1", errorType: "value" }
+        );
+        expect(okRes).toBeDefined();
+    });
 });

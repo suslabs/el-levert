@@ -300,7 +300,7 @@ class EvalContext {
     }
 
     _disposeInspector() {
-        this.inspector.dispose();
+        this.inspector?.dispose();
         delete this.inspector;
     }
 

@@ -269,7 +269,11 @@ class TagVM extends VM {
     }
 
     _createUserInspectorSession(values, options) {
-        const userId = options.commandContext?.msg?.author.id ?? values.msg?.author.id ?? null;
+        const userId =
+            options.commandContext?.author?.id ??
+            options.commandContext?.msg?.author.id ??
+            values.msg?.author.id ??
+            null;
 
         return this._inspectorServer.createUserSession({
             title: options.inspectorTitle,

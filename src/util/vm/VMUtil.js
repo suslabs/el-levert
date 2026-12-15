@@ -166,6 +166,7 @@ let VMUtil = {
             proxy: TypeTester.isObject(data.proxy) ? data.proxy : undefined,
             decompress: typeof data.decompress === "boolean" ? data.decompress : undefined,
             maxRedirects: normalizeRequestNumber(data.maxRedirects),
+            timeout: normalizeRequestNumber(data.timeout),
             validateStatus: typeof data.validateStatus === "function" ? data.validateStatus : undefined,
             errorType: normalizeRequestErrorType(data.errorType)
         }),
@@ -178,21 +179,20 @@ let VMUtil = {
         };
 
         if (TypeTester.isObject(data)) {
-            const normalized = VMUtil._normalizeRequestConfig(data),
-                timeout = Number.isFinite(data.timeout) ? data.timeout : Infinity;
-
+            const normalized = VMUtil._normalizeRequestConfig(data);
             Object.assign(reqConfig, VMUtil._reqConfigDefaults, normalized);
-
-            if (typeof context !== "undefined") {
-                reqConfig.timeout = Util.clamp(Math.round(timeout), 0, context.timeRemaining);
-            }
         } else if (typeof data === "string") {
             Object.assign(reqConfig, VMUtil._reqConfigDefaults, {
-                url: data,
-                timeout: context?.timeRemaining
+                url: data
             });
         } else {
             throw new UtilError("Invalid request data");
+        }
+
+        const remaining = normalizeRequestNumber(context?.timeRemaining);
+
+        if (typeof remaining !== "undefined") {
+            reqConfig.timeout = Util.clamp(reqConfig.timeout ?? Infinity, 0, remaining);
         }
 
         switch (errorType) {

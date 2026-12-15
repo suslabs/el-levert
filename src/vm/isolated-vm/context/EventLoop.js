@@ -1,5 +1,6 @@
 import ivm from "isolated-vm";
 
+import Util from "../../../util/Util.js";
 import getEventLoopCode from "../../../util/vm/getEventLoopCode.js";
 
 class EventLoop {
@@ -50,10 +51,22 @@ class EventLoop {
         delete this.context;
     }
 
+    static _maxDelay = 2147483647;
+
+    static _normalizeDelay(delay) {
+        delay = Number(delay);
+
+        if (!Number.isFinite(delay)) {
+            return delay > 0 ? EventLoop._maxDelay : 0;
+        }
+
+        return Util.clamp(Math.round(delay), 0, EventLoop._maxDelay);
+    }
+
     _setupRegisterTimeout() {
         this._registerTimeoutCallback = new ivm.Callback(delay => {
             const id = this._nextTimerId++,
-                normalizedDelay = Math.max(0, delay || 0);
+                normalizedDelay = EventLoop._normalizeDelay(delay);
 
             const handle = setTimeout(() => {
                 if (this._disposed || !this._pendingTimers.has(id)) {
@@ -63,7 +76,9 @@ class EventLoop {
                 this._pendingTimers.delete(id);
 
                 try {
-                    this.context.evalSync(`__timers_execute(${id}); __timers_removeCallback(${id})`);
+                    this.context.evalSync(
+                        `try { __timers_execute(${id}); } finally { __timers_removeCallback(${id}); }`
+                    );
                 } catch {}
             }, normalizedDelay);
 
@@ -77,7 +92,7 @@ class EventLoop {
     _setupRegisterInterval() {
         this._registerIntervalCallback = new ivm.Callback(delay => {
             const id = this._nextTimerId++,
-                normalizedDelay = Math.max(0, delay || 0);
+                normalizedDelay = EventLoop._normalizeDelay(delay);
 
             const handle = setInterval(() => {
                 if (this._disposed || !this._pendingTimers.has(id)) {

@@ -75,11 +75,11 @@ class VMObjectRegistry {
         const idx = this._findObject(name);
 
         if (idx === -1) {
-            return errorIfNotFound
-                ? () => {
-                      throw new VMError(`Object ${name} not found`, name);
-                  }
-                : null;
+            if (errorIfNotFound) {
+                throw new VMError(`Object ${name} not found`, name);
+            }
+
+            return null;
         }
 
         const obj = this.objects[idx];

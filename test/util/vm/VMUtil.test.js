@@ -200,6 +200,22 @@ describe("VMUtil", () => {
         expect(validConfig.validateStatus(201)).toBe(true);
         expect(validConfig.errorType).toBe(VMHttpErrorTypes.value);
 
+        const unlimitedContext = {
+            abortSignal: {},
+            timeRemaining: NaN
+        };
+        const unlimitedTimed = VMUtil.makeRequestConfig(
+            {
+                url: "https://example.com/slow",
+                timeout: 50
+            },
+            unlimitedContext
+        );
+        expect(unlimitedTimed.timeout).toBe(50);
+
+        expect(VMUtil.makeRequestConfig("https://example.com/slow", unlimitedContext).timeout).toBeUndefined();
+        expect(VMUtil.makeRequestConfig({ url: "https://example.com/slow", timeout: 30 }).timeout).toBe(30);
+
         expect(() => VMUtil.makeRequestConfig(42, context)).toThrow("Invalid request data");
 
         expect(

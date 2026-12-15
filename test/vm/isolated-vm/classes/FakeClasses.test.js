@@ -9,6 +9,7 @@ import FakeUser from "../../../../src/vm/isolated-vm/classes/FakeUser.js";
 describe("isolated-vm fake classes", () => {
     test("covers FakeUser and FakeTag edge cases", () => {
         expect(new FakeUser().fixedUser).toEqual({});
+        expect(new FakeUser(null).fixedUser).toEqual({});
         expect(new FakeTag(undefined, "   ").fixedTag).toEqual({});
 
         const member = {

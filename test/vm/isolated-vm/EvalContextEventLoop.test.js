@@ -148,4 +148,35 @@ describe("EvalContext event loop", () => {
             })
         ]);
     });
+
+    test("cleans up timeout callback storage after thrown callback and avoids 1ms overflow on Infinity delay", async () => {
+        const evalContext = await createContext();
+
+        await expect(
+            evalContext.runScript(`
+                new Promise(resolve => {
+                    let runs = 0;
+                    let hugeFired = false;
+
+                    const id = setTimeout(() => {
+                        runs += 1;
+                        throw new Error("timer failure");
+                    }, 1);
+
+                    const hugeId = setTimeout(() => {
+                        hugeFired = true;
+                    }, Infinity);
+
+                    setTimeout(() => {
+                        try {
+                            globalThis.__timers_execute(id);
+                        } catch {}
+
+                        clearTimeout(hugeId);
+                        resolve(runs + ":" + hugeFired);
+                    }, 25);
+                })
+            `)
+        ).resolves.toEqual(["1:false", null]);
+    });
 });
