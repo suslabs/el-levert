@@ -2,9 +2,9 @@ import BaseStructure from "../BaseStructure.js";
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
 
 import TagBitField from "./TagBitField.js";
-import { resolveVMLanguage } from "../vm/VMLanguages.js";
 
 import { TagTypes } from "./TagTypes.js";
+import { VMLanguages } from "../vm/VMLanguages.js";
 
 import { fmt, bold, codeBlock, literal, timestamp } from "../text/format.js";
 
@@ -14,6 +14,7 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
+import VMLanguage from "../../util/vm/VMLanguage.js";
 
 import TagError from "../../errors/TagError.js";
 
@@ -80,13 +81,15 @@ class Tag extends BaseStructure {
             };
         }
 
-        if (!parsed.isScript) {
+        const explicitScript = TagTypes.types.validScript.has(type);
+
+        if (!parsed.isScript && !explicitScript) {
             return {};
         }
 
         return {
             type: type ?? TagTypes.defaults.scriptType,
-            language: resolveVMLanguage(parsed.language, TagTypes.defaults.language)
+            language: VMLanguage.resolveScript(parsed, TagTypes.defaults.language)
         };
     }
 
@@ -107,7 +110,7 @@ class Tag extends BaseStructure {
         const tag = new this({ type }),
             scriptType = tag.getScriptType(),
             version = tag.getVersion(),
-            language = tag.isScript ? tag.getScriptLanguage() : null;
+            language = tag.getScriptLanguage();
 
         if (Util.nonemptyString(language)) {
             return `${scriptType} [${language}] (${version})`;
@@ -262,9 +265,15 @@ class Tag extends BaseStructure {
     }
 
     getScriptLanguage() {
-        return TagTypes.languages.matches.find(([, language]) =>
+        const matched = TagTypes.languages.matches.find(([, language]) =>
             language.flags.every(([flag, value]) => this.type.hasFlag(flag) === value)
         )?.[0];
+
+        return VMLanguage.resolve(matched) ?? undefined;
+    }
+
+    getCodeBlockLanguage() {
+        return VMLanguage.getCodeBlock(this.getScriptLanguage());
     }
 
     setScriptLanguage(language) {
@@ -455,12 +464,13 @@ class Tag extends BaseStructure {
             args = this.args.trim();
 
         if (this.isScript) {
-            const header = fmt`Script type is ${bold(this.getScriptType())}.`;
+            const header = fmt`Script type is ${bold(this.getScriptType())}.`,
+                ext = this.getCodeBlockLanguage() ?? VMLanguages.js;
 
             if (discord) {
                 return {
                     content: header,
-                    ...DiscordUtil.getFileAttach(body, `${this.name}.js`)
+                    ...DiscordUtil.getFileAttach(body, `${this.name}.${ext}`)
                 };
             } else {
                 return fmt(false)`${header}\n---\n${body}\n---`;
@@ -597,7 +607,7 @@ class Tag extends BaseStructure {
     static _normalizeLanguage(language) {
         return this._normalizeMetaValue(language, {
             name: "language",
-            normalize: resolveVMLanguage,
+            normalize: VMLanguage.resolve,
             valid: TagTypes.languages.valid,
             unknown: "Unsupported script"
         });

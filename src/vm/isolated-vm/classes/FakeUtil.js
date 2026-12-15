@@ -10,6 +10,7 @@ import { getClient, getConfig } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import VMUtil from "../../../util/vm/VMUtil.js";
 
 import VMError from "../../../errors/VMError.js";
 
@@ -32,8 +33,6 @@ const FakeUtil = Object.freeze({
             throw new VMError("Delay must be a finite number");
         }
 
-        ms = Util.clamp(Math.round(ms), 0, 2147483647);
-
         const signal = context.abortSignal;
 
         if (signal.aborted) {
@@ -47,45 +46,26 @@ const FakeUtil = Object.freeze({
             throw new VMError(VMErrors.timeout.out);
         }
 
+        const timedOut = hasLimit && ms > remaining,
+            waitMs = VMUtil.normalizeDelay(timedOut ? remaining : ms);
+
         return new Promise((resolve, reject) => {
-            let resolveTimer = null,
-                rejectTimer = null;
-
-            const cleanup = () => {
-                if (resolveTimer !== null) {
-                    clearTimeout(resolveTimer);
-                    resolveTimer = null;
-                }
-
-                if (rejectTimer !== null) {
-                    clearTimeout(rejectTimer);
-                    rejectTimer = null;
-                }
-
-                signal.removeEventListener("abort", onAbort);
-            };
-
             const onAbort = () => {
-                cleanup();
+                clearTimeout(timer);
                 reject(new VMError(VMErrors.timeout.out));
             };
 
+            const timer = setTimeout(() => {
+                signal.removeEventListener("abort", onAbort);
+
+                if (timedOut) {
+                    reject(new VMError(VMErrors.timeout.out));
+                } else {
+                    resolve();
+                }
+            }, waitMs);
+
             signal.addEventListener("abort", onAbort, { once: true });
-
-            resolveTimer = setTimeout(() => {
-                cleanup();
-                resolve();
-            }, ms);
-
-            if (hasLimit) {
-                rejectTimer = setTimeout(
-                    () => {
-                        cleanup();
-                        reject(new VMError(VMErrors.timeout.out));
-                    },
-                    Util.clamp(Math.round(remaining), 0, 2147483647)
-                );
-            }
         });
     },
 

@@ -85,9 +85,20 @@ describe("Tag", () => {
 
         expect(ts.getScriptType()).toBe("ivm");
         expect(ts.getScriptLanguage()).toBe("ts");
+        expect(ts.getCodeBlockLanguage()).toBe("ts");
         expect(ts.isTs).toBe(true);
         expect(ts.getMeta()).toEqual({
             version: "new",
+            type: "ivm",
+            language: "ts"
+        });
+        expect(ts.getRaw(true).files[0].name).toBe("ts.ts");
+
+        expect(Tag.getParsedMeta({ isScript: false }, "ivm")).toEqual({
+            type: "ivm",
+            language: "js"
+        });
+        expect(Tag.getParsedMeta({ isScript: true, ext: ".mts" }, null)).toEqual({
             type: "ivm",
             language: "ts"
         });

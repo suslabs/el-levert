@@ -1,4 +1,5 @@
 import FormattedText from "./FormattedText.js";
+import TextKinds from "./TextKinds.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
 
@@ -118,7 +119,9 @@ class TextLayout {
 
         options = ObjectUtil.guaranteeObject(options);
 
-        const separator = formatter.inline(options.separator ?? ": "),
+        const rawSeparator = options.separator ?? ": ",
+            separator = formatter.inline(rawSeparator),
+            blockSeparator = typeof rawSeparator === "string" ? formatter.inline(rawSeparator.trimEnd()) : separator,
             boldLabels = options.boldLabels ?? false;
 
         if (typeof boldLabels !== "boolean") {
@@ -134,16 +137,25 @@ class TextLayout {
             return [boldLabels ? formatter.helpers.bold(label) : formatter.inline(label), formatter.normalize(value)];
         });
 
-        return { values, separator };
+        return { values, separator, blockSeparator };
     }
 
     static emitKeyValues(data, out) {
-        const { values, separator } = data;
+        const { values, separator, blockSeparator } = data;
 
         for (const [label, value] of values) {
+            const isBlock = value instanceof FormattedText && value.kind === TextKinds.block;
+
             out.value(label);
-            out.value(separator);
-            out.prefix("    ", "    ", () => out.value(value));
+
+            if (isBlock) {
+                out.value(blockSeparator);
+                out.value(value);
+            } else {
+                out.value(separator);
+                out.prefix("    ", "    ", () => out.value(value));
+            }
+
             out.line();
         }
     }

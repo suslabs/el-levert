@@ -323,6 +323,7 @@ describe("TagManager", () => {
             )
         ).resolves.toEqual({
             body: "plain file",
+            language: "",
             isScript: false,
             isBinary: false,
             isFile: true
@@ -340,6 +341,7 @@ describe("TagManager", () => {
             )
         ).resolves.toEqual({
             body: "console.log(1);",
+            language: "js",
             isScript: true,
             isBinary: false,
             isFile: true
@@ -370,6 +372,15 @@ describe("TagManager", () => {
         const server = await createHttpStubServer({
             "/plain.txt": () => ({ headers: { "content-type": "text/plain" }, body: "plain text" }),
             "/code.js": () => ({ headers: { "content-type": "application/javascript" }, body: "x".repeat(1500) }),
+            "/script.ts": () => ({
+                headers: { "content-type": "application/typescript" },
+                body: "const n: number = 1;"
+            }),
+            "/fallback.ts": () => ({ headers: { "content-type": "text/plain" }, body: "const m: number = 2;" }),
+            "/octet.ts": () => ({
+                headers: { "content-type": "application/octet-stream" },
+                body: "const k: number = 3;"
+            }),
             "/data.json": () => ({ headers: { "content-type": "application/json" }, body: '{"value":1}' }),
             "/file.bin": () => ({
                 headers: { "content-type": "application/octet-stream" },
@@ -394,9 +405,33 @@ describe("TagManager", () => {
 
             await expect(manager.downloadBody(`${base}plain.txt`, { attachments: new Map() }, "tag")).resolves.toEqual({
                 body: "plain text",
+                language: "",
                 isFile: true,
                 isBinary: false,
                 isScript: false
+            });
+            await expect(manager.downloadBody(`${base}script.ts`, { attachments: new Map() }, "tag")).resolves.toEqual({
+                body: "const n: number = 1;",
+                language: "ts",
+                isFile: true,
+                isBinary: false,
+                isScript: true
+            });
+            await expect(
+                manager.downloadBody(`${base}fallback.ts`, { attachments: new Map() }, "tag")
+            ).resolves.toEqual({
+                body: "const m: number = 2;",
+                language: "ts",
+                isFile: true,
+                isBinary: false,
+                isScript: true
+            });
+            await expect(manager.downloadBody(`${base}octet.ts`, { attachments: new Map() }, "tag")).resolves.toEqual({
+                body: "const k: number = 3;",
+                language: "ts",
+                isFile: true,
+                isBinary: false,
+                isScript: true
             });
             await expect(manager.downloadBody(`${base}code.js`, { attachments: new Map() }, "tag")).rejects.toThrow(
                 "Scripts can take up at most 1 kb"

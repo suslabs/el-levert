@@ -79,6 +79,7 @@ class DiscordTextFormat extends TextFormat {
     static _mentions = Object.freeze(["everyone", "here"]);
     static _literalRegex = DiscordTextFormat._buildLiteralRegex();
     static _inlineCodeBreakRegex = /[\x60\r\n]/;
+    static _codeBlockFenceRegex = /\x60\x60(?=\x60)/g;
     static _emojiShortcodeRegex = /^:\w+:$/;
 
     static _buildLiteralRegex() {
@@ -123,15 +124,16 @@ class DiscordTextFormat extends TextFormat {
         }
     }
 
-    static _codeBlock(data, out) {
-        const { value, language } = data;
+    static _escapeCodeBlock(value) {
+        return value.replace(DiscordTextFormat._codeBlockFenceRegex, "\x60\x60\u200b");
+    }
 
-        if (value.includes("\x60\x60\x60")) {
-            out.literal(value);
-        } else {
-            const block = typeof language === "undefined" ? codeBlock(value) : codeBlock(language, value);
-            out.syntax(block);
-        }
+    static _codeBlock(data, out) {
+        const { language } = data,
+            value = DiscordTextFormat._escapeCodeBlock(data.value);
+
+        const block = typeof language === "undefined" ? codeBlock(value) : codeBlock(language, value);
+        out.syntax(block);
     }
 
     static _heading(data, out) {

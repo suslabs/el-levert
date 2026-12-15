@@ -477,5 +477,10 @@ describe("VMUtil", () => {
         expect(errMixedAboveBoundary.stack).toBe(
             "Error: Request failed with status code -1\n    at (<evaluated script>):3:10\n    at (<isolated-vm boundary>)"
         );
+
+        expect(VMUtil.normalizeDelay(-5)).toBe(0);
+        expect(VMUtil.normalizeDelay(NaN)).toBe(0);
+        expect(VMUtil.normalizeDelay(12.6)).toBe(13);
+        expect(VMUtil.normalizeDelay(Infinity)).toBe(VMUtil.maxTimeout);
     });
 });

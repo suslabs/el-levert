@@ -225,6 +225,16 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
+            expect(await command.parseBase("script return 3;", null)).toMatchObject({
+                body: "return 3;",
+                meta: {
+                    type: "ivm",
+                    language: "js"
+                },
+                attachment: false,
+                err: null
+            });
+
             expect(await command.parseBase("https://cdn.discordapp.com/attachments/1/2/file.png", null)).toMatchObject({
                 body: "https://cdn.discordapp.com/attachments/1/2/file.png",
                 meta: {},

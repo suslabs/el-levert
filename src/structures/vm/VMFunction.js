@@ -110,18 +110,8 @@ class VMFunction extends BaseStructure {
     }
 
     static _sanitizeHostError(err) {
-        let name = "Error",
-            msg;
-
-        if (TypeTester.isObject(err)) {
-            if (Util.nonemptyString(err.name)) {
-                name = err.name;
-            }
-
-            msg = typeof err.message === "string" ? err.message : String(err);
-        } else {
-            msg = String(err);
-        }
+        const name = TypeTester.isObject(err) && Util.nonemptyString(err.name) ? err.name : "Error",
+            msg = typeof err?.message === "string" ? err.message : String(err);
 
         const clean = new VMError(msg);
         clean.name = name;

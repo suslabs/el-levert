@@ -72,7 +72,7 @@ const FakeHTTP = Object.freeze({
 
         const rootContext = context?.rootContext ?? context;
 
-        if (context?.abortSignal?.aborted || (context?.timeLimit > 0 && context.timeRemaining <= 0)) {
+        if (context?.abortSignal?.aborted || context?.timeRemaining <= 0) {
             throw new VMError(VMErrors.timeout.out);
         }
 

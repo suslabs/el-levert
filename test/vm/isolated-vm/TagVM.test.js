@@ -800,5 +800,12 @@ describe("TagVM unlimited timeLimit", () => {
 
         aborter.abort();
         await expect(pendingDelay).rejects.toThrow(VMErrors.timeout.out);
+
+        await expect(
+            FakeUtil.delay({ abortSignal: new AbortController().signal, timeRemaining: 10 }, 500)
+        ).rejects.toThrow(VMErrors.timeout.out);
+        expect(() => FakeUtil.delay({ abortSignal: new AbortController().signal, timeRemaining: 0 }, 500)).toThrow(
+            VMErrors.timeout.out
+        );
     });
 });

@@ -96,6 +96,12 @@ describe("eval command", () => {
         });
 
         expect(out).toEqual({ data: "2", options: { useConfigLimits: true } });
+
+        const tsOut = await executeCommand(command, "```ts\nconst n: number = 41;\nn + 1;\n```", {
+            msg: createCommandMessage("%eval ```ts\nconst n: number = 41;\nn + 1;\n```")
+        });
+
+        expect(tsOut).toEqual({ data: "42", options: { useConfigLimits: true } });
     });
 
     test("passes raw and fenced scripts with command quotes and flag spellings unchanged to the VM", async () => {

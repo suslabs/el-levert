@@ -42,6 +42,12 @@ describe("formatter edge cases", () => {
         expect(list(["a\r\n\r\nb"]).render(true)).toBe("- a\r\n\r\n  b");
         expect(quote("a\r\n\r\nb").render(true)).toBe("> a\r\n> \r\n> b");
         expect(keyValues([["Key", "a\r\n\r\nb"]]).render(false)).toBe("Key: a\r\n\r\n    b");
+        expect(keyValues([["Body", codeBlock("return 1;", "js")]], { boldLabels: true }).render(true)).toBe(
+            "**Body**:\n```js\nreturn 1;\n```"
+        );
+        expect(keyValues([["Body", codeBlock("return 1;", "js")]], { boldLabels: true }).render(false)).toBe(
+            "Body:\nreturn 1;"
+        );
 
         expect(fmt`${heading("H")}\r\nbody`.render(false)).toBe("H\r\nbody");
         expect(fmt`${verbatim("a\r\n\r\n")}${heading("H")}`.render(true)).toBe("a\r\n\r\n# H");
@@ -128,7 +134,10 @@ describe("formatter edge cases", () => {
         expect(code("`a").render(true)).toBe("\\`a");
         expect(code("a`").render(true)).toBe("a\\`");
         expect(code("a\nb").render(true)).toBe("a\nb");
-        expect(codeBlock("a\n```b", "js").render(true)).toBe("a\n\\`\\`\\`b");
+        expect(codeBlock("a\n```b", "js").render(true)).toBe("```js\na\n``\u200b`b\n```");
+        expect(codeBlock("````", "ts").render(true)).toBe("```ts\n``\u200b``\n```");
+        expect(codeBlock("`````").render(true)).toBe("```\n``\u200b``\u200b`\n```");
+        expect(codeBlock("a\n```b", "js").render(false)).toBe("a\n```b");
         expect(subtext("note").render(true)).toBe("-# note");
         expect(strike(spoiler(underline("x"))).render(true)).toBe("||~~__x__~~||");
         expect(link("Docs", "HTTP://EXAMPLE.COM/a_(b)?x=1").render(true)).toBe(

@@ -384,12 +384,12 @@ describe("FakeHTTP security checks", () => {
 
         const sharedRoot = { id: "exhausted-ctx" };
         await expect(
-            FakeHTTP.request({ rootContext: sharedRoot, timeLimit: 50, timeRemaining: 0 }, { url: "http://127.0.0.1" })
+            FakeHTTP.request({ rootContext: sharedRoot, timeRemaining: 0 }, { url: "http://127.0.0.1" })
         ).rejects.toThrow("Script execution timed out");
 
         // Fresh request with remaining time on same root was not blocked by rate limiter
         const okRes = await FakeHTTP.request(
-            { rootContext: sharedRoot, timeLimit: 50, timeRemaining: 25 },
+            { rootContext: sharedRoot, timeRemaining: 25 },
             { url: "http://127.0.0.1", errorType: "value" }
         );
         expect(okRes).toBeDefined();

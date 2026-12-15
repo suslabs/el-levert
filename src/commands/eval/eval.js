@@ -1,6 +1,8 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
 
+import { VMLanguages } from "../../structures/vm/VMLanguages.js";
+
 import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
@@ -10,6 +12,7 @@ import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
+import VMLanguage from "../../util/vm/VMLanguage.js";
 import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
 
 const langNames = {
@@ -101,7 +104,7 @@ class EvalCommand {
             }
         }
 
-        let body;
+        let body, language;
 
         if (downloaded === null) {
             const parsedBody = allowFilePath
@@ -110,28 +113,39 @@ class EvalCommand {
                   })
                 : {
                       body: args,
-                      err: null
+                      err: null,
+                      guessedPath: false
                   };
 
             if (parsedBody.err !== null) {
                 return {
                     body: null,
+                    language: null,
                     err: formatPathError(parsedBody.err)
                 };
             }
 
-            ({ body } = ScriptCommandType.parse(parsedBody.body));
+            if (parsedBody.guessedPath) {
+                ({ body, language } = parsedBody);
+            } else {
+                ({ body, language } = ScriptCommandType.parse(parsedBody.body));
+            }
         } else {
-            body = downloaded.body;
+            ({ body, language } = downloaded);
         }
 
         if (Util.empty(body)) {
             return {
                 body: null,
+                language: null,
                 err: fmt`${configEmoji("error")} Can't eval an empty script.`
             };
         } else {
-            return { body, err: null };
+            return {
+                body,
+                language: VMLanguage.resolveScript(language, VMLanguages.js),
+                err: null
+            };
         }
     }
 
@@ -231,6 +245,7 @@ class EvalCommand {
                     },
                     {
                         commandContext: ctx,
+                        language: parsed.language,
                         enableInspector: true,
                         inspectorSourceUrl: "file:///eval.js",
                         inspectorTitle: `eval inspector [${ctx.msg.author.id}]`,
@@ -251,7 +266,7 @@ class EvalCommand {
                     msg: ctx.msg,
                     replyMsg: ctx.replyMsg
                 },
-                { commandContext: ctx }
+                { commandContext: ctx, language: parsed.language }
             );
         } catch (err) {
             const header = fmt`${configEmoji("error")} Encountered exception while executing script:`,

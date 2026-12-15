@@ -363,6 +363,18 @@ let VMUtil = {
     sockWrite: (socket, packetType, obj) => {
         obj.packetType = packetType ?? "unknown";
         socket.write(JSON.stringify(obj) + "\n");
+    },
+
+    maxTimeout: 2 ** 31 - 1,
+
+    normalizeDelay: delay => {
+        delay = Number(delay);
+
+        if (!Number.isFinite(delay)) {
+            return delay > 0 ? VMUtil.maxTimeout : 0;
+        }
+
+        return Util.clamp(Math.round(delay), 0, VMUtil.maxTimeout);
     }
 };
 

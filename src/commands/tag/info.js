@@ -22,19 +22,23 @@ function formatInfo(tag, info) {
     const hops = join(tag.formatHops().map(italic), " -> "),
         aliasName = tag.isAlias ? tag.formatAliasName() : info.aliasName;
 
+    const body = info.isScript && !Util.empty(tag.body) ? codeBlock(info.body, tag.getCodeBlockLanguage()) : info.body;
+
+    const args = Util.empty(tag.args) ? info.args : code(info.args);
+
     const fields = [
         ["Hops", hops],
         ["Is alias", info.isAlias],
         ["Name", italic(tag.formatName())],
         ["Alias name", aliasName],
-        ["Body", info.body],
+        ["Body", body],
         ["Size", size(info.size * Util.dataBytes.kilobyte, { unit: "kilobyte", short: true, digits: 2 })],
         ["Uses", number(info.uses)],
         ["Is script", info.isScript],
         ["Is binary", info.isBinary],
         ["Is hidden", info.isHidden],
         ["Owner", fmt`${info.owner} (${code(info.ownerId)})`],
-        ["Args", info.args],
+        ["Args", args],
         ["Registered", tag.formatTime("registered")],
         ["Last edited", tag.formatTime("lastEdited")],
         ["Registered timestamp", info.registeredTimestamp],
@@ -43,7 +47,7 @@ function formatInfo(tag, info) {
     ];
 
     if (info.isScript) {
-        fields.push(["Language", info.language]);
+        fields.push(["Language", info.language ?? "none"]);
     }
 
     fields.push(["Version", info.version], ["Raw type", tag.type.toHex()]);

@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 
 import DiscordClient from "../../client/DiscordClient.js";
 import Tag from "../../structures/tag/Tag.js";
@@ -12,6 +11,7 @@ import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
 import FileUtil from "../misc/FileUtil.js";
 import CaseUtil from "../misc/CaseUtil.js";
+import VMLanguage from "../vm/VMLanguage.js";
 
 import CommandError from "../../errors/CommandError.js";
 
@@ -338,27 +338,12 @@ const EmulationCommandUtil = Object.freeze({
     },
 
     _getScriptInfo: filePath => {
-        switch (path.extname(filePath).toLowerCase()) {
-            case ".cjs":
-            case ".js":
-            case ".mjs":
-                return {
-                    isScript: true,
-                    language: "js"
-                };
-            case ".cts":
-            case ".mts":
-            case ".ts":
-                return {
-                    isScript: true,
-                    language: "ts"
-                };
-            default:
-                return {
-                    isScript: false,
-                    language: ""
-                };
-        }
+        const language = VMLanguage.resolveFromPath(filePath, "");
+
+        return {
+            isScript: !Util.empty(language),
+            language
+        };
     },
 
     _resolveLocalPath: value => {
