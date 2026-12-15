@@ -168,14 +168,29 @@
             "required": ["enable", "enableUser", "connectTimeout", "userConnectTimeout", "userActionTimeout", "port"],
             "additionalProperties": false
         },
-        "maxGroupNameLength": {
-            "type": "number"
-        },
-        "tagModeratorLevel": {
-            "type": "number"
-        },
-        "permissionAdminLevel": {
-            "type": "number"
+        "perm": {
+            "type": "object",
+            "properties": {
+                "maxGroupNameLength": {
+                    "type": "number"
+                },
+                "tagModeratorLevel": {
+                    "type": "number"
+                },
+                "permissionAdminLevel": {
+                    "type": "number"
+                },
+                "allowSameLevelManage": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "allowSelfManage": {
+                    "type": "boolean",
+                    "default": false
+                }
+            },
+            "required": ["maxGroupNameLength", "tagModeratorLevel", "permissionAdminLevel"],
+            "additionalProperties": false
         },
         "enablePreviews": {
             "type": "boolean"
@@ -469,9 +484,7 @@
         "otherMemLimit",
         "otherTimeLimit",
         "vmInspector",
-        "maxGroupNameLength",
-        "tagModeratorLevel",
-        "permissionAdminLevel",
+        "perm",
         "enablePreviews",
         "enableSed",
         "enableEval",

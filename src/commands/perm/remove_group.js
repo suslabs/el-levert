@@ -52,9 +52,17 @@ class PermRemoveGroupCommand {
             }
         }
 
+        {
+            const err = await this.parentCmd.checkSelfGroup(ctx, group, "remove a group you are a part of");
+
+            if (err !== null) {
+                return err;
+            }
+        }
+
         try {
             await getClient().permManager.removeGroup(group, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "PermissionError") {

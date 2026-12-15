@@ -131,10 +131,11 @@ class PermAuditCommand {
                 const [userText, group] = parts;
 
                 if (!Util.empty(userText) && !Util.empty(group)) {
-                    const find = Util.first(await getClient().findUsers(userText, { sv_id: ctx.guildId }));
+                    const targetUser = await this.parentCmd.findTargetUser(ctx, userText),
+                        userId = targetUser?.id ?? this.parentCmd.parseFallbackUserId(userText);
 
-                    if (typeof find !== "undefined") {
-                        subject = `${find.id}/${group}`;
+                    if (userId !== null) {
+                        subject = `${userId}/${group}`;
                     }
                 }
             }

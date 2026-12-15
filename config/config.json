@@ -50,9 +50,13 @@
         "userActionTimeout": 300,
         "port": 8080
     },
-    "maxGroupNameLength": 16,
-    "tagModeratorLevel": 1,
-    "permissionAdminLevel": 2,
+    "perm": {
+        "maxGroupNameLength": 16,
+        "tagModeratorLevel": 1,
+        "permissionAdminLevel": 2,
+        "allowSameLevelManage": false,
+        "allowSelfManage": false
+    },
     "enablePreviews": true,
     "enableSed": true,
     "enableEval": true,

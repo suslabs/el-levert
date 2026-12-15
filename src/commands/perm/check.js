@@ -33,22 +33,21 @@ class PermCheckCommand {
     };
 
     async handler(ctx) {
-        let user = ctx.msg.author;
+        let user = ctx.author;
 
         if (!Util.empty(ctx.argsText)) {
-            const u_name = ctx.arg("userName");
+            const u_name = ctx.arg("userName"),
+                targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
 
-            const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
-
-            user = find?.user ?? {
-                id: u_name,
+            user = targetUser ?? {
+                id: this.parentCmd.parseFallbackUserId(u_name) ?? u_name,
                 username: u_name
             };
         }
 
         const groups = await getClient().permManager.fetch(user.id);
 
-        const subject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`;
+        const subject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`;
 
         if (groups === null) {
             return fmt`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;

@@ -13,8 +13,10 @@ beforeEach(async () => {
         loadManagers: true,
         loadVMs: false,
         config: {
-            tagModeratorLevel: 3,
-            permissionAdminLevel: 8
+            perm: {
+                tagModeratorLevel: 3,
+                permissionAdminLevel: 8
+            }
         }
     });
 

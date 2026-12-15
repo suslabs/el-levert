@@ -78,6 +78,14 @@ class PermUpdateGroupCommand {
             }
         }
 
+        {
+            const err = await this.parentCmd.checkSelfGroup(ctx, group, "update a group you are a part of");
+
+            if (err !== null) {
+                return err;
+            }
+        }
+
         let newName = ctx.arg("newNameText"),
             newLevel = ctx.arg("newLevel"),
             newLevelText = ctx.arg("newLevelText");
@@ -129,7 +137,7 @@ class PermUpdateGroupCommand {
                     validateNew: false
                 },
                 {
-                    actor: ctx.msg.author.id
+                    actor: ctx.author.id
                 }
             );
         } catch (err) {

@@ -110,4 +110,71 @@ describe("permission revert command", () => {
             runtime.client.permManager.revert({ target: "group", name: "moderators" }, 1, "admin-user")
         ).rejects.toThrow("Permission revisions are disabled");
     });
+
+    test("enforces owner protection, tier hierarchy, self-administration, and mention normalization on revert", async () => {
+        const permManager = runtime.client.permManager;
+        const bosses = await permManager.addGroup("bosses", 9, true);
+        await permManager.add(bosses, "bob-id", true);
+        await permManager.remove(bosses, "bob-id", true);
+
+        const mods = await permManager.addGroup("mods", 5, true);
+        await permManager.add(mods, "admin-user", true);
+        await permManager.remove(mods, "admin-user", true);
+
+        const promoted = await permManager.addGroup("escalated", 5, true);
+        await permManager.updateGroup(promoted, null, 9, true);
+        await permManager.updateGroup(promoted, null, 4, true);
+
+        expect(await run("revert group owner")).toContain("same as the owner group's");
+        expect(await run("revert group bosses")).toContain("higher than or equal to your own");
+        expect(await run("revert membership bob/bosses")).toContain("higher than or equal to your own");
+
+        const highRev = (await permManager.audit({ subject: "escalated" })).items.find(
+            rev => rev.subjectIndex === 2
+        ).id;
+        expect((await permManager.revisions.fetchRevision(highRev)).snapshot.level).toBe(9);
+        expect(await run(`revert group escalated ${highRev}`)).toContain("higher than or equal to your own");
+
+        expect(await run("revert group admins")).toContain("higher than or equal to your own");
+
+        permManager.setManagePolicy({ allowSameLevel: true });
+        expect(await run("revert group admins")).toContain("Can't revert a group you are a part of.");
+
+        runtime.client.findUsers = async () => [];
+        expect(await run("revert membership 0/mods")).toContain("Invalid user ID");
+        expect(await run("revert membership <@!123456789012345678>/mods")).toContain("doesn't exist");
+
+        const snowflakeAdminMsg = createCommandMessage("%perm", {
+            author: {
+                id: "123456789012345678",
+                username: "snowflake-admin"
+            }
+        });
+        await permManager.add(await permManager.fetchGroup("admins"), "123456789012345678", true);
+        await permManager.add(mods, "123456789012345678", true);
+        await permManager.remove(mods, "123456789012345678", true);
+
+        const mentionSelfRes = await renderCommandContent(
+            runtime,
+            command,
+            "revert membership <@!123456789012345678>/mods",
+            {
+                msg: snowflakeAdminMsg
+            }
+        );
+        expect(mentionSelfRes).toContain("Can't revert your own membership.");
+
+        permManager.setManagePolicy({ allowSameLevel: true, allowSelf: true });
+        expect(
+            await renderCommandContent(runtime, command, "revert membership <@!123456789012345678>/mods", {
+                msg: snowflakeAdminMsg
+            })
+        ).toContain("Reverted permission subject");
+        expect(await permManager.isInGroup("mods", "123456789012345678")).toBeTruthy();
+
+        const coAdmins = await permManager.addGroup("co_admins", 8, true);
+        await permManager.updateGroup(coAdmins, "peer_admins", 7, true);
+        expect(await run("revert group peer_admins")).toContain("Reverted permission subject");
+        expect(await permManager.fetchGroup("co_admins")).toMatchObject({ level: 8 });
+    });
 });

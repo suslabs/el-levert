@@ -19,7 +19,12 @@ async function seedConfigRoot(overrides = {}) {
     });
 
     const defaults = JSON.parse(await fs.readFile(path.join(repoRoot, "config/config.json"), "utf8"));
-    const config = { ...defaults, ...overrides.config, ai: { ...defaults.ai, ...overrides.config?.ai } };
+    const config = {
+        ...defaults,
+        ...overrides.config,
+        perm: { ...defaults.perm, ...overrides.config?.perm },
+        ai: { ...defaults.ai, ...overrides.config?.ai }
+    };
     const reactions = {
         ...JSON.parse(await fs.readFile(path.join(repoRoot, "config/reactions.json"), "utf8")),
         ...(overrides.reactions ?? {})
@@ -92,6 +97,26 @@ describe("loadConfig", () => {
     test("rejects an unknown OpenRouter reasoning effort", async () => {
         await seedConfigRoot({ config: { ai: { openrouterThinkingLevel: "maximum" } } });
 
+        await expect(loadSeededConfig()).resolves.toBeNull();
+    });
+
+    test("defaults omitted permission policy toggles to false and rejects non-booleans", async () => {
+        await seedConfigRoot();
+
+        const configPath = path.join(tempRoot, "config/config.json");
+        const raw = JSON.parse(await fs.readFile(configPath, "utf8"));
+        delete raw.perm.allowSameLevelManage;
+        delete raw.perm.allowSelfManage;
+        await fs.writeFile(configPath, JSON.stringify(raw, null, 4));
+
+        const out = await loadSeededConfig();
+        expect(out.config.perm.allowSameLevelManage).toBe(false);
+        expect(out.config.perm.allowSelfManage).toBe(false);
+
+        await seedConfigRoot({ config: { perm: { allowSameLevelManage: "yes" } } });
+        await expect(loadSeededConfig()).resolves.toBeNull();
+
+        await seedConfigRoot({ config: { perm: { allowSelfManage: 1 } } });
         await expect(loadSeededConfig()).resolves.toBeNull();
     });
 

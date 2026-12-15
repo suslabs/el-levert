@@ -215,6 +215,100 @@ describe("PermissionManager", () => {
         expect(disabled.allowed(0, "admin")).toBe(true);
 
         manager.owner = OwnerUser.user;
+        expect(manager.isOwner("0")).toBe(false);
+        expect(manager.isOwner("")).toBe(false);
+        expect(await manager.fetch("0")).toBeNull();
         expect(await manager.listGroups()).not.toBeNull();
+    });
+
+    test("validates user IDs, hardens owner checks, and enforces separate tier and self policies", async () => {
+        const manager = await createManager();
+
+        expect(manager.checkUserId("  alice-id  ")).toBe("alice-id");
+        expect(manager.checkUserId(" ", false)).toEqual([null, "Invalid user ID"]);
+        expect(manager.checkUserId(OwnerUser.user, false)).toEqual([null, "Invalid user ID"]);
+        expect(() => manager.checkUserId(null)).toThrow("Invalid user ID");
+        expect(() => manager.checkUserId(123)).toThrow("Invalid user ID");
+
+        expect(manager.isOwner("  owner-id  ")).toBe(true);
+        expect(manager.isOwner("0")).toBe(false);
+        expect(manager.isOwner(null)).toBe(false);
+        expect(() => (manager.owner = "")).toThrow("Invalid user ID");
+
+        expect(() => manager.setManagePolicy({ allowSameLevel: "yes" })).toThrow("same-level");
+        expect(() => manager.setManagePolicy({ allowSelf: 1 })).toThrow("self-administration");
+        expect(() => manager.setManagePolicy({ mode: "bogus" })).toThrow("permission manage mode");
+
+        const mods = await manager.addGroup("mods", 5, true);
+        const admins = await manager.addGroup("admins", 8, true);
+        await manager.add(admins, "admin-1", true);
+
+        expect(manager.manageMode).toBe("strict");
+        expect(manager.allowSelfManage).toBe(false);
+        expect(manager.canManageLevel(8, 7)).toBe(true);
+        expect(manager.canManageLevel(8, 8)).toBe(false);
+        expect(manager.canManageLevel(8, "admin")).toBe(false);
+        expect(manager.canManageLevel(manager.getLevels().owner, manager.getLevels().owner)).toBe(true);
+
+        expect(manager.canManageUser("admin-1", "alice")).toBe(true);
+        expect(manager.canManageUser("admin-1", " admin-1 ")).toBe(false);
+        expect(manager.canManageUser("owner-id", "owner-id")).toBe(true);
+        expect(await manager.canManageGroup("admin-1", admins)).toBe(false);
+        expect(await manager.canManageGroup("admin-1", mods)).toBe(true);
+        expect(await manager.canManageGroup("owner-id", admins)).toBe(true);
+
+        expect(() => manager.canManageUser("", "alice")).toThrow("Invalid user ID");
+        await expect(manager.canManageGroup("admin-1", null)).rejects.toThrow("Group doesn't exist");
+        await expect(manager.add(mods, "0")).rejects.toThrow("Invalid user ID");
+        await expect(manager.removeAll("")).rejects.toThrow("Invalid user ID");
+
+        manager.setManagePolicy({ allowSameLevel: true });
+        expect(manager.manageMode).toBe("same_level");
+        expect(manager.allowSelfManage).toBe(false);
+        expect(manager.canManageLevel(8, 8)).toBe(true);
+        expect(manager.canManageLevel(8, 9)).toBe(false);
+        expect(manager.canManageLevel(8, manager.getLevels().owner)).toBe(false);
+        expect(manager.canManageUser("admin-1", "admin-1")).toBe(false);
+
+        manager.setManagePolicy({ allowSelf: true });
+        expect(manager.manageMode).toBe("same_level");
+        expect(manager.allowSelfManage).toBe(true);
+        expect(manager.canManageUser("admin-1", "admin-1")).toBe(true);
+        expect(await manager.canManageGroup("admin-1", admins)).toBe(true);
+
+        const disabled = await createManager(false);
+        expect(disabled.canManageLevel(0, 999)).toBe(true);
+        expect(disabled.canManageUser("", "")).toBe(true);
+        expect(await disabled.canManageGroup("", "anything")).toBe(true);
+    });
+
+    test("inspects revert plans read-only without altering state or audit records", async () => {
+        const manager = await createManager();
+        const mods = await manager.addGroup("mods", 5, true);
+        await manager.updateGroup(mods, "helpers", 9, true);
+        await manager.add(await manager.fetchGroup("helpers"), "alice-id", true);
+
+        const beforeAudit = await manager.audit({}, { all: true });
+        const groupPlan = await manager.inspectRevert({ target: "permission_group", name: "helpers" });
+
+        expect(groupPlan.currentGroup).toMatchObject({ name: "helpers", level: 9 });
+        expect(groupPlan.restored).toMatchObject({ name: "mods", level: 5 });
+
+        const userPlan = await manager.inspectRevert({
+            target: "permission_user",
+            user: "alice-id",
+            group: "helpers"
+        });
+        expect(userPlan.targetGroup).toMatchObject({ name: "helpers", level: 9 });
+        expect(userPlan.restored).toBeNull();
+
+        const afterAudit = await manager.audit({}, { all: true });
+        expect(afterAudit.totalCount).toBe(beforeAudit.totalCount);
+        expect(await manager.fetchGroup("helpers")).toMatchObject({ level: 9 });
+        expect(await manager.isInGroup("helpers", "alice-id")).toBeTruthy();
+
+        await expect(manager.inspectRevert({ target: "permission_group", name: "missing" })).rejects.toThrow(
+            "doesn't exist"
+        );
     });
 });

@@ -119,6 +119,7 @@ Important groups of settings:
 - Tags and quotas: `maxTagNameLength`, `tagNameRegex`, `maxTagSize` (per-tag limits in kb for `text`, `script`, and `binary`), `maxQuota` (total storage quota in kb), `maxTagCount`
 - Reply and output limits: `outCharLimit`, `outLineLimit`, `embedCharLimit`, `embedLineLimit`
 - Major features: `enablePreviews`, `enableSed`, `enablePermissions`, `enableReminders`
+- Permission management policies (`perm`): `perm.maxGroupNameLength`, `perm.tagModeratorLevel`, `perm.permissionAdminLevel`, `perm.allowSameLevelManage` (whether admins may modify groups and users on their own tier), `perm.allowSelfManage` (whether non-owner admins may modify their own memberships or groups they belong to)
 - AI reasoning uses `ai.thinkingLevel` and `ai.toolThinkingLevel` for Gemini. Set `ai.openrouterThinkingLevel` for OpenRouter, or set it to `null` to use each model's default.
 - Logging and file paths: log files, log level, debug log retention (`debugLogRetentionDays`, pruned at startup and on daily rotation), database path, command paths, Discord log settings
 
@@ -548,7 +549,7 @@ Audit results show who changed a group or membership, when it happened, and whic
 What users should know:
 
 - The special `owner` group cannot be edited or removed.
-- You cannot add yourself to a group above your own level.
+- By default (`perm.allowSameLevelManage: false`, `perm.allowSelfManage: false`), non-owner permission admins can only manage tiers strictly below their own and cannot modify their own memberships or groups they belong to. Enabling `perm.allowSameLevelManage` permits managing tiers at or below your own level, and enabling `perm.allowSelfManage` permits modifying your own memberships and joined groups within that tier ceiling.
 - User arguments may be accepted as a mention, ID, username, or tag depending on the command.
 
 ### 8. reminder

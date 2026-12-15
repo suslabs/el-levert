@@ -276,7 +276,7 @@ describe("Merged Branch Coverage", () => {
             expect(await run("update_group writers scribes 4")).toContain("Update failed");
         });
 
-        test("checkLevel helper handles valid, null, and forbidden levels with options", () => {
+        test("checkLevel helper handles valid, null, and forbidden levels across strict and same-level modes", () => {
             const command = getCommand(runtime, "perm"),
                 ctx = { perm: 5 };
 
@@ -295,6 +295,205 @@ describe("Merged Branch Coverage", () => {
             expect(customErr.render(true)).toContain(
                 "Can't remove at a level that is higher than or equal to yours. (**5** \\<= **6**)"
             );
+
+            runtime.client.permManager.setManagePolicy({ allowSameLevel: true });
+
+            expect(command.checkLevel(ctx, 5, "manage")).toBeNull();
+
+            const sameTierErr = command.checkLevel(ctx, 6, "remove", {
+                pronoun: "yours",
+                connector: "at"
+            });
+            expect(sameTierErr.render(true)).toContain(
+                "Can't remove at a level that is higher than yours. (**5** \\< **6**)"
+            );
+        });
+
+        test("parent self and user identity helpers enforce policy and mention parsing", async () => {
+            const command = getCommand(runtime, "perm"),
+                mods = await runtime.client.permManager.addGroup("mods", 5, true),
+                admins = await runtime.client.permManager.fetchGroup("admins");
+
+            const actorCtx = { author: { id: "admin-user" }, guildId: null };
+
+            expect(command.checkSelfUser(actorCtx, null, "act")).toBeNull();
+            expect(command.checkSelfUser(actorCtx, "alice-id", "act")).toBeNull();
+            expect(command.checkSelfUser(actorCtx, "admin-user", "modify self").render(true)).toContain(
+                "Can't modify self."
+            );
+
+            await expect(command.checkSelfGroup(actorCtx, null, "edit")).resolves.toBeNull();
+            await expect(command.checkSelfGroup(actorCtx, mods, "edit mods")).resolves.toBeNull();
+            expect((await command.checkSelfGroup(actorCtx, admins, "edit admins")).render(true)).toContain(
+                "Can't edit admins."
+            );
+
+            expect(command.parseFallbackUserId("  <@123456789012345678>  ")).toBe("123456789012345678");
+            expect(command.parseFallbackUserId("<@!123456789012345678>")).toBe("123456789012345678");
+            expect(command.parseFallbackUserId("ghost")).toBe("ghost");
+            expect(command.parseFallbackUserId("   ")).toBeNull();
+            await expect(command.findTargetUser(actorCtx, "   ")).resolves.toBeNull();
+
+            runtime.client.permManager.setManagePolicy({ allowSelf: true });
+            expect(command.checkSelfUser(actorCtx, "admin-user", "modify self")).toBeNull();
+            await expect(command.checkSelfGroup(actorCtx, admins, "edit admins")).resolves.toBeNull();
+        });
+
+        test("enforces independent tier and self-administration toggles across the 2x2 policy matrix", async () => {
+            const cases = [
+                {
+                    allowSameLevelManage: false,
+                    allowSelfManage: false,
+                    expectSameTierCreate: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfAddLower: "Can't add yourself to a group.",
+                    expectPeerAddSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfRemoveSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfUpdateJoinedSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfUpdateJoinedLower: "Can't update a group you are a part of.",
+                    expectPeerUpdateSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfRemoveJoinedSame: "higher than or equal to yours.",
+                    expectSelfRemoveJoinedLower: "Can't remove a group you are a part of.",
+                    expectSelfRemoveAll: "higher than or equal to your own."
+                },
+                {
+                    allowSameLevelManage: true,
+                    allowSelfManage: false,
+                    expectSameTierCreate: "Added group **co\\_admins**",
+                    expectSelfAddLower: "Can't add yourself to a group.",
+                    expectPeerAddSame: "Added user peer",
+                    expectSelfRemoveSame: "Can't remove yourself from a group.",
+                    expectSelfUpdateJoinedSame: "Can't update a group you are a part of.",
+                    expectSelfUpdateJoinedLower: "Can't update a group you are a part of.",
+                    expectPeerUpdateSame: "Updated group **co\\_admins**",
+                    expectSelfRemoveJoinedSame: "Can't remove a group you are a part of.",
+                    expectSelfRemoveJoinedLower: "Can't remove a group you are a part of.",
+                    expectSelfRemoveAll: "Can't remove your own permissions."
+                },
+                {
+                    allowSameLevelManage: false,
+                    allowSelfManage: true,
+                    expectSameTierCreate: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfAddLower: "Added user admin",
+                    expectPeerAddSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfRemoveSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfUpdateJoinedSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfUpdateJoinedLower: "Updated group **joined\\_mods**",
+                    expectPeerUpdateSame: "higher than or equal to your own. (**8** \\<= **8**)",
+                    expectSelfRemoveJoinedSame: "higher than or equal to yours.",
+                    expectSelfRemoveJoinedLower: "Removed group **renamed\\_mods**",
+                    expectSelfRemoveAll: "higher than or equal to your own."
+                },
+                {
+                    allowSameLevelManage: true,
+                    allowSelfManage: true,
+                    expectSameTierCreate: "Added group **co\\_admins**",
+                    expectSelfAddLower: "Added user admin",
+                    expectPeerAddSame: "Added user peer",
+                    expectSelfRemoveSame: "Removed user admin",
+                    expectSelfUpdateJoinedSame: "Updated group **admins**",
+                    expectSelfUpdateJoinedLower: "Updated group **joined\\_mods**",
+                    expectPeerUpdateSame: "Updated group **co\\_admins**",
+                    expectSelfRemoveJoinedSame: "Removed group **joined\\_same**",
+                    expectSelfRemoveJoinedLower: "Removed group **renamed\\_mods**",
+                    expectSelfRemoveAll: "Removed admin's (`admin-user`) permissions."
+                }
+            ];
+
+            for (const cfg of cases) {
+                const matrixRuntime = await createCommandRuntime({
+                    loadVMs: false,
+                    config: {
+                        perm: {
+                            allowSameLevelManage: cfg.allowSameLevelManage,
+                            allowSelfManage: cfg.allowSelfManage
+                        }
+                    }
+                });
+
+                try {
+                    await addAdmin(matrixRuntime);
+                    const matrixCmd = getCommand(matrixRuntime, "perm");
+                    await matrixRuntime.client.permManager.addGroup("mods", 5, true);
+                    const joinedMods = await matrixRuntime.client.permManager.addGroup("joined_mods", 5, true);
+                    await matrixRuntime.client.permManager.add(joinedMods, "admin-user", true);
+                    const bosses = await matrixRuntime.client.permManager.addGroup("bosses", 9, true);
+                    await matrixRuntime.client.permManager.add(bosses, "boss-user", true);
+
+                    matrixRuntime.client.findUsers = async query => [
+                        {
+                            id: query === "admin" ? "admin-user" : `${query}-id`,
+                            user: {
+                                id: query === "admin" ? "admin-user" : `${query}-id`,
+                                username: query
+                            }
+                        }
+                    ];
+
+                    const actorMsg = createCommandMessage("%perm", {
+                        author: {
+                            id: "admin-user",
+                            username: "admin"
+                        }
+                    });
+                    const exec = args => renderCommandContent(matrixRuntime, matrixCmd, args, { msg: actorMsg });
+
+                    expect(await exec("add_group co_admins 8")).toContain(cfg.expectSameTierCreate);
+                    expect(await exec("add mods admin")).toContain(cfg.expectSelfAddLower);
+                    expect(await exec("update_group joined_mods renamed_mods unchanged")).toContain(
+                        cfg.expectSelfUpdateJoinedLower
+                    );
+                    expect(
+                        await exec(`remove_group ${cfg.allowSelfManage ? "renamed_mods" : "joined_mods"}`)
+                    ).toContain(cfg.expectSelfRemoveJoinedLower);
+
+                    if (cfg.allowSameLevelManage) {
+                        expect(await exec("add co_admins peer")).toContain(cfg.expectPeerAddSame);
+                        expect(await exec("update_group co_admins peer_admins unchanged")).toContain(
+                            cfg.expectPeerUpdateSame
+                        );
+                        expect(await exec("update_group mods unchanged 8")).toContain("Updated group **mods**");
+                        expect(await exec("update_group mods unchanged 5")).toContain("Updated group **mods**");
+                        expect(await exec("add_group too_high 9")).toContain("higher than your own. (**8** \\< **9**)");
+                    } else {
+                        expect(await exec("add admins peer")).toContain(cfg.expectPeerAddSame);
+                        expect(await exec("update_group admins peer_admins unchanged")).toContain(
+                            cfg.expectSelfUpdateJoinedSame
+                        );
+                    }
+
+                    if (cfg.allowSameLevelManage && cfg.allowSelfManage) {
+                        expect(await exec("remove mods admin")).toContain("Removed user admin");
+                        expect(await exec("add peer_admins admin")).toContain("Added user admin");
+                        expect(await exec("remove peer_admins admin")).toContain(cfg.expectSelfRemoveSame);
+                        expect(await exec("update_group admins lead_admins unchanged")).toContain(
+                            cfg.expectSelfUpdateJoinedSame
+                        );
+                        expect(await exec("add_group joined_same 8")).toContain("Added group **joined\\_same**");
+                        expect(await exec("add joined_same admin")).toContain("Added user admin");
+                        expect(await exec("remove_group joined_same")).toContain(cfg.expectSelfRemoveJoinedSame);
+                        expect(await exec("remove_group peer_admins")).toContain("Removed group **peer\\_admins**");
+                        expect(await exec("remove_all admin")).toContain(cfg.expectSelfRemoveAll);
+                    } else {
+                        expect(await exec("remove mods admin")).toContain(
+                            cfg.allowSelfManage ? "Removed user admin" : "Can't remove yourself from a group."
+                        );
+                        expect(await exec("remove admins admin")).toContain(cfg.expectSelfRemoveSame);
+                        expect(await exec("remove_group admins")).toContain(cfg.expectSelfRemoveJoinedSame);
+
+                        if (cfg.allowSameLevelManage) {
+                            expect(await exec("add peer_admins admin")).toContain("Can't add yourself to a group.");
+                            expect(await exec("update_group admins peer_admins unchanged")).toContain(
+                                cfg.expectSelfUpdateJoinedSame
+                            );
+                            expect(await exec("remove_group peer_admins")).toContain("Removed group **peer\\_admins**");
+                        }
+
+                        expect(await exec("remove_all admin")).toContain(cfg.expectSelfRemoveAll);
+                    }
+                } finally {
+                    await cleanupRuntime(matrixRuntime);
+                }
+            }
         });
     });
 });

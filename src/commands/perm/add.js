@@ -63,17 +63,27 @@ class PermAddCommand {
             }
         }
 
-        const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
+        const targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
 
-        if (typeof find === "undefined") {
+        if (targetUser === null) {
             return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
-        } else if (await getClient().permManager.isInGroup(g_name, find.id)) {
-            return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is already a part of the group ${bold(g_name)}.`;
+        }
+
+        {
+            const err = this.parentCmd.checkSelfUser(ctx, targetUser.id, "add yourself to a group");
+
+            if (err !== null) {
+                return err;
+            }
+        }
+
+        if (await getClient().permManager.isInGroup(g_name, targetUser.id)) {
+            return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(targetUser)} is already a part of the group ${bold(g_name)}.`;
         }
 
         try {
-            await getClient().permManager.add(group, find.user.id, false, {
-                actor: ctx.msg.author.id
+            await getClient().permManager.add(group, targetUser.id, false, {
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "PermissionError") {
@@ -83,7 +93,7 @@ class PermAddCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        return fmt`${configEmoji("ok")} Added user ${DiscordUtil.formatUser(find.user)} to group ${bold(g_name)}.`;
+        return fmt`${configEmoji("ok")} Added user ${DiscordUtil.formatUser(targetUser)} to group ${bold(g_name)}.`;
     }
 }
 

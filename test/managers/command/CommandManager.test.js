@@ -30,9 +30,11 @@ beforeEach(async () => {
             cmdPrefix: "!",
             bridgeBotIds: ["bridge"],
             bridgeBotMessageFormat: config.bridgeBotMessageFormat,
-            maxGroupNameLength: 16,
-            tagModeratorLevel: 5,
-            permissionAdminLevel: 8
+            perm: {
+                maxGroupNameLength: 16,
+                tagModeratorLevel: 5,
+                permissionAdminLevel: 8
+            }
         }
     });
 

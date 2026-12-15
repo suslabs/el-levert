@@ -11,7 +11,7 @@ import Util from "../../src/util/Util.js";
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
 function buildDefaultConfig(tempDir, overrides = {}) {
-    const { vmInspector, vmHttp, ai, ...rest } = overrides;
+    const { vmInspector, vmHttp, ai, perm, ...rest } = overrides;
 
     return {
         botName: "Test Bot",
@@ -49,9 +49,14 @@ function buildDefaultConfig(tempDir, overrides = {}) {
             type: "PLAYING",
             text: "tests"
         },
-        maxGroupNameLength: 16,
-        tagModeratorLevel: 5,
-        permissionAdminLevel: 8,
+        perm: {
+            maxGroupNameLength: 16,
+            tagModeratorLevel: 5,
+            permissionAdminLevel: 8,
+            allowSameLevelManage: false,
+            allowSelfManage: false,
+            ...perm
+        },
         maxQuota: 10000,
         maxTagCount: 1000,
         maxTagSize: {

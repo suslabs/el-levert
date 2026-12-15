@@ -242,7 +242,11 @@ describe("ConfigLoader", () => {
             data => (data.reminderMsgLimit = 0),
             data => (data.reminderMsgLimit = 3.5),
             data => (data.memLimit = 0),
-            data => (data.ai.maxSteps = 0)
+            data => (data.ai.maxSteps = 0),
+            data => delete data.perm,
+            data => delete data.perm.tagModeratorLevel,
+            data => (data.perm.allowSameLevelManage = "true"),
+            data => (data.perm.allowSelfManage = 1)
         ];
 
         for (const mutate of cases) {
@@ -250,6 +254,17 @@ describe("ConfigLoader", () => {
             mutate(invalid);
             expect(validate(invalid)).toBe(false);
         }
+
+        const omitted = structuredClone(config);
+        delete omitted.perm.allowSameLevelManage;
+        delete omitted.perm.allowSelfManage;
+        expect(validate(omitted)).toBe(true);
+        expect(omitted.perm.allowSameLevelManage).toBeUndefined();
+
+        const enabled = structuredClone(config);
+        enabled.perm.allowSameLevelManage = true;
+        enabled.perm.allowSelfManage = true;
+        expect(validate(enabled)).toBe(true);
 
         const unlimited = structuredClone(config);
         unlimited.debugLogRetentionDays = -1;

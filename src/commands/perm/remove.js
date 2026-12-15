@@ -48,11 +48,10 @@ class PermRemoveCommand {
             }
         }
 
-        const group = await getClient().permManager.fetchGroup(g_name);
+        const group = await getClient().permManager.fetchGroup(g_name),
+            targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
 
-        const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
-
-        if (typeof find === "undefined") {
+        if (targetUser === null) {
             return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
         }
 
@@ -61,8 +60,16 @@ class PermRemoveCommand {
         }
 
         {
-            const action = fmt(false)`remove user ${DiscordUtil.formatUser(find.user)} from a group`,
+            const action = fmt(false)`remove user ${DiscordUtil.formatUser(targetUser)} from a group`,
                 err = this.parentCmd.checkLevel(ctx, group.level, action);
+
+            if (err !== null) {
+                return err;
+            }
+        }
+
+        {
+            const err = this.parentCmd.checkSelfUser(ctx, targetUser.id, "remove yourself from a group");
 
             if (err !== null) {
                 return err;
@@ -72,8 +79,8 @@ class PermRemoveCommand {
         let removed = false;
 
         try {
-            removed = await getClient().permManager.remove(group, find.user.id, false, {
-                actor: ctx.msg.author.id
+            removed = await getClient().permManager.remove(group, targetUser.id, false, {
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "PermissionError") {
@@ -84,10 +91,10 @@ class PermRemoveCommand {
         }
 
         if (removed) {
-            return fmt`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(find.user)} from group ${bold(g_name)}.`;
+            return fmt`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(targetUser)} from group ${bold(g_name)}.`;
         }
 
-        return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(find.user)} is not in group ${bold(g_name)}.`;
+        return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(targetUser)} is not in group ${bold(g_name)}.`;
     }
 }
 

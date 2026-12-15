@@ -33,50 +33,90 @@ function parseArgs(data) {
     return Number.isInteger(revisionId) ? { subject, revisionId } : null;
 }
 
-async function getMembershipTarget(subject, ctx) {
+async function getMembershipTarget(subject, ctx, parentCmd) {
     if (Util.empty(subject)) {
-        return null;
+        return {
+            target: null,
+            error: fmt`Membership must use the form ${bold("user_id/group_name")}.`
+        };
     }
 
     const parts = subject.split("/");
 
     if (parts.length !== 2) {
-        return null;
+        return {
+            target: null,
+            error: fmt`Membership must use the form ${bold("user_id/group_name")}.`
+        };
     }
 
-    const [userText, group] = parts;
+    const [userText, rawGroup] = parts;
 
-    if (Util.empty(userText) || Util.empty(group)) {
-        return null;
+    if (Util.empty(userText) || Util.empty(rawGroup)) {
+        return {
+            target: null,
+            error: fmt`Membership must use the form ${bold("user_id/group_name")}.`
+        };
     }
 
-    let userId = userText;
+    const permManager = getClient().permManager,
+        [group, groupErr] = permManager.checkName(rawGroup, false, false);
 
-    const sv_id = ctx.guildId,
-        find = Util.first(await getClient().findUsers(userText, sv_id ? { sv_id } : {}));
+    if (groupErr !== null) {
+        return {
+            target: null,
+            error: fmt`${groupErr}.`
+        };
+    }
 
-    if (typeof find !== "undefined") {
-        userId = find.id;
+    const targetUser = await parentCmd.findTargetUser(ctx, userText),
+        rawUserId = targetUser?.id ?? parentCmd.parseFallbackUserId(userText),
+        [userId, userErr] = permManager.checkUserId(rawUserId, false);
+
+    if (userErr !== null) {
+        return {
+            target: null,
+            error: fmt`${userErr}.`
+        };
     }
 
     return {
-        target: PermissionRevisionTargets.user,
-        user: userId,
-        group
+        target: {
+            target: PermissionRevisionTargets.user,
+            user: userId,
+            group
+        },
+        error: null
     };
 }
 
-async function getTarget(targetType, subject, ctx) {
+async function getTarget(targetType, subject, ctx, parentCmd) {
     switch (targetType) {
-        case "group":
+        case "group": {
+            const [name, err] = getClient().permManager.checkName(subject, false, false);
+
+            if (err !== null) {
+                return {
+                    target: null,
+                    error: fmt`${err}.`
+                };
+            }
+
             return {
-                target: PermissionRevisionTargets.group,
-                name: subject
+                target: {
+                    target: PermissionRevisionTargets.group,
+                    name
+                },
+                error: null
             };
+        }
         case "membership":
-            return await getMembershipTarget(subject, ctx);
+            return await getMembershipTarget(subject, ctx, parentCmd);
         default:
-            return null;
+            return {
+                target: null,
+                error: fmt`Target must be ${bold("group")} or ${bold("membership")}.`
+            };
     }
 }
 
@@ -123,20 +163,76 @@ class PermRevertCommand {
         const { revisionId, subject } = args,
             targetType = ctx.arg("targetType");
 
-        const target = await getTarget(targetType, subject, ctx);
+        const { target, error } = await getTarget(targetType, subject, ctx, this.parentCmd);
 
         if (target === null) {
-            const msg =
-                targetType === "membership"
-                    ? fmt`Membership must use the form ${bold("user_id/group_name")}.`
-                    : fmt`Target must be ${bold("group")} or ${bold("membership")}.`;
+            return fmt`${configEmoji("warn")} ${error}`;
+        }
 
-            return fmt`${configEmoji("warn")} ${msg}`;
+        const permManager = getClient().permManager;
+        let plan;
+
+        try {
+            plan = await permManager.inspectRevert(target, revisionId);
+        } catch (err) {
+            if (err.name !== "PermissionError") {
+                throw err;
+            }
+
+            return fmt`${configEmoji("warn")} ${err.message}.`;
+        }
+
+        if (target.target === PermissionRevisionTargets.group) {
+            if (plan.currentGroup !== null) {
+                const levelErr = this.parentCmd.checkLevel(ctx, plan.currentGroup.level, "revert a group");
+
+                if (levelErr !== null) {
+                    return levelErr;
+                }
+
+                const selfErr = await this.parentCmd.checkSelfGroup(
+                    ctx,
+                    plan.currentGroup,
+                    "revert a group you are a part of"
+                );
+
+                if (selfErr !== null) {
+                    return selfErr;
+                }
+            }
+
+            if (plan.restored !== null) {
+                const levelErr = this.parentCmd.checkLevel(ctx, plan.restored.level, "revert a group", {
+                    connector: "to have"
+                });
+
+                if (levelErr !== null) {
+                    return levelErr;
+                }
+            }
+        } else {
+            if (plan.targetGroup !== null) {
+                const levelErr = this.parentCmd.checkLevel(
+                    ctx,
+                    plan.targetGroup.level,
+                    "revert a membership in a group"
+                );
+
+                if (levelErr !== null) {
+                    return levelErr;
+                }
+            }
+
+            const selfErr = this.parentCmd.checkSelfUser(ctx, target.user, "revert your own membership");
+
+            if (selfErr !== null) {
+                return selfErr;
+            }
         }
 
         try {
-            const restored = await getClient().permManager.revert(target, revisionId, ctx.msg.author.id, {
-                actor: ctx.msg.author.id
+            const restored = await permManager.revert(target, revisionId, ctx.author.id, {
+                actor: ctx.author.id
             });
 
             if (restored === null) {
