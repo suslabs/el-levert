@@ -123,9 +123,7 @@ class BaseCommandManager extends Manager {
             throw new CommandError(`Couldn't delete ${subcmd.getName(true)}`, subcmd.getName());
         }
 
-        if (parent != null) {
-            parent.removeSubcommand(subcmd);
-        }
+        parent?.removeSubcommand(subcmd);
 
         return deleted;
     }

@@ -102,13 +102,8 @@ class AIReply {
     }
 
     static async _isAdmin(userId) {
-        const permManager = getClient().permManager;
-
-        let perm = permManager.getLevels().default;
-
-        if (permManager.enabled) {
-            perm = await permManager.maxLevel(userId);
-        }
+        const permManager = getClient().permManager,
+            perm = permManager.enabled ? await permManager.maxLevel(userId) : permManager.getLevels().default;
 
         return permManager.allowed(perm, "admin");
     }

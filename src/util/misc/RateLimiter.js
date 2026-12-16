@@ -91,12 +91,8 @@ class RateLimiter extends BaseLimiter {
             return true;
         }
 
-        const [id, time] = this._resolveArgs(key, now);
-        let bucket = this._pruneKey(id, time);
-
-        if (bucket === null) {
-            bucket = [];
-        }
+        const [id, time] = this._resolveArgs(key, now),
+            bucket = this._pruneKey(id, time) ?? [];
 
         if (bucket.length >= this.maxRequests) {
             return false;

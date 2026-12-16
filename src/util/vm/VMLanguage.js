@@ -45,7 +45,9 @@ let VMLanguage = {
             return fallback;
         }
 
-        const mime = Util.first(raw.split(";")).trim().toLowerCase();
+        const parts = raw.split(";"),
+            mime = Util.first(parts).trim().toLowerCase();
+
         return VMLanguage._contentTypeMap.get(mime) ?? fallback;
     },
 

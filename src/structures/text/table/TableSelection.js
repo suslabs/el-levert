@@ -69,8 +69,12 @@ class TableSelection {
     static transpose(snapshot, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const hasSections = snapshot.rowCount("header") > 0 || snapshot.rowCount("footer") > 0,
-            sections = options.sections ?? (hasSections ? null : "body");
+        const hasSections = snapshot.rowCount("header") > 0 || snapshot.rowCount("footer") > 0;
+        let sections = options.sections;
+
+        if (sections == null && !hasSections) {
+            sections = "body";
+        }
 
         if (sections !== "body" && sections !== "all") {
             throw new UtilError("Table transpose requires sections to be body or all");

@@ -318,22 +318,18 @@ class PermissionManager extends DBManager {
     async userExists(id) {
         if (!this.enabled) {
             return Array.isArray(id) ? id.map(_ => false) : false;
-        }
-
-        if (Array.isArray(id)) {
+        } else if (Array.isArray(id)) {
             return await ArrayUtil.mapBatch(
                 id,
                 userId => userId !== this.owner.user,
                 ids => this.perm_db.userExists(ids),
                 false
             );
-        }
-
-        if (id === this.owner.user) {
+        } else if (id === this.owner.user) {
             return false;
+        } else {
+            return await this.perm_db.userExists(id);
         }
-
-        return await this.perm_db.userExists(id);
     }
 
     async fetchByLevel(level, validate = false) {
@@ -634,14 +630,8 @@ class PermissionManager extends DBManager {
     }
 
     async listUsers(fetchUsernames = false) {
-        let users = [];
-
-        if (this.owner.user !== OwnerUser.user) {
-            users = [this.owner];
-        }
-
-        const userList = await this.perm_db.listUsers();
-        users = users.concat(userList);
+        const userList = await this.perm_db.listUsers(),
+            users = this.owner.user !== OwnerUser.user ? [this.owner, ...userList] : userList;
 
         if (!fetchUsernames) {
             return users;

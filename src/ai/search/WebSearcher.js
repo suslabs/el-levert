@@ -77,9 +77,13 @@ class WebSearcher {
     }
 
     static _getFailureInfo(err) {
-        const status = err.ref?.status ?? err.response?.status ?? (typeof err.ref === "number" ? err.ref : null),
-            retryDelay = err.ref?.retryDelay ?? null;
+        let status = err.ref?.status ?? err.response?.status ?? null;
 
+        if (status === null && typeof err.ref === "number") {
+            status = err.ref;
+        }
+
+        const retryDelay = err.ref?.retryDelay ?? null;
         return { status, retryDelay };
     }
 

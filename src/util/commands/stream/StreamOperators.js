@@ -99,8 +99,15 @@ async function unembed(input, args, msg = null, options) {
         return embedded;
     }
 
-    const urlText = Util.nonemptyString(args) ? args : typeof input === "string" ? input : "",
-        urlMsg = await resolveMessageFromUrl(urlText, msg);
+    let urlText = "";
+
+    if (Util.nonemptyString(args)) {
+        urlText = args;
+    } else if (typeof input === "string") {
+        urlText = input;
+    }
+
+    const urlMsg = await resolveMessageFromUrl(urlText, msg);
 
     const linked = stringifyEmbeds(urlMsg?.embeds, embedOptions);
 

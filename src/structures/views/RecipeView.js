@@ -29,12 +29,10 @@ function formatText(html, limit) {
 }
 
 function formatStats(eu, dur, tier) {
-    const time = Number.isFinite(dur) ? `${dur / OverclockingValues.ticksPerSecond}s` : "";
+    const time = Number.isFinite(dur) ? `${dur / OverclockingValues.ticksPerSecond}s` : "",
+        tierText = tier && tier !== "?" ? ` (${formatText(tier, 12)})` : "";
 
-    return [
-        Number.isFinite(eu) && eu !== 0 && `${eu} EU/t`,
-        time && `${time}${tier && tier !== "?" ? ` (${formatText(tier, 12)})` : ""}`
-    ].filter(Boolean);
+    return [Number.isFinite(eu) && eu !== 0 && `${eu} EU/t`, time && `${time}${tierText}`].filter(Boolean);
 }
 
 function formatVariants(recipe, limit) {
@@ -48,9 +46,12 @@ function formatVariants(recipe, limit) {
         variants.map(variant => variant.type).filter(type => type && type !== recipe.type)
     );
 
-    return Util.empty(machines)
-        ? `+${variants.length} variant${Util.single(variants) ? "" : "s"}`
-        : `also ${formatText(machines.join(", "), limit)}`;
+    if (!Util.empty(machines)) {
+        return `also ${formatText(machines.join(", "), limit)}`;
+    }
+
+    const s = Util.single(variants) ? "" : "s";
+    return `+${variants.length} variant${s}`;
 }
 
 class RecipeView {

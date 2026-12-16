@@ -61,13 +61,10 @@ class MessageHandler extends Handler {
             return false;
         }
 
-        let perm = getClient().permManager.getLevels().default;
+        const permManager = getClient().permManager,
+            perm = permManager.enabled ? await permManager.maxLevel(msg.author.id) : permManager.getLevels().default;
 
-        if (getClient().permManager.enabled) {
-            perm = await getClient().permManager.maxLevel(msg.author.id);
-        }
-
-        if (getClient().permManager.allowed(perm, "mod")) {
+        if (permManager.allowed(perm, "mod")) {
             return false;
         }
 

@@ -38,9 +38,10 @@ class Table {
             return columns.map(({ id }) => (Object.hasOwn(record, id) ? record[id] : null));
         });
 
-        const header =
-            options.header ??
-            (columns.some(col => typeof col.title !== "undefined") ? [columns.map(col => col.title)] : []);
+        const defaultHeader = columns.some(col => typeof col.title !== "undefined")
+                ? [columns.map(col => col.title)]
+                : [],
+            header = options.header ?? defaultHeader;
 
         return Table._fromState(Table._build(rows, { ...options, header }, columns));
     }

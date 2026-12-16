@@ -904,11 +904,7 @@ class TagManager extends DBManager {
             throw new TagError("Tag owner is required for emulation");
         }
 
-        let type = options.type;
-
-        if (type === "script") {
-            type = TagTypes.defaults.scriptType;
-        }
+        const type = options.type === "script" ? TagTypes.defaults.scriptType : options.type;
 
         const meta = ObjectUtil.removeUndefinedValues({
                 type,

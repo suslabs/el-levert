@@ -35,17 +35,13 @@ function getReactionEmoji(reaction) {
 
     if (typeof emoji === "string") {
         return emoji;
-    }
-
-    if (Util.nonemptyString(emoji?.name)) {
+    } else if (Util.nonemptyString(emoji?.name)) {
         return emoji.id == null ? emoji.name : `${emoji.name}:${emoji.id}`;
-    }
-
-    if (Util.nonemptyString(emoji?.id)) {
+    } else if (Util.nonemptyString(emoji?.id)) {
         return emoji.id;
+    } else {
+        return null;
     }
-
-    return null;
 }
 
 class ReactionHandler extends Handler {

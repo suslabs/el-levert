@@ -188,13 +188,9 @@ class CommandHandler extends MessageHandler {
     }
 
     async _restoreContext(msg) {
-        let invocation;
-
-        if (getClient().commandManager.isCommand(msg.content, msg)) {
-            invocation = this._resolveCommandInvocation(msg);
-        } else {
-            invocation = await this._restoreReplyInvocation(msg);
-        }
+        const invocation = getClient().commandManager.isCommand(msg.content, msg)
+            ? this._resolveCommandInvocation(msg)
+            : await this._restoreReplyInvocation(msg);
 
         return invocation === null ? null : await this._createContext(msg, invocation);
     }

@@ -146,7 +146,8 @@ class Questbook {
     static _taskPrefixRegex = /^bq_standard:/;
 
     static _formatItem(item) {
-        return `${item.count}x ${item.id}${item.damage === 0 ? "" : `:${item.damage}`}`;
+        const damage = item.damage === 0 ? "" : `:${item.damage}`;
+        return `${item.count}x ${item.id}${damage}`;
     }
 
     static _formatFluid(fluid) {

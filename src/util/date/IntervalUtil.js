@@ -26,6 +26,17 @@ const IntervalUtil = Object.freeze({
         return [months, days, ms].every(Number.isFinite) ? { months, days, ms } : null;
     },
 
+    _getCalendarMonths: (unit, monthsPerQuarter) => {
+        switch (unit) {
+            case "year":
+                return IntervalUtil._monthsPerYear;
+            case "quarter":
+                return monthsPerQuarter;
+            default:
+                return 1;
+        }
+    },
+
     _toInterval: (parts, calendar) => {
         let months = 0,
             days = 0;
@@ -39,18 +50,20 @@ const IntervalUtil = Object.freeze({
                 switch (unit) {
                     case "year":
                     case "quarter":
-                    case "month":
+                    case "month": {
                         if (!Number.isInteger(count)) {
                             return null;
                         }
 
-                        months +=
-                            count *
-                            (unit === "year" ? IntervalUtil._monthsPerYear : unit === "quarter" ? monthsPerQuarter : 1);
+                        const mult = IntervalUtil._getCalendarMonths(unit, monthsPerQuarter);
+                        months += count * mult;
+
                         continue;
+                    }
                     case "week":
                     case "day":
                         days += count * (unit === "week" ? IntervalUtil._daysPerWeek : 1);
+
                         continue;
                 }
             }

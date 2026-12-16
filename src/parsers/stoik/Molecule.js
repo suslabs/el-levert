@@ -18,16 +18,9 @@ class Molecule extends Map {
             if (rhsFreq !== 0) {
                 this.set(rhs, rhsFreq);
             }
-
-            return;
-        }
-
-        if (rhs instanceof Molecule) {
+        } else if (rhs instanceof Molecule) {
             super(rhs);
-            return;
-        }
-
-        if (Array.isArray(rhs)) {
+        } else if (Array.isArray(rhs)) {
             const valid = rhs.map(([element, freq]) => {
                 if (!Molecule.validElement(element)) {
                     throw new StoikError("Invalid element format", element);
@@ -37,10 +30,9 @@ class Molecule extends Map {
             });
 
             super(valid);
-            return;
+        } else {
+            super();
         }
-
-        super();
     }
 
     set(key, value) {

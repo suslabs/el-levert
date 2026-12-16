@@ -19,7 +19,8 @@ function extractSummary(description) {
         return "";
     }
 
-    const firstPara = Util.first(description.trim().split(/\r?\n\s*\r?\n/)),
+    const paragraphs = description.trim().split(/\r?\n\s*\r?\n/),
+        firstPara = Util.first(paragraphs),
         normalized = firstPara.replace(/\s+/g, " ").trim();
 
     const match = normalized.match(/^.+?[.!?](?=\s+[A-Z]|$)/);

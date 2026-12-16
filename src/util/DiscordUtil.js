@@ -455,22 +455,12 @@ let DiscordUtil = {
             footerParts = [];
 
         if (!Util.empty(embedData.author?.name)) {
-            let icon = "";
-
-            if (includeURLs && !Util.empty(embedData.author.icon_url)) {
-                icon = `(${embedData.author.icon_url}) `;
-            }
-
+            const icon = includeURLs && !Util.empty(embedData.author.icon_url) ? `(${embedData.author.icon_url}) ` : "";
             titleParts.push(`${icon}${embedData.author.name}`.trim());
         }
 
         if (!Util.empty(embedData.title)) {
-            let url = "";
-
-            if (includeURLs && !Util.empty(embedData.url)) {
-                url = ` (${embedData.url})`;
-            }
-
+            const url = includeURLs && !Util.empty(embedData.url) ? ` (${embedData.url})` : "";
             titleParts.push(`${embedData.title}${url}`);
         }
 
@@ -524,12 +514,7 @@ let DiscordUtil = {
         }
 
         if (!Util.empty(embedData.footer?.text)) {
-            let icon = "";
-
-            if (includeURLs && !Util.empty(embedData.footer.icon_url)) {
-                icon = `(${embedData.footer.icon_url}) `;
-            }
-
+            const icon = includeURLs && !Util.empty(embedData.footer.icon_url) ? `(${embedData.footer.icon_url}) ` : "";
             footerParts.push(`${icon}${embedData.footer.text}`.trim());
         }
 
@@ -732,11 +717,7 @@ let DiscordUtil = {
             fieldsSize = fields.reduce((sum, field) => sum + field.total, 0);
         }
 
-        let urlSize = 0;
-
-        if (urls != null) {
-            urlSize = Object.values(urls).reduce((sum, val) => sum + val, 0);
-        }
+        const urlSize = urls == null ? 0 : Object.values(urls).reduce((sum, val) => sum + val, 0);
 
         const total = title + description + author + footer + timestamp + urlSize + fieldsSize;
 

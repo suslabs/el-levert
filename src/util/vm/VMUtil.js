@@ -59,8 +59,10 @@ let VMUtil = {
             const seenPath = pathMap.get(val);
 
             if (seenPath) {
-                const joinedPath = seenPath.join(".");
-                return `[Circular reference${Util.empty(joinedPath) ? "" : `: ${joinedPath}`}]`;
+                const joinedPath = seenPath.join("."),
+                    pathInfo = Util.empty(joinedPath) ? "" : `: ${joinedPath}`;
+
+                return `[Circular reference${pathInfo}]`;
             }
 
             pathMap.set(val, path);

@@ -68,12 +68,12 @@ function refFuncBody(type, ret, errName, wrapperName) {
     return resultBody(call, ret, errName, true, wrapperName);
 }
 
-function refFuncDeclaration(objName, funcName, ret, errName, type) {
-    let name = funcName;
+function resolveMemberName(objName, funcName) {
+    return Util.empty(objName) ? funcName : Codegen.access([objName, funcName]);
+}
 
-    if (!Util.empty(objName)) {
-        name = Codegen.access([objName, name]);
-    }
+function refFuncDeclaration(objName, funcName, ret, errName, type) {
+    const name = resolveMemberName(objName, funcName);
 
     const wrapperName = Codegen.isIdentifier(funcName) ? funcName : "__vmFn",
         body = refFuncBody(type, ret, errName, wrapperName),
@@ -88,11 +88,7 @@ function stringFuncBody(name, ret, errName) {
 }
 
 function stringFuncDeclaration(objName, funcName, ret, errName, func) {
-    let name = funcName;
-
-    if (!Util.empty(objName)) {
-        name = Codegen.access([objName, name]);
-    }
+    const name = resolveMemberName(objName, funcName);
 
     const funcBody = func.toString(),
         funcDecl = funcBody.startsWith("function") ? funcBody : Codegen.declaration(func.name, funcBody, true);

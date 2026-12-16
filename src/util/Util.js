@@ -433,13 +433,8 @@ let Util = {
         options = ObjectUtil.guaranteeObject(options);
 
         const tight = options.tight ?? false,
-            showDiff = options.showDiff ?? false;
-
-        let oversized = options.oversized;
-
-        if (oversized == null) {
-            oversized = Util.overSizeLimits(str, charLimit, lineLimit);
-        }
+            showDiff = options.showDiff ?? false,
+            oversized = options.oversized ?? Util.overSizeLimits(str, charLimit, lineLimit);
 
         if (!oversized) {
             return str;
@@ -751,9 +746,7 @@ let Util = {
     hexToBytes: hex => {
         if (hex == null) {
             return Buffer.alloc(0);
-        }
-
-        if (Buffer.isBuffer(hex)) {
+        } else if (Buffer.isBuffer(hex)) {
             return hex;
         } else if (ArrayBuffer.isView(hex) || hex instanceof ArrayBuffer) {
             return Buffer.from(hex.buffer ?? hex, hex.byteOffset ?? 0, hex.byteLength);
@@ -1046,9 +1039,7 @@ let Util = {
     getByteLength: (data, encoding = "utf8") => {
         if (data == null) {
             return 0;
-        }
-
-        if (Buffer.isBuffer(data)) {
+        } else if (Buffer.isBuffer(data)) {
             return data.length;
         } else if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer) {
             return data.byteLength;
@@ -1068,7 +1059,11 @@ let Util = {
     },
 
     getErrorMessage: (err, fallback = "No error message available") => {
-        return (TypeTester.isObject(err) ? (err.stack ?? err.message) : err) ?? fallback;
+        if (TypeTester.isObject(err)) {
+            return err.stack ?? err.message ?? fallback;
+        } else {
+            return err ?? fallback;
+        }
     },
 
     sameValue: (a, b) => {

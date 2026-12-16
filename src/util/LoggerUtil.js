@@ -66,10 +66,14 @@ const LoggerUtil = Object.freeze({
             return LoggerUtil._redacted;
         }
 
-        const raw = this[key];
+        const raw = this[key],
+            binary = LoggerUtil.formatBinary(raw) ?? LoggerUtil.formatBinary(value);
 
-        const binary = LoggerUtil.formatBinary(raw) ?? LoggerUtil.formatBinary(value);
-        return binary ?? (typeof value === "string" ? redactText(value) : value);
+        if (binary != null) {
+            return binary;
+        } else {
+            return typeof value === "string" ? redactText(value) : value;
+        }
     },
 
     _redacted: "[redacted]",

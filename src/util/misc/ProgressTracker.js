@@ -159,7 +159,8 @@ class ProgressTracker {
         this.bracketLeft = options.bracketLeft ?? defaults.bracketLeft;
         this.bracketRight = options.bracketRight ?? defaults.bracketRight;
 
-        this.emitStep = options.emitStep ?? options.step ?? (this.stream?.isTTY ? 1 : 20);
+        const defaultStep = this.stream?.isTTY ? 1 : 20;
+        this.emitStep = options.emitStep ?? options.step ?? defaultStep;
     }
 
     _clearLine() {

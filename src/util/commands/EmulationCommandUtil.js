@@ -229,11 +229,13 @@ const EmulationCommandUtil = Object.freeze({
         const execTagName = ctx.arg("execTagName"),
             remainingArgs = ctx.arg("execTagArgs");
 
-        if (emulateTag) {
-            return (execTagName ? execTagName + (remainingArgs ? " " + remainingArgs : "") : "").trim();
+        if (!emulateTag) {
+            return (remainingArgs ?? "").trim();
+        } else if (Util.empty(execTagName)) {
+            return "";
         }
 
-        return (remainingArgs ?? "").trim();
+        return [execTagName, remainingArgs].filter(Util.nonemptyString).join(" ").trim();
     },
 
     setupCliEmulation: async ctx => {

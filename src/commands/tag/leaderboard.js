@@ -17,9 +17,14 @@ const isUses = type => type === "uses" || type === "usage";
 
 function formatLeaderboard(leaderboard, type, startIndex = 0) {
     const rows = leaderboard.map(entry => {
-        const name = isUses(type) ? entry.name + (entry.exists ? "" : "*") : entry.user.username;
+        let name, value;
 
-        let value;
+        if (isUses(type)) {
+            const s = entry.exists ? "" : "*";
+            name = entry.name + s;
+        } else {
+            name = entry.user.username;
+        }
 
         switch (type) {
             case "size":

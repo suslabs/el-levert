@@ -1073,23 +1073,11 @@ class DiscordClient {
         fetchOptions = ObjectUtil.guaranteeObject(fetchOptions);
         ObjectUtil.setValuesWithDefaults(fetchOptions, fetchOptions, this.constructor.defaultUsersFetchOptions);
 
-        const sv_id = options.sv_id ?? options.guildId ?? options.guild?.id;
+        const sv_id = options.sv_id ?? options.guildId ?? options.guild?.id,
+            fallbackGuildId = typeof sv_id === "string" ? sv_id : null;
 
-        let currentGuild = null;
-
-        if (typeof sv_id === "string") {
-            currentGuild = await this.fetchGuild(sv_id);
-        }
-
-        let currentGuildId;
-
-        if (currentGuild !== null) {
-            currentGuildId = currentGuild.id;
-        } else if (typeof sv_id === "string") {
-            currentGuildId = sv_id;
-        } else {
-            currentGuildId = null;
-        }
+        const currentGuild = fallbackGuildId === null ? null : await this.fetchGuild(fallbackGuildId),
+            currentGuildId = currentGuild?.id ?? fallbackGuildId;
 
         const allGuilds = Array.from(this.client.guilds.cache.values()),
             otherGuilds = currentGuildId === null ? allGuilds : allGuilds.filter(guild => guild.id !== currentGuildId);

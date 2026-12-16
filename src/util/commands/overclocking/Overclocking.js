@@ -420,6 +420,40 @@ class Overclocking {
         return outputs;
     }
 
+    _requirePositive(field, label, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const includeMode = options.includeMode ?? false,
+            optional = options.optional ?? false,
+            value = this[field];
+
+        if (optional && value == null) {
+            return;
+        }
+
+        if (typeof value !== "number" || Number.isNaN(value) || value <= 0) {
+            throw new OCError(`${label} must be positive`, {
+                reason: "invalid_value",
+                field,
+                value,
+                ...(includeMode ? { mode: this.mode } : {})
+            });
+        }
+    }
+
+    _requirePercent(field, label) {
+        const value = this[field];
+
+        if (typeof value !== "number" || Number.isNaN(value) || value < 0 || value > 100) {
+            throw new OCError(`${label} must be between 0 and 100`, {
+                reason: "invalid_value",
+                field,
+                value,
+                mode: this.mode
+            });
+        }
+    }
+
     _validate() {
         this.mode = TypeTester.normalizeEnum(this.mode, OverclockingModes, "recipe mode", OCError);
 
@@ -438,14 +472,7 @@ class Overclocking {
             this.eu = Math.floor(this.eu / OverclockingValues.rfEuMultiplier);
         }
 
-        if (typeof this.eu !== "number" || Number.isNaN(this.eu) || this.eu <= 0) {
-            throw new OCError("EU cost must be positive", {
-                reason: "invalid_value",
-                field: "eu",
-                value: this.eu,
-                mode: this.mode
-            });
-        }
+        this._requirePositive("eu", "EU cost", { includeMode: true });
 
         if (this.duration == null) {
             throw new OCError("Recipe duration is required", {
@@ -458,55 +485,11 @@ class Overclocking {
             this.duration = this.constructor.parseDuration(this.duration);
         }
 
-        if (typeof this.duration !== "number" || Number.isNaN(this.duration) || this.duration <= 0) {
-            throw new OCError("Recipe duration must be positive", {
-                reason: "invalid_value",
-                field: "duration",
-                value: this.duration,
-                mode: this.mode
-            });
-        }
-
-        if (typeof this.chance !== "number" || Number.isNaN(this.chance) || this.chance < 0 || this.chance > 100) {
-            throw new OCError("Recipe chance must be between 0 and 100", {
-                reason: "invalid_value",
-                field: "chance",
-                value: this.chance,
-                mode: this.mode
-            });
-        }
-
-        if (
-            typeof this.chanceBonus !== "number" ||
-            Number.isNaN(this.chanceBonus) ||
-            this.chanceBonus < 0 ||
-            this.chanceBonus > 100
-        ) {
-            throw new OCError("Recipe chance bonus must be between 0 and 100", {
-                reason: "invalid_value",
-                field: "chanceBonus",
-                value: this.chanceBonus,
-                mode: this.mode
-            });
-        }
-
-        if (typeof this.parallel !== "number" || Number.isNaN(this.parallel) || this.parallel <= 0) {
-            throw new OCError("Recipe parallel must be positive", {
-                reason: "invalid_value",
-                field: "parallel",
-                value: this.parallel,
-                mode: this.mode
-            });
-        }
-
-        if (typeof this.amperage !== "number" || Number.isNaN(this.amperage) || this.amperage <= 0) {
-            throw new OCError("Recipe amperage must be positive", {
-                reason: "invalid_value",
-                field: "amperage",
-                value: this.amperage,
-                mode: this.mode
-            });
-        }
+        this._requirePositive("duration", "Recipe duration", { includeMode: true });
+        this._requirePercent("chance", "Recipe chance");
+        this._requirePercent("chanceBonus", "Recipe chance bonus");
+        this._requirePositive("parallel", "Recipe parallel", { includeMode: true });
+        this._requirePositive("amperage", "Recipe amperage", { includeMode: true });
 
         if (this.mode === OverclockingModes.ebf) {
             if (this.recipeHeat == null || this.coilHeat == null) {
@@ -517,23 +500,8 @@ class Overclocking {
                 });
             }
 
-            if (typeof this.recipeHeat !== "number" || Number.isNaN(this.recipeHeat) || this.recipeHeat <= 0) {
-                throw new OCError("Recipe temperature must be positive", {
-                    reason: "invalid_value",
-                    field: "recipeHeat",
-                    value: this.recipeHeat,
-                    mode: this.mode
-                });
-            }
-
-            if (typeof this.coilHeat !== "number" || Number.isNaN(this.coilHeat) || this.coilHeat <= 0) {
-                throw new OCError("Coil temperature must be positive", {
-                    reason: "invalid_value",
-                    field: "coilHeat",
-                    value: this.coilHeat,
-                    mode: this.mode
-                });
-            }
+            this._requirePositive("recipeHeat", "Recipe temperature", { includeMode: true });
+            this._requirePositive("coilHeat", "Coil temperature", { includeMode: true });
         }
 
         if (this.isCe && this.extra) {
@@ -558,51 +526,11 @@ class Overclocking {
             this.targetTier = null;
         }
 
-        if (typeof this.count !== "number" || Number.isNaN(this.count) || this.count <= 0) {
-            throw new OCError("Machine count must be positive", {
-                reason: "invalid_value",
-                field: "count",
-                value: this.count
-            });
-        }
-
-        if (typeof this.timeMultiplier !== "number" || Number.isNaN(this.timeMultiplier) || this.timeMultiplier <= 0) {
-            throw new OCError("Time multiplier must be positive", {
-                reason: "invalid_value",
-                field: "timeMultiplier",
-                value: this.timeMultiplier
-            });
-        }
-
-        if (typeof this.euMultiplier !== "number" || Number.isNaN(this.euMultiplier) || this.euMultiplier <= 0) {
-            throw new OCError("EU multiplier must be positive", {
-                reason: "invalid_value",
-                field: "euMultiplier",
-                value: this.euMultiplier
-            });
-        }
-
-        if (
-            this.inputAmount != null &&
-            (typeof this.inputAmount !== "number" || Number.isNaN(this.inputAmount) || this.inputAmount <= 0)
-        ) {
-            throw new OCError("Input rate multiplier must be positive", {
-                reason: "invalid_value",
-                field: "inputAmount",
-                value: this.inputAmount
-            });
-        }
-
-        if (
-            this.outputAmount != null &&
-            (typeof this.outputAmount !== "number" || Number.isNaN(this.outputAmount) || this.outputAmount <= 0)
-        ) {
-            throw new OCError("Output rate multiplier must be positive", {
-                reason: "invalid_value",
-                field: "outputAmount",
-                value: this.outputAmount
-            });
-        }
+        this._requirePositive("count", "Machine count");
+        this._requirePositive("timeMultiplier", "Time multiplier");
+        this._requirePositive("euMultiplier", "EU multiplier");
+        this._requirePositive("inputAmount", "Input rate multiplier", { optional: true });
+        this._requirePositive("outputAmount", "Output rate multiplier", { optional: true });
     }
 
     _init() {

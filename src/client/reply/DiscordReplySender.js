@@ -70,13 +70,10 @@ class DiscordReplySender {
 
         const payload = await this.renderer.prepare(data, options);
 
-        let msg;
-
-        if (interaction.deferred || interaction.replied) {
-            msg = await this.dispatch(interaction.editReply.bind(interaction), payload, options);
-        } else {
-            msg = await this._respond(interaction, interaction.update, payload, fetchMessage, options);
-        }
+        const msg =
+            interaction.deferred || interaction.replied
+                ? await this.dispatch(interaction.editReply.bind(interaction), payload, options)
+                : await this._respond(interaction, interaction.update, payload, fetchMessage, options);
 
         session?.setMessage(msg, (_, data) => interaction.editReply(data));
         return msg;

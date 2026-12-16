@@ -19,7 +19,9 @@ class ButtonComponent {
 
         this.label = label;
         this.emoji = emoji;
-        this.style = options.style ?? (url == null ? ButtonStyle.Secondary : ButtonStyle.Link);
+
+        const defaultStyle = url == null ? ButtonStyle.Secondary : ButtonStyle.Link;
+        this.style = options.style ?? defaultStyle;
 
         this.disabled = options.disabled ?? false;
     }

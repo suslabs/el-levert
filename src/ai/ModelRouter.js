@@ -260,8 +260,14 @@ class ModelRouter {
     }
 
     _failMidStream(state, spec, keyIdx, stream, error) {
-        const failure =
-            error == null ? null : { status: typeof error.code === "number" ? error.code : null, data: { error } };
+        if (error == null) {
+            this._fail(state, spec, keyIdx, stream, "stopped mid-answer", null);
+            return;
+        }
+
+        const status = typeof error.code === "number" ? error.code : null,
+            failure = { status, data: { error } };
+
         this._fail(state, spec, keyIdx, stream, "stopped mid-answer", failure);
     }
 

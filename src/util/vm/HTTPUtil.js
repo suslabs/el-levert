@@ -335,6 +335,13 @@ const HTTPUtil = Object.freeze({
 
     getContentType: headers => String(headers?.["content-type"] ?? "").toLowerCase(),
 
+    getMimeType: headers => {
+        const rawContentType = HTTPUtil.getContentType(headers),
+            parts = rawContentType.split(";");
+
+        return Util.first(parts).trim();
+    },
+
     sniffableContentTypes: new Set(["", "application/octet-stream", "binary/octet-stream"]),
     headFallbackStatuses: new Set([
         httpStatusCodes.BAD_REQUEST,
@@ -381,7 +388,7 @@ const HTTPUtil = Object.freeze({
     },
 
     getImageMimeType: (headers, data = null) => {
-        const raw = Util.first(HTTPUtil.getContentType(headers).split(";")).trim();
+        const raw = HTTPUtil.getMimeType(headers);
 
         if (raw.startsWith("image/") || data === null || !HTTPUtil.isSniffableContentType(raw)) {
             return raw;
@@ -397,7 +404,7 @@ const HTTPUtil = Object.freeze({
             return HTTPUtil.headFallbackStatuses.has(res.status);
         }
 
-        const raw = Util.first(HTTPUtil.getContentType(res.headers).split(";")).trim();
+        const raw = HTTPUtil.getMimeType(res.headers);
         return HTTPUtil.isSniffableContentType(raw);
     },
 
@@ -428,8 +435,15 @@ const HTTPUtil = Object.freeze({
     },
 
     appendQuery: (url, params) => {
+        url = String(url);
         const query = HTTPUtil.buildQuery(params).toString();
-        return Util.empty(query) ? String(url) : `${url}${String(url).includes("?") ? "&" : "?"}${query}`;
+
+        if (Util.empty(query)) {
+            return url;
+        }
+
+        const sep = url.includes("?") ? "&" : "?";
+        return `${url}${sep}${query}`;
     },
 
     parseRetryAfter: (value, now = Date.now()) => {

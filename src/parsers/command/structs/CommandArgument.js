@@ -97,13 +97,11 @@ class CommandArgument {
     _normalizeSingleInput(input) {
         if (typeof input === "string") {
             return input.toLowerCase();
-        }
-
-        if (input instanceof CommandQuotedValue) {
+        } else if (input instanceof CommandQuotedValue) {
             return new CommandQuotedValue(input.value.toLowerCase(), input.quote);
+        } else {
+            return input;
         }
-
-        return input;
     }
 
     _coerceInput(input, issues) {
