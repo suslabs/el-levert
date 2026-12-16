@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import CommandOptionParser from "../../../../src/parsers/command/CommandOptionParser.js";
-import CommandTextLexer from "../../../../src/parsers/command/CommandTextLexer.js";
-import OptionCommandReader from "../../../../src/parsers/command/reader/OptionCommandReader.js";
+import CommandOptionParser from "../../../../../src/parsers/command/CommandOptionParser.js";
+import CommandTextLexer from "../../../../../src/parsers/command/CommandTextLexer.js";
+import OptionCommandReader from "../../../../../src/parsers/command/reader/option/OptionCommandReader.js";
 
-import CommandParseSession from "../../../../src/parsers/command/structs/CommandParseSession.js";
+import CommandParseSession from "../../../../../src/parsers/command/structs/CommandParseSession.js";
 
-import ParserError from "../../../../src/errors/ParserError.js";
+import ParserError from "../../../../../src/errors/ParserError.js";
 
 function readOption(reader, argsText) {
     const scan = new CommandOptionParser([reader]).scan(argsText);

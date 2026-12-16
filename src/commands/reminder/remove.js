@@ -49,7 +49,7 @@ class ReminderRemoveCommand {
         let removed = false;
 
         try {
-            const reminder = await getClient().reminderManager.remove(ctx.msg.author.id, dbIdx);
+            const reminder = await getClient().reminderManager.remove(ctx.author.id, dbIdx);
             removed = reminder !== null;
         } catch (err) {
             if (err.name !== "ReminderError") {

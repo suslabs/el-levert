@@ -58,8 +58,8 @@ class TagRevertCommand {
             mod = getClient().permManager.allowed(ctx.perm, "mod");
 
         try {
-            const restored = await getClient().tagManager.revert(t_name, revisionId, ctx.msg.author.id, {
-                actor: ctx.msg.author.id,
+            const restored = await getClient().tagManager.revert(t_name, revisionId, ctx.author.id, {
+                actor: ctx.author.id,
                 mod
             });
 

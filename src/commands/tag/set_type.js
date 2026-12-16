@@ -97,7 +97,7 @@ class TagSetTypeCommand {
                     validateNew: false
                 },
                 {
-                    actor: ctx.msg.author.id
+                    actor: ctx.author.id
                 }
             );
         } catch (err) {

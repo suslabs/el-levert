@@ -61,4 +61,21 @@ describe("tag owner command", () => {
 
         expect(res).toContain("Tag **alpha** is owned by `owner` (also known as **nick**).");
     });
+
+    test("resolves tag ownership in DMs without a guild", async () => {
+        const command = getCommand(runtime, "tag"),
+            dmMsg = {
+                ...msg,
+                guild: null,
+                guildId: null,
+                member: null,
+                channel: {
+                    ...msg.channel,
+                    guild: null
+                }
+            },
+            res = await renderCommandContent(runtime, command, "owner alpha", { msg: dmMsg });
+
+        expect(res).toContain("Tag **alpha** is owned by `owner`");
+    });
 });

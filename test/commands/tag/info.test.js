@@ -20,7 +20,7 @@ beforeEach(async () => {
     });
     await addAdmin(runtime);
 
-    runtime.client.commandHandler.outCharLimit = 5000;
+    runtime.client.replyDelivery.renderer.setLimits({ outCharLimit: 5000 });
     msg = createCommandMessage("%tag info", {
         author: {
             id: "admin-user",

@@ -17,7 +17,7 @@ class PingCommand {
         const sentMessage = await ctx.reply(fmt`${configEmoji("info")} Pinging...`);
 
         const sentTimestamp = sentMessage.createdTimestamp,
-            originalTimestamp = ctx.msg.createdTimestamp;
+            originalTimestamp = ctx.createdTimestamp;
 
         const totalLatency = Util.timeDelta(sentTimestamp, originalTimestamp),
             serverLatency = Benchmark.stopTiming("ping", false);

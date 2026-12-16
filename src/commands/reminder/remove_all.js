@@ -12,7 +12,7 @@ class ReminderRemoveAllCommand {
     };
 
     async handler(ctx) {
-        const removed = await getClient().reminderManager.removeAll(ctx.msg.author.id);
+        const removed = await getClient().reminderManager.removeAll(ctx.author.id);
 
         if (removed) {
             return fmt`${configEmoji("info")} Removed all reminders.`;

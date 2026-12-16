@@ -34,10 +34,10 @@ class PermCheckCommand {
 
     async handler(ctx) {
         let user = ctx.author;
+        const u_name = ctx.arg("userName");
 
-        if (!Util.empty(ctx.argsText)) {
-            const u_name = ctx.arg("userName"),
-                targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
+        if (!Util.empty(u_name)) {
+            const targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
 
             user = targetUser ?? {
                 id: this.parentCmd.parseFallbackUserId(u_name) ?? u_name,

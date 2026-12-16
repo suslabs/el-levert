@@ -13,31 +13,11 @@ import Util from "../../util/Util.js";
 
 import ModpackError from "../../errors/ModpackError.js";
 
-const flags = Object.freeze({
-    "--uses": "uses",
-    "--use": "uses",
-    "--expert": "expert",
-    "--light": "light",
-    "--list": "list"
-});
-
 const numberedItem = /\b(?:tier|mk|mark|level|stage|grade|class|rank|miners?)$/i;
 
 function parseQuery(parts) {
-    const options = { uses: false, expert: false, light: false, list: false },
-        words = [];
-
-    for (const part of parts) {
-        const flag = typeof part === "string" && Object.hasOwn(flags, part) ? flags[part] : null;
-
-        if (flag === null) {
-            words.push(part);
-        } else {
-            options[flag] = true;
-        }
-    }
-
-    const last = words.at(-1);
+    const words = [...parts],
+        last = words.at(-1);
 
     let number = null;
 
@@ -45,7 +25,7 @@ function parseQuery(parts) {
         number = Number(words.pop());
     }
 
-    return { ...options, query: words.join(" ").trim(), number };
+    return { query: words.join(" ").trim(), number };
 }
 
 class RecipeCommand {
@@ -67,6 +47,23 @@ class RecipeCommand {
         arguments: [
             ...Paginator.getArguments(),
             {
+                name: "uses",
+                kind: "flag",
+                aliases: ["use"]
+            },
+            {
+                name: "expert",
+                kind: "flag"
+            },
+            {
+                name: "light",
+                kind: "flag"
+            },
+            {
+                name: "list",
+                kind: "flag"
+            },
+            {
                 name: "parts",
                 kind: "list"
             }
@@ -85,7 +82,13 @@ class RecipeCommand {
             return RecipeView.notice(fmt`${configEmoji("info")} Recipes aren't set up for this server.`);
         }
 
-        const args = parseQuery(ctx.arg("parts"));
+        const args = {
+            ...parseQuery(ctx.arg("parts")),
+            uses: ctx.arg("uses") ?? false,
+            expert: ctx.arg("expert") ?? false,
+            light: ctx.arg("light") ?? false,
+            list: ctx.arg("list") ?? false
+        };
 
         if (Util.empty(args.query)) {
             return RecipeView.help(`${this.prefix}${this.name}`, pack);

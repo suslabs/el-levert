@@ -47,5 +47,11 @@ describe("tag dump command", () => {
         expect(fullOut.files).toHaveLength(1);
         const fullContent = fullOut.files[0].attachment.toString();
         expect(fullContent).toContain("secret");
+
+        const zeroIndentOut = await executeCommand(command, "dump full --all 0");
+        expect(zeroIndentOut.files).toHaveLength(1);
+        const zeroIndentContent = zeroIndentOut.files[0].attachment.toString();
+        expect(zeroIndentContent).toContain("secret");
+        expect(zeroIndentContent).not.toContain("\n");
     });
 });

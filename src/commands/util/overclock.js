@@ -219,48 +219,39 @@ Examples:
         arguments: [
             {
                 name: "tape",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "subtick",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "extra",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "tick",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "rf",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "rates",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "text",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "auto",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "bulk",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "voltage",
@@ -294,8 +285,7 @@ Examples:
             },
             ...OverclockingValues.voltageNames.map(name => ({
                 name: name.toLowerCase(),
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             })),
             {
                 name: "parts",

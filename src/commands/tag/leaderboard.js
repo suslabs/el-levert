@@ -133,7 +133,7 @@ class TagLeaderboardCommand {
         }
 
         if (isUserMode) {
-            let user = ctx.msg.author;
+            let user = ctx.author;
 
             if (!Util.empty(userQuery)) {
                 const find = Util.first(await getClient().findUsers(userQuery, { sv_id: ctx.guildId }));
@@ -144,7 +144,7 @@ class TagLeaderboardCommand {
                 };
             }
 
-            const isSelf = user === ctx.msg.author || user.id === ctx.msg.author.id,
+            const isSelf = user === ctx.author || user.id === ctx.author.id,
                 userLabel = isSelf ? "Your" : fmt`User ${code(user.username)}'s`,
                 userSubject = isSelf ? "You have" : fmt`User ${code(user.username)} has`;
 

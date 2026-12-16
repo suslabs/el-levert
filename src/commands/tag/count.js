@@ -31,9 +31,9 @@ class TagCountCommand {
             scriptTags = false,
             own = false;
 
-        findUser: if (!Util.empty(ctx.argsText)) {
-            const u_name = ctx.arg("subject");
+        const u_name = ctx.arg("subject");
 
+        findUser: if (!Util.empty(u_name)) {
             all = u_name === "all";
             newTags = u_name === "new";
             scriptTags = u_name === "script";
@@ -42,7 +42,7 @@ class TagCountCommand {
             if (all || newTags || scriptTags) {
                 break findUser;
             } else if (own) {
-                user = ctx.msg.author;
+                user = ctx.author;
             } else {
                 const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
 

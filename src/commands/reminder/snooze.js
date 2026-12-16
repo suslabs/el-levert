@@ -18,11 +18,17 @@ class ReminderSnoozeCommand {
         usage: "- [index]: Optional numerical index (1-based) of the reminder to snooze.\n- <duration>: Duration to delay the reminder by (e.g. 10m, 1h, 2d).",
         parser: {
             requireArgs: true
-        }
+        },
+        arguments: [
+            {
+                name: "input",
+                kind: "rest"
+            }
+        ]
     };
 
     async handler(ctx) {
-        const rawArgs = ctx.argsText.trim();
+        const rawArgs = ctx.arg("input");
 
         if (Util.empty(rawArgs)) {
             return this.formatUsageReply();
@@ -52,7 +58,7 @@ class ReminderSnoozeCommand {
         let reminder;
 
         try {
-            reminder = await getClient().reminderManager.snooze(ctx.msg.author.id, index, duration);
+            reminder = await getClient().reminderManager.snooze(ctx.author.id, index, duration);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;

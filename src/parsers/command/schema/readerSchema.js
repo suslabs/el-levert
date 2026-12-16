@@ -1,5 +1,5 @@
 import CommandReaderKinds from "../reader/CommandReaderKinds.js";
-import OptionSyntaxTypes from "../reader/OptionSyntaxTypes.js";
+import OptionSyntaxTypes from "../reader/option/OptionSyntaxTypes.js";
 
 const readerSchema = {
     type: "object",
@@ -90,7 +90,7 @@ const readerSchema = {
             then: {
                 properties: {
                     kind: {
-                        const: CommandReaderKinds.option
+                        enum: [CommandReaderKinds.option, CommandReaderKinds.flag]
                     }
                 }
             }

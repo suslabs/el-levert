@@ -14,7 +14,7 @@ class TagQuotaCommand {
     };
 
     async handler(ctx) {
-        const { quota, count } = await getClient().tagManager.getQuota(ctx.msg.author.id);
+        const { quota, count } = await getClient().tagManager.getQuota(ctx.author.id);
 
         if (count <= 0) {
             return fmt`${configEmoji("info")} You have ${bold("no")} tags.`;

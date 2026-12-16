@@ -1,4 +1,5 @@
 import {
+    FlagCommandReader,
     GroupCommandReader,
     ListCommandReader,
     MatchCommandReader,
@@ -12,6 +13,7 @@ const CommandReaderClasses = new Map([
     [RestCommandReader.kind, RestCommandReader],
     [ListCommandReader.kind, ListCommandReader],
     [OptionCommandReader.kind, OptionCommandReader],
+    [FlagCommandReader.kind, FlagCommandReader],
     [MatchCommandReader.kind, MatchCommandReader],
     [GroupCommandReader.kind, GroupCommandReader]
 ]);

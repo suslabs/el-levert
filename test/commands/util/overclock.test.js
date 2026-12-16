@@ -152,6 +152,17 @@ describe("overclock command", () => {
         expect(flagOut.embeds[0].description).toContain("HV");
     });
 
+    test("does not consume following numeric arguments into flags", async () => {
+        const command = getCommand(runtime, "overclock");
+
+        const lvOut = await renderCommandReply(runtime, command, "--lv 1 20s");
+        expect(lvOut.embeds[0].description).toContain("1 EU/t");
+        expect(lvOut.embeds[0].description).toContain("LV");
+
+        const ratesOut = await renderCommandReply(runtime, command, "--rates 1 20s");
+        expect(ratesOut.embeds[0].description).toContain("1 EU/t");
+    });
+
     test("formats errors explicitly using ParserError and OCError context", async () => {
         const command = getCommand(runtime, "overclock");
 

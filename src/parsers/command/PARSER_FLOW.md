@@ -23,6 +23,7 @@ The default `args` source presents option-stripped text to text readers and read
 | List       | The decoded values of all tokens separated by its declared separators. The source offset stays in place.                                                                                   |
 | Match      | The selected capture from the first regex match in the source text. Readers for the same pattern and source reuse one match.                                                               |
 | Option     | The last occurrence of a declared option. The reader records missing values and duplicate occurrences and preserves the last input for diagnosis.                                          |
+| Flag       | The presence of a declared bare switch without consuming following tokens. Rejects attached assignment values (`--flag=val`) with `unexpected_option_value` and records duplicates.        |
 | Group      | The child results assembled into the declared property shape. An invalid child makes the group invalid.                                                                                    |
 
 With only a positional prefix and a rest argument, `name "unfinished \path` yields `name` and the literal tail starting at the quote. A list reader or a positional reader asked to read that quoted token reports `Unclosed quote`.
@@ -33,7 +34,7 @@ The parser builds one option spelling index per source. During a parse the scann
 
 Options can have long names, aliases, and a dashed shorthand. Depending on the reader's syntax, examples include `--user 123`, `--user=123`, `--user:123`, `--user = 123`, `-u 123`, and `user=123`. An attached empty assignment is an explicit empty string. A separate value-taking option followed by another registered flag has a missing value. Quoting or attaching a value lets it contain a flag spelling.
 
-A bare boolean flag means true. A complete standalone boolean literal, including a quoted one, can override it. The bounded lookahead reuses the lexer and lets the reader reuse the decoded token. If the candidate is an expression such as `"false".length`, the flag stays true and the expression remains in the source.
+A bare `option` boolean flag means true. A complete standalone boolean literal, including a quoted one, can override it. The bounded lookahead reuses the lexer and lets the reader reuse the decoded token. If the candidate is an expression such as `"false".length`, the flag stays true and the expression remains in the source. Presence-only switches that may precede numbers or words in `BoolStrings` (such as `--uses 1`) use `kind: "flag"`, which never peeks or consumes following tokens and rejects attached values (`--flag=val`).
 
 Options are interspersed by default. For example, `hello --debug --user 123 --title "hello world" remaining text` leaves `hello    remaining text` for the other readers. The option results are true, 123, and `hello world`. A standalone `--` ends option scanning. With `parser.leadingOptions: true`, the first non-option also ends the scan. Discord eval uses leading options so code such as `"a b".split(" ")` passes straight to the VM. CLI `vm_eval` accepts its existing trailing emulation options.
 

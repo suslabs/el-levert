@@ -3,6 +3,7 @@ const CommandReaderKinds = Object.freeze({
     rest: "rest",
     list: "list",
     option: "option",
+    flag: "flag",
     match: "match",
     group: "group"
 });

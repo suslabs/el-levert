@@ -28,14 +28,12 @@ class ReminderEditCommand {
             },
             {
                 name: "clearEvery",
-                kind: "option",
-                type: "boolean",
+                kind: "flag",
                 aliases: ["clear-every", "clear-interval", "once"]
             },
             {
                 name: "clearEnd",
-                kind: "option",
-                type: "boolean",
+                kind: "flag",
                 aliases: ["clear-end"]
             },
             {
@@ -117,7 +115,7 @@ class ReminderEditCommand {
         let reminder;
 
         try {
-            reminder = await getClient().reminderManager.edit(ctx.msg.author.id, dbIdx, start, interval, true, end);
+            reminder = await getClient().reminderManager.edit(ctx.author.id, dbIdx, start, interval, true, end);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;

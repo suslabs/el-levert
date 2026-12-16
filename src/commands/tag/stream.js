@@ -22,14 +22,20 @@ Operators:
         usage: "- <pipeline>: Chain of tag names and stream operators separated by '>' or '|'.",
         parser: {
             requireArgs: true
-        }
+        },
+        arguments: [
+            {
+                name: "pipeline",
+                kind: "rest"
+            }
+        ]
     };
 
     async handler(ctx) {
         let out;
 
         try {
-            const pipeline = StreamPipeline.parse(ctx.argsText);
+            const pipeline = StreamPipeline.parse(ctx.arg("pipeline"));
 
             out = await pipeline.execute("", {
                 values: {

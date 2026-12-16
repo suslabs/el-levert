@@ -4,7 +4,7 @@ import CommandParser from "../../../src/parsers/command/CommandParser.js";
 import CommandOptionParser from "../../../src/parsers/command/CommandOptionParser.js";
 import CommandTextLexer from "../../../src/parsers/command/CommandTextLexer.js";
 import CommandArgumentSchema from "../../../src/parsers/command/schema/CommandArgumentSchema.js";
-import OptionCommandReader from "../../../src/parsers/command/reader/OptionCommandReader.js";
+import OptionCommandReader from "../../../src/parsers/command/reader/option/OptionCommandReader.js";
 import PositionalCommandReader from "../../../src/parsers/command/reader/PositionalCommandReader.js";
 import RestCommandReader from "../../../src/parsers/command/reader/RestCommandReader.js";
 import ListCommandReader from "../../../src/parsers/command/reader/ListCommandReader.js";

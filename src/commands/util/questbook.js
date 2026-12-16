@@ -27,8 +27,7 @@ class QuestbookCommand {
             ...Paginator.getArguments(),
             {
                 name: "expert",
-                kind: "option",
-                type: "boolean",
+                kind: "flag",
                 shorthand: "e"
             },
             {

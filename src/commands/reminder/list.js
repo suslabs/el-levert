@@ -36,7 +36,7 @@ class ReminderListCommand {
 
         if (paginationOpts.all) {
             const { items: allReminders } = await getClient().reminderManager.list(
-                { user: ctx.msg.author.id },
+                { user: ctx.author.id },
                 { all: true }
             );
 
@@ -54,7 +54,7 @@ class ReminderListCommand {
             });
         }
 
-        const initialRes = await getClient().reminderManager.list({ user: ctx.msg.author.id }, paginationOpts);
+        const initialRes = await getClient().reminderManager.list({ user: ctx.author.id }, paginationOpts);
 
         if (initialRes.totalCount === 0) {
             return fmt`${configEmoji("info")} You have ${bold("no")} reminders.`;
@@ -71,7 +71,7 @@ class ReminderListCommand {
             defaultLimit: ReminderListCommand.defaultLimit,
 
             fetch: async ({ page, limit, offset }) => {
-                return await getClient().reminderManager.list({ user: ctx.msg.author.id }, { page, limit, offset });
+                return await getClient().reminderManager.list({ user: ctx.author.id }, { page, limit, offset });
             },
 
             render: (items, { page, pageSize }) => {
@@ -84,7 +84,7 @@ class ReminderListCommand {
             dumpHeader: header,
             formatDump: async () => {
                 const { items: allReminders } = await getClient().reminderManager.list(
-                    { user: ctx.msg.author.id },
+                    { user: ctx.author.id },
                     { all: true }
                 );
                 return formatReminders(allReminders);

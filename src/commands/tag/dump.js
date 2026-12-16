@@ -18,8 +18,7 @@ class TagDumpCommand {
         arguments: [
             {
                 name: "all",
-                kind: "option",
-                type: "boolean"
+                kind: "flag"
             },
             {
                 name: "dumpType",

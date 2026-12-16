@@ -79,20 +79,24 @@ class TagInfoCommand {
                 name: "infoType",
                 kind: "positional",
                 index: 1,
+                type: {
+                    name: "enum",
+                    values: ["default", "json", "raw"]
+                },
                 lowercase: true
             }
         ]
     };
 
-    static validModes = new Set(["default", "json", "raw"]);
-
     async handler(ctx) {
-        let t_name = ctx.arg("tagName"),
-            mode = ctx.arg("infoType") ?? "default";
+        const modeRes = ctx.arg("infoType", { validate: true });
 
-        if (!TagInfoCommand.validModes.has(mode)) {
-            return fmt`${configEmoji("warn")} Invalid info mode: ${code(mode)}.`;
+        if (!modeRes.valid) {
+            return fmt`${configEmoji("warn")} Invalid info mode: ${code(modeRes.input)}.`;
         }
+
+        let t_name = ctx.arg("tagName");
+        const mode = modeRes.value ?? "default";
 
         {
             const err = this.parentCmd.checkCommand(t_name);
@@ -141,9 +145,10 @@ class TagInfoCommand {
         const raw = mode === "raw";
 
         const info = await tag.getInfo(raw),
-            infoJson = JSON.stringify(info, undefined, 4);
+            infoJson = JSON.stringify(info, undefined, 4),
+            [outCharLimit] = getClient().replyDelivery.renderer.getLimits(true).out;
 
-        if (infoJson.length + 10 > getClient().commandHandler.outCharLimit) {
+        if (infoJson.length + 10 > outCharLimit) {
             return {
                 content: header,
                 ...DiscordUtil.getFileAttach(infoJson, "info.json")

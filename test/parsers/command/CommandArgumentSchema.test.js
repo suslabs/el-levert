@@ -133,4 +133,51 @@ describe("CommandArgumentSchema", () => {
 
         expect(() => CommandArgumentSchema.compile(schema)).toThrow(CommandError);
     });
+
+    test("defaults flag reader arguments to boolean and rejects non-boolean flag types", () => {
+        expect(
+            CommandArgumentSchema.compile([
+                {
+                    name: "uses",
+                    kind: CommandReaderKinds.flag,
+                    aliases: ["use"],
+                    shorthand: "u"
+                },
+                {
+                    name: "expert",
+                    kind: CommandReaderKinds.flag,
+                    type: "bool"
+                }
+            ])
+        ).toEqual([
+            {
+                name: "uses",
+                from: "args",
+                type: CommandTypeNames.boolean,
+                reader: {
+                    kind: CommandReaderKinds.flag,
+                    aliases: ["use"],
+                    shorthand: "u"
+                }
+            },
+            {
+                name: "expert",
+                from: "args",
+                type: CommandTypeNames.boolean,
+                reader: {
+                    kind: CommandReaderKinds.flag
+                }
+            }
+        ]);
+
+        expect(() =>
+            CommandArgumentSchema.compile([
+                {
+                    name: "badFlag",
+                    kind: CommandReaderKinds.flag,
+                    type: CommandTypeNames.string
+                }
+            ])
+        ).toThrow(CommandError);
+    });
 });

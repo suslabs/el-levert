@@ -52,17 +52,35 @@ class CommandArgumentSchema {
     }
 
     static _normalizeArgument(rawArg, from = "args") {
+        const raw = ObjectUtil.guaranteeObject(rawArg),
+            hasType = Object.hasOwn(raw, "type");
+
         const arg = {
-            ...ObjectUtil.guaranteeObject(rawArg)
+            ...raw
         };
 
         arg.from ??= from;
-        arg.type = this._normalizeType(arg.type ?? CommandTypeNames.string);
+
+        if (hasType && arg.type != null) {
+            arg.type = this._normalizeType(arg.type);
+        }
 
         this._normalizeValid(arg);
         this._normalizeGroup(arg);
         this._normalizeReader(arg);
         this._normalizeGroupProperties(arg);
+
+        if (arg.reader?.kind === CommandReaderKinds.flag) {
+            if (!hasType || arg.type == null) {
+                arg.type = CommandTypeNames.boolean;
+            } else if (arg.type !== CommandTypeNames.boolean) {
+                throw new CommandError(
+                    `Argument "${arg.name}" flag reader must use type "${CommandTypeNames.boolean}"`
+                );
+            }
+        } else {
+            arg.type = this._normalizeType(arg.type ?? CommandTypeNames.string);
+        }
 
         if (Util.empty(Object.keys(arg.valid ?? {}))) {
             delete arg.valid;

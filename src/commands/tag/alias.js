@@ -87,7 +87,7 @@ class TagAliasCommand {
 
         const createOptions = {
             name: t_name,
-            owner: ctx.msg.author.id
+            owner: ctx.author.id
         };
 
         let created = false;
@@ -102,7 +102,7 @@ class TagAliasCommand {
                     validateNew: false
                 },
                 {
-                    actor: ctx.msg.author.id
+                    actor: ctx.author.id
                 }
             );
         } catch (err) {

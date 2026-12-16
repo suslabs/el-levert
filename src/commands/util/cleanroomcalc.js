@@ -65,7 +65,7 @@ class CleanroomCalcCommand {
                 case "missing_dimensions":
                     return fmt`${configEmoji("warn")} Invalid arguments specified. All dimensions must be provided in ${code("LxWxH")} format.`;
                 case "invalid_dimensions":
-                    return fmt`${configEmoji("warn")} Invalid dimensions: ${code(ctx.argsText)}.`;
+                    return fmt`${configEmoji("warn")} Invalid dimensions: ${code(rawDims)}.`;
                 default:
                     throw err;
             }
@@ -89,7 +89,7 @@ class CleanroomCalcCommand {
             }
         }
 
-        const header = fmt`${configEmoji("info")} Resources required for a ${code(ctx.argsText)} cleanroom:`;
+        const header = fmt`${configEmoji("info")} Resources required for a ${code(rawDims)} cleanroom:`;
 
         const embed = {
             fields: [

@@ -55,7 +55,7 @@ class TagListCommand {
     };
 
     async handler(ctx) {
-        let user = ctx.msg.author;
+        let user = ctx.author;
 
         const u_name = ctx.arg("userName");
 
@@ -78,11 +78,11 @@ class TagListCommand {
             all: Boolean(paginationOpts.all)
         };
 
-        const userSubject = user === ctx.msg.author ? "You have" : fmt`User ${code(user.username)} has`,
+        const userSubject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`,
             header = fmt`${configEmoji("info")} ${userSubject} the following tags:`;
 
         const formatEmpty = () => {
-            if (user === ctx.msg.author) {
+            if (user === ctx.author) {
                 const usage = this.getSubcmd("dump").formatArgsHelp("").render(false);
                 return fmt`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
             }

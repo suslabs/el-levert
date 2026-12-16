@@ -544,4 +544,34 @@ describe("CommandParser", () => {
         expect(session.results.get("lower").value).toBe("uppercase");
         expect(session.results.get("cnt").value).toBe(42);
     });
+
+    test("parses flag readers without consuming following numeric tokens and rejects attached flag values", () => {
+        const parser = new CommandParser({
+            arguments: [
+                {
+                    name: "uses",
+                    kind: CommandReaderKinds.flag,
+                    aliases: ["use"]
+                },
+                {
+                    name: "parts",
+                    kind: CommandReaderKinds.list
+                }
+            ]
+        });
+
+        const validSession = parser.parse({ argsText: "steel ingot --uses 1" });
+        expect(validSession.valid).toBe(true);
+        expect(validSession.results.get("uses").value).toBe(true);
+        expect(validSession.results.get("parts").value).toEqual(["steel", "ingot", "1"]);
+
+        const invalidSession = parser.parse({ argsText: "steel --uses=false 1" });
+        expect(invalidSession.valid).toBe(false);
+        expect(invalidSession.results.get("uses")).toMatchObject({
+            value: undefined,
+            valid: false,
+            issues: [{ code: "unexpected_option_value" }]
+        });
+        expect(invalidSession.results.get("parts").value).toEqual(["steel", "1"]);
+    });
 });

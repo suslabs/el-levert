@@ -80,7 +80,7 @@ class TagChownCommand {
 
         try {
             await getClient().tagManager.chown(tag, find.user.id, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "TagError") {

@@ -52,7 +52,7 @@ class TagOwnerCommand {
             return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
-        let owner = await tag.getOwner(false, true, ctx.msg.guild.id);
+        let owner = await tag.getOwner(false, true, ctx.guildId);
 
         if (owner === null) {
             owner = await tag.getOwner(false);

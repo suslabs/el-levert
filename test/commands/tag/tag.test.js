@@ -650,12 +650,15 @@ describe("Merged Branch Coverage", () => {
                 content: expect.stringContaining("Tag info for **alpha**")
             });
 
-            runtime.client.commandHandler.outCharLimit = 20;
-            const infoFile = await executeCommand(command, "info alpha raw", { msg: adminMsg });
-            expect(infoFile.content.render(true)).toBe(":information_source: Tag info for **alpha**:");
-            expect(infoFile.files).toHaveLength(1);
+            runtime.client.replyDelivery.renderer.setLimits({ outCharLimit: 20 });
 
-            runtime.client.commandHandler.outCharLimit = 1900;
+            try {
+                const infoFile = await executeCommand(command, "info alpha raw", { msg: adminMsg });
+                expect(infoFile.content.render(true)).toBe(":information_source: Tag info for **alpha**:");
+                expect(infoFile.files).toHaveLength(1);
+            } finally {
+                runtime.client.replyDelivery.renderer.setLimits({ outCharLimit: 1900 });
+            }
 
             expect(await run("raw")).toContain("name");
             expect(await run("raw add")).toContain("is a __command__");
@@ -961,7 +964,7 @@ describe("Merged Branch Coverage", () => {
             const command = getCommand(runtime, "tag"),
                 tag = await addTag(runtime, "checktag", "body", "user-1"),
                 ctx = {
-                    msg: { author: { id: "user-1" } },
+                    author: { id: "user-1" },
                     perm: 0
                 };
 
@@ -969,14 +972,14 @@ describe("Merged Branch Coverage", () => {
             expect(await command.checkOwner(tag, ctx, "edit")).toBeNull();
 
             const otherCtx = {
-                msg: { author: { id: "user-2" } },
+                author: { id: "user-2" },
                 perm: 0
             };
             const err = await command.checkOwner(tag, otherCtx, "delete");
             expect(err.render(true)).toContain("You can only delete your own tags");
 
             const modCtx = {
-                msg: { author: { id: "user-2" } },
+                author: { id: "user-2" },
                 perm: 10
             };
             expect(await command.checkOwner(tag, modCtx)).toBeNull();

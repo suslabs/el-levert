@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest
 
 import Util from "../../../src/util/Util.js";
 
-import { cleanupRuntime, createCommandRuntime, getCommand } from "../../helpers/commandHarness.js";
+import { cleanupRuntime, createCommandRuntime, executeCommand, getCommand } from "../../helpers/commandHarness.js";
 import { createDiscordInteraction, createDiscordMessage, createDiscordUser } from "../../helpers/discordStubs.js";
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 
@@ -301,6 +301,16 @@ test("keeps tier numbers, overflow files, and the explicit page and dump options
     expect(dump.content).toBe("");
     expect(Util.first(dump.embeds).title).toBe("Steel Ingot");
     expect(Util.first(dump.embeds).description).toContain("`12` Blast Furnace");
+});
+
+test("treats recipe mode switches as pure flags and rejects flag values or duplicates", async () => {
+    await send("%rp --uses 1 steel");
+    expect(Util.first(params("/search")).q).toBe("1 steel");
+
+    const command = getCommand(runtime, "rp");
+
+    await expect(executeCommand(command, "steel --uses=false")).rejects.toThrow();
+    await expect(executeCommand(command, "--uses --uses steel")).rejects.toThrow();
 });
 
 test("uses the configured card timeout for a slow recipe worker", async () => {

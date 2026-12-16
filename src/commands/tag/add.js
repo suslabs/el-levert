@@ -74,13 +74,13 @@ class TagAddCommand {
             tag = await getClient().tagManager.add(
                 t_name,
                 body,
-                ctx.msg.author.id,
+                ctx.author.id,
                 meta,
                 {
                     validateNew: false
                 },
                 {
-                    actor: ctx.msg.author.id
+                    actor: ctx.author.id
                 }
             );
         } catch (err) {

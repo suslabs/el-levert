@@ -1,5 +1,5 @@
 import CommandOptionParser from "./CommandOptionParser.js";
-import { GroupCommandReader } from "./reader/index.js";
+import { BaseOptionCommandReader, GroupCommandReader } from "./reader/index.js";
 import CommandReaderClasses from "./reader/CommandReaderClasses.js";
 
 import { GroupCommandType } from "./type/index.js";
@@ -232,7 +232,7 @@ class CommandParser {
         const sources = new Map();
 
         for (const arg of this.arguments) {
-            if (arg.reader?.kind !== CommandReaderKinds.option) {
+            if (!(arg.reader instanceof BaseOptionCommandReader)) {
                 continue;
             }
 

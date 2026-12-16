@@ -60,7 +60,7 @@ class TagDeleteCommand {
 
         try {
             await getClient().tagManager.delete(tag, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "TagError") {

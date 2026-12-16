@@ -60,7 +60,7 @@ class TagUnhideCommand {
 
         try {
             await getClient().tagManager.unhide(tag, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "TagError") {

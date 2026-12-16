@@ -67,6 +67,10 @@ class CommandContext extends TextCommandContext {
         return this.message?.guild ?? this.channel?.guild ?? this.interaction?.guild ?? null;
     }
 
+    get createdTimestamp() {
+        return this.message?.createdTimestamp ?? this.interaction?.createdTimestamp ?? null;
+    }
+
     get processingSignal() {
         return this._processingAborter.signal;
     }

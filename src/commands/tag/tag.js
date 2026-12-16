@@ -273,7 +273,7 @@ class TagCommand {
             return null;
         }
 
-        if (tag.owner !== ctx.msg.author.id && !getClient().permManager.allowed(ctx.perm, "mod")) {
+        if (tag.owner !== ctx.author.id && !getClient().permManager.allowed(ctx.perm, "mod")) {
             const owner = await tag.getOwner(),
                 ownerText = owner === "not found" ? " Tag owner not found." : fmt` The tag is owned by ${code(owner)}.`;
 

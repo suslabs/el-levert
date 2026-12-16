@@ -104,7 +104,7 @@ class ReminderAddCommand {
 
         try {
             reminder = await getClient().reminderManager.add(
-                ctx.msg.author.id,
+                ctx.author.id,
                 parsed.date,
                 message,
                 true,

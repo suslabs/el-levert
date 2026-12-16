@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import CommandOptionParser from "../../../src/parsers/command/CommandOptionParser.js";
-import OptionCommandReader from "../../../src/parsers/command/reader/OptionCommandReader.js";
+import OptionCommandReader from "../../../src/parsers/command/reader/option/OptionCommandReader.js";
+import FlagCommandReader from "../../../src/parsers/command/reader/option/FlagCommandReader.js";
 
 import CommandError from "../../../src/errors/CommandError.js";
 import ParserError from "../../../src/errors/ParserError.js";
@@ -72,5 +73,15 @@ describe("CommandOptionParser", () => {
 
         expect(() => new CommandOptionParser([debug, conflict])).toThrow(CommandError);
         expect(() => new CommandOptionParser([bad])).toThrow(CommandError);
+    });
+
+    test("stops value-taking options at FlagCommandReader boundaries without letting flags consume values", () => {
+        const uses = new FlagCommandReader({ name: "uses" });
+        const parser = new CommandOptionParser([title, uses]);
+
+        const missing = parser.scan("--title --uses 1");
+        expect(missing.text).toBe("1");
+        expect(missing.occurrences.get(title)).toMatchObject([{ valid: false }]);
+        expect(missing.occurrences.get(uses)).toMatchObject([{ input: "true", valid: true }]);
     });
 });

@@ -60,7 +60,7 @@ class TagHideCommand {
 
         try {
             await getClient().tagManager.hide(tag, false, {
-                actor: ctx.msg.author.id
+                actor: ctx.author.id
             });
         } catch (err) {
             if (err.name !== "TagError") {

@@ -41,7 +41,7 @@ class TagAuditClearCommand {
         const result = await RevisionAuditUtil.clearAudit(
             ctx,
             getClient().tagManager,
-            getClient().permManager.isOwner(ctx.msg.author.id),
+            getClient().permManager.isOwner(ctx.author.id),
             null
         );
 
