@@ -1,49 +1,32 @@
 import { EmbedBuilder } from "discord.js";
 
-import InteractiveView from "./InteractiveView.js";
-import ReplyView from "./ReplyView.js";
+import LiveView from "./LiveView.js";
 import AIAnswerParser from "../../ai/AIAnswerParser.js";
-
 import AIReplyControls from "../components/AIReplyControls.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
-import ContentComponent from "../components/ContentComponent.js";
-import EmbedComponent from "../components/EmbedComponent.js";
-import RawReplyComponent from "../components/RawReplyComponent.js";
 
 import AIPhases from "../ai/AIPhases.js";
-import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import {
-    fmt,
-    TextFormats,
-    bold,
-    configEmoji,
-    italic,
-    join,
-    list,
-    rich,
-    shortDuration,
-    userMention
-} from "../text/format.js";
+import { fmt, TextFormats, bold, configEmoji, join, list, rich, shortDuration } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 import { httpStatusCodes, isServerErrorStatus } from "../../util/misc/HttpStatusCodes.js";
 
 const httpUrlRegex = /^https?:\/\//i;
 
-class AIReplyView extends InteractiveView {
+class AIReplyView extends LiveView {
     static customIdPrefix = "ai";
+    static routePrefixes = new Set([AIReplyView.customIdPrefix, ...LiveView.routePrefixes]);
+
     static thinkingEmoji = "💭";
     static finishingStatus = "Finishing response";
+    static cancelMessage = "Thinking cancelled.";
 
     static answerColor = 0x75fa4c;
-    static errorColor = 0xed4245;
-
-    static maxStatusLines = 5;
-    static maxPreviewLength = 200;
 
     static answerFilename = "answer.md";
     static expertLabel = "Expert mode";
@@ -56,18 +39,24 @@ class AIReplyView extends InteractiveView {
         return Util.first(msg.embeds)?.description ?? msg.content;
     }
 
-    constructor(reply, renderer, pingUser = null) {
-        super({ interactionMode: InteractionModes.authorOnly });
+    constructor(renderer, options) {
+        options = ObjectUtil.guaranteeObject(options);
 
-        const config = getConfig().ai;
+        const config = getConfig().ai,
+            icon = config.icon ?? getClient().client.user.displayAvatarURL();
 
-        this.name = config.name;
-        this.icon = config.icon ?? getClient().client.user.displayAvatarURL();
-
-        this.pingUser = pingUser;
+        super({
+            title: config.name,
+            icon,
+            pingUser: options.pingUser ?? null,
+            initialPhase: AIPhases.thinking,
+            statusEmoji: AIReplyView.thinkingEmoji,
+            cancelMessage: AIReplyView.cancelMessage,
+            ...options
+        });
 
         this.renderer = renderer;
-        this.controls = new AIReplyControls(this, reply);
+        this.controls = new AIReplyControls(this, options.createReply ?? null);
     }
 
     get hasFollowUps() {
@@ -79,39 +68,44 @@ class AIReplyView extends InteractiveView {
     }
 
     async handleInteraction(ctx) {
+        if (await super.handleInteraction(ctx)) {
+            return true;
+        }
+
         return await this.controls.handleInteraction(ctx);
     }
 
-    renderThinking() {
-        return this._renderStatus(AIPhases.thinking, [], "", false);
-    }
-
     renderProgress(session) {
-        return this._renderStatus(session.phase, session.steps, session.text, session.finishing);
+        return super.renderProgress({
+            phase: session.phase,
+            steps: session.steps,
+            text: AIAnswerParser.getPreview(session.text).trim(),
+            finishing: session.finishing ? AIReplyView.finishingStatus : ""
+        });
     }
 
     renderResult(result) {
         const answer = result.answer.trim();
 
-        const embed = this._createEmbed(this.name)
+        const embed = this.createEmbed(this.title)
             .setColor(AIReplyView.answerColor)
             .setFooter({
-                text: AIReplyView._fitText(AIReplyView._formatFooter(result), DiscordUtil.embedLimits.footer)
+                text: LiveView.fitText(AIReplyView._formatFooter(result), DiscordUtil.embedLimits.footer)
             });
 
-        const limit = AIReplyView._getDescriptionLimit(embed),
-            tailLimit = Math.max(0, limit - Math.min(answer.length, AIReplyView.maxPreviewLength) - 2);
+        const limit = LiveView.getDescriptionLimit(embed),
+            tailLimit = Math.max(0, limit - Math.min(answer.length, LiveView.maxPreviewLength) - 2);
 
         const sources = result.sources.map(source => rich(TextFormats.discord, source)),
             { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
 
-        const preview = AIReplyView._fitText(answer, limit, extras);
+        const preview = LiveView.fitText(answer, limit, extras);
 
-        embed.setDescription(AIReplyView._joinSections(preview, extras));
+        embed.setDescription(LiveView.joinSections(preview, extras));
 
         const needsAttachment = preview !== answer || omittedSources,
             fullAnswer = omittedSources
-                ? AIReplyView._joinSections(answer, AIReplyView._formatList("Sources:", sources))
+                ? LiveView.joinSections(answer, AIReplyView._formatList("Sources:", sources))
                 : answer;
 
         const attachments = AIReplyView._createFiles(
@@ -124,28 +118,11 @@ class AIReplyView extends InteractiveView {
 
         const embeds = AIReplyView._addImages(embed, result.images);
 
-        return this._createPayload(embeds, [...attachments, ...rows]);
+        return this.createPayload(embeds, [...attachments, ...rows]);
     }
 
     renderCooldown(waitTime) {
         return fmt`${configEmoji("clock")} You are asking too fast. Please slow down! (${bold(shortDuration(waitTime))})`;
-    }
-
-    renderCancelled() {
-        const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor);
-
-        const description = fmt`${configEmoji("error")} Thinking cancelled.`;
-
-        return this._createPayload([{ ...embed.data, description }]);
-    }
-
-    renderError(err) {
-        const embed = this._createEmbed(this.name).setColor(AIReplyView.errorColor);
-
-        const limit = AIReplyView._getDescriptionLimit(embed);
-        embed.setDescription(AIReplyView._fitText(AIReplyView._formatError(err), limit));
-
-        return this._createPayload([embed]);
     }
 
     static _addImages(embed, images) {
@@ -171,40 +148,12 @@ class AIReplyView extends InteractiveView {
         ];
     }
 
-    static _getDescriptionLimit(embed) {
-        const { author, footer } = DiscordUtil.getEmbedData(embed),
-            authorLength = DiscordUtil.escapeMassMentions(author.name).length,
-            footerLength = DiscordUtil.escapeMassMentions(footer?.text ?? "").length;
-
-        return Math.min(DiscordUtil.embedLimits.description, DiscordUtil.embedCharLimit - authorLength - footerLength);
-    }
-
-    static _joinSections(...sections) {
-        return sections.filter(Util.nonemptyString).join("\n\n");
-    }
-
     static _formatList(header, items, limit) {
         if (Util.empty(items)) {
             return "";
         }
 
         return fmt`${header}\n${list(items, { ordered: true })}`.render(true, limit);
-    }
-
-    static _fitText(text, limit, tail = "") {
-        let fitted = text;
-
-        for (;;) {
-            const length = DiscordUtil.escapeMassMentions(AIReplyView._joinSections(fitted, tail)).length,
-                excess = length - limit;
-
-            if (excess <= 0 || Util.empty(fitted)) {
-                return fitted;
-            }
-
-            const available = fitted.length - excess;
-            fitted = available < 3 ? "" : Util.trimString(text, available, null, { tight: true });
-        }
     }
 
     static _formatExtras(items, sources, limit) {
@@ -236,13 +185,9 @@ class AIReplyView extends InteractiveView {
 
         const sourceText = Util.empty(lines) ? "" : "Sources:\n" + lines.join("\n");
         return {
-            extras: AIReplyView._joinSections(sourceText, followUps),
+            extras: LiveView.joinSections(sourceText, followUps),
             omittedSources: lines.length < sources.length
         };
-    }
-
-    static _formatStatus(emoji, status) {
-        return fmt(true)`${emoji} ${italic(fmt`${status}...`)}`;
     }
 
     static _formatRetry(retryIn) {
@@ -273,37 +218,6 @@ class AIReplyView extends InteractiveView {
         } else {
             return "";
         }
-    }
-
-    static _formatError(err) {
-        const hint = AIReplyView._getErrorHint(err.ref ?? {}),
-            header = fmt`${configEmoji("error")} ${Util.capitalize(err.message)}.`;
-
-        return join(hint ? [header, hint] : [header], "\n").render(true);
-    }
-
-    static _formatStatuses(phase, steps) {
-        if (Util.empty(steps)) {
-            return [AIReplyView._formatStatus(AIReplyView.thinkingEmoji, phase)];
-        }
-
-        return steps.map(step => AIReplyView._formatStatus(step.emoji, step.status));
-    }
-
-    static _formatPreview(text, finishing) {
-        const preview = AIAnswerParser.getPreview(text).trim();
-
-        const lines = [];
-
-        if (!Util.empty(preview)) {
-            lines.push(Util.trimString(preview, AIReplyView.maxPreviewLength, null, { tight: true }));
-        }
-
-        if (finishing) {
-            lines.push(italic(fmt`${AIReplyView.finishingStatus}...`).render(true));
-        }
-
-        return lines.join("\n");
     }
 
     static _createFiles(files, fullAnswer, limit) {
@@ -353,39 +267,11 @@ class AIReplyView extends InteractiveView {
         return parts.join(" | ");
     }
 
-    _createPayload(embeds, parts = []) {
-        const meta = { components: [], attachments: [] };
+    _formatError(err) {
+        const hint = AIReplyView._getErrorHint(err.ref ?? {}),
+            header = fmt`${configEmoji("error")} ${Util.capitalize(err.message)}.`;
 
-        const content = this.pingUser === null ? "" : userMention(this.pingUser);
-
-        if (this.pingUser !== null) {
-            meta.pings = [this.pingUser];
-        }
-
-        return new ReplyView([
-            new RawReplyComponent(meta),
-            new ContentComponent(content),
-            ...embeds.map(embed => new EmbedComponent(embed)),
-            ...parts
-        ]);
-    }
-
-    _createEmbed(title) {
-        const name = AIReplyView._fitText(title, DiscordUtil.embedLimits.author);
-        return new EmbedBuilder().setAuthor({ name, iconURL: this.icon });
-    }
-
-    _renderStatus(phase, steps, text, finishing) {
-        const statusText = AIReplyView._formatStatuses(phase, steps).slice(-AIReplyView.maxStatusLines).join("\n"),
-            preview = AIReplyView._formatPreview(text, finishing);
-
-        const embed = this._createEmbed(`${this.name} - ${phase}...`);
-
-        const limit = AIReplyView._getDescriptionLimit(embed);
-        embed.setDescription(AIReplyView._fitText(AIReplyView._joinSections(statusText, preview), limit));
-
-        const rows = this.session.operation?.canCancel ? [this.controls.renderCancelRow()] : [];
-        return this._createPayload([embed], rows);
+        return join(hint ? [header, hint] : [header], "\n").render(true);
     }
 }
 

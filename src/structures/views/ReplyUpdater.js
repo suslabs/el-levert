@@ -1,13 +1,24 @@
 import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 
-class AIReplyUpdater {
+class ReplyUpdater {
     static minInterval = 1.5 * Util.durationMillis.second;
 
-    constructor(ctx, replace = false) {
+    constructor(ctx, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const replace = options.replace ?? false;
+
+        const minInterval = Math.max(0, options.minInterval ?? ReplyUpdater.minInterval),
+            label = options.label ?? "progress";
+
         this.ctx = ctx;
         this.replace = replace;
+
+        this.minInterval = minInterval;
+        this.label = label;
 
         this.closed = false;
 
@@ -26,44 +37,53 @@ class AIReplyUpdater {
         return msg;
     }
 
-    update(payload) {
+    update(source) {
         if (this.closed) {
             return;
         }
 
-        this.pending = payload;
+        this.pending = source;
 
         if (this.timer !== null) {
             return;
         }
 
         const elapsed = Util.timeDelta(Date.now(), this.lastUpdate),
-            delay = Math.max(AIReplyUpdater.minInterval - elapsed, 0);
+            delay = Math.max(this.minInterval - elapsed, 0);
 
         this.timer = setTimeout(() => this._flush(), delay);
     }
 
-    async finish(payload, ctx = this.ctx) {
+    close() {
         this.closed = true;
         clearTimeout(this.timer);
 
         this.timer = null;
         this.pending = null;
+    }
+
+    async finish(source, ctx = this.ctx) {
+        this.close();
 
         await this.queue;
+
+        const payload = typeof source === "function" ? source() : source;
         return await this._edit(payload, ctx);
     }
 
     _flush() {
-        const payload = this.pending;
+        const source = this.pending;
 
         this.timer = null;
         this.pending = null;
 
         this.lastUpdate = Date.now();
         this.queue = this.queue
-            .then(() => this._edit(payload, this.ctx))
-            .catch(err => getLogger().warn("Could not update AI progress:", err));
+            .then(() => {
+                const payload = typeof source === "function" ? source() : source;
+                return this._edit(payload, this.ctx);
+            })
+            .catch(err => getLogger().warn(`Could not update ${this.label}:`, err));
     }
 
     async _edit(payload, ctx) {
@@ -71,4 +91,4 @@ class AIReplyUpdater {
     }
 }
 
-export default AIReplyUpdater;
+export default ReplyUpdater;

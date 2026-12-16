@@ -23,7 +23,7 @@ beforeEach(async () => {
     AIReplyView = (await import("../../../src/structures/views/AIReplyView.js")).default;
 
     const ctx = new CommandContext({ message: createDiscordMessage("%ask query") });
-    view = new AIReplyView(null, runtime.client.replyDelivery.renderer);
+    view = new AIReplyView(runtime.client.replyDelivery.renderer);
     view.createSession(ctx, {
         id: "cancel-1",
         timeout: 0
@@ -79,13 +79,13 @@ describe("AIReplyView", () => {
         view.session.bindOperation(operation);
 
         operation.run(() => {
-            const payload = render(view.renderThinking()),
+            const payload = render(view.renderInitial()),
                 [button] = payload.components[0].toJSON().components;
 
             expect(button).toMatchObject({
                 label: "Cancel",
                 style: ButtonStyle.Danger,
-                custom_id: `ai:cancel:cancel-1?scope=${operation.id}`
+                custom_id: `cancel:stop:cancel-1?scope=${operation.id}`
             });
             expect(payload.attachments).toEqual([]);
         });

@@ -1,8 +1,6 @@
-import { ButtonStyle } from "discord.js";
-
+import ReplyView from "../views/ReplyView.js";
 import ButtonComponent from "./ButtonComponent.js";
 import ControlRowComponent from "./ControlRowComponent.js";
-import ReplyView from "../views/ReplyView.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
@@ -13,13 +11,14 @@ import { fmt, configEmoji } from "../text/format.js";
 import Util from "../../util/Util.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
+import HandlerError from "../../errors/HandlerError.js";
+
 class AIReplyControls {
-    static cancelAction = "cancel";
     static followUpAction = "followup";
 
-    constructor(view, reply) {
+    constructor(view, createReply = null) {
         this.view = view;
-        this.reply = reply;
+        this.createReply = createReply;
 
         this.followUps = [];
         this.conversation = null;
@@ -38,15 +37,6 @@ class AIReplyControls {
             : InteractionModes.authorOnly;
     }
 
-    renderCancelRow() {
-        const operation = this.view.session.operation;
-
-        const id = this.view.buildCustomId(AIReplyControls.cancelAction, { scope: operation.id }),
-            button = new ButtonComponent({ id, label: "Cancel", style: ButtonStyle.Danger });
-
-        return new ControlRowComponent([button]);
-    }
-
     renderFollowUpRow(followUps = this.followUps) {
         if (Util.empty(followUps)) {
             return [];
@@ -63,27 +53,11 @@ class AIReplyControls {
     async handleInteraction(ctx) {
         const { componentId, interaction } = ctx.interactionContext;
 
-        if (interaction.isModalSubmit()) {
+        if (interaction.isModalSubmit() || componentId.action !== AIReplyControls.followUpAction) {
             return false;
         }
 
-        switch (componentId.action) {
-            case AIReplyControls.cancelAction:
-                return await this._handleCancel(ctx);
-            case AIReplyControls.followUpAction:
-                return await this._handleFollowUp(ctx, componentId.params.get("index"));
-            default:
-                return false;
-        }
-    }
-
-    async _handleCancel(ctx) {
-        return await ctx.runInteractionCancellation(async () => {
-            const view = this.view.renderCancelled();
-            await this.reply.finish(view, ctx);
-
-            return true;
-        });
+        return await this._handleFollowUp(ctx, componentId.params.get("index"));
     }
 
     async _handleFollowUp(ctx, arg) {
@@ -135,8 +109,13 @@ class AIReplyControls {
     }
 
     async _answerFollowUp(ctx, question) {
-        const nextReply = new this.reply.constructor(ctx, this.conversation),
-            session = ctx.interactionContext.session;
+        if (typeof this.createReply !== "function") {
+            throw new HandlerError("Follow-up handler is unavailable");
+        }
+
+        const nextReply = this.createReply(ctx, this.conversation);
+
+        const session = ctx.interactionContext.session;
 
         let hidden = false;
 

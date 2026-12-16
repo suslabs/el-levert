@@ -387,12 +387,14 @@ describe("CommandHandler", () => {
             }))
         });
 
+        let operation;
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
                 {
                     name: "slow-timeout",
-                    async execute() {
+                    async execute(context) {
+                        operation = context.operation;
                         await new Promise(resolve => setTimeout(resolve, 20));
                         return "Too late";
                     }
@@ -409,6 +411,7 @@ describe("CommandHandler", () => {
         };
 
         expect(await handler.execute(msg)).toBe(true);
+        expect(operation.signal.aborted).toBe(true);
         expect(msg.reply).toHaveBeenCalledWith({
             content: ":hourglass_flowing_sand: Processing command..."
         });
@@ -416,6 +419,82 @@ describe("CommandHandler", () => {
             content: ":no_entry_sign: Timed out executing command **slow-timeout**."
         });
         expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
+    });
+
+    test("edits the live reply message and clears its session and controls when a live command times out", async () => {
+        const LiveReply = (await import("../../../src/structures/views/LiveReply.js")).default,
+            LiveView = (await import("../../../src/structures/views/LiveView.js")).default;
+
+        handler.commandWaitTime = 1;
+        handler.globalTimeLimit = 5;
+
+        let releaseWork, view, updater;
+        const gate = new Promise(resolve => (releaseWork = resolve));
+
+        const deleteSpy = vi.fn(async () => undefined);
+        const editSpy = vi.fn(async data => ({
+            id: "reply-live-1",
+            content: data.content,
+            embeds: data.embeds,
+            components: data.components,
+            edit: editSpy,
+            delete: deleteSpy
+        }));
+        const msg = createDiscordMessage("%live-timeout", {
+            reply: vi.fn(async data => ({
+                id: "reply-live-1",
+                content: data.content,
+                embeds: data.embeds,
+                components: data.components,
+                edit: editSpy,
+                delete: deleteSpy
+            }))
+        });
+
+        runtime.client.commandManager = {
+            isCommand: vi.fn(() => true),
+            getCommand: vi.fn(() => [
+                {
+                    name: "live-timeout",
+                    async execute(context) {
+                        view = new LiveView({ title: "Live Job", renderResult: () => "unused" });
+                        const live = new LiveReply(context, view, { minInterval: 5000 });
+                        updater = live.updater;
+
+                        await live.run(async () => {
+                            live.update("Working");
+                            await gate;
+                            return "done";
+                        });
+                    }
+                },
+                "live-timeout",
+                "",
+                {
+                    raw: msg.content,
+                    content: "live-timeout",
+                    name: "live-timeout",
+                    argsText: ""
+                }
+            ])
+        };
+
+        try {
+            expect(await handler.execute(msg)).toBe(true);
+            expect(msg.reply).toHaveBeenCalledOnce();
+            expect(editSpy).toHaveBeenCalledWith({
+                content: ":no_entry_sign: Timed out executing command **live-timeout**.",
+                embeds: [],
+                components: [],
+                attachments: []
+            });
+            expect(updater.timer).toBeNull();
+            expect(updater.closed).toBe(true);
+            expect(view.session).toBeNull();
+            expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
+        } finally {
+            releaseWork();
+        }
     });
 
     test("does not time out inspector-backed script commands after they disable the watchdog", async () => {

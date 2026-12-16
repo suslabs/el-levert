@@ -1,5 +1,4 @@
 import ReplyView from "./ReplyView.js";
-import RawReplyComponent from "../components/RawReplyComponent.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
@@ -105,10 +104,8 @@ class InteractiveView extends ReplyView {
     }
 
     async update(ctx, data, ...controls) {
-        const clear = new RawReplyComponent({ content: "", embeds: [], attachments: [], components: [] }),
-            view = ReplyView.compose(data, ...controls);
-
-        return await ctx.update(new ReplyView([clear, ...view.parts]), { fetchMessage: true, session: this.session });
+        const view = ReplyView.clear(data, ...controls);
+        return await ctx.update(view, { fetchMessage: true, session: this.session });
     }
 
     closeSession() {

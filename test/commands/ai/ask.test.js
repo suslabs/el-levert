@@ -1607,6 +1607,15 @@ describe("a command", () => {
 
         const recorder = createRecorder();
         const commandHandler = runtime.client.commandHandler;
+        const ReplyUpdater = (await import("../../../src/structures/views/ReplyUpdater.js")).default;
+
+        let updater;
+        const start = ReplyUpdater.prototype.start;
+        vi.spyOn(ReplyUpdater.prototype, "start").mockImplementationOnce(function (...args) {
+            updater = this;
+            return start.apply(this, args);
+        });
+
         const running = commandHandler.execute(createAskContext("slow question", recorder).msg);
 
         await vi.waitFor(() => expect(recorder.sent).toHaveLength(1));
@@ -1632,7 +1641,6 @@ describe("a command", () => {
         expect(viewSession.operation.signal.aborted).toBe(false);
         expect(commandHandler.userTracker.hasUser(askerId)).toBe(true);
 
-        const updater = viewSession.view.controls.reply.updater;
         let finishProgress;
         updater.queue = new Promise(resolve => {
             finishProgress = resolve;

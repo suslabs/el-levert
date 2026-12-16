@@ -45,9 +45,20 @@ class CommandOperation {
             return false;
         }
 
+        return this.abort();
+    }
+
+    abort() {
+        if (!this.active) {
+            return false;
+        }
+
         this.closeCancellation();
 
-        this._aborter.abort();
+        if (!this._aborter.signal.aborted) {
+            this._aborter.abort();
+        }
+
         return true;
     }
 

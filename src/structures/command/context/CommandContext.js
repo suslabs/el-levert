@@ -1,5 +1,6 @@
 import TextCommandContext from "./TextCommandContext.js";
 import InteractionCommandMessage from "../../interaction/InteractionCommandMessage.js";
+import ReplyView from "../../views/ReplyView.js";
 
 import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
@@ -150,6 +151,14 @@ class CommandContext extends TextCommandContext {
         });
 
         return reply ?? null;
+    }
+
+    async sendTimeoutReply(data) {
+        if (this.replied) {
+            return await this.edit(ReplyView.clear(data));
+        } else {
+            return await this.reply(data);
+        }
     }
 
     async reply(data, options) {

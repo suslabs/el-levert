@@ -1,8 +1,8 @@
 import AIConversation from "./AIConversation.js";
 import AIRequest from "./AIRequest.js";
-import AIReplyUpdater from "./AIReplyUpdater.js";
-import AIReplyView from "../views/AIReplyView.js";
 import AIPromptGuard from "../../ai/AIPromptGuard.js";
+import AIReplyView from "../views/AIReplyView.js";
+import LiveReply from "../views/LiveReply.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
@@ -57,17 +57,21 @@ class AIReply {
         this.replace = isFollowUp && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
 
         const pingUser = isFollowUp && !this.replace ? this.request.author.id : null;
-        this.view = new AIReplyView(this, getClient().replyDelivery.renderer, pingUser);
-        this.updater = new AIReplyUpdater(ctx, this.replace);
 
-        this._finalReply = null;
+        this.view = new AIReplyView(getClient().replyDelivery.renderer, {
+            pingUser,
+            createReply: (nextCtx, nextConversation) => new AIReply(nextCtx, nextConversation)
+        });
+
+        this.live = new LiveReply(ctx, this.view, { replace: this.replace, label: "AI progress" });
     }
 
     async answer(question, onPublish) {
         const aiManager = getClient().aiManager;
 
-        const userId = this.request.author.id,
-            isAdmin = await AIReply._isAdmin(userId);
+        const userId = this.request.author.id;
+
+        const isAdmin = await AIReply._isAdmin(userId);
 
         if (!isAdmin && !aiManager.rateLimiter.check(userId)) {
             const waitTime = aiManager.rateLimiter.getTimeToReset(userId);
@@ -76,29 +80,21 @@ class AIReply {
 
         const timeLimit = isAdmin && aiManager.unlimitedTimeForAdmins ? -1 : aiManager.timeLimit;
 
-        let keepSession = false;
-
-        try {
-            const msg = await this._run(question, timeLimit, onPublish);
-            keepSession = this.view.hasFollowUps && msg !== null;
-
-            return msg;
-        } finally {
-            if (!keepSession) {
-                if (this.ctx.operation?.signal.aborted) {
-                    await this._finalReply?.catch(() => {});
-                }
-
-                this.view.closeSession();
+        return await this.live.run(
+            live =>
+                aiManager.ask(question, this.request, {
+                    history: this.conversation.turns,
+                    timeLimit,
+                    signal: live.signal,
+                    onProgress: session => live.update(session)
+                }),
+            {
+                ownerId: userId,
+                onPublish,
+                onError: err => AIReply._mapError(err),
+                onComplete: (result, msg) => this._completeAnswer(question, result, msg)
             }
-        }
-    }
-
-    finish(view, ctx) {
-        this.ctx.operation?.closeCancellation();
-        this._finalReply ??= this.updater.finish(view, ctx);
-
-        return this._finalReply;
+        );
     }
 
     static async _isAdmin(userId) {
@@ -108,76 +104,35 @@ class AIReply {
         return permManager.allowed(perm, "admin");
     }
 
-    async _run(question, timeLimit, onPublish) {
+    static _mapError(err) {
         const aiManager = getClient().aiManager;
 
-        const operation = this.ctx.operation,
-            signal = operation?.signal ?? null;
-
-        const sessionOptions = { ownerId: this.request.author.id, operation };
-
-        const msgStart = await this.updater.start(() =>
-            this.view.publish(this.ctx, () => this.view.renderThinking(), { sessionOptions })
-        );
-
-        if (msgStart == null) {
-            return null;
+        if (!AIReply.expectedErrors.has(err.name)) {
+            getLogger().error(`AI answer failed (${LoggerUtil.formatErrorSummary(err, aiManager.redactLogText)}).`);
+            return new AIError("The AI could not finish this answer");
+        } else if (aiManager.promptGuard.contains(err.message)) {
+            return new AIError(AIPromptGuard.refusal);
         }
 
-        const viewSession = this.view.session;
+        return err;
+    }
 
-        let result;
-
-        try {
-            if (typeof onPublish === "function") {
-                await onPublish();
-            }
-
-            result = await aiManager.ask(question, this.request, {
-                history: this.conversation.turns,
-                timeLimit,
-                signal,
-                onProgress: session => this.updater.update(this.view.renderProgress(session))
-            });
-        } catch (err) {
-            if (signal?.aborted) {
-                return null;
-            }
-
-            if (!AIReply.expectedErrors.has(err.name)) {
-                getLogger().error(`AI answer failed (${LoggerUtil.formatErrorSummary(err, aiManager.redactLogText)}).`);
-                err = new AIError("The AI could not finish this answer");
-            } else if (aiManager.promptGuard.contains(err.message)) {
-                err = new AIError(AIPromptGuard.refusal);
-            }
-
-            const view = this.view.renderError(err);
-            return await this.finish(view);
-        }
-
-        if (signal?.aborted) {
-            return null;
-        }
-
+    _completeAnswer(question, result, msg) {
         const updatedConversation = this.conversation.addTurn(question, result, this.request.msg);
 
-        const view = this.view.renderResult(result),
-            msg = await this.finish(view);
-
         if (Util.nonemptyString(msg?.id)) {
-            aiManager.saveConversation(msg.id, updatedConversation);
+            getClient().aiManager.saveConversation(msg.id, updatedConversation);
         }
 
-        if (msg !== null && !Util.empty(result.followUps)) {
-            viewSession.setMessage(msg);
-            this.view.setFollowUps(
-                result.followUps.map(item => item.question),
-                updatedConversation
-            );
-            viewSession.releaseOperation();
+        if (Util.empty(result.followUps)) {
+            return false;
         }
 
-        return msg;
+        this.view.setFollowUps(
+            result.followUps.map(item => item.question),
+            updatedConversation
+        );
+        return true;
     }
 }
 

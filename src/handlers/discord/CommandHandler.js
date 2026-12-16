@@ -305,6 +305,10 @@ class CommandHandler extends MessageHandler {
             outRes = await this._runCommandWithTimeout(cmd, context, timeoutError);
         } catch (err) {
             outErr = err;
+
+            if (err === timeoutError) {
+                context.operation?.abort();
+            }
         } finally {
             context.setDisableTimeoutHook();
 
@@ -328,7 +332,7 @@ class CommandHandler extends MessageHandler {
 
         if (execErr !== null) {
             if (info.timeout !== null) {
-                await context.reply(fmt`${configEmoji("error")} ${info.timeout}`);
+                await this._sendTimeoutReply(context, info.timeout);
                 return;
             }
 
@@ -381,6 +385,10 @@ class CommandHandler extends MessageHandler {
 
     async _sendProcessingReply(context) {
         return await context.sendProcessingReply(fmt`${configEmoji("waiting")} Processing command...`);
+    }
+
+    async _sendTimeoutReply(context, timeout) {
+        return await context.sendTimeoutReply(fmt`${configEmoji("error")} ${timeout}`);
     }
 }
 

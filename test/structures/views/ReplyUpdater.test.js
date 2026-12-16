@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-let runtime, AIReplyUpdater;
+let runtime, ReplyUpdater;
 
 function createContext() {
     const sent = [];
@@ -11,6 +11,7 @@ function createContext() {
         sent,
         isInteraction: false,
         deferReply: async () => sent.push(["defer"]),
+        deferUpdate: async () => sent.push(["deferUpdate"]),
         reply: async data => (sent.push(["reply", data]), "msg"),
         update: async data => (sent.push(["update", data]), "msg"),
         edit: async data => (sent.push(["edit", data]), "msg")
@@ -19,7 +20,7 @@ function createContext() {
 
 beforeAll(async () => {
     runtime = await createRuntime({ loadManagers: false, loadVMs: false });
-    AIReplyUpdater = (await import("../../../src/structures/ai/AIReplyUpdater.js")).default;
+    ReplyUpdater = (await import("../../../src/structures/views/ReplyUpdater.js")).default;
 });
 
 afterAll(async () => {
@@ -35,39 +36,71 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe("AIReplyUpdater", () => {
+describe("ReplyUpdater", () => {
     test("replies once, then coalesces rapid updates into one edit with the latest payload", async () => {
         const ctx = createContext(),
-            updater = new AIReplyUpdater(ctx);
+            updater = new ReplyUpdater(ctx);
 
         await updater.start(() => ctx.reply("start"));
 
         updater.update("a");
         updater.update("b");
 
-        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval - 1);
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval - 1);
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"]]);
 
         await vi.advanceTimersByTimeAsync(1);
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "b"]]);
     });
 
+    test("evaluates lazy update callbacks only on flush with custom interval and label", async () => {
+        const ctx = createContext(),
+            renderA = vi.fn(() => "a"),
+            renderB = vi.fn(() => "b"),
+            updater = new ReplyUpdater(ctx, { minInterval: 500, label: "job status" });
+
+        await updater.start(() => ctx.reply("start"));
+
+        updater.update(renderA);
+        updater.update(renderB);
+
+        expect(renderA).not.toHaveBeenCalled();
+        expect(renderB).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(500);
+        expect(renderA).not.toHaveBeenCalled();
+        expect(renderB).toHaveBeenCalledOnce();
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "b"]]);
+    });
+
+    test("close drops queued timers without sending another edit", async () => {
+        const ctx = createContext(),
+            updater = new ReplyUpdater(ctx);
+
+        await updater.start(() => ctx.reply("start"));
+        updater.update("a");
+        updater.close();
+
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval * 2);
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"]]);
+    });
+
     test("finish drops pending updates and returns the final message", async () => {
         const ctx = createContext(),
-            updater = new AIReplyUpdater(ctx);
+            updater = new ReplyUpdater(ctx);
 
         await updater.start(() => ctx.reply("start"));
         updater.update("a");
 
         await expect(updater.finish("done")).resolves.toBe("msg");
-        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval * 2);
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval * 2);
 
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "done"]]);
     });
 
     test("finishes after a provisional edit fails", async () => {
         const ctx = createContext(),
-            updater = new AIReplyUpdater(ctx);
+            updater = new ReplyUpdater(ctx, { label: "custom job" });
 
         const err = new Error("Discord progress edit failed");
         const warn = vi.spyOn(runtime.client.logger, "warn");
@@ -75,35 +108,35 @@ describe("AIReplyUpdater", () => {
 
         await updater.start(() => ctx.reply("start"));
         updater.update("in progress");
-        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval);
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval);
 
         await expect(updater.finish("done")).resolves.toBe("msg");
-        expect(warn).toHaveBeenCalledWith("Could not update AI progress:", err);
+        expect(warn).toHaveBeenCalledWith("Could not update custom job:", err);
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "done"]]);
     });
 
-    test("updates interactions through their deferred reply", async () => {
+    test("updates interactions through their deferred reply and supports replace mode", async () => {
         const ctx = { ...createContext(), isInteraction: true },
-            updater = new AIReplyUpdater(ctx);
+            updater = new ReplyUpdater(ctx, { replace: true });
 
         await updater.start(() => ctx.reply("start"));
         await updater.finish("done");
 
-        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["update", "done"]]);
+        expect(ctx.sent).toEqual([["deferUpdate"], ["reply", "start"], ["update", "done"]]);
     });
 
     test("sends the final edit through the click while progress uses the original context", async () => {
         const ctx = createContext();
         const click = { ...createContext(), isInteraction: true };
-        const updater = new AIReplyUpdater(ctx);
+        const updater = new ReplyUpdater(ctx);
 
         await updater.start(() => ctx.reply("start"));
         updater.update("in progress");
-        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval);
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval);
         updater.update("pending");
 
         await expect(updater.finish("cancelled", click)).resolves.toBe("msg");
-        await vi.advanceTimersByTimeAsync(AIReplyUpdater.minInterval * 2);
+        await vi.advanceTimersByTimeAsync(ReplyUpdater.minInterval * 2);
 
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "in progress"]]);
         expect(click.sent).toEqual([["update", "cancelled"]]);

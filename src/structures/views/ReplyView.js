@@ -15,6 +15,13 @@ class ReplyView {
         return new ReplyView([...body, ...parts]);
     }
 
+    static clear(data, ...parts) {
+        const clear = new RawReplyComponent({ content: "", embeds: [], attachments: [], components: [] }),
+            view = ReplyView.compose(data, ...parts);
+
+        return new ReplyView([clear, ...view.parts]);
+    }
+
     constructor(parts = []) {
         if (!Array.isArray(parts) || !parts.every(part => part instanceof ReplyComponent)) {
             throw new HandlerError("A reply view must contain reply components");
