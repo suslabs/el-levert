@@ -39,7 +39,7 @@
     "maxQuota": 1024000,
     "maxTagCount": 10000,
     "memLimit": 250,
-    "timeLimit": 15,
+    "timeLimit": 60,
     "otherMemLimit": 50,
     "otherTimeLimit": 15,
     "vmInspector": {
