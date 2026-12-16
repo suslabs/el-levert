@@ -2,6 +2,7 @@ import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
+import Util from "../../util/Util.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
 
 class PermAuditClearCommand {
@@ -48,8 +49,7 @@ class PermAuditClearCommand {
             return fmt`${configEmoji("warn")} ${result.error}`;
         }
 
-        const s = result.count === 1 ? "" : "s";
-        return fmt`${configEmoji("ok")} Cleared ${bold(result.count)} permission audit revision${s}.`;
+        return fmt`${configEmoji("ok")} Cleared ${bold(result.count)} permission audit revision${Util.s(result.count)}.`;
     }
 }
 

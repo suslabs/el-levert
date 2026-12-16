@@ -211,7 +211,7 @@ class CommandArgumentSchema {
     }
 
     static _getTopLevelShorthandFields(arg, name) {
-        const { fields } = commandArgumentShorthands[name],
+        const fields = commandArgumentShorthands[name].fields,
             fieldNames = Array.isArray(fields) ? fields : Object.keys(fields);
 
         return fieldNames.filter(prop => Object.hasOwn(arg, prop));

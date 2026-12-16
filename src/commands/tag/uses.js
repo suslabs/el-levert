@@ -2,6 +2,8 @@ import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji, number } from "../../structures/text/format.js";
 
+import Util from "../../util/Util.js";
+
 class TagUsesCommand {
     static info = {
         name: "uses",
@@ -51,10 +53,9 @@ class TagUsesCommand {
         }
 
         const uses = await tag.getUsage(),
-            useNum = number(uses),
-            s = uses === 1 ? "" : "s";
+            useNum = number(uses);
 
-        return fmt`${configEmoji("info")} Tag ${bold(tag.name)} has been used ${bold(useNum)} time${s}.`;
+        return fmt`${configEmoji("info")} Tag ${bold(tag.name)} has been used ${bold(useNum)} time${Util.s(uses)}.`;
     }
 }
 

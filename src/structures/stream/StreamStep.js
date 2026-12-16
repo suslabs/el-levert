@@ -89,8 +89,9 @@ class StreamStep extends BaseStructure {
 
     async _executeOperator(input, options, stepIndex, initialInput) {
         const opName = this.name.toLowerCase(),
-            msg = options.values?.msg ?? options.msg ?? null,
             opArgs = this.args;
+
+        const msg = options.values?.msg ?? options.msg ?? null;
 
         let opInput = input;
 

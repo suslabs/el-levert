@@ -69,15 +69,6 @@ class TagListCommand {
             user = find.user;
         }
 
-        const paginationOpts = Paginator.getOptions(ctx, {
-            defaultLimit: TagListCommand.defaultLimit
-        });
-
-        const listOptions = {
-            user: user.id,
-            all: Boolean(paginationOpts.all)
-        };
-
         const userSubject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`,
             header = fmt`${configEmoji("info")} ${userSubject} the following tags:`;
 
@@ -88,6 +79,15 @@ class TagListCommand {
             }
 
             return fmt`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
+        };
+
+        const paginationOpts = Paginator.getOptions(ctx, {
+            defaultLimit: TagListCommand.defaultLimit
+        });
+
+        const listOptions = {
+            user: user.id,
+            all: Boolean(paginationOpts.all)
         };
 
         if (paginationOpts.all) {
@@ -111,8 +111,7 @@ class TagListCommand {
             return formatEmpty();
         }
 
-        const s = totalCount === 1 ? "" : "s",
-            footer = `${totalCount} total tag${s}`;
+        const footer = `${totalCount} total tag${Util.s(totalCount)}`;
 
         return await new PageView({
             defaultLimit: TagListCommand.defaultLimit,

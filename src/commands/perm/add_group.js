@@ -37,8 +37,8 @@ class PermAddGroupCommand {
     };
 
     async handler(ctx) {
-        let g_name = ctx.arg("groupName");
-        const levelText = ctx.arg("levelText");
+        let g_name = ctx.arg("groupName"),
+            levelText = ctx.arg("levelText");
 
         if (Util.empty(g_name) || Util.empty(levelText)) {
             return this.formatUsageReply();

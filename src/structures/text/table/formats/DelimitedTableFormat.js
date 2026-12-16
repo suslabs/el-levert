@@ -3,14 +3,14 @@ import TableFormat from "../TableFormat.js";
 class DelimitedTableFormat extends TableFormat {
     constructor(delimiter, eol) {
         super();
+
         this._delimiter = delimiter;
         this._eol = eol;
     }
 
     render(snapshot, options, values) {
-        const { includeHeader, includeFooter, unsupported } = options;
-
-        const count = snapshot.columnCount;
+        const { includeHeader, includeFooter, unsupported } = options,
+            count = snapshot.columnCount;
 
         const lines = [];
 

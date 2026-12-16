@@ -83,9 +83,8 @@ class TableOptions {
     }
 
     static column(options, base = TableOptions._empty) {
-        const col = TableOptions._normalize(options, TableOptions._column, base);
-
-        const { width, minWidth = 0, maxWidth = Infinity } = col;
+        const col = TableOptions._normalize(options, TableOptions._column, base),
+            { width, minWidth = 0, maxWidth = Infinity } = col;
 
         if (minWidth > maxWidth || (typeof width !== "undefined" && (width < minWidth || width > maxWidth))) {
             throw new UtilError("Incompatible table column widths");

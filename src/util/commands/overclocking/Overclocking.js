@@ -211,15 +211,10 @@ class Overclocking {
 
     generateTable() {
         const hasInput = this.rates && this.inputAmount != null;
+
         const fields = [
             ["EU/t", row => Util.formatNumber(row.eu, 3) + " EU/t"],
-            [
-                "Time",
-                row =>
-                    this.tick || row.time < OverclockingValues.ticksPerSecond
-                        ? row.time + "t"
-                        : Util.formatNumber(row.time / OverclockingValues.ticksPerSecond, 2) + "s"
-            ]
+            ["Time", row => (this.tick ? row.time + "t" : this.constructor.formatDuration(row.time))]
         ];
 
         if (this.hasChance) {
@@ -264,19 +259,20 @@ class Overclocking {
                 this.isCe && voltage === OverclockingValues.standardVoltageLimit
                     ? this.constructor.getTierName(this.constructor.maxTier)
                     : this.constructor.getTierName(voltage),
-            totalEu = eu * this.count,
-            row = {
-                tier: voltage,
-                tierName,
-                eu: totalEu,
-                time,
-                timeSeconds: time / OverclockingValues.ticksPerSecond,
-                chance,
-                chanceBonus: this.chanceBonus,
-                parallel,
-                rates: null,
-                inputRates: null
-            };
+            totalEu = eu * this.count;
+
+        const row = {
+            tier: voltage,
+            tierName,
+            eu: totalEu,
+            time,
+            timeSeconds: time / OverclockingValues.ticksPerSecond,
+            chance,
+            chanceBonus: this.chanceBonus,
+            parallel,
+            rates: null,
+            inputRates: null
+        };
 
         if (this.rates) {
             const outAmount = (this.outputAmount ?? OverclockingValues.identity) * this.count;
@@ -424,8 +420,9 @@ class Overclocking {
         options = ObjectUtil.guaranteeObject(options);
 
         const includeMode = options.includeMode ?? false,
-            optional = options.optional ?? false,
-            value = this[field];
+            optional = options.optional ?? false;
+
+        const value = this[field];
 
         if (optional && value == null) {
             return;

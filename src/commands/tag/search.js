@@ -86,9 +86,8 @@ class TagSearchCommand {
                 return fmt`${configEmoji("info")} Found ${bold("no")} similar tags.`;
             }
 
-            const s = Util.single(find) ? "" : "s",
-                count = number(find.length),
-                header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${s}:`;
+            const count = number(find.length),
+                header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${Util.s(find)}:`;
 
             if (find.length > 2 * TagSearchCommand.defaultResultLimit) {
                 return {
@@ -111,9 +110,8 @@ class TagSearchCommand {
         }
 
         const plus = other.oversized ? "+" : "",
-            s = totalCount === 1 ? "" : "s",
             count = fmt`${number(totalCount)}${plus}`,
-            header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${s}:`;
+            header = fmt`${configEmoji("info")} Found ${bold(count)} similar tag${Util.s(totalCount)}:`;
 
         if (paginationOpts.page === 1 && totalCount <= TagSearchCommand.defaultResultLimit && totalCount <= pageSize) {
             return fmt`${header} ${this.parentCmd.formatNames(results)}`;

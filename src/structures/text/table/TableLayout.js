@@ -78,8 +78,8 @@ class TableLayout {
         const left = col.paddingLeft ?? options.paddingLeft,
             right = col.paddingRight ?? options.paddingRight;
 
-        const pad = left + right;
-        const min = (col.width ?? col.minWidth ?? 0) + pad,
+        const pad = left + right,
+            min = (col.width ?? col.minWidth ?? 0) + pad,
             max = (col.width ?? col.maxWidth ?? Infinity) + pad;
 
         return { min: Math.max(min, 1), max };
@@ -115,6 +115,7 @@ class TableLayout {
         return grid.rows.map(row =>
             row.anchors.map(slot => {
                 const cell = grid.cell(slot);
+
                 const first = defaults[slot.column],
                     last = defaults[slot.end - 1];
 
@@ -186,15 +187,15 @@ class TableLayout {
     _shape(section, anchors) {
         const { prepared, rules } = section;
 
-        const heights = prepared.map(() => 1);
-        const spans = [];
+        const heights = prepared.map(() => 1),
+            spans = [];
 
         for (const row of prepared) {
             for (const cell of row) {
                 const { slot, props, text } = cell;
 
-                const width = this.spanWidth(slot.column, slot.end) - props.paddingLeft - props.paddingRight;
-                const decimal = slot.end === slot.column + 1 ? anchors[slot.column] : null;
+                const width = this.spanWidth(slot.column, slot.end) - props.paddingLeft - props.paddingRight,
+                    decimal = slot.end === slot.column + 1 ? anchors[slot.column] : null;
 
                 const lines = text.every(line => line.width <= width)
                     ? text

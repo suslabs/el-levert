@@ -4,8 +4,8 @@ import UtilError from "../../errors/UtilError.js";
 
 const StreamUtil = Object.freeze({
     readChunks: async (stream, maxSize = Infinity) => {
-        const chunks = [];
-        let size = 0;
+        let chunks = [],
+            size = 0;
 
         try {
             for await (const chunk of stream) {

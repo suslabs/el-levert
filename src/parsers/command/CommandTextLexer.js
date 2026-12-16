@@ -70,8 +70,8 @@ class CommandTextLexer {
     }
 
     lex() {
-        const tokens = [];
-        let token = this.nextToken();
+        let tokens = [],
+            token = this.nextToken();
 
         while (token !== null) {
             tokens.push(token);

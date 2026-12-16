@@ -37,9 +37,9 @@ class CommandArgument {
             return new CommandArgumentResult(this.name, input, undefined, false, issues);
         }
 
-        const { value, valid: typeValid } = this._coerceInput(input, issues);
+        const { value, valid: typeValid } = this._coerceInput(input, issues),
+            valid = read.valid && typeValid && this.validate(value, input, issues);
 
-        const valid = read.valid && typeValid && this.validate(value, input, issues);
         return new CommandArgumentResult(this.name, input, value, valid, issues);
     }
 
@@ -123,9 +123,8 @@ class CommandArgument {
     }
 
     _coerceListInput(input, issues) {
-        const value = [];
-
-        let valid = true;
+        let value = [],
+            valid = true;
 
         for (const item of input) {
             const result = this._coerceValue(item, issues);

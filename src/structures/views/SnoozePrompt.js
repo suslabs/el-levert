@@ -45,8 +45,8 @@ class SnoozePrompt extends InteractiveView {
     }
 
     async handleInteraction(ctx) {
-        const interactionContext = ctx.interactionContext;
-        const { componentId, interaction } = interactionContext;
+        const interactionContext = ctx.interactionContext,
+            { componentId, interaction } = interactionContext;
 
         const action = componentId.action,
             isModal = interaction.isModalSubmit();
@@ -112,8 +112,9 @@ class SnoozePrompt extends InteractiveView {
     }
 
     async _snooze(ctx, duration) {
-        const user = ctx.interactionContext.user;
-        const snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
+        const user = ctx.interactionContext.user,
+            snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
+
         await this.destroy(true);
 
         const content = fmt`${configEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;

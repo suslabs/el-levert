@@ -74,8 +74,8 @@ class GeminiProvider extends AIProvider {
     }
 
     async readStream(stream, onParts) {
-        const parts = [];
-        let usage = null;
+        let parts = [],
+            usage = null;
 
         let finishReason = null,
             blockReason = null,

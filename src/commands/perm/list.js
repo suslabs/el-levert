@@ -36,6 +36,8 @@ class PermListCommand {
             maxLimit: PermListCommand.maxLimit
         });
 
+        const header = fmt`${configEmoji("info")} Registered permissions:`;
+
         if (paginationOpts.all) {
             const allRes = await getClient().permManager.listGroups({ fetchUsernames: true }, { all: true });
 
@@ -43,12 +45,8 @@ class PermListCommand {
                 return fmt`${configEmoji("info")} ${bold("No")} permissions are registered.`;
             }
 
-            const allGroups = allRes.items;
-
-            const header = fmt`${configEmoji("info")} Registered permissions:`;
-
             return await Paginator.dumpAll(ctx, {
-                items: allGroups,
+                items: allRes.items,
                 dumpHeader: header,
                 formatDump: items => formatGroups(items),
                 filename: "permissions.txt"
@@ -60,8 +58,6 @@ class PermListCommand {
         if (initialRes === null || initialRes.totalCount === 0) {
             return fmt`${configEmoji("info")} ${bold("No")} permissions are registered.`;
         }
-
-        const header = fmt`${configEmoji("info")} Registered permissions:`;
 
         return await new PageView({
             initialData: {

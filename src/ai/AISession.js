@@ -38,10 +38,12 @@ class AISession {
 
         const aiManager = getClient().aiManager;
 
-        const history = options.history ?? [],
-            onProgress = options.onProgress ?? null,
-            signal = options.signal ?? null,
-            timeLimit = Util.normalizeLimit(options.timeLimit ?? aiManager.timeLimit);
+        const history = options.history ?? [];
+
+        const onProgress = options.onProgress ?? null,
+            signal = options.signal ?? null;
+
+        const timeLimit = Util.normalizeLimit(options.timeLimit ?? aiManager.timeLimit);
 
         this.request = request;
         this.modpack = getClient().modpackManager?.getForGuild(request.guildId) ?? null;

@@ -56,7 +56,7 @@ const HTMLUtil = Object.freeze({
         }
 
         try {
-            const { protocol } = new URL(url);
+            const protocol = new URL(url).protocol;
             return protocol === "http:" || protocol === "https:";
         } catch {
             return false;
@@ -135,12 +135,12 @@ const HTMLUtil = Object.freeze({
             body = Util.first(main);
         }
 
-        const text = HTMLUtil.decodeEntities(
-            body
-                .replace(HTMLUtil._blockEndRegex, "\n")
-                .replace(HTMLUtil._listItemRegex, "• ")
-                .replace(HTMLUtil._tagRegex, " ")
-        )
+        const rawText = body
+            .replace(HTMLUtil._blockEndRegex, "\n")
+            .replace(HTMLUtil._listItemRegex, "• ")
+            .replace(HTMLUtil._tagRegex, " ");
+
+        const text = HTMLUtil.decodeEntities(rawText)
             .replace(HTMLUtil._spaceRegex, " ")
             .replace(HTMLUtil._newlineRegex, "\n")
             .trim();

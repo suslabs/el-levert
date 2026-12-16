@@ -11,9 +11,8 @@ class GroupCommandReader extends BaseCommandReader {
         const value = {},
             properties = ObjectUtil.guaranteeObject(this.options.properties);
 
-        const issues = [];
-
-        let valid = true;
+        let issues = [],
+            valid = true;
 
         for (const [key, property] of Object.entries(properties)) {
             const result = session.results.get(property.name);

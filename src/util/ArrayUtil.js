@@ -228,6 +228,7 @@ const ArrayUtil = Object.freeze({
 
         for (const item of array) {
             const key = getValue(item, i++);
+
             let group = groups.get(key);
 
             if (typeof group === "undefined") {

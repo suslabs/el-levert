@@ -80,12 +80,12 @@ const ModuleUtil = Object.freeze({
 
     _resolveFunc: async function (name, _class, info) {
         delete this[name];
-        const new_class = await _class;
 
-        const newName = ModuleUtil._checkClass(new_class, info);
+        const newClass = await _class,
+            newName = ModuleUtil._checkClass(newClass, info);
 
         if (newName !== null) {
-            this[newName] = new_class;
+            this[newName] = newClass;
         }
     }
 });

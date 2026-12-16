@@ -67,14 +67,15 @@ class InspectorSession {
 
         const websocketUrl = this._getWebSocketUrl(host),
             listUrl = this._getHttpUrl(host, this.listPath),
-            devtoolsUrl = this._getDevtoolsUrl(host, true),
-            launchConfig = {
-                type: "node",
-                request: "attach",
-                name: "Attach to User Inspector",
-                websocketAddress: websocketUrl,
-                skipFiles: ["<node_internals>/**"]
-            };
+            devtoolsUrl = this._getDevtoolsUrl(host, true);
+
+        const launchConfig = {
+            type: "node",
+            request: "attach",
+            name: "Attach to User Inspector",
+            websocketAddress: websocketUrl,
+            skipFiles: ["<node_internals>/**"]
+        };
 
         return {
             devtoolsUrl,

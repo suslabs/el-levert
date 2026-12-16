@@ -196,6 +196,7 @@ class AITool {
         }
 
         const startTime = Date.now();
+
         let out;
 
         try {

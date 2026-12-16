@@ -42,8 +42,8 @@ class BM25Index {
     }
 
     add(doc) {
-        const termFreqs = new Map();
-        let length = 0;
+        let termFreqs = new Map(),
+            length = 0;
 
         for (const [field, weight] of Object.entries(this.fieldWeights)) {
             const tokens = BM25Index.tokenize(doc[field]);

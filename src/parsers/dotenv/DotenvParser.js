@@ -36,8 +36,9 @@ const DotenvParser = Object.freeze({
     populate: (env, parsed, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
-        const override = options.override ?? false,
-            out = ObjectUtil.guaranteeObject(env),
+        const override = options.override ?? false;
+
+        const out = ObjectUtil.guaranteeObject(env),
             values = ObjectUtil.guaranteeObject(parsed);
 
         for (const key of Object.keys(values)) {

@@ -30,17 +30,18 @@ class BaseDiscordTransport extends Transport {
             throw new LoggerError("Child class must have a sendLog function");
         }
 
-        const charLimit = options.charLimit ?? DiscordUtil.embedCharLimit,
-            name = options.name ?? compName,
-            sendInterval = options.sendInterval ?? 0,
+        const name = options.name ?? compName,
             client = options.client ?? null;
 
-        this.charLimit = Util.clamp(charLimit, 0, DiscordUtil.embedCharLimit);
-        this.name = name;
-        this.sendInterval = sendInterval;
+        const charLimit = options.charLimit ?? DiscordUtil.embedCharLimit,
+            sendInterval = options.sendInterval ?? 0;
 
+        this.name = name;
         this.client = client;
         this._hasClient = client !== null;
+
+        this.charLimit = Util.clamp(charLimit, 0, DiscordUtil.embedCharLimit);
+        this.sendInterval = sendInterval;
 
         this.initialized = false;
 
@@ -95,8 +96,8 @@ class BaseDiscordTransport extends Transport {
     static _disableCodes = [];
 
     _formatLog(info) {
-        let header = bold(Util.capitalize(info.level));
-        let fileContent = "";
+        let header = bold(Util.capitalize(info.level)),
+            fileContent = "";
 
         const embed = new EmbedBuilder().setColor(getEmbedColor(info.level));
 

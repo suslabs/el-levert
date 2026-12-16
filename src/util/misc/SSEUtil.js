@@ -8,6 +8,7 @@ const SSEUtil = Object.freeze({
 
     readEvents: async function* (stream) {
         const decoder = new TextDecoder();
+
         let buffer = "";
 
         for await (const chunk of stream) {

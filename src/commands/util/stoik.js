@@ -120,9 +120,6 @@ Example: ${code("3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3")}`;
         const equation = Stoik.formatEquation(leftMolec, rightMolec),
             [balanced, infoRows] = Stoik.checkBalance(equation);
 
-        const status = balanced ? "is balanced" : "is not balanced";
-        const header = fmt`${configEmoji(balanced ? "ok" : "error")} Your reaction ${underline(status)}.`;
-
         for (const val of infoRows) {
             for (const [key, value] of Object.entries(val)) {
                 if (typeof value === "number") {
@@ -149,6 +146,9 @@ Example: ${code("3CuSO4 + 2Al(NO3)3 -> 3Cu(NO3)2 + Al2(SO4)3")}`;
             align: "center",
             language: "lua"
         });
+
+        const status = balanced ? "is balanced" : "is not balanced",
+            header = fmt`${configEmoji(balanced ? "ok" : "error")} Your reaction ${underline(status)}.`;
 
         return ReplyView.withEmbed(header, { description: layout });
     }

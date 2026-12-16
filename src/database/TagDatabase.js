@@ -167,8 +167,9 @@ class TagDatabase extends RevisionDatabase {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? 50,
-            offset = options.offset ?? 0,
-            onlyUsed = options.onlyUsed ? 1 : 0;
+            offset = options.offset ?? 0;
+
+        const onlyUsed = options.onlyUsed ? 1 : 0;
 
         const rows = await this.tagQueries.topUserTags.all({
             $user: user,

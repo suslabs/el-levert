@@ -57,19 +57,18 @@ class TagCountCommand {
         const flags = [newTags ? "new" : null, scriptTags ? "script" : null],
             count = await getClient().tagManager.count(user?.id, flags);
 
-        const s = count === 1 ? "" : "s",
-            registered = count > 0 ? number(count) : "no";
+        const registered = count > 0 ? number(count) : "no";
 
         if (own) {
-            return fmt`${configEmoji("info")} You have ${bold(registered)} tag${s}.`;
+            return fmt`${configEmoji("info")} You have ${bold(registered)} tag${Util.s(count)}.`;
         } else if (typeof user !== "undefined") {
-            return fmt`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${s}.`;
+            return fmt`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${Util.s(count)}.`;
         } else {
-            const are = count === 1 ? "is" : "are",
+            const are = Util.s(count, "are", "is"),
                 flagName = Util.first(flags.filter(name => name !== null)),
                 areType = flagName ? flagName + " " : "";
 
-            return fmt`${configEmoji("info")} There ${are} ${bold(registered)} ${areType}tag${s} registered.`;
+            return fmt`${configEmoji("info")} There ${are} ${bold(registered)} ${areType}tag${Util.s(count)} registered.`;
         }
     }
 }

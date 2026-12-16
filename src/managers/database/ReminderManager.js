@@ -70,8 +70,9 @@ class ReminderManager extends DBManager {
             return throwErrors ? remMsg : [remMsg, null];
         }
 
-        let oversized;
         remMsg = String(remMsg).trim();
+
+        let oversized;
 
         if (Util.empty(remMsg)) {
             msg = "Invalid reminder message";

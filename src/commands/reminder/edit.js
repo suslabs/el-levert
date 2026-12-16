@@ -64,8 +64,9 @@ class ReminderEditCommand {
             dbIdx = idx - 1;
 
         const date = ctx.arg("date"),
-            every = ctx.arg("every"),
-            clearEvery = ctx.arg("clearEvery") ?? false,
+            every = ctx.arg("every");
+
+        const clearEvery = ctx.arg("clearEvery") ?? false,
             clearEnd = ctx.arg("clearEnd") ?? false;
 
         if (Util.empty(date) && Util.empty(every) && !clearEvery && !clearEnd) {

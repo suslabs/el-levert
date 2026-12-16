@@ -57,6 +57,7 @@ class TagBitField extends BitField {
         }
 
         super(data, options);
+
         this.include = include;
     }
 

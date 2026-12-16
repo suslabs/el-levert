@@ -26,7 +26,6 @@ class ExternalVM {
     }
 
     async submit(code, lang, stdin) {
-        let res;
         const data = {
             source_code: code,
             language_id: lang
@@ -43,6 +42,8 @@ class ExternalVM {
         if (typeof stdin !== "undefined") {
             data.stdin = stdin;
         }
+
+        let res;
 
         try {
             res = await axios.post(this.base + this.submitUrl, data);

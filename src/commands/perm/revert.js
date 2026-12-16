@@ -170,6 +170,7 @@ class PermRevertCommand {
         }
 
         const permManager = getClient().permManager;
+
         let plan;
 
         try {

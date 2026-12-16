@@ -53,8 +53,8 @@ class PreviewHandler extends MessageHandler {
 
         const body = Util.trimString(prevMsg.content, ...this.delivery.renderer.getLimits(true, true).outTrim);
 
-        const sections = [];
-        let image;
+        let sections = [],
+            image;
 
         if (!Util.empty(body)) {
             sections.push(richBlock(TextFormats.discord, body));
@@ -63,24 +63,28 @@ class PreviewHandler extends MessageHandler {
         const attach = DiscordUtil.getFirstAttachment(prevMsg);
 
         if (attach !== null) {
-            let attachType = "";
+            const [mediaType] = Util.splitAt(attach.contentType ?? "", "/");
 
-            switch (Util.splitAt(attach.contentType ?? "", "/")[0]) {
-                case "image":
-                    attachType = "Image";
-                    image = attach.url;
-                    break;
-                case "video":
-                    attachType = "Video";
-                    break;
-                default:
-                    attachType = "Attachment";
-                    break;
+            if (mediaType === "image") {
+                image = attach.url;
             }
 
             if (Util.empty(sections)) {
-                const prefix = Util.empty(attachType) ? "" : attachType + " ";
-                sections.push(link(`[${prefix}(${attach.name})]`, attach.url));
+                let attachType;
+
+                switch (mediaType) {
+                    case "image":
+                        attachType = "Image";
+                        break;
+                    case "video":
+                        attachType = "Video";
+                        break;
+                    default:
+                        attachType = "Attachment";
+                        break;
+                }
+
+                sections.push(link(`[${attachType} (${attach.name})]`, attach.url));
             }
         }
 
@@ -124,19 +128,15 @@ class PreviewHandler extends MessageHandler {
         try {
             preview = await this.generatePreview(msg, msg.content);
         } catch (err) {
-            if (err.name !== "HandlerError") {
-                Benchmark.stopTiming("preview_send", null);
+            Benchmark.stopTiming("preview_send", null);
 
+            if (err.name !== "HandlerError") {
                 await this.replyWithError(msg, err, "preview", "generating preview");
                 return true;
             } else if (ignoredPreviewErrors.some(str => err.message.includes(str))) {
-                Benchmark.stopTiming("preview_send", null);
-
                 PreviewHandler._logGenerateCancelled(err.message);
                 return false;
             }
-
-            Benchmark.stopTiming("preview_send", null);
 
             getLogger().info(`${err.message}.`);
 

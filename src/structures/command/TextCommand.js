@@ -207,9 +207,8 @@ class TextCommand extends BaseCommand {
     formatArgsHelp(args) {
         args ??= this.args;
 
-        const prefix = this.prefix + (this.subcommand ? this.parent + " " : "");
-
-        const suffix = Util.empty(args) ? "" : fmt` ${code(args)}`;
+        const prefix = this.prefix + (this.subcommand ? this.parent + " " : ""),
+            suffix = Util.empty(args) ? "" : fmt` ${code(args)}`;
         return fmt`${prefix}${bold(this.name)}${suffix}`;
     }
 

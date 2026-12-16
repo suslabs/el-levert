@@ -47,8 +47,8 @@ class InteractionContext {
             throw new CommandError("This interaction has already been used to respond");
         }
 
-        const content = `${getConfig().cmdPrefix}${name} ${argsText}`.trimEnd();
-        const msg = new InteractionCommandMessage(this, content);
+        const content = `${getConfig().cmdPrefix}${name} ${argsText}`.trimEnd(),
+            msg = new InteractionCommandMessage(this, content);
 
         return getClient().commandHandler.execute(msg, {
             interactionContext: this,

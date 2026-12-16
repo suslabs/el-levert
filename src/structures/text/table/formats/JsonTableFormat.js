@@ -18,9 +18,8 @@ class JsonTableFormat extends TableFormat {
         for (const [section, rows] of this._sections(snapshot)) {
             output[section] = Array.from(rows, cells =>
                 cells.map(cell => {
-                    const { column, rowSpan, colSpan, options } = cell;
-
-                    const value = values.cell(cell, true);
+                    const { column, rowSpan, colSpan, options } = cell,
+                        value = values.cell(cell, true);
 
                     return includePresentation
                         ? { column, rowSpan, colSpan, value, presentation: options }

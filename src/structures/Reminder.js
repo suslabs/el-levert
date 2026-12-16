@@ -67,8 +67,9 @@ class Reminder extends BaseStructure {
         let format = this.getTimestamp();
 
         if (this.isRecurring) {
-            const interval = IntervalUtil.format(this.interval);
-            const end = this.end === null ? "" : fmt` until ${timestamp(this.end, TimestampStyles.ShortDateTime)}`;
+            const interval = IntervalUtil.format(this.interval),
+                end = this.end === null ? "" : fmt` until ${timestamp(this.end, TimestampStyles.ShortDateTime)}`;
+
             format = fmt`${format} (every ${interval}${end})`;
         }
 

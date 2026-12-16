@@ -42,6 +42,7 @@ class WebTool extends AITool {
         }
 
         const ext = WebTool._getImageExtension(mimeType);
+
         let name = `${base}.${ext}`;
 
         for (let i = 2; existingFiles !== null && existingFiles.has(name); i++) {

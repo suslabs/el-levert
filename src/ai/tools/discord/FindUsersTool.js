@@ -47,9 +47,8 @@ class FindUsersTool extends AITool {
             throw new AIError("query is required");
         }
 
-        const limit = this.getLimit(args);
-
-        const found = await getClient().findUsers(query, { sv_id: session.request.guildId, limit });
+        const limit = this.getLimit(args),
+            found = await getClient().findUsers(query, { sv_id: session.request.guildId, limit });
 
         const lower = query.toLowerCase(),
             matches = found.map(member => FindUsersTool._formatUser(member, lower));

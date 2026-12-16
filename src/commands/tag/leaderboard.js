@@ -30,16 +30,12 @@ function formatLeaderboard(leaderboard, type, startIndex = 0) {
             case "size":
                 value = fmt`${bold(number(entry.quota, 2))} kb`;
                 break;
-            case "count": {
-                const unit = entry.count === 1 ? "tag" : "tags";
-                value = fmt`${bold(number(entry.count))} ${unit}`;
+            case "count":
+                value = fmt`${bold(number(entry.count))} tag${Util.s(entry.count)}`;
                 break;
-            }
-            default: {
-                const unit = entry.count === 1 ? "use" : "uses";
-                value = fmt`${bold(number(entry.count))} ${unit}`;
+            default:
+                value = fmt`${bold(number(entry.count))} use${Util.s(entry.count)}`;
                 break;
-            }
         }
 
         return fmt`${code(name)}: ${value}`;
@@ -49,10 +45,7 @@ function formatLeaderboard(leaderboard, type, startIndex = 0) {
 }
 
 function formatUserTags(tags, startIndex = 0) {
-    const rows = tags.map(tag => {
-        const unit = tag.uses === 1 ? "use" : "uses";
-        return fmt`${code(tag.name)}: ${bold(number(tag.uses))} ${unit}`;
-    });
+    const rows = tags.map(tag => fmt`${code(tag.name)}: ${bold(number(tag.uses))} use${Util.s(tag.uses)}`);
 
     return list(rows, { ordered: true, start: startIndex + 1 });
 }
@@ -98,9 +91,8 @@ class TagLeaderboardCommand {
         const [part1, part2] = PositionalCommandReader.split(l_text);
 
         let isUserMode = false,
-            showUsage = false;
-
-        let userQuery;
+            showUsage = false,
+            userQuery;
 
         if (l_type === "user") {
             isUserMode = true;
@@ -225,11 +217,10 @@ class TagLeaderboardCommand {
                 return empty();
             }
 
-            const unit = stats.count === 1 ? "tag" : "tags",
-                quota = fmt`${number(stats.quota, 2)} kb`;
+            const quota = fmt`${number(stats.quota, 2)} kb`;
 
             const positions = list([
-                fmt`Count: ${bold("#" + stats.countPos)} (${bold(number(stats.count))} ${unit})`,
+                fmt`Count: ${bold("#" + stats.countPos)} (${bold(number(stats.count))} tag${Util.s(stats.count)})`,
                 fmt`Size: ${bold("#" + stats.sizePos)} (${bold(quota)})`
             ]);
 

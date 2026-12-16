@@ -157,7 +157,7 @@ class ReactionHandler extends Handler {
     })();
 
     static _logParensUsage(msg, parens) {
-        const s = parens.total === 1 ? "i" : "e";
+        const s = Util.s(parens.total, "e", "i");
 
         getLogger().info(
             `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`

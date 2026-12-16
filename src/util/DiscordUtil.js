@@ -131,6 +131,7 @@ let DiscordUtil = {
 
         return str.replaceAll(DiscordUtil._massMentionRegex, (mention, _, offset) => {
             const inCodeblock = codeblocks.some(([start, end]) => offset >= start && offset < end);
+
             let i = offset;
 
             while (i > 0 && str[i - 1] === "\\") {

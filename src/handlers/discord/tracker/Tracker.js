@@ -103,9 +103,9 @@ class Tracker {
     }
 
     getData(triggerMsg) {
-        const triggerId = this.constructor._getId(triggerMsg);
+        const triggerId = this.constructor._getId(triggerMsg),
+            data = this._getData(triggerId);
 
-        const data = this._getData(triggerId);
         return data ?? this.constructor._emptyData;
     }
 

@@ -15,9 +15,8 @@ class TableOutput {
         options = TableOptions.draw(options);
         snapshot = TableOutput._presentation(snapshot, options);
 
-        const renderer = format instanceof TableFormat ? format : TableOutput._pick(format);
-
-        const values = new TableValues(snapshot, options.formatValue, project);
+        const renderer = format instanceof TableFormat ? format : TableOutput._pick(format),
+            values = new TableValues(snapshot, options.formatValue, project);
 
         const result = renderer.render(snapshot, options, values);
 
@@ -32,9 +31,8 @@ class TableOutput {
         options = TableOptions.draw(options);
         snapshot = TableOutput._presentation(snapshot, options);
 
-        const renderer = TableOutput._pick(options.format);
-
-        const values = new TableValues(snapshot, options.formatValue);
+        const renderer = TableOutput._pick(options.format),
+            values = new TableValues(snapshot, options.formatValue);
 
         return renderer.lines(snapshot, values);
     }

@@ -23,8 +23,8 @@ class TextSequence {
 
         separator = formatter.inline(separator);
 
-        const values = [];
-        let kind = TextKinds.inline;
+        let values = [],
+            kind = TextKinds.inline;
 
         for (const part of parts) {
             const value = formatter.normalize(part);
@@ -50,9 +50,8 @@ class TextSequence {
     }
 
     static emit(data, out) {
-        const { values, separator } = data;
-
-        const hasSeparator = typeof separator !== "string" || !Util.empty(separator);
+        const { values, separator } = data,
+            hasSeparator = typeof separator !== "string" || !Util.empty(separator);
 
         for (let i = 0; i < values.length; i++) {
             if (i > 0 && hasSeparator) {
@@ -89,8 +88,8 @@ class TextSequence {
             throw new UtilError("Text variant requires a format map");
         }
 
-        const values = new Map();
-        let kind = TextKinds.inline;
+        let values = new Map(),
+            kind = TextKinds.inline;
 
         for (const [mode, input] of Object.entries(variants)) {
             const name = normalizeTextFormat(mode);

@@ -113,8 +113,9 @@ class TagAliasCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        const name = bold(t_name);
-        const action = created ? fmt`Created tag ${name} and aliased` : "Aliased";
+        const name = bold(t_name),
+            action = created ? fmt`Created tag ${name} and aliased` : "Aliased";
+
         return fmt`${configEmoji("ok")} ${action} tag ${name} to ${bold(a_name)}.`;
     }
 }

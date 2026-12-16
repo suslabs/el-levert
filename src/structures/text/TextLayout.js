@@ -121,8 +121,9 @@ class TextLayout {
 
         const rawSeparator = options.separator ?? ": ",
             separator = formatter.inline(rawSeparator),
-            blockSeparator = typeof rawSeparator === "string" ? formatter.inline(rawSeparator.trimEnd()) : separator,
-            boldLabels = options.boldLabels ?? false;
+            blockSeparator = typeof rawSeparator === "string" ? formatter.inline(rawSeparator.trimEnd()) : separator;
+
+        const boldLabels = options.boldLabels ?? false;
 
         if (typeof boldLabels !== "boolean") {
             throw new UtilError("Invalid text label emphasis", boldLabels);

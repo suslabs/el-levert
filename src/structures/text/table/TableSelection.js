@@ -70,6 +70,7 @@ class TableSelection {
         options = ObjectUtil.guaranteeObject(options);
 
         const hasSections = snapshot.rowCount("header") > 0 || snapshot.rowCount("footer") > 0;
+
         let sections = options.sections;
 
         if (sections == null && !hasSections) {

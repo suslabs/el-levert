@@ -18,7 +18,7 @@ import Benchmark from "../../util/misc/Benchmark.js";
 import HandlerError from "../../errors/HandlerError.js";
 
 function parsePattern(str = "") {
-    const { body } = ScriptCommandType.parse(str);
+    const body = ScriptCommandType.parse(str).body;
     return body.replaceAll("\\/", "/");
 }
 

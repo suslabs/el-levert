@@ -185,8 +185,9 @@ class CommandParser {
     _createArgument(arg) {
         const typeName = this._normalizeTypeName(arg.type),
             reader = this._createReader(arg, typeName),
-            type = this._createType(arg, typeName),
-            lowercase = arg.reader?.lowercase ?? null;
+            type = this._createType(arg, typeName);
+
+        const lowercase = arg.reader?.lowercase ?? null;
 
         return new CommandArgument(arg.name, arg.from ?? "args", reader, type, arg.valid, lowercase, typeName);
     }

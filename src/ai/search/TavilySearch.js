@@ -8,6 +8,7 @@ class TavilySearch extends SearchBackend {
 
     constructor(http, key) {
         super(http);
+
         this._key = key;
     }
 

@@ -2,6 +2,8 @@ import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
+import Util from "../../util/Util.js";
+
 class ReloadCommandsCommand {
     static info = {
         name: "reload_commands",
@@ -22,10 +24,8 @@ class ReloadCommandsCommand {
         } else if (res.total < 1) {
             return fmt`${configEmoji("info")} No commands were reloaded.`;
         } else {
-            const { ok, bad, total } = res,
-                s = total === 1 ? "" : "s";
-
-            return fmt`${configEmoji("ok")} Reloaded ${bold(total)} command${s}. ${bold(ok)} successful, ${bold(bad)} failed.`;
+            const { ok, bad, total } = res;
+            return fmt`${configEmoji("ok")} Reloaded ${bold(total)} command${Util.s(total)}. ${bold(ok)} successful, ${bold(bad)} failed.`;
         }
     }
 }

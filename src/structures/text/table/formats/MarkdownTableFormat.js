@@ -16,9 +16,8 @@ class MarkdownTableFormat extends TableFormat {
             throw new UtilError("Markdown tables require one header and no footer");
         }
 
-        const header = Array.from({ length: count }, () => []);
-
-        const lines = [];
+        const header = Array.from({ length: count }, () => []),
+            lines = [];
 
         for (const [section, rows] of this._sections(snapshot)) {
             for (const cells of rows) {

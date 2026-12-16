@@ -129,7 +129,7 @@ class DiscordTextFormat extends TextFormat {
     }
 
     static _codeBlock(data, out) {
-        const { language } = data,
+        const language = data.language,
             value = DiscordTextFormat._escapeCodeBlock(data.value);
 
         const block = typeof language === "undefined" ? codeBlock(value) : codeBlock(language, value);

@@ -5,6 +5,7 @@ import TableLayout from "../TableLayout.js";
 class MonospaceTableFormat extends TableFormat {
     constructor(ansi) {
         super();
+
         this._ansi = ansi;
     }
 

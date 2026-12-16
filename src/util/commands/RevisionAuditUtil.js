@@ -16,8 +16,9 @@ const RevisionAuditUtil = Object.freeze({
 
         const filePrefix = options.filePrefix ?? "revision",
             titlePrefix = options.titlePrefix ?? "Revision",
-            label = options.label ?? "",
-            useSubjectIndex = options.perSubject ?? false;
+            label = options.label ?? "";
+
+        const useSubjectIndex = options.perSubject ?? false;
 
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
@@ -113,7 +114,7 @@ const RevisionAuditUtil = Object.freeze({
 
         return {
             description,
-            footer: { text: `Page ${page} | ${revisions.length} revision${Util.single(revisions) ? "" : "s"}` }
+            footer: { text: `Page ${page} | ${revisions.length} revision${Util.s(revisions)}` }
         };
     },
 

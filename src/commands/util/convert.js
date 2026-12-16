@@ -56,6 +56,7 @@ class ConvertCommand {
             }
 
             const validUnits = fmt`Valid units are: ${join(ConversionUtil.validUnits.map(bold), ", ")}`;
+
             let errOut;
 
             switch (err.message) {

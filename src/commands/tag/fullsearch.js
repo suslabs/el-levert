@@ -110,8 +110,8 @@ function formatSearchResults(command, results, ranges, n, startIndex = 0) {
         const idx = startIndex + i + 1,
             title = fmt`${cmd} ${bold(tag.name)}`;
 
-        const discord = fmt`${list([title], { ordered, start: idx })}\n${quote(italic(snippet))}`;
-        const plain = fmt`${ordered ? idx + "." : "-"} ${tag.name} - ${snippet}`;
+        const discord = fmt`${list([title], { ordered, start: idx })}\n${quote(italic(snippet))}`,
+            plain = fmt`${ordered ? idx + "." : "-"} ${tag.name} - ${snippet}`;
 
         return variant({ [TextFormats.discord]: discord }, plain);
     });
@@ -163,8 +163,7 @@ class TagFullSearchCommand {
     };
 
     async handler(ctx) {
-        const queryArg = ctx.arg("queryBody");
-        let query = queryArg != null ? queryArg.body : "";
+        let query = ctx.arg("queryBody")?.body ?? "";
 
         const m_text = ctx.arg("resultText"),
             all = m_text === "all";
@@ -201,9 +200,8 @@ class TagFullSearchCommand {
 
             const plus = other.oversized ? "+" : "",
                 totalMatches = other.total ?? results.length,
-                s = totalMatches === 1 ? "" : "s",
                 count = fmt`${number(totalMatches)}${plus}`,
-                header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
+                header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${Util.s(totalMatches)}:`;
 
             if (results.length > 2 * TagFullSearchCommand.defaultResultLimit) {
                 return {
@@ -225,9 +223,8 @@ class TagFullSearchCommand {
             return fmt`${configEmoji("info")} Found ${bold("no")} similar tags.`;
         }
 
-        const s = sorted.total === 1 ? "" : "s",
-            count = number(sorted.total),
-            header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${s}:`;
+        const count = number(sorted.total),
+            header = fmt`${configEmoji("info")} Found ${bold(count)} matching tag${Util.s(sorted.total)}:`;
 
         if (sorted.total <= limit) {
             const initialSlice = createuFuzzySearch.slice(sorted, 0, sorted.total);

@@ -294,10 +294,10 @@ class CommandHandler extends MessageHandler {
         let outRes = null,
             outErr = null;
 
-        const timer = context.isInteraction ? null : this._startProcessingTimer(context);
-
         const timeout = fmt`Timed out executing command ${bold(cmd.name)}.`,
             timeoutError = new CommandError(timeout.render(false));
+
+        const timer = context.isInteraction ? null : this._startProcessingTimer(context);
 
         Benchmark.startTiming("command_execute");
 

@@ -56,8 +56,9 @@ class Paginator {
 
         const pageName = options.pageName ?? "page",
             limitName = options.limitName ?? "limit",
-            allName = options.allName ?? "all",
-            defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
+            allName = options.allName ?? "all";
+
+        const defaultLimit = options.defaultLimit ?? Paginator.defaultLimit,
             maxLimit = options.maxLimit ?? 50;
 
         const all = options.all ?? Paginator._readOption(ctx, allName) ?? false;
@@ -119,13 +120,13 @@ class Paginator {
             return fmt`${configEmoji("info")} Found ${items.length} results.`;
         }
 
-        const header = spec.dumpHeader ?? spec.header ?? fmt`${configEmoji("info")} Full export:`;
-
         const dump = await spec.formatDump(items, ctx);
 
         if (typeof dump !== "string" && !(dump instanceof FormattedText)) {
             return dump;
         }
+
+        const header = spec.dumpHeader ?? spec.header ?? fmt`${configEmoji("info")} Full export:`;
 
         const view = ReplyView.withEmbed(header, { description: dump }),
             inspected = getClient().replyDelivery.renderer.inspectEmbeds(view);
@@ -222,8 +223,8 @@ class Paginator {
     }
 
     async handleInteraction(view, ctx) {
-        const interactionContext = ctx.interactionContext;
-        const { componentId, interaction } = interactionContext;
+        const interactionContext = ctx.interactionContext,
+            { componentId, interaction } = interactionContext;
 
         const action = componentId.action;
 
@@ -382,11 +383,15 @@ class Paginator {
 
     _commitPage(frame, activate) {
         const { page, limit, totalPages, totalCount } = frame.info;
+
         this.page = page;
         this.pageSize = limit;
+
         this.totalCount = totalCount;
         this.totalPages = totalPages;
+
         this.window = frame.window ?? this.window;
+
         if (typeof activate === "function") {
             activate();
         }

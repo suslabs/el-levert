@@ -32,6 +32,7 @@ class CommandOptionParser {
 
     scan(text) {
         const lexer = new CommandTextLexer(text);
+
         const peekBoundary = () => this._isBoundary(this._peekHead(lexer));
 
         const occurrences = new Map(),

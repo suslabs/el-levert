@@ -89,6 +89,7 @@ class TableStyle {
     static _presets = Object.fromEntries(
         TableStyle.names.map(name => {
             const preset = tableStyles[name];
+
             const {
                 glyphs,
                 horizontalRules = "sections",

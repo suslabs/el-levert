@@ -110,6 +110,15 @@ describe("Util", () => {
         expect(Util.multiple(Object.assign(Object.create(null), { first: 1, second: 2 }))).toBe(true);
         expect(Util.single([1])).toBe(true);
         expect(Util.multiple([1, 2])).toBe(true);
+        expect(Util.s(0)).toBe("s");
+        expect(Util.s(1)).toBe("");
+        expect(Util.s(2)).toBe("s");
+        expect(Util.s([1])).toBe("");
+        expect(Util.s([1, 2])).toBe("s");
+        expect(Util.s([1], "es")).toBe("");
+        expect(Util.s([1, 2], "es")).toBe("es");
+        expect(Util.s(1, "are", "is")).toBe("is");
+        expect(Util.s(2, "are", "is")).toBe("are");
         expect(Util.first("abcd", 1, 2)).toBe("bc");
         expect(Util.last("abcd", 0, 2)).toBe("cd");
         expect(Util.after("abcd", 1)).toBe("cd");

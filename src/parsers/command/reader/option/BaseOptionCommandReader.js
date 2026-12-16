@@ -29,8 +29,8 @@ class BaseOptionCommandReader extends BaseCommandReader {
 
         const input = Util.last(matches).input;
 
-        const issues = [];
-        let valid = true;
+        let issues = [],
+            valid = true;
 
         for (const [i, match] of matches.entries()) {
             valid &&= match.valid;

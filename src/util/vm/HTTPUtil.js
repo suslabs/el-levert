@@ -37,9 +37,8 @@ const HTTPUtil = Object.freeze({
     paramSplitRegex: /(?:\?|&)+/,
 
     joinUrl: (...parts) => {
-        const input = [...parts];
-
-        let firstPart = Util.first(input);
+        let input = [...parts],
+            firstPart = Util.first(input);
 
         const result = [];
 
@@ -214,6 +213,7 @@ const HTTPUtil = Object.freeze({
                 }
 
                 const data = await fs.readFile(filePath);
+
                 let resData;
 
                 if (req.responseType === "arraybuffer") {

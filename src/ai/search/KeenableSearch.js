@@ -7,6 +7,7 @@ class KeenableSearch extends SearchBackend {
 
     constructor(http, key) {
         super(http);
+
         this._key = key;
     }
 

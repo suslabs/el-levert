@@ -1051,6 +1051,7 @@ class DiscordClient {
         }
 
         const userId = typeof user === "string" ? user : user?.id;
+
         let fetched = null;
 
         try {
@@ -1337,8 +1338,9 @@ class DiscordClient {
 
     async _resolveSearchChannels(guild, member, options, checkAccess) {
         const me = guild.members.me ?? null,
-            accessMember = checkAccess ? member : null,
-            requested = ArrayUtil.guaranteeArray(options.channelId ?? options.channelIds, null, true);
+            accessMember = checkAccess ? member : null;
+
+        const requested = ArrayUtil.guaranteeArray(options.channelId ?? options.channelIds, null, true);
 
         if (!Util.empty(requested)) {
             const channelIds = [];

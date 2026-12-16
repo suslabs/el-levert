@@ -50,8 +50,7 @@ function formatVariants(recipe, limit) {
         return `also ${formatText(machines.join(", "), limit)}`;
     }
 
-    const s = Util.single(variants) ? "" : "s";
-    return `+${variants.length} variant${s}`;
+    return `+${variants.length} variant${Util.s(variants)}`;
 }
 
 class RecipeView {
@@ -122,7 +121,7 @@ class RecipeView {
 
         const count = entries.length;
 
-        const { all } = Paginator.getOptions(ctx);
+        const all = Paginator.getOptions(ctx).all;
 
         if (!this.list && this.number !== null) {
             const entry = entries[this.number - 1];
@@ -309,13 +308,12 @@ class RecipeView {
     async _renderItem(item, result, count) {
         const { entry, number } = result;
 
-        const title = this._title(entry.itemName ?? item.name);
+        const url = await this._getCardUrl(entry, item.id, number);
 
-        const name = bold(formatText(item.name, 200)),
+        const title = this._title(entry.itemName ?? item.name),
+            name = bold(formatText(item.name, 200)),
             separator = this.uses ? " " : " — ",
             position = italic(fmt`${this.label.toLowerCase()} ${number} of ${count}${this._machineSuffix()}`);
-
-        const url = await this._getCardUrl(entry, item.id, number);
 
         let description = fmt`${name}${separator}${this._describeEntry(entry)}\n${position}`;
 

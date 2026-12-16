@@ -73,10 +73,9 @@ class TagAliasesCommand {
             return fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold("no")} aliases.`;
         }
 
-        const s = Util.single(aliases) ? "" : "es",
-            count = number(aliases.length);
-
-        const header = fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold(count)} alias${s}:`;
+        const s = Util.s(aliases, "es"),
+            count = number(aliases.length),
+            header = fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold(count)} alias${s}:`;
 
         if (aliases.length > TagAliasesCommand.maxInlineLimit) {
             const dump = join(

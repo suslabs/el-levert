@@ -49,9 +49,9 @@ const Codegen = {
             return code + ";";
         }
 
-        const last_nl = code.lastIndexOf("\n");
+        let last_nl = code.lastIndexOf("\n"),
+            replaced = last_nl !== -1 ? code.slice(last_nl + 1) : code;
 
-        let replaced = last_nl !== -1 ? code.slice(last_nl + 1) : code;
         replaced = replaced.replaceAll(" ", "");
 
         return code + (Codegen.isStatement(replaced) ? "" : ";");

@@ -82,8 +82,8 @@ class QuestbookView {
             ];
         }
 
-        const detail = new ReplyView([new EmbedComponent(embed)]);
-        const { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail, false);
+        const detail = new ReplyView([new EmbedComponent(embed)]),
+            { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(detail, false);
 
         if (oversized) {
             return this._renderFile(title, body, requires);

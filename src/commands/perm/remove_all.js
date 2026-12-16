@@ -90,9 +90,9 @@ class PermRemoveAllCommand {
 
         if (!removed) {
             const targetIsOwner = getClient().permManager.isOwner(targetUser.id),
-                suffix = targetIsOwner ? " other than being the bot owner." : ".";
+                s = targetIsOwner ? " other than being the bot owner." : ".";
 
-            return fmt`${configEmoji("info")} User ${DiscordUtil.formatUser(targetUser)} doesn't have any permissions${suffix}`;
+            return fmt`${configEmoji("info")} User ${DiscordUtil.formatUser(targetUser)} doesn't have any permissions${s}`;
         }
 
         const owner = DiscordUtil.formatUser(targetUser, null, { possessive: true });

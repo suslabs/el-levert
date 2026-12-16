@@ -34,6 +34,8 @@ class ReminderListCommand {
             all: ReminderListCommand.info.aliases.includes(ctx.commandName) || undefined
         });
 
+        const header = fmt`${configEmoji("info")} Your reminders:`;
+
         if (paginationOpts.all) {
             const { items: allReminders } = await getClient().reminderManager.list(
                 { user: ctx.author.id },
@@ -43,8 +45,6 @@ class ReminderListCommand {
             if (Util.empty(allReminders)) {
                 return fmt`${configEmoji("info")} You have ${bold("no")} reminders.`;
             }
-
-            const header = fmt`${configEmoji("info")} Your reminders:`;
 
             return await Paginator.dumpAll(ctx, {
                 items: allReminders,
@@ -59,8 +59,6 @@ class ReminderListCommand {
         if (initialRes.totalCount === 0) {
             return fmt`${configEmoji("info")} You have ${bold("no")} reminders.`;
         }
-
-        const header = fmt`${configEmoji("info")} Your reminders:`;
 
         return await new PageView({
             initialData: {

@@ -447,10 +447,8 @@ let Util = {
                 let suffix, trimmed;
 
                 const getSuffix = limit => {
-                    const diff = chars - limit,
-                        s = diff === 1 ? "" : "s";
-
-                    return ` ... (${diff} more character${s})`;
+                    const diff = chars - limit;
+                    return ` ... (${diff} more character${Util.s(diff)})`;
                 };
 
                 if (tight) {
@@ -483,10 +481,8 @@ let Util = {
                 let split = str.split("\n"),
                     trimmed = split.slice(0, lineLimit).join("\n");
 
-                const diff = lines - lineLimit,
-                    s = diff === 1 ? "" : "s";
-
-                let suffix = ` ... (${diff} more line${s})`;
+                const diff = lines - lineLimit;
+                let suffix = ` ... (${diff} more line${Util.s(diff)})`;
 
                 if (tight) {
                     if (suffix.length > charLimit) {
@@ -579,6 +575,14 @@ let Util = {
         return Util.length(val) > 1;
     },
 
+    s: (val, plural = "s", singular = "") => {
+        if (typeof val === "number") {
+            return val === 1 ? singular : plural;
+        } else {
+            return Util.single(val) ? singular : plural;
+        }
+    },
+
     first: (val, start = 0, n = 1) => {
         if (val == null) {
             return n > 1 ? [] : undefined;
@@ -653,9 +657,10 @@ let Util = {
         options = ObjectUtil.guaranteeObject(options);
 
         const allowZero = options.allowZero ?? false,
-            fallback = options.fallback ?? -1,
             round = options.round ?? true,
-            min = options.min ?? null,
+            fallback = options.fallback ?? -1;
+
+        const min = options.min ?? null,
             max = options.max ?? null;
 
         if (!Number.isFinite(val) || (allowZero ? val < 0 : val <= 0)) {
@@ -756,9 +761,8 @@ let Util = {
             return Buffer.alloc(0);
         }
 
-        const cleanHex = hex.startsWith("0x") || hex.startsWith("0X") ? hex.slice(2) : hex;
-
-        const normalizedHex = cleanHex.length % 2 === 0 ? cleanHex : `0${cleanHex}`;
+        const cleanHex = hex.startsWith("0x") || hex.startsWith("0X") ? hex.slice(2) : hex,
+            normalizedHex = cleanHex.length % 2 === 0 ? cleanHex : `0${cleanHex}`;
 
         return Buffer.from(normalizedHex, "hex");
     },
@@ -916,7 +920,7 @@ let Util = {
             let label;
 
             if (nameInfo == null) {
-                label = `${name}${val !== 1 ? "s" : ""}`;
+                label = `${name}${Util.s(val)}`;
             } else {
                 label = val === 1 ? nameInfo.fullName : nameInfo.fullNamePlural;
             }
@@ -1030,9 +1034,9 @@ let Util = {
         options = { format: true, largestOnly: true, digits: 2, ...options, spaceOnShort: true };
 
         size = Number(size ?? 0);
-        const amount = Number.isFinite(size) ? Math.max(0, size) : 0;
 
-        const durations = Util._resolveUnitDurations(amount, Util.dataBytes, options, [], "byte");
+        const amount = Number.isFinite(size) ? Math.max(0, size) : 0,
+            durations = Util._resolveUnitDurations(amount, Util.dataBytes, options, [], "byte");
         return Util.formatUnitDurations(durations, Util._byteNames, options);
     },
 

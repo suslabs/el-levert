@@ -38,8 +38,7 @@ class Group extends BaseStructure {
         let title = this.format(full);
 
         if (full) {
-            const s = Util.single(this.users) ? "" : "s";
-            title = fmt`${title} - User${s}:`;
+            title = fmt`${title} - User${Util.s(this.users)}:`;
         }
 
         let users;

@@ -5,13 +5,14 @@ import Codegen from "../../../util/vm/Codegen.js";
 const name = `ManevraError__${Util.randomString(16)}`,
     replaceNames = ["message", "name", "stack"];
 
-const targetRegex = new RegExp(
-    `^${RegexUtil.escapeRegex(
-        `Error\n    at ${name}.rethrow (<isolated-vm>:lineNum:colNum)\n    at ${name}.get [as propNames] (<isolated-vm>:lineNum:colNum)`
-    )
-        .replaceAll("propNames", `(?:${replaceNames.map(name => RegexUtil.escapeRegex(name)).join("|")})`)
-        .replace(/(line|col)Num/g, "\\d+")}$`
-);
+const escapedProps = replaceNames.map(prop => RegexUtil.escapeRegex(prop)).join("|"),
+    propPattern = `(?:${escapedProps})`,
+    rawPattern = `Error\n    at ${name}.rethrow (<isolated-vm>:lineNum:colNum)\n    at ${name}.get [as propNames] (<isolated-vm>:lineNum:colNum)`;
+
+const escaped = RegexUtil.escapeRegex(rawPattern)
+        .replaceAll("propNames", propPattern)
+        .replace(/(line|col)Num/g, "\\d+"),
+    targetRegex = new RegExp(`^${escaped}$`);
 
 const ctor = Codegen.function(
     "constructor",

@@ -59,8 +59,8 @@ class TableCanvas {
         const layout = this._layout,
             section = layout.sections[name];
 
-        const { heights, grid, offsets, rules } = section;
-        const first = Util.first(grid.rows).slots;
+        const { heights, grid, offsets, rules } = section,
+            first = Util.first(grid.rows).slots;
 
         if (edge === null && layout.frame) {
             yield this._rule(null, first);
@@ -141,9 +141,9 @@ class TableCanvas {
 
     _row(section, slots, y) {
         const { widths, outer, inner, gutter } = this._layout;
-        const pipe = this._border(this._pipe);
 
-        const side = outer ? pipe : "",
+        const pipe = this._border(this._pipe),
+            side = outer ? pipe : "",
             gap = inner ? pipe : " ".repeat(gutter);
 
         let out = side,

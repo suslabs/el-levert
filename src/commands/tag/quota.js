@@ -23,16 +23,17 @@ class TagQuotaCommand {
         const maxQuota = getClient().tagManager.maxQuota,
             maxTagCount = getClient().tagManager.maxTagCount;
 
-        const roundedOwnQuota = Util.smallRound(quota, 2),
-            tagsLabel = count === 1 ? "tag" : "tags";
-
-        const tagCount = maxTagCount === -1 || typeof maxTagCount !== "number" ? count : count + "/" + maxTagCount;
-
-        const countStr = fmt`${bold(tagCount)} ${tagsLabel}`;
+        const hasCountLimit = typeof maxTagCount === "number" && maxTagCount !== -1,
+            tagCount = hasCountLimit ? `${count}/${maxTagCount}` : count,
+            countStr = fmt`${bold(tagCount)} tag${Util.s(count)}`;
 
         if (quota <= 0) {
             return fmt`${configEmoji("info")} You have ${countStr}, but aren't using any of the available storage.`;
-        } else if (maxQuota === -1) {
+        }
+
+        const roundedOwnQuota = Util.smallRound(quota, 2);
+
+        if (maxQuota === -1) {
             const used = fmt`${roundedOwnQuota} kb`;
             return fmt`${configEmoji("info")} You're using ${bold(used)} of the available storage across ${countStr}. (unlimited)`;
         }

@@ -6,9 +6,8 @@ import Util from "../../../../util/Util.js";
 
 class HtmlTableFormat extends TableFormat {
     render(snapshot, options, values) {
-        const presentation = snapshot._presentation;
-
-        const { caption, notes } = presentation;
+        const presentation = snapshot._presentation,
+            { caption, notes } = presentation;
 
         const lines = ["<table>"];
 
@@ -35,7 +34,7 @@ class HtmlTableFormat extends TableFormat {
 
             lines.push(`<${tag}>`);
             for (let i = 0; i < grid.rows.length; i++) {
-                const { slots } = grid.rows[i];
+                const slots = grid.rows[i].slots;
 
                 const fragments = [];
 

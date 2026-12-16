@@ -95,8 +95,9 @@ class TagInfoCommand {
             return fmt`${configEmoji("warn")} Invalid info mode: ${code(modeRes.input)}.`;
         }
 
-        let t_name = ctx.arg("tagName");
         const mode = modeRes.value ?? "default";
+
+        let t_name = ctx.arg("tagName");
 
         {
             const err = this.parentCmd.checkCommand(t_name);
@@ -145,8 +146,9 @@ class TagInfoCommand {
         const raw = mode === "raw";
 
         const info = await tag.getInfo(raw),
-            infoJson = JSON.stringify(info, undefined, 4),
-            [outCharLimit] = getClient().replyDelivery.renderer.getLimits(true).out;
+            infoJson = JSON.stringify(info, undefined, 4);
+
+        const [outCharLimit] = getClient().replyDelivery.renderer.getLimits(true).out;
 
         if (infoJson.length + 10 > outCharLimit) {
             return {

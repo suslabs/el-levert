@@ -84,7 +84,7 @@ class MessageHandler extends Handler {
             return null;
         }
 
-        const { replies } = this.replyTracker.getData(msg);
+        const replies = this.replyTracker.getData(msg).replies;
 
         if (Util.empty(replies)) {
             return null;

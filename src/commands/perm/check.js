@@ -34,6 +34,7 @@ class PermCheckCommand {
 
     async handler(ctx) {
         let user = ctx.author;
+
         const u_name = ctx.arg("userName");
 
         if (!Util.empty(u_name)) {
@@ -45,9 +46,9 @@ class PermCheckCommand {
             };
         }
 
-        const groups = await getClient().permManager.fetch(user.id);
-
         const subject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`;
+
+        const groups = await getClient().permManager.fetch(user.id);
 
         if (groups === null) {
             return fmt`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;
@@ -55,9 +56,8 @@ class PermCheckCommand {
 
         const maxLevel = await getClient().permManager.maxLevel(groups);
 
-        const header = fmt`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`;
-
-        const format = formatGroups(groups);
+        const header = fmt`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`,
+            format = formatGroups(groups);
 
         const embed = { description: codeBlock(format.render(false)) };
 

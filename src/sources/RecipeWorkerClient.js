@@ -27,9 +27,8 @@ class RecipeWorkerClient {
     async search(query, mode, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const uses = options.uses ?? false;
-
-        const timeout = options.timeout ?? 0;
+        const uses = options.uses ?? false,
+            timeout = options.timeout ?? 0;
 
         const params = { q: query, mode };
 

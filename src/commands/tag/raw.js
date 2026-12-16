@@ -66,9 +66,8 @@ class TagRawCommand {
                 return fmt`${configEmoji("warn")} ${err.message}.`;
             }
 
-            const [name, ...targets] = baseTag.formatHops();
-
-            const chain = join(targets.map(bold), " -> ");
+            const [name, ...targets] = baseTag.formatHops(),
+                chain = join(targets.map(bold), " -> ");
 
             let content = fmt`${configEmoji("info")} ${bold(name)} is an alias of ${chain}:`;
 

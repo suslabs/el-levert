@@ -117,6 +117,7 @@ class TextCommandManager extends BaseCommandManager {
 
     _getCategoryCmdNames(categories, indentation = 0) {
         const names = Array(categories.size);
+
         let i = 0;
 
         for (const [name, cmds] of categories) {

@@ -73,8 +73,8 @@ class InteractionHandler extends Handler {
     }
 
     async runCancellation(ctx, action) {
-        const interactionContext = ctx.interactionContext;
-        const { componentId, interaction, session, user } = interactionContext;
+        const interactionContext = ctx.interactionContext,
+            { componentId, interaction, session, user } = interactionContext;
 
         const operation = session.operation,
             operationId = componentId.params.get("scope");
