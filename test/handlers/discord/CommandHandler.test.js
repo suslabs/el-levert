@@ -777,4 +777,31 @@ describe("CommandHandler", () => {
 
         expect(deleteSpy).toHaveBeenCalled();
     });
+
+    test("manages userTracker lifecycle with sweep interval derived from globalTimeLimit", async () => {
+        const clearReplies = vi.spyOn(handler.replyTracker, "clear");
+        const destroyUserTracker = vi.spyOn(handler.userTracker, "destroy");
+
+        expect(handler.userTracker._store._sweepLoop.interval).toBe(2 * handler.globalTimeLimit);
+
+        await handler.unload();
+
+        expect(clearReplies).toHaveBeenCalledTimes(1);
+        expect(destroyUserTracker).toHaveBeenCalledTimes(1);
+
+        const previousLimit = runtime.client.config.globalTimeLimit;
+        runtime.client.config.globalTimeLimit = -1;
+
+        try {
+            const unlimitedHandler = new CommandHandler(true);
+            unlimitedHandler.load();
+
+            expect(unlimitedHandler.globalTimeLimit).toBe(-1);
+            expect(unlimitedHandler.userTracker._store._sweepLoop).toBeNull();
+
+            await unlimitedHandler.unload();
+        } finally {
+            runtime.client.config.globalTimeLimit = previousLimit;
+        }
+    });
 });

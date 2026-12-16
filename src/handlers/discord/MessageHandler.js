@@ -1,6 +1,5 @@
 import Handler from "../Handler.js";
 import ReplyTracker from "./tracker/ReplyTracker.js";
-import UserTracker from "./tracker/UserTracker.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
@@ -47,11 +46,10 @@ class MessageHandler extends Handler {
         return this.constructor.rateLimiter;
     }
 
-    constructor(enabled, hasReplyTracker = true, hasUserTracker = false, options) {
+    constructor(enabled, hasReplyTracker = true, options) {
         super(enabled, options);
 
         this.hasReplyTracker = hasReplyTracker;
-        this.hasUserTracker = hasUserTracker;
 
         this.delivery = getClient().replyDelivery;
     }
@@ -228,20 +226,11 @@ class MessageHandler extends Handler {
         if (this.hasReplyTracker) {
             this.replyTracker = new ReplyTracker(100);
         }
-
-        if (this.hasUserTracker) {
-            const userSweepInterval = this.options.userSweepInterval ?? 0;
-            this.userTracker = new UserTracker(userSweepInterval);
-        }
     }
 
     unload() {
         if (this.hasReplyTracker) {
             this.replyTracker.clear();
-        }
-
-        if (this.hasUserTracker) {
-            this.userTracker.destroy();
         }
 
         this.constructor._rateLimiter?.clear();

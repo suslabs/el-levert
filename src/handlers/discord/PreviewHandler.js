@@ -21,7 +21,7 @@ class PreviewHandler extends MessageHandler {
     constructor(enabled) {
         const minResponseTime = Math.max(0, getConfig().minResponseTime);
 
-        super(enabled, true, false, {
+        super(enabled, true, {
             minResponseTime: minResponseTime + 0.5 * Util.durationMillis.second
         });
     }

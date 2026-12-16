@@ -38,7 +38,7 @@ function createHandler() {
         execute() {}
     }
 
-    return new TestHandler(true, false, false);
+    return new TestHandler(true, false);
 }
 
 beforeEach(async () => {
@@ -339,18 +339,13 @@ describe("MessageHandler", () => {
         handler.unload();
     });
 
-    test("loads and unloads trackers and deletes tracked replies", async () => {
+    test("loads and unloads reply tracker and deletes tracked replies", async () => {
         const handler = createHandler();
         handler.hasReplyTracker = true;
-        handler.hasUserTracker = true;
-        handler.options = {
-            userSweepInterval: 10
-        };
 
         handler.load();
 
         const clearReplies = vi.spyOn(handler.replyTracker, "clear");
-        const destroyUserTracker = vi.spyOn(handler.userTracker, "destroy");
 
         handler.replyTracker.deleteWithCallback = vi.fn().mockResolvedValueOnce(true);
         await expect(
@@ -361,8 +356,8 @@ describe("MessageHandler", () => {
 
         await handler.unload();
 
+        expect(handler.userTracker).toBeUndefined();
         expect(clearReplies).toHaveBeenCalledTimes(1);
-        expect(destroyUserTracker).toHaveBeenCalledTimes(1);
 
         const untrackedHandler = createHandler();
         untrackedHandler.hasReplyTracker = false;

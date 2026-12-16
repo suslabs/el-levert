@@ -1,4 +1,5 @@
 import MessageHandler from "./MessageHandler.js";
+import UserTracker from "./tracker/UserTracker.js";
 import CommandParser from "../../parsers/command/CommandParser.js";
 
 import CommandOperation from "../../structures/command/CommandOperation.js";
@@ -23,11 +24,7 @@ class CommandHandler extends MessageHandler {
     priority = 1;
 
     constructor(enabled) {
-        const globalTimeLimit = Util.normalizeLimit(getConfig().globalTimeLimit);
-
-        super(enabled, true, true, {
-            userSweepInterval: globalTimeLimit === -1 ? 0 : 2 * globalTimeLimit
-        });
+        super(enabled, true);
 
         this.commandWaitTime = Util.normalizeLimit(getConfig().commandWaitTime);
         this.replyTimeout = getConfig().interactionTimeout;
@@ -75,6 +72,18 @@ class CommandHandler extends MessageHandler {
                 : null;
 
         return this.userTracker.withUser(reservation, () => operation.run(cb), replyBusy);
+    }
+
+    load() {
+        super.load();
+
+        const userSweepInterval = this.globalTimeLimit === -1 ? 0 : 2 * this.globalTimeLimit;
+        this.userTracker = new UserTracker(userSweepInterval);
+    }
+
+    unload() {
+        super.unload();
+        this.userTracker.destroy();
     }
 
     static _logCommandUsage(msg, name, args) {
