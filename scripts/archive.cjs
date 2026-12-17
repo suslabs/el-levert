@@ -70,6 +70,8 @@ function resolveDefaultOutput(repoRoot) {
 }
 
 function archive(options = {}) {
+    const preserveConfig = options.preserveConfig ?? options["preserve-config"] ?? false;
+
     const repoRoot = path.resolve(__dirname, ".."),
         defaultOutput = resolveDefaultOutput(repoRoot);
 
@@ -80,16 +82,19 @@ function archive(options = {}) {
         fs.mkdirSync(outDir, { recursive: true });
     }
 
-    let extraExcludes = [];
+    const allExcludes = [...defaultExcludes];
 
-    if (Array.isArray(options.exclude)) {
-        extraExcludes = options.exclude;
-    } else if (typeof options.exclude === "string") {
-        extraExcludes = [options.exclude];
+    if (preserveConfig) {
+        allExcludes.push("config");
     }
 
-    const allExcludes = [...defaultExcludes, ...extraExcludes],
-        excludeArgs = allExcludes.flatMap(item => ["--exclude", item]);
+    if (Array.isArray(options.exclude)) {
+        allExcludes.push(...options.exclude);
+    } else if (typeof options.exclude === "string") {
+        allExcludes.push(options.exclude);
+    }
+
+    const excludeArgs = allExcludes.flatMap(item => ["--exclude", item]);
 
     const outBasename = path.basename(outputPath);
 
@@ -136,6 +141,12 @@ function parseArgs() {
                 type: "array",
                 string: true,
                 describe: "Additional patterns or paths to exclude"
+            },
+            "preserve-config": {
+                alias: "P",
+                type: "boolean",
+                default: false,
+                describe: "Exclude the config directory from the archive"
             }
         })
         .alias("help", "h")

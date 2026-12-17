@@ -30,9 +30,41 @@ function restoreConfig(targetDir, relPath, content) {
     fs.writeFileSync(fullPath, content);
 }
 
+function safeguardDirectory(targetDir, relDir) {
+    const fullDir = path.join(targetDir, relDir),
+        backups = [];
+
+    if (!fs.existsSync(fullDir)) {
+        return backups;
+    }
+
+    const stack = [fullDir];
+
+    while (stack.length > 0) {
+        const currentDir = stack.pop(),
+            entries = fs.readdirSync(currentDir, { withFileTypes: true });
+
+        for (const entry of entries) {
+            const entryPath = path.join(currentDir, entry.name);
+
+            if (entry.isDirectory()) {
+                stack.push(entryPath);
+            } else if (entry.isFile()) {
+                backups.push({
+                    relPath: path.relative(targetDir, entryPath),
+                    content: fs.readFileSync(entryPath)
+                });
+            }
+        }
+    }
+
+    return backups;
+}
+
 function unarchive(options = {}) {
     const archivePath = path.resolve(options.archive),
-        targetDir = path.resolve(options.target);
+        targetDir = path.resolve(options.target),
+        preserveConfig = options.preserveConfig ?? options["preserve-config"] ?? false;
 
     if (!fs.existsSync(archivePath)) {
         throw new Error(`Archive not found at '${archivePath}'.`);
@@ -43,13 +75,18 @@ function unarchive(options = {}) {
     }
 
     const authBackup = safeguardConfig(targetDir, path.join("config", "auth.json")),
-        envBackup = safeguardConfig(targetDir, ".env");
+        envBackup = safeguardConfig(targetDir, ".env"),
+        configBackups = preserveConfig ? safeguardDirectory(targetDir, "config") : [];
 
     console.log(`Extracting archive into ${targetDir}...`);
 
     childProcess.execFileSync("tar", ["-xzf", archivePath, "-C", targetDir], {
         stdio: "inherit"
     });
+
+    for (const backup of configBackups) {
+        restoreConfig(targetDir, backup.relPath, backup.content);
+    }
 
     restoreConfig(targetDir, path.join("config", "auth.json"), authBackup);
     restoreConfig(targetDir, ".env", envBackup);
@@ -112,6 +149,12 @@ function parseArgs() {
                 type: "boolean",
                 default: false,
                 describe: "Run npm install --omit=dev in target directory"
+            },
+            "preserve-config": {
+                alias: "P",
+                type: "boolean",
+                default: false,
+                describe: "Preserve existing files in the target config directory"
             }
         })
         .alias("help", "h")
@@ -135,6 +178,7 @@ if (require.main === module) {
 module.exports = {
     unarchive,
     safeguardConfig,
+    safeguardDirectory,
     restoreConfig,
     parseArgs
 };

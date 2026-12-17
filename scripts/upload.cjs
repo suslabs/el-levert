@@ -67,7 +67,7 @@ function resolveConnectionConfig(options = {}) {
     return clientConfig;
 }
 
-function resolveArchive(options, repoRoot) {
+function resolveArchive(options, repoRoot, preserveConfig = false) {
     if (options.archive) {
         const resolved = path.resolve(options.archive);
 
@@ -82,7 +82,7 @@ function resolveArchive(options, repoRoot) {
 
     if (!fs.existsSync(defaultPath)) {
         console.log(`Default archive not found at '${defaultPath}'. Building archive...`);
-        return archive();
+        return archive({ preserveConfig });
     }
 
     return defaultPath;
@@ -125,8 +125,11 @@ async function upload(options = {}) {
 
     loadEnvFile(envPath);
 
+    const preserveConfig =
+        options.preserveConfig ?? options["preserve-config"] ?? process.env.DEPLOY_PRESERVE_CONFIG === "true";
+
     const repoRoot = path.resolve(__dirname, ".."),
-        localArchive = resolveArchive(options, repoRoot);
+        localArchive = resolveArchive(options, repoRoot, preserveConfig);
 
     const remoteDir = options.remoteDir ?? options["remote-dir"] ?? process.env.DEPLOY_REMOTE_DIR ?? "/tmp",
         archiveName = path.basename(localArchive);
@@ -162,7 +165,8 @@ async function upload(options = {}) {
 
         if (typeof targetDir === "string" && targetDir.trim().length > 0) {
             console.log(`Extracting archive on remote to '${targetDir}'...`);
-            const unarchiveCmd = `cd "${targetDir}" && NODE_PATH="${targetDir}/node_modules" node "${remoteScript}" --archive "${remoteArchive}" --target "${targetDir}"`;
+            const preserveFlag = preserveConfig ? " --preserve-config" : "",
+                unarchiveCmd = `cd "${targetDir}" && NODE_PATH="${targetDir}/node_modules" node "${remoteScript}" --archive "${remoteArchive}" --target "${targetDir}"${preserveFlag}`;
             await executeRemote(sftp.client, unarchiveCmd);
         }
 
@@ -232,6 +236,11 @@ function parseArgs() {
             pm2: {
                 type: "string",
                 describe: "PM2 application name to manage (stop before replace, restart after)"
+            },
+            "preserve-config": {
+                alias: "P",
+                type: "boolean",
+                describe: "Exclude local config when archiving and preserve remote config directory during extraction"
             }
         })
         .alias("help", "h")
