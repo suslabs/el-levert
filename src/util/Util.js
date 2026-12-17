@@ -1092,6 +1092,14 @@ let Util = {
         } else {
             return false;
         }
+    },
+
+    takeArgument: (args, name) => {
+        if (Util.empty(args)) {
+            throw new UtilError(`Missing required argument: ${name}`);
+        }
+
+        return args.shift();
     }
 };
 

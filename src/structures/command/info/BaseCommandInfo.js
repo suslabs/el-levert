@@ -2,6 +2,7 @@ import BaseStructure from "../../BaseStructure.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 import CommandError from "../../../errors/CommandError.js";
 
@@ -22,7 +23,7 @@ class BaseCommandInfo extends BaseStructure {
 
     constructor(data, overrides) {
         data = ObjectUtil.guaranteeObject(data);
-        const source = typeof data.getData === "function" ? data.getData() : data;
+        const source = FunctionUtil.applyOr(data.getData, data, null, data);
 
         super(overrides != null ? { ...source, ...overrides } : source);
 

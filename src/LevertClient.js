@@ -26,6 +26,7 @@ import TypeTester from "./util/TypeTester.js";
 import ArrayUtil from "./util/ArrayUtil.js";
 import ObjectUtil from "./util/ObjectUtil.js";
 import ModuleUtil from "./util/misc/ModuleUtil.js";
+import FunctionUtil from "./util/misc/FunctionUtil.js";
 import Benchmark from "./util/misc/Benchmark.js";
 
 import ClientError from "./errors/ClientError.js";
@@ -235,11 +236,7 @@ class LevertClient extends DiscordClient {
         };
 
         const loadingFinished = () => {
-            const postLoad = options.postLoad;
-
-            if (typeof postLoad === "function") {
-                postLoad();
-            }
+            FunctionUtil.call(options.postLoad);
 
             if (showLogMessages) {
                 this.logger.info(`Loaded ${collectionName}.`);
@@ -297,11 +294,7 @@ class LevertClient extends DiscordClient {
             delete this[groupInfo.collectionName];
             delete this[groupInfo.orderedName];
 
-            const postUnload = options.postUnload;
-
-            if (typeof postUnload === "function") {
-                postUnload();
-            }
+            FunctionUtil.call(options.postUnload);
 
             if (showLogMessages) {
                 this.logger.info(`Unloaded ${groupInfo.collectionName}.`);

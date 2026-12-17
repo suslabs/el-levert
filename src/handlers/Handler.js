@@ -2,6 +2,7 @@ import { getConfig } from "../LevertClient.js";
 
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import HandlerError from "../errors/HandlerError.js";
 
@@ -11,9 +12,9 @@ class Handler {
 
         if (!Util.nonemptyString(compName)) {
             throw new HandlerError("Handler must have a name");
-        } else if (typeof this.execute !== "function") {
-            throw new HandlerError("Child class must have an execute function");
         }
+
+        FunctionUtil.requireFunction(this.execute, HandlerError, "Child class must have an execute function");
 
         this.enabled = enabled;
 
@@ -29,20 +30,7 @@ class Handler {
         this.minResponseTime = Util.normalizeLimit(minResponseTime);
         this.globalTimeLimit = Util.normalizeLimit(globalTimeLimit);
 
-        this._childLoad = this.load;
-        this.load = this._load.bind(this);
-
-        this._childUnload = this.unload;
-        this.unload = this._unload.bind(this);
-
-        this._childExecute = this.execute;
-        this.execute = this._execute.bind(this);
-
-        this._childDelete = this.delete;
-        this.delete = this._delete.bind(this);
-
-        this._childResubmit = this.resubmit;
-        this.resubmit = this._resubmit.bind(this);
+        FunctionUtil.wrapMethods(this, ["load", "unload", "execute", "delete", "resubmit"]);
     }
 
     _execute(...args) {
@@ -58,8 +46,7 @@ class Handler {
             return false;
         }
 
-        const deleteFunc = typeof this._childDelete === "function" ? this._childDelete : this._defaultDelete;
-        return deleteFunc.apply(this, args);
+        return FunctionUtil.applyOr(this._childDelete, this, args, this._defaultDelete);
     }
 
     _defaultDelete() {
@@ -71,8 +58,7 @@ class Handler {
             return false;
         }
 
-        const resubmitFunc = typeof this._childResubmit === "function" ? this._childResubmit : this._defaultResubmit;
-        return resubmitFunc.apply(this, args);
+        return FunctionUtil.applyOr(this._childResubmit, this, args, this._defaultResubmit);
     }
 
     async _defaultResubmit(...args) {
@@ -87,9 +73,7 @@ class Handler {
             return;
         }
 
-        if (typeof this._childLoad === "function") {
-            return this._childLoad.apply(this, args);
-        }
+        return FunctionUtil.apply(this._childLoad, this, args);
     }
 
     _unload(...args) {
@@ -97,9 +81,7 @@ class Handler {
             return;
         }
 
-        if (typeof this._childUnload === "function") {
-            return this._childUnload.apply(this, args);
-        }
+        return FunctionUtil.apply(this._childUnload, this, args);
     }
 
     async _addDelay(t1, delta = true) {

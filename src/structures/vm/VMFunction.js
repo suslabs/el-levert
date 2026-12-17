@@ -155,9 +155,9 @@ class VMFunction extends BaseStructure {
     }
 
     static _resolveBinds(func, binds, propertyMap) {
-        if (typeof func !== "function") {
-            throw new VMError("Can't bind unresolved ref function");
-        } else if (!Array.isArray(binds) || Util.empty(binds)) {
+        FunctionUtil.requireFunction(func, VMError, "Can't bind unresolved ref function");
+
+        if (!Array.isArray(binds) || Util.empty(binds)) {
             return func;
         }
 

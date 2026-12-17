@@ -2,6 +2,7 @@ import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 class ReplyUpdater {
     static minInterval = 1.5 * Util.durationMillis.second;
@@ -67,7 +68,7 @@ class ReplyUpdater {
 
         await this.queue;
 
-        const payload = typeof source === "function" ? source() : source;
+        const payload = FunctionUtil.callOr(source, source);
         return await this._edit(payload, ctx);
     }
 
@@ -84,7 +85,7 @@ class ReplyUpdater {
                     return;
                 }
 
-                const payload = typeof source === "function" ? source() : source;
+                const payload = FunctionUtil.callOr(source, source);
                 return this._edit(payload, this.ctx);
             })
             .catch(err => getLogger().warn(`Could not update ${this.label}:`, err));

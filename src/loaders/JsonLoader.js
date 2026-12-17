@@ -10,6 +10,7 @@ import WriteModes from "./WriteModes.js";
 import Util from "../util/Util.js";
 import FileUtil from "../util/misc/FileUtil.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 class JsonLoader extends TextLoader {
     static ajvOptions = {
@@ -36,8 +37,7 @@ class JsonLoader extends TextLoader {
         this.replacer = options.replacer;
         this.spaces = options.spaces ?? 0;
 
-        this._childValidate = this.validate;
-        this.validate = this._validate.bind(this);
+        FunctionUtil.wrapMethods(this, "validate");
     }
 
     set path(val) {
@@ -52,7 +52,7 @@ class JsonLoader extends TextLoader {
             replacer = options.replacer ?? this.replacer,
             spaces = options.spaces ?? this.spaces;
 
-        return typeof stringify === "function" ? stringify(data, options) : JSON.stringify(data, replacer, spaces);
+        return FunctionUtil.callOr(stringify, () => JSON.stringify(data, replacer, spaces), data, options);
     }
 
     load() {

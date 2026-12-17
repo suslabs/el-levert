@@ -792,6 +792,19 @@ describe("MessageHandler", () => {
         }
     });
 
+    test("runs beforeSend after the abort check and immediately before delivery", () => {
+        const delivery = runtime.client.replyDelivery;
+        const controller = new AbortController();
+        const order = [];
+        const options = { signal: controller.signal, beforeSend: () => order.push("register") };
+        const send = payload => order.push(payload);
+
+        delivery.dispatch(send, "send", options);
+        controller.abort();
+        expect(() => delivery.dispatch(send, "cancelled", options)).toThrow(controller.signal.reason);
+        expect(order).toEqual(["register", "send"]);
+    });
+
     test("returns actual interaction messages and sends a batch in order after deferral", async () => {
         const { fmt, bold } = await import("../../../src/structures/text/format.js");
         const delivery = runtime.client.replyDelivery;

@@ -40,6 +40,27 @@ class GetterStructure extends BaseStructure {
 }
 
 describe("BaseStructure", () => {
+    test("copied wrappers use the new instance and keep mutations from hooks without a result", () => {
+        class Copy extends SampleStructure {
+            getData(data) {
+                data.name = this.name.toUpperCase();
+            }
+
+            clone(instance) {
+                instance.source = this;
+                return null;
+            }
+        }
+
+        const original = new Copy({ name: "original" });
+        const copy = new Copy({ ...original, name: "copy" });
+        const { clone } = copy;
+        const result = clone();
+
+        expect(result.name).toBe("COPY");
+        expect(result.source).toBe(copy);
+    });
+
     test("instantiates with defaults and supports from factory", () => {
         const item = new SampleStructure({ name: "item1" });
         expect(item.name).toBe("item1");

@@ -18,6 +18,7 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -111,11 +112,8 @@ class LiveView extends InteractiveView {
         const interactionMode = options.interactionMode ?? InteractionModes.authorOnly;
         super({ ...options, interactionMode });
 
-        const renderResult = typeof options.renderResult === "function" ? options.renderResult : this.renderResult;
-
-        if (typeof renderResult !== "function") {
-            throw new HandlerError("A live view must render its result");
-        }
+        const renderResult = FunctionUtil.guaranteeFunction(options.renderResult, this.renderResult);
+        FunctionUtil.requireFunction(renderResult, HandlerError, "A live view must render its result");
 
         const title = options.title ?? getConfig().botName,
             icon = options.icon ?? null,
@@ -139,23 +137,22 @@ class LiveView extends InteractiveView {
         this.cancelControl =
             options.cancel === false ? null : new CancelControl(ctx => this._handleCancel(ctx), options.cancel);
 
-        this._childRenderInitial = this._resolveHook(options.renderInitial, this.renderInitial);
-        this.renderInitial = this._renderInitial.bind(this);
+        const methods = [
+            "renderInitial",
+            "renderProgress",
+            "renderResult",
+            "renderCancelled",
+            "renderError",
+            "formatError"
+        ];
 
-        this._childRenderProgress = this._resolveHook(options.renderProgress, this.renderProgress);
-        this.renderProgress = this._renderProgress.bind(this);
+        FunctionUtil.wrapMethods(this, methods, name => {
+            if (name === "renderResult") {
+                return renderResult;
+            }
 
-        this._childRenderResult = renderResult;
-        this.renderResult = this._renderResult.bind(this);
-
-        this._childRenderCancelled = this._resolveHook(options.renderCancelled, this.renderCancelled);
-        this.renderCancelled = this._renderCancelled.bind(this);
-
-        this._childRenderError = this._resolveHook(options.renderError, this.renderError);
-        this.renderError = this._renderError.bind(this);
-
-        this._childFormatError = this._resolveHook(options.formatError, this.formatError);
-        this.formatError = this._formatError.bind(this);
+            return FunctionUtil.guaranteeFunction(options[name], this[name]);
+        });
     }
 
     get onCancel() {
@@ -256,10 +253,6 @@ class LiveView extends InteractiveView {
         ]);
     }
 
-    _resolveHook(option, method) {
-        return typeof option === "function" ? option : method;
-    }
-
     _renderInitial(...args) {
         return ReplyView.compose(this._childRenderInitial.apply(this, args));
     }
@@ -285,9 +278,7 @@ class LiveView extends InteractiveView {
     }
 
     async _handleCancel(ctx) {
-        if (typeof this._onCancel !== "function") {
-            throw new HandlerError("This live view has no cancel handler");
-        }
+        FunctionUtil.requireFunction(this._onCancel, HandlerError, "This live view has no cancel handler");
 
         return Boolean((await this._onCancel(ctx)) ?? true);
     }

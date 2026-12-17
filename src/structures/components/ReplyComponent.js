@@ -1,10 +1,10 @@
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
+
 import HandlerError from "../../errors/HandlerError.js";
 
 class ReplyComponent {
     constructor() {
-        if (typeof this.render !== "function") {
-            throw new HandlerError("A reply component must render a payload");
-        }
+        FunctionUtil.requireFunction(this.render, HandlerError, "A reply component must render a payload");
     }
 }
 

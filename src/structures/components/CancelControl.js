@@ -5,6 +5,7 @@ import ControlRowComponent from "./ControlRowComponent.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -13,9 +14,7 @@ class CancelControl {
     static cancelAction = "stop";
 
     constructor(onCancel, options) {
-        if (typeof onCancel !== "function") {
-            throw new HandlerError("A cancel control requires a cancel handler");
-        }
+        FunctionUtil.requireFunction(onCancel, HandlerError, "A cancel control requires a cancel handler");
 
         options = ObjectUtil.guaranteeObject(options);
 

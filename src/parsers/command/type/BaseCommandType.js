@@ -4,6 +4,7 @@ import CommandValidationIssue from "../structs/CommandValidationIssue.js";
 import CommandTypeNames from "./CommandTypeNames.js";
 
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 class BaseCommandType {
     static type = CommandTypeNames.any;
@@ -11,8 +12,7 @@ class BaseCommandType {
     constructor(options = {}) {
         this.options = ObjectUtil.guaranteeObject(options);
 
-        this._childCoerce = this.coerce;
-        this.coerce = this._coerce.bind(this);
+        FunctionUtil.wrapMethods(this, "coerce");
     }
 
     coerce(input) {

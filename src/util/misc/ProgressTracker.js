@@ -3,6 +3,7 @@ import readline from "node:readline";
 import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
 import TypeTester from "../TypeTester.js";
+import FunctionUtil from "./FunctionUtil.js";
 
 class ProgressTracker {
     static defaultOptions = Object.freeze({
@@ -244,10 +245,7 @@ class ProgressTracker {
         };
 
         const callbacks = this.callbacks;
-
-        if (typeof callbacks?.onProgress === "function") {
-            callbacks.onProgress(event);
-        }
+        FunctionUtil.apply(callbacks?.onProgress, callbacks, [event]);
 
         if (this.options.render !== false && this.stream != null) {
             this._renderLine();

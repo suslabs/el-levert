@@ -2,6 +2,7 @@ import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 
 import VMError from "../../../errors/VMError.js";
@@ -13,11 +14,9 @@ class IsolateInspector {
         options = ObjectUtil.guaranteeObject(options);
         this.options = options;
 
-        if (enabled && typeof options.sendReply !== "function") {
-            throw new VMError("No reply function provided");
-        } else {
-            this.sendReply = options.sendReply;
-        }
+        this.sendReply = enabled
+            ? FunctionUtil.requireFunction(options.sendReply, VMError, "No reply function provided")
+            : options.sendReply;
 
         this.connectTimeout = options.connectTimeout ?? Util.durationMillis.minute;
 

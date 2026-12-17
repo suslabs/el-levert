@@ -32,6 +32,14 @@ afterEach(async () => {
 });
 
 describe("Tag", () => {
+    test("uses the tag's shallow property defaults when called without options", () => {
+        const tag = new Tag({ name: "text", body: "content" });
+        const { shallowProps } = tag;
+
+        expect(shallowProps()).toEqual(new Set(["body", "bin"]));
+        expect(shallowProps({ keepBody: false, shallow: ["meta"] })).toEqual(new Set(["meta"]));
+    });
+
     test("bridges tag data to the tag type object", () => {
         const scriptFilter = Tag.getFlag("script"),
             excludedScriptFilter = Tag.getFlag([false, "script"]);

@@ -28,6 +28,24 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(cmdCtx.previousContext).toBeNull();
     });
 
+    test("getReply distinguishes a missing handler method from an empty method result", () => {
+        const message = { id: "m1" };
+        const handler = {
+            getReply(msg) {
+                expect(this).toBe(handler);
+                expect(msg).toBe(message);
+                return this.reply;
+            }
+        };
+        const ctx = new CommandContext({ handler, message });
+
+        expect(new CommandContext({}).getReply()).toBeNull();
+        expect(new CommandContext({ handler: {} }).getReply()).toBeNull();
+        expect(ctx.getReply()).toBeUndefined();
+        handler.reply = { id: "r1" };
+        expect(ctx.getReply()).toBe(handler.reply);
+    });
+
     test("CommandContext sets Discord-specific fields when provided", () => {
         const mockMsg = { id: "msg-123", content: "referenced" };
 

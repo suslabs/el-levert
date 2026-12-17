@@ -1,5 +1,6 @@
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import ManagerError from "../errors/ManagerError.js";
 
@@ -9,20 +10,16 @@ class Manager {
 
         if (!Util.nonemptyString(compName)) {
             throw new ManagerError("Manager must have a name");
-        } else if (typeof this.load !== "function") {
-            throw new ManagerError("Child class must have a load function");
         }
+
+        FunctionUtil.requireFunction(this.load, ManagerError, "Child class must have a load function");
 
         this.enabled = enabled;
 
         options = ObjectUtil.guaranteeObject(options);
         this.options = options;
 
-        this._childLoad = this.load;
-        this.load = this._load.bind(this);
-
-        this._childUnload = this.unload;
-        this.unload = this._unload.bind(this);
+        FunctionUtil.wrapMethods(this, ["load", "unload"]);
     }
 
     _load(...args) {
@@ -38,9 +35,7 @@ class Manager {
             return;
         }
 
-        if (typeof this._childUnload === "function") {
-            return this._childUnload.apply(this, args);
-        }
+        return FunctionUtil.apply(this._childUnload, this, args);
     }
 }
 

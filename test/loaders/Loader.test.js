@@ -56,6 +56,24 @@ describe("Merged Branch Coverage", () => {
     }
 
     describe("Loader branches", () => {
+        test("custom message hooks can suppress logging without building default messages", () => {
+            const loader = new SyncLoader("config", null);
+            const getName = vi.spyOn(loader, "getName");
+            loader.getLoadingMessage = vi.fn();
+            loader.getLoadedMessage = vi.fn();
+            loader.getWritingMessage = vi.fn();
+            loader.getWrittenMessage = vi.fn();
+
+            loader.load();
+            loader.write();
+
+            expect(loader.getLoadingMessage).toHaveBeenCalledOnce();
+            expect(loader.getLoadedMessage).toHaveBeenCalledOnce();
+            expect(loader.getWritingMessage).toHaveBeenCalledOnce();
+            expect(loader.getWrittenMessage).toHaveBeenCalledOnce();
+            expect(getName).not.toHaveBeenCalled();
+        });
+
         test("validates child classes and formats names and data lookups", () => {
             expect(() => new Loader("broken")).toThrow("Child class must have a load function");
 
@@ -206,7 +224,11 @@ describe("Merged Branch Coverage", () => {
             }
 
             const noWriteLoader = new NoWriteLoader("noop", logger);
-            expect(noWriteLoader.write()).toBe(LoadStatus.successful);
+            noWriteLoader.load();
+            const { data, result } = noWriteLoader;
+            expect(noWriteLoader.write({ ok: false })).toBe(LoadStatus.successful);
+            expect(noWriteLoader.data).toBe(data);
+            expect(noWriteLoader.result).toBe(result);
             expect(noWriteLoader.dispose()).toBeUndefined();
         });
     });

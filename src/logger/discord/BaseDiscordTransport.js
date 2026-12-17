@@ -8,6 +8,7 @@ import { fmt, bold, codeBlock, timestamp } from "../../structures/text/format.js
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import IntervalLoop from "../../util/misc/IntervalLoop.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
@@ -26,9 +27,9 @@ class BaseDiscordTransport extends Transport {
 
         if (!Util.nonemptyString(compName)) {
             throw new LoggerError("Discord transport must have a default name");
-        } else if (typeof this.sendLog !== "function") {
-            throw new LoggerError("Child class must have a sendLog function");
         }
+
+        FunctionUtil.requireFunction(this.sendLog, LoggerError, "Child class must have a sendLog function");
 
         const name = options.name ?? compName,
             client = options.client ?? null;
@@ -85,11 +86,7 @@ class BaseDiscordTransport extends Transport {
 
         return Util.maybeAsyncThen(
             () => this._sendLoop.stop(),
-            () => {
-                if (typeof this.onClose === "function") {
-                    return this.onClose();
-                }
-            }
+            () => FunctionUtil.apply(this.onClose, this)
         );
     }
 

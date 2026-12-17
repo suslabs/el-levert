@@ -7,6 +7,7 @@ import Table from "../../../structures/text/table/Table.js";
 import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
 import ObjectUtil from "../../ObjectUtil.js";
+import FunctionUtil from "../../misc/FunctionUtil.js";
 
 import OCError from "../../../errors/OCError.js";
 
@@ -151,7 +152,8 @@ class Overclocking {
 
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
-        const config = typeof options.toObject === "function" ? options.toObject() : options;
+
+        const config = FunctionUtil.applyOr(options.toObject, options, null, options);
 
         ObjectUtil.setValuesWithDefaults(this, config, this.constructor.defaultValues);
 

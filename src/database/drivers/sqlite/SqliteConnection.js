@@ -16,6 +16,7 @@ import TypeTester from "../../../util/TypeTester.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 import RegexUtil from "../../../util/misc/RegexUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 import DatabaseError from "../../../errors/DatabaseError.js";
 
@@ -724,15 +725,7 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
     }
 
     _extractEachArgs(args) {
-        if (Util.empty(args)) {
-            throw new DatabaseError("Callback argument is required");
-        }
-
-        const callback = args.at(-1);
-
-        if (typeof callback !== "function") {
-            throw new DatabaseError("Callback argument is required");
-        }
+        const callback = FunctionUtil.requireFunction(args.at(-1), DatabaseError, "Callback argument is required");
 
         return {
             param: Util.multiple(args) ? this._normalizeParam(Util.first(args)) : [],

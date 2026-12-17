@@ -9,6 +9,7 @@ import { LoadStatus } from "../LoadStatus.js";
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 class BaseConfigLoader extends JsonLoader {
     static applyDefaults(data, defaults) {
@@ -40,8 +41,7 @@ class BaseConfigLoader extends JsonLoader {
             ...options
         });
 
-        this._childModify = this.modify;
-        this.modify = this._modify.bind(this);
+        FunctionUtil.wrapMethods(this, "modify");
     }
 
     async load() {

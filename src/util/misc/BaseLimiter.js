@@ -3,6 +3,7 @@ import TimedStore from "./TimedStore.js";
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
 import ObjectUtil from "../ObjectUtil.js";
+import FunctionUtil from "./FunctionUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
@@ -103,9 +104,7 @@ class BaseLimiter {
             key = BaseLimiter.defaultKey;
         }
 
-        if (typeof func !== "function") {
-            throw new UtilError(errorMsg);
-        }
+        FunctionUtil.requireFunction(func, UtilError, errorMsg);
 
         return [key, func];
     }

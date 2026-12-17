@@ -2,6 +2,7 @@ import DiscordReplyRenderer from "./DiscordReplyRenderer.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -18,9 +19,7 @@ class DiscordReplySender {
 
         signal?.throwIfAborted();
 
-        if (typeof beforeSend === "function") {
-            beforeSend();
-        }
+        FunctionUtil.call(beforeSend);
 
         return send(payload);
     }

@@ -2,6 +2,7 @@ import ReplyUpdater from "./ReplyUpdater.js";
 import ReplyView from "./ReplyView.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -34,9 +35,7 @@ class LiveReply {
     }
 
     async run(work, options) {
-        if (typeof work !== "function") {
-            throw new HandlerError("A live reply requires work to execute");
-        }
+        FunctionUtil.requireFunction(work, HandlerError, "A live reply requires work to execute");
 
         options = ObjectUtil.guaranteeObject(options);
 
@@ -96,7 +95,7 @@ class LiveReply {
                     return null;
                 }
 
-                const mappedErr = typeof onError === "function" ? onError(err) : err;
+                const mappedErr = FunctionUtil.callOr(onError, err, err);
                 return await this.finish(this.view.renderError(mappedErr));
             }
 

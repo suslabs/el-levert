@@ -9,6 +9,7 @@ import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import ArrayUtil from "../util/ArrayUtil.js";
 import FileUtil from "../util/misc/FileUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import { LoadStatus } from "./LoadStatus.js";
 
@@ -22,21 +23,19 @@ class DirectoryLoader extends Loader {
                 items = fs.readdirSync(currentDir, { withFileTypes: true });
 
             for (const item of items) {
-                const itemPath = path.join(currentDir, item.name);
+                const itemPath = path.join(currentDir, item.name),
+                    isDirectory = item.isDirectory();
 
-                if (item.isDirectory() && depth < maxDepth) {
+                if (isDirectory && depth < maxDepth) {
                     stack.push({
                         path: itemPath,
                         depth: depth + 1
                     });
-                } else if (!item.isDirectory()) {
+                } else if (!isDirectory) {
                     files.push(itemPath);
                 }
 
-                if (typeof callback === "function") {
-                    const type = item.isDirectory() ? "directory" : "file";
-                    callback(itemPath, type);
-                }
+                FunctionUtil.call(callback, itemPath, isDirectory ? "directory" : "file");
             }
         }
 

@@ -1,6 +1,7 @@
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import { httpStatusCodes, isServerErrorStatus } from "../../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
@@ -50,13 +51,11 @@ class AIProvider {
 
         if (!Util.nonemptyString(compName)) {
             throw new AIError("AI provider must have a name");
-        } else if (typeof this.buildRequest !== "function") {
-            throw new AIError("Child class must have a buildRequest function");
-        } else if (typeof this.parseResponse !== "function") {
-            throw new AIError("Child class must have a parseResponse function");
-        } else if (typeof this.readStream !== "function") {
-            throw new AIError("Child class must have a readStream function");
         }
+
+        FunctionUtil.requireFunction(this.buildRequest, AIError, "Child class must have a buildRequest function");
+        FunctionUtil.requireFunction(this.parseResponse, AIError, "Child class must have a parseResponse function");
+        FunctionUtil.requireFunction(this.readStream, AIError, "Child class must have a readStream function");
 
         options = ObjectUtil.guaranteeObject(options);
 

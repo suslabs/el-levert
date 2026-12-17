@@ -6,6 +6,7 @@ import InteractionModes from "../interaction/InteractionModes.js";
 import { getClient } from "../../LevertClient.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -17,12 +18,12 @@ class InteractiveView extends ReplyView {
         super();
         options = ObjectUtil.guaranteeObject(options);
 
-        if (typeof this.handleInteraction !== "function") {
-            throw new HandlerError("An interactive view must handle its actions");
-        }
-
-        this._childHandleInteraction = this.handleInteraction;
-        this.handleInteraction = this._handleInteraction.bind(this);
+        FunctionUtil.requireFunction(
+            this.handleInteraction,
+            HandlerError,
+            "An interactive view must handle its actions"
+        );
+        FunctionUtil.wrapMethods(this, "handleInteraction");
 
         this.prefix = options.prefix ?? this.constructor.customIdPrefix;
         this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
@@ -85,9 +86,7 @@ class InteractiveView extends ReplyView {
     }
 
     async fork(ctx, state) {
-        if (typeof this._cloneView !== "function") {
-            throw new HandlerError("This view does not support private forks");
-        }
+        FunctionUtil.requireFunction(this._cloneView, HandlerError, "This view does not support private forks");
 
         const { interaction, user, deferredUpdate } = ctx.interactionContext;
 

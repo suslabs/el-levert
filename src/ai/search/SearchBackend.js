@@ -1,6 +1,7 @@
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import { isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
@@ -17,9 +18,9 @@ class SearchBackend {
 
         if (!Util.nonemptyString(compName)) {
             throw new AIError("Search backend must have a name");
-        } else if (typeof this.search !== "function") {
-            throw new AIError("Child class must have a search function");
         }
+
+        FunctionUtil.requireFunction(this.search, AIError, "Child class must have a search function");
 
         this.http = http;
         this.browser = browser;

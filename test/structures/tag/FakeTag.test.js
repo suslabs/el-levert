@@ -53,6 +53,8 @@ describe("FakeTag", () => {
     test("run throws TagError if execute is missing or invalid", async () => {
         const fakeTag = new FakeTag({ name: "no_handler" });
 
-        await expect(fakeTag.run()).rejects.toThrow("Cannot execute tag");
+        const result = fakeTag.run();
+        await expect(result).rejects.toBeInstanceOf(TagError);
+        await expect(result).rejects.toMatchObject({ message: "Cannot execute tag", ref: "no_handler" });
     });
 });

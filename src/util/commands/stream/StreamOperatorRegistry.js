@@ -2,6 +2,7 @@ import StreamOperators from "./StreamOperators.js";
 
 import Util from "../../Util.js";
 import TypeTester from "../../TypeTester.js";
+import FunctionUtil from "../../misc/FunctionUtil.js";
 
 import UtilError from "../../../errors/UtilError.js";
 
@@ -23,9 +24,7 @@ class StreamOperatorRegistry {
             throw new UtilError("Invalid operator name", name);
         }
 
-        if (typeof fn !== "function") {
-            throw new UtilError("Operator handler must be a function", fn);
-        }
+        FunctionUtil.requireFunction(fn, UtilError, "Operator handler must be a function", fn);
 
         this._operators.set(name.toLowerCase(), fn);
     }

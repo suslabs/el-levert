@@ -6,6 +6,7 @@ import { getClient, getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import AIUtil from "../../util/ai/AIUtil.js";
 
@@ -48,22 +49,14 @@ class AITool {
             throw new AIError("Tool must have an emoji");
         } else if (!AIPhases.has(info.phase)) {
             throw new AIError("Tool must have a valid phase");
-        } else if (typeof this.execute !== "function") {
-            throw new AIError("Child class must have an execute function");
-        } else if (typeof this.getStatus !== "function") {
-            throw new AIError("Child class must have a getStatus function");
         }
+
+        FunctionUtil.requireFunction(this.execute, AIError, "Child class must have an execute function");
+        FunctionUtil.requireFunction(this.getStatus, AIError, "Child class must have a getStatus function");
 
         this.enabled = true;
 
-        this._childLoad = this.load;
-        this.load = this._load.bind(this);
-
-        this._childIsAvailable = this.isAvailable;
-        this.isAvailable = this._isAvailable.bind(this);
-
-        this._childExecute = this.execute;
-        this.execute = this._execute.bind(this);
+        FunctionUtil.wrapMethods(this, ["load", "isAvailable", "execute"]);
     }
 
     get name() {
@@ -181,11 +174,9 @@ class AITool {
     _isAvailable(session) {
         if (!this.enabled || (session.effort === AIEfforts.quick && !this.constructor.quick)) {
             return false;
-        } else if (typeof this._childIsAvailable !== "function") {
-            return true;
         }
 
-        return this._childIsAvailable(session);
+        return FunctionUtil.applyOr(this._childIsAvailable, this, [session], true);
     }
 
     async _execute(args, session) {

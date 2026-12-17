@@ -2,6 +2,7 @@ import Util from "../Util.js";
 import ObjectUtil from "../ObjectUtil.js";
 import ArrayUtil from "../ArrayUtil.js";
 import TypeTester from "../TypeTester.js";
+import FunctionUtil from "./FunctionUtil.js";
 
 import BitFieldError from "../../errors/BitFieldError.js";
 
@@ -31,8 +32,7 @@ class BitField {
         options = ObjectUtil.guaranteeObject(options);
         this.options = options;
 
-        this._childValidate = this.validate;
-        this.validate = this._validate.bind(this);
+        FunctionUtil.wrapMethods(this, "validate");
 
         const grow = options.grow ?? 0;
         this.grow = Number.isFinite(grow) ? Math.ceil(grow / 8) : grow;
@@ -275,10 +275,7 @@ class BitField {
     }
 
     _validate() {
-        if (typeof this._childValidate === "function") {
-            this._childValidate();
-        }
-
+        FunctionUtil.apply(this._childValidate, this);
         return this;
     }
 }

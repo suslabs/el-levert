@@ -2,6 +2,7 @@ import Util from "../util/Util.js";
 import TypeTester from "../util/TypeTester.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import CaseUtil from "../util/misc/CaseUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import { LoadStatus } from "./LoadStatus.js";
 
@@ -9,9 +10,7 @@ import LoaderError from "../errors/LoaderError.js";
 
 class Loader {
     constructor(name, logger, options) {
-        if (typeof this.load !== "function") {
-            throw new LoaderError("Child class must have a load function");
-        }
+        FunctionUtil.requireFunction(this.load, LoaderError, "Child class must have a load function");
 
         this.name = name ?? "";
         this.logger = logger;
@@ -30,14 +29,7 @@ class Loader {
         this.loaded = false;
         this.result = {};
 
-        this._childLoad = this.load;
-        this.load = this._load.bind(this);
-
-        this._childWrite = this.write;
-        this.write = this._write.bind(this);
-
-        this._childDispose = this.dispose;
-        this.dispose = this._dispose.bind(this);
+        FunctionUtil.wrapMethods(this, ["load", "write", "dispose"]);
     }
 
     getName(capitalized = false) {
@@ -88,26 +80,32 @@ class Loader {
         return LoadStatus.failed;
     }
 
+    _logStart(getMessage, fallback) {
+        const msg = FunctionUtil.applyOr(getMessage, this, null, fallback);
+
+        if (!Util.empty(msg)) {
+            this.logger?.debug(msg);
+        }
+    }
+
+    _logStatus(status, getMessage, fallback) {
+        const ignored = status === LoadStatus.ignore;
+
+        const msg = ignored
+            ? FunctionUtil.applyOr(this.getIgnoredMessage, this, null, "")
+            : FunctionUtil.applyOr(getMessage, this, null, fallback);
+
+        if (!Util.empty(msg)) {
+            this.logger?.log(ignored ? "debug" : "info", msg);
+        }
+    }
+
     _loadSync(status) {
         if (status === LoadStatus.failed) {
             return [null, status];
         }
 
-        let ignored = status === LoadStatus.ignore,
-            loadedMessage = "";
-
-        if (!ignored) {
-            loadedMessage =
-                typeof this.getLoadedMessage === "function"
-                    ? this.getLoadedMessage()
-                    : `Loaded ${this.getName()} successfully.`;
-        } else if (typeof this.getIgnoredMessage === "function") {
-            loadedMessage = this.getIgnoredMessage();
-        }
-
-        if (!Util.empty(loadedMessage)) {
-            this.logger?.log(ignored ? "debug" : "info", loadedMessage);
-        }
+        this._logStatus(status, this.getLoadedMessage, () => `Loaded ${this.getName()} successfully.`);
 
         this.loaded = true;
         return [this.getData(), status ?? LoadStatus.successful];
@@ -123,21 +121,7 @@ class Loader {
             return status;
         }
 
-        let ignored = status === LoadStatus.ignore,
-            writtenMessage = "";
-
-        if (!ignored) {
-            writtenMessage =
-                typeof this.getWrittenMessage === "function"
-                    ? this.getWrittenMessage()
-                    : `Wrote ${this.getName()} successfully.`;
-        } else if (typeof this.getIgnoredMessage === "function") {
-            writtenMessage = this.getIgnoredMessage();
-        }
-
-        if (!Util.empty(writtenMessage)) {
-            this.logger?.log(ignored ? "debug" : "info", writtenMessage);
-        }
+        this._logStatus(status, this.getWrittenMessage, () => `Wrote ${this.getName()} successfully.`);
 
         this.data = data;
         return status ?? LoadStatus.successful;
@@ -149,12 +133,7 @@ class Loader {
     }
 
     _load(...args) {
-        const loadingMessage =
-            typeof this.getLoadingMessage === "function" ? this.getLoadingMessage() : `Loading ${this.getName()}...`;
-
-        if (!Util.empty(loadingMessage)) {
-            this.logger?.debug(loadingMessage);
-        }
+        this._logStart(this.getLoadingMessage, () => `Loading ${this.getName()}...`);
 
         this._resetResult();
 
@@ -169,12 +148,7 @@ class Loader {
             return LoadStatus.successful;
         }
 
-        const writingMessage =
-            typeof this.getWritingMessage === "function" ? this.getWritingMessage() : `Writing ${this.getName()}...`;
-
-        if (!Util.empty(writingMessage)) {
-            this.logger?.debug(writingMessage);
-        }
+        this._logStart(this.getWritingMessage, () => `Writing ${this.getName()}...`);
 
         data ??= this.data;
 
@@ -191,9 +165,7 @@ class Loader {
     }
 
     _dispose() {
-        if (typeof this._childDispose === "function") {
-            return this._childDispose();
-        }
+        return FunctionUtil.apply(this._childDispose, this);
     }
 
     _resetResult() {

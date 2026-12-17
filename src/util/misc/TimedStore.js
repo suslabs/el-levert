@@ -3,6 +3,7 @@ import IntervalLoop from "./IntervalLoop.js";
 import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
+import FunctionUtil from "./FunctionUtil.js";
 
 class TimedStore {
     constructor(options) {
@@ -112,13 +113,11 @@ class TimedStore {
             return false;
         }
 
-        return typeof this._canExpire !== "function" || this._canExpire(entry.value);
+        return FunctionUtil.applyOr(this._canExpire, this, [entry.value], true);
     }
 
     _notifyExpired(key, entry) {
-        if (typeof this._onExpire === "function") {
-            return this._onExpire(entry.value, key);
-        }
+        return FunctionUtil.apply(this._onExpire, this, [entry.value, key]);
     }
 
     _getEntry(key, now) {

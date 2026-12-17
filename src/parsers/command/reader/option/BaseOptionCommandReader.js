@@ -5,6 +5,7 @@ import CommandValidationIssue from "../../structs/CommandValidationIssue.js";
 import OptionSyntaxTypes from "./OptionSyntaxTypes.js";
 
 import Util from "../../../../util/Util.js";
+import FunctionUtil from "../../../../util/misc/FunctionUtil.js";
 
 import ParserError from "../../../../errors/ParserError.js";
 
@@ -12,9 +13,11 @@ class BaseOptionCommandReader extends BaseCommandReader {
     constructor(options = {}) {
         super(options);
 
-        if (typeof this.readOccurrence !== "function") {
-            throw new ParserError("Child class must have a readOccurrence function");
-        }
+        FunctionUtil.requireFunction(
+            this.readOccurrence,
+            ParserError,
+            "Child class must have a readOccurrence function"
+        );
 
         this.name = this.options.name;
         this.spellings = this._compileSpellings();

@@ -1,5 +1,6 @@
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import VMError from "../errors/VMError.js";
 
@@ -11,23 +12,16 @@ class VM {
 
         if (!Util.nonemptyString(compName)) {
             throw new VMError("VM must have a name");
-        } else if (typeof this.runScript !== "function") {
-            throw new VMError("Child class must have a runScript function");
         }
+
+        FunctionUtil.requireFunction(this.runScript, VMError, "Child class must have a runScript function");
 
         this.enabled = enabled;
 
         options = ObjectUtil.guaranteeObject(options);
         this.options = options;
 
-        this._childLoad = this.load;
-        this.load = this._load.bind(this);
-
-        this._childUnload = this.unload;
-        this.unload = this._unload.bind(this);
-
-        this._childRunScript = this.runScript;
-        this.runScript = this._runScript.bind(this);
+        FunctionUtil.wrapMethods(this, ["load", "unload", "runScript"]);
     }
 
     _load(...args) {
@@ -35,9 +29,7 @@ class VM {
             return;
         }
 
-        if (typeof this._childLoad === "function") {
-            return this._childLoad.apply(this, args);
-        }
+        return FunctionUtil.apply(this._childLoad, this, args);
     }
 
     _unload(...args) {
@@ -45,14 +37,12 @@ class VM {
             return;
         }
 
-        if (typeof this._childUnload === "function") {
-            return this._childUnload.apply(this, args);
-        }
+        return FunctionUtil.apply(this._childUnload, this, args);
     }
 
     _runScript(code, ...args) {
         if (!this.enabled) {
-            const msg = typeof this.getDisabledMessage === "function" ? this.getDisabledMessage() : "VM is disabled";
+            const msg = FunctionUtil.applyOr(this.getDisabledMessage, this, null, "VM is disabled");
             throw new VMError(msg);
         }
 

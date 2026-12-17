@@ -149,6 +149,24 @@ describe("LiveView", () => {
         expect(render(custom.renderResult("ok")).content).toBe("Final: ok");
     });
 
+    test("an option renderer takes precedence over an inherited renderer and retains the view", () => {
+        class ResultView extends LiveView {
+            renderResult(value) {
+                return `Inherited: ${value}`;
+            }
+        }
+
+        const view = new ResultView({
+            title: "Job",
+            renderResult(value) {
+                return `${this.title}: ${value}`;
+            }
+        });
+        const { renderResult } = view;
+
+        expect(render(renderResult("done")).content).toBe("Job: done");
+    });
+
     test("preserves subclass prefix routing alongside cancel controls and supports disabling cancel buttons", async () => {
         class ActionLiveView extends LiveView {
             static customIdPrefix = "job";

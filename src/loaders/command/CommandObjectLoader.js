@@ -23,8 +23,7 @@ class CommandObjectLoader extends ObjectLoader {
             return status;
         }
 
-        const plainExport = this.data.default ?? this.data,
-            plainClass = typeof plainExport === "function" ? plainExport : null;
+        const plainClass = this.data.default ?? this.data;
 
         if (typeof plainClass !== "function") {
             return this.failure("Command files must export a default class");

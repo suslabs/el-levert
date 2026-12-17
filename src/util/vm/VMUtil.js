@@ -1,6 +1,7 @@
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
 import ObjectUtil from "../ObjectUtil.js";
+import FunctionUtil from "../misc/FunctionUtil.js";
 
 import VMHttpErrorTypes from "./VMHttpErrorTypes.js";
 
@@ -169,7 +170,7 @@ let VMUtil = {
             decompress: typeof data.decompress === "boolean" ? data.decompress : undefined,
             maxRedirects: normalizeRequestNumber(data.maxRedirects),
             timeout: normalizeRequestNumber(data.timeout),
-            validateStatus: typeof data.validateStatus === "function" ? data.validateStatus : undefined,
+            validateStatus: FunctionUtil.guaranteeFunction(data.validateStatus, undefined),
             errorType: normalizeRequestErrorType(data.errorType)
         }),
 

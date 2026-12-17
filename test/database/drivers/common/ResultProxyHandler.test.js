@@ -6,6 +6,15 @@ import ProxiedResult from "../../../../src/database/drivers/common/ProxiedResult
 import SqliteResult from "../../../../src/database/drivers/sqlite/SqliteResult.js";
 
 describe("ResultProxyHandler", () => {
+    test("binds a detached serializer to its result and passes through non-callable values", () => {
+        const result = new SqliteResult({ value: "alpha" });
+        const { toJSON } = result;
+        expect(toJSON()).toBe(JSON.stringify({ value: "alpha" }));
+
+        result.toJSON = null;
+        expect(result.toJSON).toBeNull();
+    });
+
     test("proxies sqlite results through data, info, and target accessors", () => {
         const symbol = Symbol("meta");
         const result = new SqliteResult({ value: "alpha" }, { lastID: 7, changes: 2 });

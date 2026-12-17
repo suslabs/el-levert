@@ -2,6 +2,7 @@ import BaseStructure from "../BaseStructure.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import RevisionError from "../../errors/RevisionError.js";
 
@@ -47,27 +48,15 @@ class RevisionTargetSpec extends BaseStructure {
     }
 
     encodeValue(field, value) {
-        if (typeof this.encode !== "function") {
-            return value;
-        }
-
-        return this.encode(field, value);
+        return FunctionUtil.applyOr(this.encode, this, [field, value], value);
     }
 
     decodeValue(field, value) {
-        if (typeof this.decode !== "function") {
-            return value;
-        }
-
-        return this.decode(field, value);
+        return FunctionUtil.applyOr(this.decode, this, [field, value], value);
     }
 
     getLabel(key) {
-        if (typeof this.label !== "function") {
-            return Object.values(key).join(":");
-        }
-
-        return this.label(key);
+        return FunctionUtil.applyOr(this.label, this, [key], () => Object.values(key).join(":"));
     }
 
     _extract(data, fields) {

@@ -1,6 +1,7 @@
 import ObjectUtil from "../util/ObjectUtil.js";
 import ArrayUtil from "../util/ArrayUtil.js";
 import TypeTester from "../util/TypeTester.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 function makeFilter(props) {
     return props == null
@@ -36,14 +37,7 @@ class BaseStructure {
 
         const proto = Object.getPrototypeOf(this);
 
-        this._childGetData = proto.getData;
-        this.getData = this._getData.bind(this);
-
-        this._childClone = proto.clone;
-        this.clone = this._clone.bind(this);
-
-        this._childShallowProps = proto.shallowProps;
-        this.shallowProps = this._shallowProps.bind(this);
+        FunctionUtil.wrapMethods(this, ["getData", "clone", "shallowProps"], name => proto[name]);
     }
 
     static _dataFilter = true;
@@ -57,9 +51,7 @@ class BaseStructure {
 
         let data = ObjectUtil.filterObject(this, filter);
 
-        if (typeof this._childGetData === "function") {
-            data = this._childGetData.call(this, data, prefix, nullable, props) ?? data;
-        }
+        data = FunctionUtil.apply(this._childGetData, this, [data, prefix, nullable, props]) ?? data;
 
         if (nullable) {
             const nullables = (this.constructor.nullableDataProps ?? []).filter(
@@ -79,10 +71,7 @@ class BaseStructure {
     }
 
     _shallowProps(options) {
-        const shallow =
-            typeof this._childShallowProps === "function"
-                ? this._childShallowProps.call(this, options)
-                : options.shallow;
+        const shallow = FunctionUtil.applyOr(this._childShallowProps, this, [options], () => options.shallow);
 
         return ArrayUtil.guaranteeSet(shallow);
     }
@@ -106,11 +95,7 @@ class BaseStructure {
 
         const instance = new this.constructor({ ...data, ...overrides }, overrides);
 
-        if (typeof this._childClone === "function") {
-            return this._childClone.call(this, instance, overrides, options) ?? instance;
-        }
-
-        return instance;
+        return FunctionUtil.apply(this._childClone, this, [instance, overrides, options]) ?? instance;
     }
 }
 

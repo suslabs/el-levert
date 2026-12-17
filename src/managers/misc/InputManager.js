@@ -5,6 +5,7 @@ import Manager from "../Manager.js";
 import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 class InputManager extends Manager {
     static $name = "inputManager";
@@ -87,9 +88,7 @@ class InputManager extends Manager {
     }
 
     _stopInputLoop() {
-        if (typeof this.onExit === "function") {
-            this.onExit();
-        }
+        FunctionUtil.apply(this.onExit, this);
 
         this.loopRunning = false;
 

@@ -3,6 +3,7 @@ import ControlRowComponent from "./ControlRowComponent.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
@@ -37,7 +38,8 @@ class Picker {
             });
             nextChoices.set(id, item);
 
-            return new ButtonComponent({ id, label: String(this._label(item, i)) });
+            const label = FunctionUtil.applyOr(this.getLabel, this, [item, i], i + 1);
+            return new ButtonComponent({ id, label: String(label) });
         });
 
         const rows = [];
@@ -73,14 +75,6 @@ class Picker {
 
         await this.onPick(ctx, this.choices.get(id));
         return true;
-    }
-
-    _label(item, i) {
-        if (typeof this.getLabel !== "function") {
-            return i + 1;
-        }
-
-        return this.getLabel(item, i);
     }
 }
 

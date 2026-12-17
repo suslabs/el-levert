@@ -9,6 +9,7 @@ import { LoadStatus } from "../loaders/LoadStatus.js";
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import DatabaseUtil from "../util/database/DatabaseUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 class SqlDatabase {
     static getMigrationSql(table = "migrations") {
@@ -46,8 +47,7 @@ class SqlDatabase {
             this._registerQueryPath(this.queryPath);
         }
 
-        this._childSetup = this.setup;
-        this.setup = this._setup.bind(this);
+        FunctionUtil.wrapMethods(this, "setup");
     }
 
     async open(mode) {
@@ -220,7 +220,7 @@ class SqlDatabase {
         this.customFunctions = new Map(options.customFunctions ?? []);
         this.transactionMode = options.transactionMode ?? "immediate";
 
-        this.rewriteFunc = typeof options.rewriteQueryStrings === "function" ? options.rewriteQueryStrings : undefined;
+        this.rewriteFunc = FunctionUtil.guaranteeFunction(options.rewriteQueryStrings, undefined);
     }
 
     _registerQueryPath(queryPath) {

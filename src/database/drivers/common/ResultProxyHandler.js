@@ -1,6 +1,7 @@
 import { dataProps, infoProps, passthroughProps, targetProp } from "./ResultProperties.js";
 
 import Util from "../../../util/Util.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 const instances = new WeakMap();
 
@@ -13,8 +14,7 @@ const ResultProxyHandler = Object.freeze({
         const instance = instances.get(target) ?? target;
 
         if (passthroughProps.includes(prop)) {
-            const method = instance[prop];
-            return typeof method === "function" ? method.bind(instance) : method;
+            return FunctionUtil.bindIfFunction(instance[prop], instance);
         }
 
         switch (typeof prop) {

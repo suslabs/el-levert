@@ -9,6 +9,7 @@ import { getClient, getConfig } from "../../LevertClient.js";
 import { fmt, configEmoji } from "../text/format.js";
 
 import Util from "../../util/Util.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
 import HandlerError from "../../errors/HandlerError.js";
@@ -109,9 +110,7 @@ class AIReplyControls {
     }
 
     async _answerFollowUp(ctx, question) {
-        if (typeof this.createReply !== "function") {
-            throw new HandlerError("Follow-up handler is unavailable");
-        }
+        FunctionUtil.requireFunction(this.createReply, HandlerError, "Follow-up handler is unavailable");
 
         const nextReply = this.createReply(ctx, this.conversation);
 

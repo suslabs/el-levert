@@ -61,6 +61,22 @@ function createContext(overrides = {}) {
 }
 
 describe("LiveReply", () => {
+    test("starts work in the publish continuation when onPublish is absent", async () => {
+        const { ctx } = createContext();
+        const view = new LiveView({ renderResult: result => result });
+        const live = new LiveReply(ctx, view);
+        const start = vi.spyOn(live.updater, "start");
+        const work = vi.fn(() => "done");
+
+        const completion = live.run(work);
+        const [publication] = start.mock.results;
+        await publication.value;
+        const started = work.mock.calls.length;
+        await completion;
+
+        expect(started).toBe(1);
+    });
+
     test("validates view and work arguments", async () => {
         const { ctx } = createContext();
         expect(() => new LiveReply(ctx, null)).toThrow(HandlerError);

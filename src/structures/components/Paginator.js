@@ -18,6 +18,7 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
@@ -86,9 +87,7 @@ class Paginator {
             };
         }
 
-        if (typeof spec.fetch !== "function") {
-            throw new UtilError("Pagination requires static items or a fetcher.");
-        }
+        FunctionUtil.requireFunction(spec.fetch, UtilError, "Pagination requires static items or a fetcher.");
 
         const result = await spec.fetch(request, ctx);
         Paginator._validateResult(result);
@@ -96,11 +95,7 @@ class Paginator {
     }
 
     static async renderPage(ctx, spec, items, info) {
-        const render = spec.render;
-
-        if (typeof render !== "function") {
-            throw new UtilError("Pagination requires a page renderer.");
-        }
+        const render = Paginator._requireRenderer(spec);
 
         const rendered = await render(items, info, ctx);
         return await Paginator._exportIfOversized(rendered, items, spec, ctx);
@@ -164,9 +159,9 @@ class Paginator {
 
         if (Array.isArray(spec.items) === (typeof spec.fetch === "function")) {
             throw new UtilError("Pagination requires exactly one source of items.");
-        } else if (typeof spec.render !== "function") {
-            throw new UtilError("Pagination requires a page renderer.");
         }
+
+        Paginator._requireRenderer(spec);
 
         if (spec.initialData != null) {
             Paginator._validateResult(spec.initialData);
@@ -256,6 +251,10 @@ class Paginator {
 
     static _readOption(ctx, name) {
         return ctx.command?.parser?.hasArgument(name) ? ctx.arg(name) : undefined;
+    }
+
+    static _requireRenderer(spec) {
+        return FunctionUtil.requireFunction(spec.render, UtilError, "Pagination requires a page renderer.");
     }
 
     static _validateResult(result) {
@@ -392,9 +391,7 @@ class Paginator {
 
         this.window = frame.window ?? this.window;
 
-        if (typeof activate === "function") {
-            activate();
-        }
+        FunctionUtil.call(activate);
     }
 
     async _updatePage(view, ctx, targetPage) {

@@ -2,6 +2,7 @@ import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 import HandlerError from "../../../errors/HandlerError.js";
 
@@ -72,19 +73,15 @@ class Tracker {
     }
 
     withItem(item, callback, onBusy) {
-        if (typeof callback !== "function") {
-            throw new HandlerError("Callback function required");
-        }
+        FunctionUtil.requireFunction(callback, HandlerError, "Callback function required");
 
         const id = this.constructor._getId(item);
 
         if (this.enableTracking && this._store.has(id)) {
-            if (typeof onBusy === "function") {
-                return onBusy();
-            }
-
-            const itemName = this.constructor.itemName || "item";
-            throw new HandlerError(`${Util.capitalize(itemName)} already exists`, item);
+            return FunctionUtil.callOr(onBusy, () => {
+                const itemName = this.constructor.itemName || "item";
+                throw new HandlerError(`${Util.capitalize(itemName)} already exists`, item);
+            });
         }
 
         const entry = this._insertItem(id, item);

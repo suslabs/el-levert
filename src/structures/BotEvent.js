@@ -2,6 +2,7 @@ import BaseStructure from "./BaseStructure.js";
 
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import EventError from "../errors/EventError.js";
 
@@ -15,9 +16,9 @@ class BotEvent extends BaseStructure {
 
         if (!Util.nonemptyString(options.name)) {
             throw new EventError("Event must have a name");
-        } else if (typeof options.listener !== "function") {
-            throw new EventError("Event must have a listener function");
         }
+
+        FunctionUtil.requireFunction(options.listener, EventError, "Event must have a listener function");
 
         super(options);
 

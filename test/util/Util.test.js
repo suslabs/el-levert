@@ -365,6 +365,16 @@ describe("Util", () => {
         expect(Util.getErrorMessage(null, "custom fallback")).toBe("custom fallback");
     });
 
+    test("takeArgument consumes supplied values and names a missing argument", () => {
+        const args = [undefined, null, "last"];
+
+        expect(Util.takeArgument(args, "first")).toBeUndefined();
+        expect(Util.takeArgument(args, "second")).toBeNull();
+        expect(args).toEqual(["last"]);
+        expect(Util.takeArgument(args, "third")).toBe("last");
+        expect(() => Util.takeArgument(args, "value")).toThrow("Missing required argument: value");
+    });
+
     test("compares primitives, buffers, and objects with sameValue", () => {
         expect(Util.sameValue(1, 1)).toBe(true);
         expect(Util.sameValue("str", "str")).toBe(true);

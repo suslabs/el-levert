@@ -61,6 +61,32 @@ describe("Handler", () => {
         expect(await handler.resubmit("ok")).toBe(1);
     });
 
+    test("default resubmission waits for deletion before executing with the same message", async () => {
+        const calls = [];
+        class EditHandler extends ExampleHandler {
+            async delete(msg) {
+                await Promise.resolve();
+                calls.push(["delete", this, msg]);
+                return false;
+            }
+
+            execute(msg) {
+                calls.push(["execute", this, msg]);
+                return true;
+            }
+        }
+
+        const handler = new EditHandler();
+        const { resubmit } = handler;
+        const message = { id: "edited" };
+
+        expect(await resubmit(message)).toBe(1);
+        expect(calls).toEqual([
+            ["delete", handler, message],
+            ["execute", handler, message]
+        ]);
+    });
+
     test("short-circuits disabled handlers and applies response delays", async () => {
         vi.useFakeTimers();
 

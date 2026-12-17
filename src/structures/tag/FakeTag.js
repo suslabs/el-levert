@@ -1,6 +1,7 @@
 import Tag from "./Tag.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import TagError from "../../errors/TagError.js";
 
@@ -15,9 +16,7 @@ class FakeTag extends Tag {
     }
 
     async run(args, values, options) {
-        if (typeof this.execute !== "function") {
-            throw new TagError("Cannot execute tag", this.name);
-        }
+        FunctionUtil.requireFunction(this.execute, TagError, "Cannot execute tag", this.name);
 
         return await this.execute(this, args, values, options);
     }

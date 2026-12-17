@@ -2,6 +2,7 @@ import BaseStructure from "../../BaseStructure.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 class BaseCommandContext extends BaseStructure {
     static defaultValues = {
@@ -61,7 +62,7 @@ class BaseCommandContext extends BaseStructure {
     }
 
     setDisableTimeoutHook(hook = null) {
-        this._disableTimeoutHook = typeof hook === "function" ? hook : null;
+        this._disableTimeoutHook = FunctionUtil.guaranteeFunction(hook, null);
         return this;
     }
 
@@ -90,11 +91,7 @@ class BaseCommandContext extends BaseStructure {
         context.timeoutDisabled = overrides.timeoutDisabled ?? this.timeoutDisabled;
         context._disableTimeoutHook = this._disableTimeoutHook;
 
-        if (typeof this._childClone === "function") {
-            return this._childClone.call(this, context, overrides) ?? context;
-        }
-
-        return context;
+        return FunctionUtil.apply(this._childClone, this, [context, overrides]) ?? context;
     }
 }
 

@@ -3,6 +3,7 @@ import FakeTags from "./FakeTags.js";
 import FakeTag from "../../structures/tag/FakeTag.js";
 
 import Util from "../../util/Util.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import TagError from "../../errors/TagError.js";
 
@@ -16,9 +17,7 @@ class FakeTagRegistry {
             throw new TagError("Invalid fake tag name", fakeTag.name);
         }
 
-        if (typeof fakeTag.execute !== "function") {
-            throw new TagError("Fake tag must have an execute function", fakeTag.name);
-        }
+        FunctionUtil.requireFunction(fakeTag.execute, TagError, "Fake tag must have an execute function", fakeTag.name);
 
         this._fakeTags.set(fakeTag.name.toLowerCase(), fakeTag);
     }

@@ -14,6 +14,7 @@ import ObjectUtil from "../util/ObjectUtil.js";
 import DiscordUtil from "../util/DiscordUtil.js";
 import { isErrorCode } from "../util/discord/ErrorCodes.js";
 import StreamUtil from "../util/misc/StreamUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 import createuFuzzySearch from "../util/search/uFuzzySearch.js";
 
 import ClientError from "../errors/ClientError.js";
@@ -262,7 +263,7 @@ class DiscordClient {
                 continue;
             }
 
-            const option = typeof options[key] === "function" ? options[key].bind(this) : options[key];
+            const option = FunctionUtil.bindIfFunction(options[key], this);
 
             this.options[key] = option;
             this[key] = option;
@@ -1148,9 +1149,7 @@ class DiscordClient {
     }
 
     killProcess() {
-        if (typeof this.onKill === "function") {
-            this.onKill();
-        }
+        FunctionUtil.apply(this.onKill, this);
 
         process.exit(0);
     }
