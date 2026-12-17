@@ -11,10 +11,11 @@ import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getConfig } from "../../LevertClient.js";
 
-import { fmt, configEmoji, italic, userMention } from "../text/format.js";
+import { fmt, TextFormats, configEmoji, italic, userMention } from "../text/format.js";
 import FormattedText from "../text/FormattedText.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
@@ -30,6 +31,7 @@ class LiveView extends InteractiveView {
     static defaultEmoji = "⏳";
     static defaultPhase = "Running";
     static defaultCancelMessage = "Cancelled.";
+    static defaultErrorMessage = "An error occurred";
     static errorColor = 0xed4245;
 
     static getDescriptionLimit(embed) {
@@ -42,10 +44,15 @@ class LiveView extends InteractiveView {
     }
 
     static joinSections(...sections) {
-        return sections.filter(Util.nonemptyString).join("\n\n");
+        return sections
+            .map(section => FormattedText.materialize(section, TextFormats.discord))
+            .filter(Util.nonemptyString)
+            .join("\n\n");
     }
 
     static fitText(text, limit, tail = "") {
+        text = FormattedText.materialize(text ?? "", TextFormats.discord);
+
         let fitted = text;
 
         for (;;) {
@@ -74,6 +81,9 @@ class LiveView extends InteractiveView {
     }
 
     static formatPreview(text, finishing = "", maxLength = LiveView.maxPreviewLength) {
+        text = FormattedText.materialize(text ?? "", TextFormats.discord);
+        finishing = FormattedText.materialize(finishing ?? "", TextFormats.plain);
+
         const lines = [];
 
         if (!Util.empty(text)) {
@@ -87,11 +97,25 @@ class LiveView extends InteractiveView {
         return lines.join("\n");
     }
 
+    static formatErrorText(err, fallback = LiveView.defaultErrorMessage) {
+        const raw = typeof err === "string" ? err : err?.message,
+            msg = Util.nonemptyString(raw) ? raw.trim() : fallback;
+
+        const text = Util.capitalize(msg);
+        return text.endsWith(".") ? text : `${text}.`;
+    }
+
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const interactionMode = options.interactionMode ?? InteractionModes.authorOnly;
         super({ ...options, interactionMode });
+
+        const renderResult = typeof options.renderResult === "function" ? options.renderResult : this.renderResult;
+
+        if (typeof renderResult !== "function") {
+            throw new HandlerError("A live view must render its result");
+        }
 
         const title = options.title ?? getConfig().botName,
             icon = options.icon ?? null,
@@ -102,10 +126,6 @@ class LiveView extends InteractiveView {
             cancelMessage = options.cancelMessage ?? LiveView.defaultCancelMessage,
             errorColor = options.errorColor ?? LiveView.errorColor;
 
-        const onCancel = options.onCancel ?? null,
-            renderResult = options.renderResult ?? null,
-            formatError = options.formatError ?? null;
-
         this.title = title;
         this.icon = icon;
         this.pingUser = pingUser;
@@ -115,11 +135,31 @@ class LiveView extends InteractiveView {
         this.cancelMessage = cancelMessage;
         this.errorColor = errorColor;
 
-        this._onCancel = onCancel;
-        this._renderResultOption = renderResult;
-        this._formatErrorOption = formatError;
+        this._onCancel = options.onCancel ?? null;
+        this.cancelControl =
+            options.cancel === false ? null : new CancelControl(ctx => this._handleCancel(ctx), options.cancel);
 
-        this.cancelControl = new CancelControl(ctx => this._handleCancel(ctx), options.cancel);
+        this._childRenderInitial = this._resolveHook(options.renderInitial, this.renderInitial);
+        this.renderInitial = this._renderInitial.bind(this);
+
+        this._childRenderProgress = this._resolveHook(options.renderProgress, this.renderProgress);
+        this.renderProgress = this._renderProgress.bind(this);
+
+        this._childRenderResult = renderResult;
+        this.renderResult = this._renderResult.bind(this);
+
+        this._childRenderCancelled = this._resolveHook(options.renderCancelled, this.renderCancelled);
+        this.renderCancelled = this._renderCancelled.bind(this);
+
+        this._childRenderError = this._resolveHook(options.renderError, this.renderError);
+        this.renderError = this._renderError.bind(this);
+
+        this._childFormatError = this._resolveHook(options.formatError, this.formatError);
+        this.formatError = this._formatError.bind(this);
+    }
+
+    get onCancel() {
+        return this._onCancel;
     }
 
     setCancelHandler(onCancel) {
@@ -127,17 +167,21 @@ class LiveView extends InteractiveView {
     }
 
     renderInitial() {
-        return this.renderProgress({ phase: this.initialPhase, steps: [], text: "" });
+        return this.renderStatus({ phase: this.initialPhase, steps: [], text: "" });
     }
 
     renderProgress(progress) {
+        return this.renderStatus(progress);
+    }
+
+    renderStatus(progress) {
         if (typeof progress === "string" || progress instanceof FormattedText) {
             progress = { phase: progress };
         } else {
             progress = ObjectUtil.guaranteeObject(progress);
         }
 
-        const phase = progress.phase ?? this.initialPhase,
+        const phase = FormattedText.materialize(progress.phase ?? this.initialPhase, TextFormats.plain),
             steps = progress.steps ?? [];
 
         const text = progress.text ?? "",
@@ -146,21 +190,16 @@ class LiveView extends InteractiveView {
         const statusText = LiveView.formatStatuses(phase, steps, this.statusEmoji).join("\n"),
             preview = LiveView.formatPreview(text, finishing);
 
-        const embed = this.createEmbed(`${this.title} - ${phase}...`);
+        const title = FormattedText.materialize(this.title ?? "", TextFormats.plain),
+            heading = Util.empty(phase) ? title : `${title} - ${phase}...`;
+
+        const embed = this.createEmbed(heading);
 
         const limit = LiveView.getDescriptionLimit(embed);
         embed.setDescription(LiveView.fitText(LiveView.joinSections(statusText, preview), limit));
 
-        const rows = this.cancelControl.renderRows(this.session);
+        const rows = this.cancelControl?.renderRows(this.session) ?? [];
         return this.createPayload([embed], rows);
-    }
-
-    renderResult(result) {
-        if (typeof this._renderResultOption === "function") {
-            return this._renderResultOption(result);
-        }
-
-        throw new HandlerError("A live view must render its result");
     }
 
     renderCancelled() {
@@ -174,24 +213,33 @@ class LiveView extends InteractiveView {
     renderError(err) {
         const embed = this.createEmbed(this.title).setColor(this.errorColor);
 
-        const limit = LiveView.getDescriptionLimit(embed);
-        embed.setDescription(LiveView.fitText(this._formatError(err), limit));
+        const limit = LiveView.getDescriptionLimit(embed),
+            text = FormattedText.materialize(this.formatError(err) ?? "", TextFormats.discord);
 
+        embed.setDescription(LiveView.fitText(text, limit));
         return this.createPayload([embed]);
     }
 
+    formatError(err) {
+        return fmt`${configEmoji("error")} ${LiveView.formatErrorText(err)}`.render(true);
+    }
+
     async handleInteraction(ctx) {
-        return await this.cancelControl.handleInteraction(ctx);
+        return (await this.cancelControl?.handleInteraction(ctx)) ?? false;
     }
 
     createEmbed(title) {
-        const name = LiveView.fitText(title, DiscordUtil.embedLimits.author);
+        const raw = FormattedText.materialize(title ?? "", TextFormats.plain),
+            name = LiveView.fitText(raw, DiscordUtil.embedLimits.author);
 
         const author = this.icon === null ? { name } : { name, iconURL: this.icon };
         return new EmbedBuilder().setAuthor(author);
     }
 
     createPayload(embeds, parts = []) {
+        embeds = ArrayUtil.guaranteeArray(embeds).filter(Boolean);
+        parts = ArrayUtil.guaranteeArray(parts).filter(Boolean);
+
         const meta = { components: [], attachments: [] };
 
         const content = this.pingUser === null ? "" : userMention(this.pingUser);
@@ -208,12 +256,32 @@ class LiveView extends InteractiveView {
         ]);
     }
 
-    _formatError(err) {
-        if (typeof this._formatErrorOption === "function") {
-            return this._formatErrorOption(err);
-        }
+    _resolveHook(option, method) {
+        return typeof option === "function" ? option : method;
+    }
 
-        return fmt`${configEmoji("error")} ${Util.capitalize(err.message)}.`.render(true);
+    _renderInitial(...args) {
+        return ReplyView.compose(this._childRenderInitial.apply(this, args));
+    }
+
+    _renderProgress(progress, ...args) {
+        return ReplyView.clear(this._childRenderProgress.call(this, progress, ...args));
+    }
+
+    _renderResult(result, ...args) {
+        return ReplyView.clear(this._childRenderResult.call(this, result, ...args));
+    }
+
+    _renderCancelled(...args) {
+        return ReplyView.clear(this._childRenderCancelled.apply(this, args));
+    }
+
+    _renderError(err, ...args) {
+        return ReplyView.clear(this._childRenderError.call(this, err, ...args));
+    }
+
+    _formatError(err, ...args) {
+        return this._childFormatError.call(this, err, ...args);
     }
 
     async _handleCancel(ctx) {

@@ -141,4 +141,35 @@ describe("ReplyUpdater", () => {
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "in progress"]]);
         expect(click.sent).toEqual([["update", "cancelled"]]);
     });
+
+    test("skips queued stale updates once closed while an earlier edit is still running", async () => {
+        const ctx = createContext();
+
+        let releaseFirst;
+        const firstEdit = new Promise(resolve => (releaseFirst = resolve));
+
+        const editSpy = vi.spyOn(ctx, "edit").mockImplementationOnce(async data => {
+                ctx.sent.push(["edit", data]);
+                await firstEdit;
+                return "msg";
+            }),
+            updater = new ReplyUpdater(ctx, { minInterval: 100 });
+
+        await updater.start(() => ctx.reply("start"));
+
+        updater.update(() => "stale-1");
+        await vi.advanceTimersByTimeAsync(100);
+        expect(editSpy).toHaveBeenCalledOnce();
+
+        const staleSecond = vi.fn(() => "stale-2");
+        updater.update(staleSecond);
+        await vi.advanceTimersByTimeAsync(100);
+
+        const finishing = updater.finish("done");
+        releaseFirst();
+        await finishing;
+
+        expect(staleSecond).not.toHaveBeenCalled();
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "stale-1"], ["edit", "done"]]);
+    });
 });

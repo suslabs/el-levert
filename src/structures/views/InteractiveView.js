@@ -130,7 +130,7 @@ class InteractiveView extends ReplyView {
     _handleInteraction(ctx) {
         const prefix = ctx.interactionContext.componentId.prefix,
             routes = this.constructor.routePrefixes,
-            matches = routes === null ? prefix === this.prefix : routes.has(prefix);
+            matches = prefix === this.prefix || (routes !== null && routes.has(prefix));
 
         if (!matches) {
             return false;

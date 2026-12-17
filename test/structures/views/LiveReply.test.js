@@ -102,6 +102,30 @@ describe("LiveReply", () => {
         expect(view.session).toBeNull();
     });
 
+    test("supports custom domain progress shapes without overriding renderInitial", async () => {
+        const { ctx, payloads } = createContext(),
+            view = new LiveView({
+                title: "Runner",
+                renderProgress: logs => `Lines: ${logs.join(", ")}`,
+                renderResult: out => `Done: ${out}`
+            }),
+            live = new LiveReply(ctx, view, { minInterval: 0 });
+
+        await runtime.client.commandHandler.runForUser(ctx.author.id, operation =>
+            ctx.runOperation(operation, () =>
+                live.run(async runner => {
+                    runner.update(["a", "b"]);
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                    return "ok";
+                })
+            )
+        );
+
+        expect(payloads[0].embeds[0].author.name).toBe("Runner - Running...");
+        expect(payloads[1]).toMatchObject({ content: "Lines: a, b", embeds: [], components: [] });
+        expect(payloads[2]).toMatchObject({ content: "Done: ok", embeds: [], components: [] });
+    });
+
     test("keeps session alive and releases operation when onComplete returns true", async () => {
         const { ctx, sentMsg } = createContext();
         let nextRowId;
@@ -241,6 +265,86 @@ describe("LiveReply", () => {
 
         await expect(live.run(work)).resolves.toBeNull();
         expect(work).not.toHaveBeenCalled();
+        expect(live.updater.closed).toBe(true);
+        expect(view.session).toBeNull();
+    });
+
+    test("skips already-aborted runs without publishing or running work", async () => {
+        const { ctx, payloads } = createContext({ id: "msg-aborted" }),
+            work = vi.fn(),
+            view = new LiveView({ title: "Job", renderResult: () => "unused" }),
+            live = new LiveReply(ctx, view);
+
+        await runtime.client.commandHandler.runForUser(ctx.author.id, operation => {
+            operation.abort();
+            return ctx.runOperation(operation, async () => {
+                await expect(live.run(work)).resolves.toBeNull();
+            });
+        });
+
+        expect(work).not.toHaveBeenCalled();
+        expect(payloads).toEqual([]);
+    });
+
+    test("closes updater and session when initial publish rejects", async () => {
+        const { ctx } = createContext({
+                id: "msg-fail",
+                reply: vi.fn(async () => {
+                    throw new HandlerError("publish failed");
+                })
+            }),
+            view = new LiveView({ title: "Job", renderResult: () => "unused" }),
+            live = new LiveReply(ctx, view);
+
+        await expect(live.run(async () => "ok")).rejects.toThrow("publish failed");
+        expect(live.updater.closed).toBe(true);
+        expect(view.session).toBeNull();
+    });
+
+    test("preserves user onCancel hooks alongside LiveReply cancellation", async () => {
+        const userCancel = vi.fn(),
+            { ctx, payloads, sentMsg } = createContext({ id: "msg-cancel" }),
+            view = new LiveView({ title: "Job", onCancel: userCancel, renderResult: () => "unused" }),
+            live = new LiveReply(ctx, view);
+
+        let releaseWork;
+        const gate = new Promise(resolve => (releaseWork = resolve));
+        const running = runtime.client.commandHandler.runForUser(ctx.author.id, operation =>
+            ctx.runOperation(operation, () => live.run(() => gate))
+        );
+
+        await vi.waitFor(() => expect(payloads).toHaveLength(1));
+        const [btn] = payloads[0].components[0].toJSON().components,
+            click = createDiscordInteraction(btn.custom_id, { user: ctx.author, message: sentMsg });
+
+        await expect(handler.execute(click)).resolves.toBe(true);
+        releaseWork();
+        await running;
+        expect(userCancel).toHaveBeenCalledOnce();
+    });
+
+    test("does not run onComplete or keep session open if aborted while final edit is in flight", async () => {
+        let resolveEdit;
+        const { ctx, sentMsg } = createContext({ id: "msg-finish" });
+        sentMsg.edit = vi.fn(() => new Promise(resolve => (resolveEdit = resolve)));
+
+        const onComplete = vi.fn(() => true),
+            view = new LiveView({ title: "Job", renderResult: () => "done" }),
+            live = new LiveReply(ctx, view);
+
+        const running = runtime.client.commandHandler.runForUser(ctx.author.id, operation =>
+            ctx.runOperation(operation, async () => {
+                const pending = live.run(async () => "res", { onComplete });
+                await vi.waitFor(() => expect(sentMsg.edit).toHaveBeenCalledOnce());
+
+                operation.abort();
+                resolveEdit(sentMsg);
+                return await pending;
+            })
+        );
+
+        await expect(running).resolves.toBeNull();
+        expect(onComplete).not.toHaveBeenCalled();
         expect(view.session).toBeNull();
     });
 });

@@ -42,7 +42,8 @@ describe("LiveView", () => {
         const view = new LiveView({
             title: "Build Job",
             initialPhase: "Preparing",
-            statusEmoji: "🔧"
+            statusEmoji: "🔧",
+            renderResult: () => ""
         });
         const session = view.createSession(ctx, { id: "live-1", timeout: 0 }),
             operation = new CommandOperation(session.ownerId);
@@ -97,7 +98,8 @@ describe("LiveView", () => {
         const view = new LiveView({
             title: "Task",
             cancelMessage: "Task aborted.",
-            pingUser: "123456789"
+            pingUser: "123456789",
+            renderResult: () => ""
         });
 
         const cancelled = render(view.renderCancelled());
@@ -119,9 +121,117 @@ describe("LiveView", () => {
         expect(errorPayload.components).toEqual([]);
     });
 
-    test("supports renderResult option and rejects unimplemented subclasses or missing cancel handlers", async () => {
-        const bare = new LiveView({ title: "Bare" });
-        expect(() => bare.renderResult({ ok: true })).toThrow(HandlerError);
+    test("supports custom subclass renderProgress shapes without breaking renderInitial", () => {
+        class LogLiveView extends LiveView {
+            renderProgress(logs) {
+                const embed = this.createEmbed(`${this.title} - Output`);
+                embed.setDescription(logs.join("\n"));
+
+                return this.createPayload([embed], this.cancelControl.renderRows(this.session));
+            }
+
+            renderResult(out) {
+                return `Final: ${out}`;
+            }
+        }
+
+        const custom = new LogLiveView({ title: "Script" });
+        custom.createSession(ctx, { id: "log-1", timeout: 0 });
+
+        expect(embedOf(render(custom.renderInitial()))).toMatchObject({
+            author: { name: "Script - Running..." },
+            description: "⏳ *Running...*"
+        });
+        expect(embedOf(render(custom.renderProgress(["line 1", "line 2"])))).toMatchObject({
+            author: { name: "Script - Output" },
+            description: "line 1\nline 2"
+        });
+        expect(render(custom.renderResult("ok")).content).toBe("Final: ok");
+    });
+
+    test("preserves subclass prefix routing alongside cancel controls and supports disabling cancel buttons", async () => {
+        class ActionLiveView extends LiveView {
+            static customIdPrefix = "job";
+
+            constructor(options) {
+                super(options);
+                this.retried = false;
+            }
+
+            async handleInteraction(ctx) {
+                if (await super.handleInteraction(ctx)) {
+                    return true;
+                }
+
+                if (ctx.interactionContext.componentId.action === "retry") {
+                    this.retried = true;
+                    return true;
+                }
+
+                return false;
+            }
+
+            renderResult(out) {
+                return `Done: ${out}`;
+            }
+        }
+
+        const actionView = new ActionLiveView({ title: "Runner", cancel: false }),
+            session = actionView.createSession(ctx, { id: "act-1", timeout: 0 }),
+            operation = new CommandOperation(session.ownerId);
+
+        session.bindOperation(operation);
+        runtime.client.interactionHandler.registerSession(session);
+
+        await operation.run(async () => {
+            expect(actionView.cancelControl).toBeNull();
+            expect(render(actionView.renderInitial()).components).toEqual([]);
+
+            const retryId = actionView.buildCustomId("retry"),
+                click = createDiscordInteraction(retryId, { user: ctx.author });
+
+            await expect(runtime.client.interactionHandler.execute(click)).resolves.toBe(true);
+            expect(actionView.retried).toBe(true);
+        });
+    });
+
+    test("handles FormattedText phases/errors, missing error messages, and option render hooks", async () => {
+        const { fmt, bold } = await import("../../../src/structures/text/format.js");
+
+        const custom = new LiveView({
+            title: fmt`${bold("Runner")}`,
+            renderInitial: () => "Starting...",
+            renderCancelled: () => "Aborted!",
+            formatError: err => fmt`${bold("Oops")}: ${err}`,
+            renderResult: value => `Done: ${value}`
+        });
+
+        expect(render(custom.renderInitial())).toMatchObject({ content: "Starting..." });
+        expect(embedOf(render(custom.renderProgress(fmt`${bold("Step")}`)))).toMatchObject({
+            author: { name: "Runner - Step..." },
+            description: "⏳ *Step...*"
+        });
+        expect(render(custom.renderCancelled())).toMatchObject({
+            content: "Aborted!",
+            embeds: [],
+            components: []
+        });
+        expect(embedOf(render(custom.renderError("boom")))).toMatchObject({
+            description: "**Oops**: boom"
+        });
+
+        const defaults = new LiveView({ title: "Task", renderResult: out => out });
+        expect(embedOf(render(defaults.renderError(new HandlerError()))).description).toBe(
+            ":no_entry_sign: An error occurred."
+        );
+        expect(embedOf(render(defaults.renderError("disk full"))).description).toBe(":no_entry_sign: Disk full.");
+    });
+
+    test("validates renderResult up front and rejects missing cancel handlers", async () => {
+        class IncompleteView extends LiveView {}
+
+        expect(() => new LiveView({ title: "Bare" })).toThrow(HandlerError);
+        expect(() => new IncompleteView({ title: "Incomplete" })).toThrow(HandlerError);
 
         const withOption = new LiveView({
             title: "Configured",
@@ -130,11 +240,11 @@ describe("LiveView", () => {
         expect(render(withOption.renderResult("yes")).content).toBe("Done: yes");
 
         const operation = new CommandOperation(ctx.author.id),
-            session = bare.createSession(ctx, { id: "live-err", operation });
+            session = withOption.createSession(ctx, { id: "live-err", operation });
         runtime.client.interactionHandler.registerSession(session);
 
         await operation.run(async () => {
-            const customId = bare.cancelControl.renderRow(session).render().components[0].toJSON()
+            const customId = withOption.cancelControl.renderRow(session).render().components[0].toJSON()
                 .components[0].custom_id;
             const click = createDiscordInteraction(customId, { user: ctx.author });
             await expect(runtime.client.interactionHandler.execute(click)).resolves.toBe(false);

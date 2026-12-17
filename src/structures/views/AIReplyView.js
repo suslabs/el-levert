@@ -20,7 +20,7 @@ const httpUrlRegex = /^https?:\/\//i;
 
 class AIReplyView extends LiveView {
     static customIdPrefix = "ai";
-    static routePrefixes = new Set([AIReplyView.customIdPrefix, ...LiveView.routePrefixes]);
+    static routePrefixes = LiveView.routePrefixes;
 
     static thinkingEmoji = "💭";
     static finishingStatus = "Finishing response";
@@ -123,6 +123,13 @@ class AIReplyView extends LiveView {
 
     renderCooldown(waitTime) {
         return fmt`${configEmoji("clock")} You are asking too fast. Please slow down! (${bold(shortDuration(waitTime))})`;
+    }
+
+    formatError(err) {
+        const hint = AIReplyView._getErrorHint(err?.ref ?? {}),
+            header = fmt`${configEmoji("error")} ${LiveView.formatErrorText(err)}`;
+
+        return join(hint ? [header, hint] : [header], "\n").render(true);
     }
 
     static _addImages(embed, images) {
@@ -265,13 +272,6 @@ class AIReplyView extends LiveView {
         }
 
         return parts.join(" | ");
-    }
-
-    _formatError(err) {
-        const hint = AIReplyView._getErrorHint(err.ref ?? {}),
-            header = fmt`${configEmoji("error")} ${Util.capitalize(err.message)}.`;
-
-        return join(hint ? [header, hint] : [header], "\n").render(true);
     }
 }
 

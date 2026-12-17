@@ -80,6 +80,10 @@ class ReplyUpdater {
         this.lastUpdate = Date.now();
         this.queue = this.queue
             .then(() => {
+                if (this.closed) {
+                    return;
+                }
+
                 const payload = typeof source === "function" ? source() : source;
                 return this._edit(payload, this.ctx);
             })

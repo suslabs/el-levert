@@ -23,6 +23,8 @@ class LiveReply {
         });
 
         this._finalReply = null;
+        this._viewCancel = view.onCancel;
+        this._onCancel = null;
 
         this.view.setCancelHandler(clickCtx => this._cancel(clickCtx));
     }
@@ -40,21 +42,17 @@ class LiveReply {
 
         const ownerId = options.ownerId ?? this.ctx.author.id;
 
-        const { onPublish, onError, onComplete } = options;
+        const { onPublish, onError, onComplete, onCancel } = options;
 
         const operation = this.ctx.operation,
             signal = operation?.signal ?? null;
 
-        const msgStart = await this.updater.start(() =>
-            this.view.publish(this.ctx, () => this.view.renderInitial(), { sessionOptions: { ownerId, operation } })
-        );
-
-        if (msgStart == null) {
-            this.updater.close();
-            this.view.closeSession();
-
+        if (signal?.aborted) {
             return null;
         }
+
+        this._finalReply = null;
+        this._onCancel = onCancel ?? this._viewCancel;
 
         const onAbort = () => {
             queueMicrotask(() => {
@@ -70,6 +68,21 @@ class LiveReply {
         let keepSession = false;
 
         try {
+            const buildInitial = () => {
+                const initial = this.view.renderInitial();
+                return this.updater.replace ? ReplyView.clear(initial) : initial;
+            };
+
+            const msgStart = await this.updater.start(() =>
+                this.view.publish(this.ctx, buildInitial, {
+                    sessionOptions: { ownerId, operation }
+                })
+            );
+
+            if (msgStart == null || signal?.aborted) {
+                return null;
+            }
+
             let result;
 
             try {
@@ -93,6 +106,10 @@ class LiveReply {
 
             const msg = await this.finish(this.view.renderResult(result));
 
+            if (signal?.aborted) {
+                return null;
+            }
+
             if (msg !== null && typeof onComplete === "function") {
                 keepSession = (await onComplete(result, msg, this.view.session)) === true;
 
@@ -105,6 +122,7 @@ class LiveReply {
             return msg;
         } finally {
             signal?.removeEventListener("abort", onAbort);
+            this._onCancel = null;
 
             if (!keepSession) {
                 if (signal?.aborted && this._finalReply !== null) {
@@ -119,11 +137,17 @@ class LiveReply {
     }
 
     update(source) {
-        if (typeof source === "function" || source instanceof ReplyView) {
-            this.updater.update(source);
+        let render;
+
+        if (typeof source === "function") {
+            render = source;
+        } else if (source instanceof ReplyView) {
+            render = () => source;
         } else {
-            this.updater.update(() => this.view.renderProgress(source));
+            render = () => this.view.renderProgress(source);
         }
+
+        this.updater.update(() => ReplyView.clear(render()));
     }
 
     finish(data, ctx = this.ctx) {
@@ -136,7 +160,12 @@ class LiveReply {
     }
 
     async _cancel(clickCtx) {
-        await this.finish(this.view.renderCancelled(), clickCtx);
+        await this.finish(this.view.renderCancelled(clickCtx), clickCtx);
+
+        if (typeof this._onCancel === "function") {
+            await this._onCancel(clickCtx);
+        }
+
         return true;
     }
 }

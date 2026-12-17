@@ -254,4 +254,12 @@ describe("AIReplyView", () => {
         expect(AIReplyView.isExpertAnswer({ embeds: [{ description: "No footer." }] })).toBe(false);
         expect(AIReplyView.isExpertAnswer({ embeds: [] })).toBe(false);
     });
+
+    test("supports overriding error formatting cleanly via formatError option or subclass hook", () => {
+        const custom = new AIReplyView(runtime.client.replyDelivery.renderer, {
+            formatError: err => `Custom: ${err.message}`
+        });
+
+        expect(embedOf(custom.renderError(new AIError("quota exhausted"))).description).toBe("Custom: quota exhausted");
+    });
 });
