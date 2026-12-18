@@ -1,14 +1,20 @@
 ---
 name: clean-code
-description: Apply this repository's engineering standards when planning, implementing, refactoring, or reviewing code.
-activation: always_on
-version: 1.1.0
+description: Use for planning, coding, debugging, refactoring and reviewing this repository, including resuming an existing task or preparing a commit.
 ---
 
 # Clean Code
 
-1. Read `AGENTS.md`, `.agents/rules`, the lint configuration, and the current plan and migration context. On resume, reconcile those documents with the worktree, index, local commits, and known test results. Keep the user's sequencing and approval boundaries in the working plan. Enforce the primary architectural ban: **never collapse sound modular architecture into spaghetti god classes or reduce existing classes/subclasses to no-ops on top of a new monolith — always write clean, maintainable code following consecrated OOP patterns.**
-2. Walk the tree from real entry points through constructors, base classes, subclasses, composed dependencies, generated operations, and consumers. Identify the failing path and its owner before designing, and identify which clean boundaries and patterns must be preserved. Reproduce the fault or cite the exact call path. Check a representative working case before changing an established capability.
-3. Read the relevant previous revision and comparable files. Follow consecrated design patterns and the repository's style, including single-responsibility classes, separation of passive state from behavioral logic, semantic comma groups, blank lines (including before `continue;`/`break;` after block statements), inline `Util.s(...)` for standard pluralization (`const s` out-of-line only for custom options or marker endings), standalone `String(x ?? "")` vs splitting multi-step chains, anti-nesting rules for ternaries and `??`/template expressions, symmetrical `if / else` vs guard early `return`, and options normalized at entry. Plan one implementation at the right modular owner with explicit caller migration. Keep real extension hooks, strategies, and distinct state intact. Step back immediately if the change starts needing a god class, hollowing existing layers into pass-through delegates, or adding another wrapper, fallback, or caller-specific branch; if a broken draft already did so, revert to the clean modular baseline rather than patching on top of the monolith.
-4. Complete the authorized change as a cohesive set. Review each changed file and affected earlier commit specifically for god-class consolidation, layer skewering, or hollowed no-op wrappers. Check both dependencies and consumers, data and transport contracts, error paths, and style. Remove unnecessary edits and fix anything uncovered in the review. Run localized checks after the cohesive change and report the cases they actually verify.
-5. Before handing off or continuing in another context, update the local plan with implemented decisions, verified checkpoints, remaining work, and the next concrete step. Keep proposed work separate until the user approves it.
+Follow the workflow in `.agents/rules/workflow.md`. The root `AGENTS.md` is the generated copy of all rule bodies. Always read the current source rules and lint configuration before editing, including after compaction.
+
+## Apply the rules to the actual task
+
+- Start from the user's words and the accepted plan. For each requested outcome, track the owner and consumers, a working case to preserve, a failure or change case to verify, and the evidence still needed. Use the existing plan or progress file for long tasks. Keep unrelated user changes separate.
+- Compare the current implementation with the prior revision. Name the entry point, decision and observable result. Inspect the nearest comparable implementation and existing utilities before proposing a new abstraction. Explain one concrete finding in the progress update.
+- When the user challenges a choice, check it against that evidence. Answer the question directly. A challenge alone grants no permission to change the contract or reduce scope.
+- For a migration, inspect each candidate individually and follow consumers in both directions. Keep a reason for each distinct behavior retained. Reject mechanical changes, god classes, hollowed layers and ad hoc patches.
+- If a requested outcome would change, keep it pending and get explicit agreement before changing scope. A smaller test sample, an easier subsystem or a successful happy path cannot replace a requested deliverable.
+
+## Finish against the request
+
+Compare each outcome with the final diff and actual verification. Include relevant untracked files, staged changes and commits. Record commands, results, open items and the exact next step. Respect the user's check and commit timing. Include the local commit for an implementation goal unless deferred or excluded. Verify its contents before reporting completion.

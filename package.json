@@ -13,6 +13,7 @@
         "postinstall": "node ./scripts/setup/install-sqlite.cjs",
         "generate-http-keys": "node --no-warnings=ExperimentalWarning ./scripts/setup/generate-http-keys.js",
         "format": "prettier --config .prettierrc --ignore-path .prettierignore --write **/*.{js,cjs,json}",
+        "prelint": "node scripts/generate-agents.js --check",
         "lint": "eslint . --config .eslintrc.cjs --ignore-path .gitignore --ext .js,.cjs",
         "importer": "cross-env MOCK_MAP_PATH=\"./scripts/importer/mock/mock-map.json\" node --no-warnings=ExperimentalWarning --loader \"./scripts/mock/mock-loader.js\" ./scripts/importer/importer.js",
         "archive": "node ./scripts/archive.cjs",
