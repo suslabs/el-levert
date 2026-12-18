@@ -30,6 +30,69 @@ afterEach(async () => {
 });
 
 describe("CommandObjectLoader branches", () => {
+    test.each([
+        ["return false;", LoadStatus.ignore],
+        ["throw new TypeError('load failure');", LoadStatus.failed]
+    ])("releases partial acquisitions once on %s and preserves the original result", async (action, status) => {
+        const file = path.join(tempDir, "partial.js"),
+            logger = createLogger();
+
+        await fs.writeFile(
+            file,
+            `export default class Partial {
+            static info = { name: "partial" };
+            handler() {}
+            load() { this.calls = 0; ${action} }
+            unload() { this.calls++; throw new TypeError("cleanup failure"); }
+        }`
+        );
+
+        const loader = new CommandObjectLoader(file, logger, { parent: { commandClass: TestCommand } });
+        const [result, actual] = await loader.load();
+
+        expect(actual).toBe(status);
+        loader.dispose();
+        expect(loader.data.calls).toBe(1);
+        expect(logger.log).toHaveBeenCalledWith(
+            "error",
+            expect.stringContaining("partial"),
+            expect.objectContaining({ message: "cleanup failure" })
+        );
+
+        if (status === LoadStatus.ignore) {
+            expect(result).toBe(loader.data);
+            expect(logger.log).toHaveBeenCalledWith("debug", loader.getIgnoredMessage());
+        } else {
+            expect(result).toBeNull();
+            expect(logger.log).toHaveBeenCalledWith(
+                "error",
+                expect.any(String),
+                expect.objectContaining({ message: "load failure" })
+            );
+        }
+    });
+
+    test("reuses the file loader without retaining or releasing an instance twice", async () => {
+        const file = path.join(tempDir, "command.js");
+        await fs.writeFile(
+            file,
+            `export default class Example {
+            static info = { name: "example" };
+            handler() {}
+            calls = 0;
+            unload() { this.calls++; }
+        }`
+        );
+        const loader = new CommandObjectLoader(file, createLogger(), { parent: { commandClass: TestCommand } });
+        const [first] = await loader.load();
+        const [second] = await loader.load();
+        expect(first.calls).toBe(1);
+        expect(second.calls).toBe(0);
+        loader.dispose();
+        loader.dispose();
+        expect(second.calls).toBe(1);
+    });
+
     test("ignores commands that opt out during load and reports load failures", async () => {
         const ignorePath = path.join(tempDir, "ignore.js");
         await fs.writeFile(

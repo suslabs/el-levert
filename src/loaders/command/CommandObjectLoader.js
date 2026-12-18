@@ -2,6 +2,7 @@ import ObjectLoader from "../ObjectLoader.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
 import deriveCommandClass from "../../util/commands/deriveCommandClass.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 
 import { LoadStatus } from "../LoadStatus.js";
 
@@ -14,9 +15,13 @@ class CommandObjectLoader extends ObjectLoader {
             ...options,
             type: null
         });
+
+        this._ownsCommand = false;
     }
 
     async load() {
+        this.dispose();
+
         const status = await super.load();
 
         if (status === LoadStatus.failed) {
@@ -38,18 +43,40 @@ class CommandObjectLoader extends ObjectLoader {
         Object.assign(command, new plainClass());
 
         this.data = command;
+        this._ownsCommand = true;
 
-        let shouldLoad = true;
-
-        if (typeof command.load === "function") {
-            try {
-                shouldLoad = (await command.load()) ?? shouldLoad;
-            } catch (err) {
-                return this.failure(err, "Error occured while loading command:");
-            }
+        if (typeof command.load !== "function") {
+            return LoadStatus.successful;
         }
 
-        return shouldLoad ? LoadStatus.successful : LoadStatus.ignore;
+        try {
+            const shouldLoad = (await command.load()) ?? true;
+
+            if (shouldLoad) {
+                return LoadStatus.successful;
+            }
+        } catch (err) {
+            this.dispose();
+            return this.failure(err, "Error occurred while loading command:");
+        }
+
+        this.dispose();
+        return LoadStatus.ignore;
+    }
+
+    dispose() {
+        if (!this._ownsCommand) {
+            return;
+        }
+
+        this._ownsCommand = false;
+        const command = this.data;
+
+        try {
+            FunctionUtil.apply(command.unload, command);
+        } catch (err) {
+            this.logger?.log("error", `Error unloading command "${command.name}":`, err);
+        }
     }
 
     getLoadedMessage() {

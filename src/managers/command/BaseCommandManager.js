@@ -53,15 +53,16 @@ class BaseCommandManager extends Manager {
     }
 
     deleteCommands() {
+        const loader = this._commandLoader;
         let n = 0;
 
-        if (this._commandLoader?.loaded) {
-            n = this._commandLoader.deleteCommands();
+        if (typeof loader !== "undefined") {
+            delete this._commandLoader;
+            n = loader.deleteCommands();
         } else {
             getLogger().debug("No commands to delete.");
         }
 
-        delete this._commandLoader;
         return n;
     }
 
@@ -70,20 +71,11 @@ class BaseCommandManager extends Manager {
             throw new CommandError("Can only delete parent commands");
         }
 
-        let [deleted] = ArrayUtil.removeItem(this.commands, command);
-
-        if (errorIfNotFound && !deleted) {
-            throw new CommandError(`Couldn't delete ${command.getName(true)}`, command.getName());
+        if (removeSubcommands && this.commands.includes(command) && !Util.empty(command.subcmds)) {
+            this.deleteSubcommands(command, errorIfNotFound);
         }
 
-        this._commandLoader?.deleteData(command, errorIfNotFound);
-
-        if (!removeSubcommands || Util.empty(command.subcmds)) {
-            return deleted;
-        }
-
-        this.deleteSubcommands(command, errorIfNotFound);
-        return deleted;
+        return this._removeCommand(command, errorIfNotFound);
     }
 
     deleteSubcommands(command, errorIfNotFound = false) {
@@ -98,13 +90,9 @@ class BaseCommandManager extends Manager {
         let deleted = true;
 
         for (const subcmd of command.getSubcmds()) {
-            deleted &= Util.first(ArrayUtil.removeItem(this.commands, subcmd));
-
-            if (errorIfNotFound && !deleted) {
-                throw new CommandError(`Couldn't delete ${subcmd.getName(true)}`, subcmd.getName());
+            if (!this._removeCommand(subcmd, errorIfNotFound)) {
+                deleted = false;
             }
-
-            this._commandLoader?.deleteData(subcmd, errorIfNotFound);
         }
 
         command.removeSubcommands();
@@ -117,13 +105,11 @@ class BaseCommandManager extends Manager {
         }
 
         parent ??= subcmd.parentCmd;
-        const [deleted] = ArrayUtil.removeItem(this.commands, subcmd);
+        const deleted = this._removeCommand(subcmd, errorIfNotFound);
 
-        if (errorIfNotFound && !deleted) {
-            throw new CommandError(`Couldn't delete ${subcmd.getName(true)}`, subcmd.getName());
+        if (deleted) {
+            parent?.removeSubcommand(subcmd);
         }
-
-        parent?.removeSubcommand(subcmd);
 
         return deleted;
     }
@@ -131,7 +117,6 @@ class BaseCommandManager extends Manager {
     async reloadCommands() {
         getLogger().info("Reloading commands...");
 
-        this.deleteCommands();
         return await this._loadCommands();
     }
 
@@ -145,6 +130,19 @@ class BaseCommandManager extends Manager {
 
     get _commandInvalidValues() {
         return this.constructor.commandClass.invalidValues;
+    }
+
+    _removeCommand(command, errorIfNotFound) {
+        if (errorIfNotFound && !this.commands.includes(command)) {
+            throw new CommandError(`Couldn't delete ${command.getName(true)}`, command.getName());
+        }
+
+        if (typeof this._commandLoader === "undefined") {
+            return Util.first(ArrayUtil.removeItem(this.commands, command));
+        }
+
+        const result = this._commandLoader.deleteData(command, errorIfNotFound);
+        return result === true || result === LoadStatus.successful;
     }
 
     _bindSubcommands() {
@@ -224,6 +222,8 @@ class BaseCommandManager extends Manager {
     }
 
     async _loadCommands() {
+        this.deleteCommands();
+
         const commandLoader = new CommandLoader(this.commandsDir, getLogger(), {
             excludeDirs: this.excludeDirs,
             fileExtension: this.cmdFileExtension,
@@ -235,18 +235,30 @@ class BaseCommandManager extends Manager {
         });
 
         this._commandLoader = commandLoader;
-        const [commands, status] = await commandLoader.load();
+        let published = false;
 
-        if (status === LoadStatus.failed) {
-            return null;
+        try {
+            const [commands, status] = await commandLoader.load();
+
+            if (this._commandLoader !== commandLoader || status === LoadStatus.failed) {
+                return null;
+            }
+
+            this.commands = commands;
+            this._deleteDuplicateCommands();
+            this._bindSubcommands();
+
+            published = true;
+            return commandLoader.result;
+        } finally {
+            if (!published) {
+                if (this._commandLoader === commandLoader) {
+                    delete this._commandLoader;
+                }
+
+                commandLoader.dispose();
+            }
         }
-
-        this.commands = commands;
-
-        this._deleteDuplicateCommands();
-        this._bindSubcommands();
-
-        return commandLoader.result;
     }
 }
 

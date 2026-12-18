@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import "../../../setupGlobals.js";
 
@@ -21,6 +21,99 @@ afterEach(async () => {
 });
 
 describe("CommandLoader", () => {
+    test("keeps loader identities, paths and shared arrays consistent across individual removal and reuse", async () => {
+        const logger = { debug: vi.fn(), log: vi.fn(), info: vi.fn() },
+            loader = new CommandLoader(tempDir, logger, { commandClass: TextCommand });
+
+        for (const name of ["first", "second", "third"]) {
+            await fs.writeFile(
+                path.join(tempDir, name + ".js"),
+                `export default class Example {
+                static info = { name: "${name}" };
+                handler() {}
+                calls = 0;
+                unload() {
+                    this.calls++;
+                    if (this.name === "second") { throw new TypeError("failed unload"); }
+                }
+            }`
+            );
+        }
+
+        expect(loader.deleteData({})).toBe(false);
+        const [commands] = await loader.load();
+        const first = commands.find(command => command.name === "first");
+        expect(loader.getLoader(first).data).toBe(first);
+        expect(loader.deleteData(first, true)).toBe(LoadStatus.successful);
+        expect(loader.deleteData(first, true)).toBe(LoadStatus.failed);
+        expect(loader.deleteData(first)).toBe(false);
+        expect(loader.getLoader(first)).toBeNull();
+        expect(loader.getPath(first)).toBeNull();
+        expect(first.calls).toBe(1);
+        expect(commands).toHaveLength(2);
+        const previous = commands.slice();
+
+        const [current] = await loader.load();
+        expect(commands).toEqual([]);
+        expect(previous.map(command => command.calls)).toEqual([1, 1]);
+        expect(logger.log).toHaveBeenCalledWith(
+            "error",
+            expect.stringContaining("second"),
+            expect.objectContaining({ message: "failed unload" })
+        );
+        expect(current).toHaveLength(3);
+        expect(loader.deleteCommands()).toBe(3);
+        expect(current).toEqual([]);
+        expect(loader.deleteCommands()).toBe(0);
+    });
+
+    test("releases already loaded siblings if strict loading aborts", async () => {
+        const released = vi.fn();
+        class Fixture extends TextCommand {
+            unload() {
+                released(this.name);
+            }
+        }
+
+        await fs.writeFile(
+            path.join(tempDir, "first.js"),
+            'export default class First { static info = { name: "first" }; handler() {} }'
+        );
+        await fs.mkdir(path.join(tempDir, "nested"));
+        await fs.writeFile(
+            path.join(tempDir, "nested", "bad.js"),
+            'export default class Bad { static info = { name: "bad" }; handler() {} load() { throw new TypeError("failed"); } }'
+        );
+        const loader = new CommandLoader(tempDir, null, { commandClass: Fixture, throwOnFailure: true });
+
+        await expect(loader.load()).rejects.toThrow("failed");
+        loader.dispose();
+        expect(released.mock.calls).toEqual([["bad"], ["first"]]);
+        expect(loader.loaders.size).toBe(0);
+    });
+
+    test("counts only the remaining entries when a child unload removes its parent", async () => {
+        await fs.writeFile(
+            path.join(tempDir, "parent.js"),
+            'export default class Parent { static info = { name: "parent" }; handler() {} }'
+        );
+        await fs.writeFile(
+            path.join(tempDir, "child.js"),
+            'export default class Child { static info = { name: "child", parent: "parent", subcommand: true }; handler() {} }'
+        );
+
+        const loader = new CommandLoader(tempDir, null, { commandClass: TextCommand });
+        const [commands] = await loader.load();
+        const parent = commands.find(command => command.name === "parent"),
+            child = commands.find(command => command.name === "child");
+
+        parent.unload = vi.fn();
+        child.unload = () => loader.deleteData(parent);
+        expect(loader.deleteCommands()).toBe(1);
+        expect(parent.unload).toHaveBeenCalledOnce();
+        expect(commands).toEqual([]);
+    });
+
     test("loads command modules from disk and ignores commands that opt out during load", async () => {
         const nestedDir = path.join(tempDir, "nested");
         const logger = {

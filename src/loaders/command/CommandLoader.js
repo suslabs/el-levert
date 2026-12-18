@@ -22,24 +22,78 @@ class CommandLoader extends DirectoryLoader {
     }
 
     async load() {
-        const status = await super.load();
+        try {
+            const status = await super.load();
 
-        if (status === LoadStatus.failed) {
-            return status;
+            if (status === LoadStatus.failed) {
+                this.deleteAllData();
+                return status;
+            }
+
+            this.commands = Array.from(this.data.values());
+            return LoadStatus.successful;
+        } catch (err) {
+            this.deleteAllData();
+            throw err;
+        }
+    }
+
+    dispose() {
+        return this.deleteAllData();
+    }
+
+    deleteData(command, errorIfNotFound = false) {
+        const loader = this.loaded ? this.getLoader(command) : null;
+
+        if (loader === null) {
+            return errorIfNotFound ? this.failure("Command loader not found") : false;
         }
 
-        this._getCommands();
+        const result = super.deleteData(command, errorIfNotFound);
 
-        return LoadStatus.successful;
+        if (result === false || result === LoadStatus.failed) {
+            return result;
+        }
+
+        ArrayUtil.removeItem(this.commands, command);
+        loader.dispose();
+        return result;
+    }
+
+    deleteAllData() {
+        if (this.loaders instanceof Map) {
+            const parents = [];
+
+            for (const loader of this.loaders.values()) {
+                if (loader.data.subcommand) {
+                    loader.dispose();
+                } else {
+                    parents.push(loader);
+                }
+            }
+
+            for (const loader of parents) {
+                loader.dispose();
+            }
+        }
+
+        super.deleteAllData();
+
+        let n = 0;
+
+        if (Array.isArray(this.commands)) {
+            n = ArrayUtil.wipeArray(this.commands);
+            delete this.commands;
+        }
+
+        this.loaded = false;
+        return n;
     }
 
     deleteCommands() {
         this.logger?.debug("Deleting commands...");
 
-        this.deleteAllData();
-
-        const n = Array.isArray(this.commands) ? ArrayUtil.wipeArray(this.commands) : 0;
-        delete this.commands;
+        const n = this.dispose();
 
         this.logger?.debug(`Deleted ${n} commands.`);
         return n;
@@ -51,21 +105,6 @@ class CommandLoader extends DirectoryLoader {
 
     getLoadedMessage() {
         return `Loaded ${this.name}s successfully.`;
-    }
-
-    _getCommands() {
-        if (Array.isArray(this.commands)) {
-            return this.commands;
-        }
-
-        if (!(this.data instanceof Map)) {
-            this.commands = [];
-            return this.commands;
-        }
-
-        const commands = Array.from(this.data.values());
-        this.commands = commands;
-        return this.commands;
     }
 }
 
