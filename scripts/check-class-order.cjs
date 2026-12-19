@@ -102,6 +102,23 @@ class ClassOrderChecker {
         return issues.map(iss => `${relFile} -> ${className}: ${iss}`);
     }
 
+    static checkSource(code, file) {
+        const ast = parser.parse(code, {
+            sourceType: "unambiguous",
+            plugins: ["importAssertions", "classProperties", "classPrivateProperties", "classPrivateMethods"]
+        });
+
+        const issues = [];
+
+        traverse(ast, {
+            Class: classPath => {
+                issues.push(...this.checkClass(classPath, file));
+            }
+        });
+
+        return issues;
+    }
+
     static run() {
         const files = DIRS.flatMap(dir => this.getFiles(dir));
 
@@ -110,38 +127,17 @@ class ClassOrderChecker {
         for (const file of files) {
             const code = fs.readFileSync(file, "utf8");
 
-            let ast;
-
             try {
-                ast = parser.parse(code, {
-                    sourceType: "module",
-                    plugins: ["importAssertions", "classProperties", "classPrivateProperties", "classPrivateMethods"]
-                });
-            } catch {
-                try {
-                    ast = parser.parse(code, {
-                        sourceType: "script",
-                        plugins: ["classProperties", "classPrivateProperties", "classPrivateMethods"]
-                    });
-                } catch (err) {
-                    console.error(`Failed to parse ${file}: ${err.message}`);
-                    continue;
+                const issues = this.checkSource(code, file);
+                totalIssues += issues.length;
+
+                for (const issue of issues) {
+                    console.log(issue);
                 }
+            } catch (err) {
+                console.error(`Failed to check ${file}: ${err.message}`);
+                totalIssues++;
             }
-
-            traverse(ast, {
-                Class: classPath => {
-                    const issues = this.checkClass(classPath, file);
-
-                    if (issues.length > 0) {
-                        totalIssues += issues.length;
-
-                        for (const iss of issues) {
-                            console.log(iss);
-                        }
-                    }
-                }
-            });
         }
 
         console.log(`\nTotal section ordering violations found: ${totalIssues}`);
@@ -172,4 +168,8 @@ class ClassOrderChecker {
     }
 }
 
-ClassOrderChecker.run();
+if (require.main === module) {
+    ClassOrderChecker.run();
+}
+
+module.exports = ClassOrderChecker;

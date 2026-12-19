@@ -2,6 +2,10 @@
 
 # Workflow
 
+## Mandatory before planning, editing or advancing
+
+Apply every rule below to each changed flow, including tests and later corrections. Before each work package, record the actual caller, owner, comparable implementation, reusable APIs and failure case in the plan or progress file. Inspect their code. After each patch read the resulting flow and compare it with that evidence, the plan and all applicable rules. Prioritize maintainability, correctness, clear control flow and style in that order; all are required. Correct violations before proceeding. Never rely on memory, a prior checklist or lint alone.
+
 ## Keep the user's scope intact
 
 - Treat the request, accepted plan and subsequent decisions as the scope. Carry every deliverable, consumer, constraint and acceptance case through implementation, verification and handoff. Preserve earlier requirements when the user adds a correction or asks a question.
@@ -16,7 +20,7 @@
 2. For multi-step work, record each requested outcome, affected entry points and consumers, preserved behavior, and how to verify it. Use the existing plan or task list. Include review, verification and the applicable commit step. Give the user a short update naming the scope and a concrete finding from the code. A claim that you read the rules is insufficient.
 3. Trace the real path through construction, inheritance, registries, generated operations, collaborators and state or output owners. Inspect nearby implementations and existing utilities. At each boundary identify trusted inputs, external inputs, invariants, variants, failures and the next consumer. Reproduce the defect or cite its exact mechanism. Establish a working comparison case. Distinguish observed failures from design preferences.
 
-For example, a request to migrate every equivalent caller includes consumers outside the initial file list. Record which callers changed, why each retained variant differs and how both paths were verified. If an earlier checklist says complete but a caller or requested stage is missing, reopen it.
+Include callers outside the initial file list. Record changed and retained variants and verification for each. Reopen any missing caller or stage marked complete.
 
 ## Plan and checkpoint
 
