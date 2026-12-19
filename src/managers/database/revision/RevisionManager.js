@@ -84,22 +84,7 @@ class RevisionManager {
         const subject = await this.ensureSubject(before);
         await this._ensureBaseline(subject, before, options);
 
-        const oldSnapshot = this.getSnapshot(before),
-            snapshot = this.getSnapshot(after),
-            changed = this._changedFields(oldSnapshot, snapshot);
-
-        if (Util.empty(changed)) {
-            return null;
-        }
-
-        const oldKey = this.getKey(before),
-            key = this.getKey(after);
-
-        if (!Util.sameValue(oldKey, key)) {
-            await this.db.updateSubjectKey(subject, key);
-        }
-
-        return await this._addRevision(subject, RevisionOperationTypes.update, snapshot, changed, options);
+        return await this._recordUpdate(subject, before, after, options);
     }
 
     async recordDelete(data, options) {
@@ -157,7 +142,29 @@ class RevisionManager {
                 changed = Object.keys(snapshot);
 
             await this._addRevision(subject, RevisionOperationTypes.import, snapshot, changed, options);
+        } else if (options.resync != null) {
+            const before = this.restoreSnapshot(subject, latest);
+            await this._recordUpdate(subject, before, data, options.resync);
         }
+    }
+
+    async _recordUpdate(subject, before, after, options) {
+        const oldSnapshot = this.getSnapshot(before),
+            snapshot = this.getSnapshot(after),
+            changed = this._changedFields(oldSnapshot, snapshot);
+
+        if (Util.empty(changed)) {
+            return null;
+        }
+
+        const oldKey = this.getKey(before),
+            key = this.getKey(after);
+
+        if (!Util.sameValue(oldKey, key)) {
+            await this.db.updateSubjectKey(subject, key);
+        }
+
+        return await this._addRevision(subject, RevisionOperationTypes.update, snapshot, changed, options);
     }
 
     async _addRevision(subject, operation, snapshot, changed, options) {

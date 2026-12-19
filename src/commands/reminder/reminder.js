@@ -1,77 +1,193 @@
+import UserTracker from "../../handlers/discord/tracker/UserTracker.js";
+import Paginator from "../../structures/components/Paginator.js";
+
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import { fmt, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji, paragraphs } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
-import DiscordUtil from "../../util/DiscordUtil.js";
+import ReminderSchedule from "../../util/date/ReminderSchedule.js";
+
+import ReminderError from "../../errors/ReminderError.js";
+
+function listKey(user, deleted) {
+    return deleted ? `deleted:${user}` : user;
+}
 
 class ReminderCommand {
+    static listTimeout = 5 * Util.durationMillis.minute;
     static minInterval = Util.durationMillis.minute;
 
-    static sourceLabels = Object.freeze({
-        fromReply: "from replied message"
-    });
+    static everyArg = { name: "every", kind: "option", aliases: ["interval", "repeat", "recurring"], shorthand: "e" };
+    static indexArg = { name: "index", kind: "positional", type: "integer", required: true, valid: { min: 1 } };
+    static indicesArg = { name: "indices", kind: "list", type: "integer" };
 
     static info = {
         name: "reminder",
         aliases: ["r"],
         args: "<subcommand> [args]",
         description: "Manage personal reminders. Set timed notifications to be delivered to you in Discord.",
-        usage: "- <subcommand>: Reminder management operation to execute.",
-        subcommands: ["add", "edit", "list", "remove", "remove_all", "snooze"]
+        usage: "Choose a subcommand below. Use a DM to keep your list private. When auditing is enabled, administrators can see changes including deleted reminders.",
+        subcommands: ["add", "edit", "list", "remove", "remove_all", "snooze", "restore", "audit"]
     };
 
     load() {
-        return getConfig().enableReminders;
+        if (!getConfig().enableReminders) {
+            return false;
+        }
+
+        this._lastLists = new UserTracker(ReminderCommand.listTimeout);
+        return true;
+    }
+
+    unload() {
+        this._lastLists?.destroy();
+        delete this._lastLists;
     }
 
     handler(ctx) {
-        return fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
+        const help = fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`,
+            examples = [];
+
+        for (const command of this.getSubcmds(ctx.perm)) {
+            switch (command.name) {
+                case "add":
+                    examples.push(code(`${this.prefix}r add at 4pm every day "Task"`));
+
+                    break;
+                case "remove":
+                    examples.push(code(`${this.prefix}r remove 2 4`));
+
+                    break;
+                case "list":
+                    if (getClient().reminderManager.restoreLimit > 0) {
+                        examples.push(code(`${this.prefix}r list deleted`));
+                    }
+
+                    break;
+            }
+        }
+
+        return paragraphs([help, ...examples]);
     }
 
-    checkInterval(interval) {
-        if (typeof interval !== "number" || interval >= ReminderCommand.minInterval) {
-            return null;
-        }
+    beginList(user, deleted = false) {
+        const tracker = this._lastLists,
+            id = listKey(user, deleted);
 
-        const minInterval = Util.duration(ReminderCommand.minInterval, { format: true });
-        return fmt`${configEmoji("warn")} Repeat interval must be at least ${minInterval}.`;
-    }
+        tracker.removeUser(id);
 
-    resolveMessage(ctx, message) {
-        if (!Util.empty(message) || ctx.replyMsg === null) {
-            return { message, fromReply: false };
-        }
-
-        const replyContent = ctx.replyMsg.content ?? "",
-            jumpUrl =
-                ctx.replyMsg.url ??
-                DiscordUtil.getMessageUrl(ctx.replyMsg.guildId ?? "@me", ctx.replyMsg.channelId, ctx.replyMsg.id);
-
-        if (Util.empty(replyContent)) {
-            return { message: jumpUrl, fromReply: true };
-        }
-
-        const maxContentLen = getClient().reminderManager.maxMsgLength - jumpUrl.length - 1,
-            trimmed = Util.trimString(replyContent, maxContentLen, 1, { tight: true });
-
-        return {
-            message: Util.empty(trimmed) ? jumpUrl : `${trimmed} ${jumpUrl}`,
-            fromReply: true
+        return ids => {
+            if (tracker === this._lastLists) {
+                tracker.addUser({ id, ids });
+            }
         };
     }
 
-    formatReminderReply(reminder, parsed, options) {
+    getTargets(user, indices, deleted = false) {
+        const entry = this._lastLists.getUser(listKey(user, deleted));
+
+        if (deleted && entry === null) {
+            throw new ReminderError("Deleted list required");
+        }
+
+        return indices.map(number => {
+            const idx = number - 1;
+
+            if (entry === null) {
+                return { idx };
+            } else if (idx >= entry.ids.length) {
+                const msg = deleted ? "Deleted reminder unavailable" : "Reminder doesn't exist";
+                throw new ReminderError(msg, number);
+            }
+
+            return { idx, id: entry.ids[idx] };
+        });
+    }
+
+    readIndex(ctx) {
+        const { valid, value, input } = ctx.arg("index", { validate: true });
+
+        if (!valid || !/^\d+$/.test(input)) {
+            return null;
+        }
+
+        const idx = Util.first(getClient().reminderManager.checkIndex(value - 1, false));
+        return idx === null ? null : value;
+    }
+
+    readIndices(ctx) {
+        const { valid, input, value } = ctx.arg("indices", { validate: true });
+
+        if (!valid || Util.empty(value) || ArrayUtil.hasDuplicates(value)) {
+            return null;
+        }
+
+        const validIndices = value.every(
+            (number, i) =>
+                /^\d+$/.test(input[i]) && Util.first(getClient().reminderManager.checkIndex(number - 1, false)) !== null
+        );
+
+        return validIndices ? value : null;
+    }
+
+    parseSchedule(date, options) {
+        const intent = ReminderSchedule.parse(date, options);
+
+        if (intent === null) {
+            const error =
+                typeof options.every === "undefined"
+                    ? fmt`${configEmoji("warn")} Invalid date or conflicting schedule options.`
+                    : fmt`${configEmoji("warn")} Invalid recurring interval or conflicting schedule options.`;
+            return { error };
+        } else if (typeof intent.interval === "number" && intent.interval < ReminderCommand.minInterval) {
+            const min = Util.duration(ReminderCommand.minInterval, { format: true });
+            return { error: fmt`${configEmoji("warn")} Repeat interval must be at least ${min}.` };
+        }
+
+        return { intent };
+    }
+
+    formatReminderReply(reminder, at, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const fromReply = options.fromReply ?? false;
+        const source = options.fromReply ? " from replied message" : "",
+            header =
+                options.number == null
+                    ? fmt`You will be reminded${source} on`
+                    : fmt`Updated reminder ${bold(options.number)}:`;
 
-        const format = reminder.format(),
-            when = reminder.isRecurring && parsed.date <= Date.now() ? "shortly and then on" : "on",
-            suffix = fromReply ? ` ${ReminderCommand.sourceLabels.fromReply}` : "";
+        const end = reminder.hasMessage ? "" : ".";
+        return fmt`${configEmoji("info")} ${header} ${reminder.format(at)}${end}`;
+    }
 
-        return fmt`${configEmoji("info")} You will be reminded${suffix} ${when} ${format}`;
+    formatRecovery(count) {
+        const limit = getClient().reminderManager.restoreLimit;
+
+        if (limit === 0) {
+            return "Personal recovery is disabled.";
+        }
+
+        const included = Math.min(count, limit),
+            command = code(`${this.prefix}r list deleted`);
+        return fmt`${included} of ${count} fit in your last ${limit} deletion${Util.s(limit)}. Older entries may fall outside this window. Check ${command} for availability.`;
+    }
+
+    formatBatch(ctx, header, rows, indices, now) {
+        return Paginator.dumpAll(ctx, {
+            items: rows,
+            dumpHeader: header,
+            formatDump: items =>
+                paragraphs(
+                    items.map((row, i) => {
+                        const at = row.getPendingTime(now);
+                        return fmt`${bold(indices[i])}. ${row.format(at)}`;
+                    })
+                ),
+            filename: "reminders.txt"
+        });
     }
 }
 

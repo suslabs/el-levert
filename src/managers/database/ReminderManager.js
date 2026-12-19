@@ -1,22 +1,20 @@
 import DBManager from "./DBManager.js";
 import ReminderDatabase from "../../database/ReminderDatabase.js";
+import ReminderDelivery from "./reminder/ReminderDelivery.js";
+import ReminderRevisionManager from "./revision/ReminderRevisionManager.js";
 
 import Reminder from "../../structures/Reminder.js";
-import CommandContext from "../../structures/command/context/CommandContext.js";
-import SnoozePrompt from "../../structures/views/SnoozePrompt.js";
+
+import ReminderReasons from "../../structures/ReminderReasons.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
-import { fmt } from "../../structures/text/format.js";
-
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-import LoggerUtil from "../../util/LoggerUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
-import Benchmark from "../../util/misc/Benchmark.js";
-import IntervalLoop from "../../util/misc/IntervalLoop.js";
-import IntervalUtil from "../../util/date/IntervalUtil.js";
+import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 
 import ReminderError from "../../errors/ReminderError.js";
 
@@ -29,25 +27,26 @@ class ReminderManager extends DBManager {
     constructor(enabled) {
         super(enabled, "reminder", "remind_db", ReminderDatabase);
 
-        this.sendInterval = Util.normalizeLimit(getConfig().reminderSendInterval);
+        this.revisions = new ReminderRevisionManager();
         this.maxMsgLength = Math.min(getConfig().reminderMsgLimit, DiscordUtil.msgCharLimit - 500);
 
-        this._sendLoop = new IntervalLoop(
-            () => this._sendReminders(),
-            this.sendInterval,
-            err => getLogger().error("Could not send reminders:", err)
-        );
+        this.sendInterval = getConfig().reminderSendInterval;
+        this.delivery = null;
 
-        this._lastSentReminders = new Map();
-        this._lastSentOccurrences = new Map();
+        this._pending = new Map();
+        this._lastDeliveries = new Map();
     }
 
-    checkIndex(index, throwErrors = true) {
+    get restoreLimit() {
+        return this.revisions.restoreLimit;
+    }
+
+    checkIndex(idx, throwErrors = true) {
         let msg, ref;
 
-        if (!Number.isInteger(index) || index < 0) {
+        if (!Number.isSafeInteger(idx) || idx < 0 || idx >= Number.MAX_SAFE_INTEGER) {
             msg = "Invalid reminder index";
-            ref = { index };
+            ref = { index: idx };
         }
 
         const errored = typeof msg !== "undefined";
@@ -57,32 +56,32 @@ class ReminderManager extends DBManager {
                 ? (() => {
                       throw new ReminderError(msg, ref);
                   })()
-                : index;
+                : idx;
         } else {
-            return errored ? [null, msg] : [index, null];
+            return errored ? [null, msg] : [idx, null];
         }
     }
 
     checkMessage(remMsg, throwErrors = true) {
-        let msg, ref;
-
         if (remMsg == null) {
             return throwErrors ? remMsg : [remMsg, null];
         }
 
         remMsg = String(remMsg).trim();
 
+        let msg, ref;
+
         let oversized;
 
         if (Util.empty(remMsg)) {
-            msg = "Invalid reminder message";
+            msg = "Invalid reminder message.";
         } else if ((oversized = Util.overSizeLimits(remMsg, this.maxMsgLength, 1))) {
             const [chars, lines] = oversized;
 
             if (chars !== null) {
                 msg = `Reminder messages can be at most ${this.maxMsgLength} characters long.`;
                 ref = {
-                    msgLength: remMsg.length,
+                    msgLength: chars,
                     maxLength: this.maxMsgLength
                 };
             } else if (lines !== null) {
@@ -107,27 +106,16 @@ class ReminderManager extends DBManager {
         }
     }
 
-    async list(options = {}, pagination = {}) {
+    async list(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "user");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
-        const user = options.user,
-            totalCount = await this.remind_db.count(user);
-
-        if (totalCount === 0) {
-            return {
-                items: [],
-                totalCount: 0
-            };
-        }
+        const { user, now } = options,
+            reminders = (await this.remind_db.fetch(user, { now })) ?? [];
 
         const { limit, offset } = DatabaseUtil.resolvePagination(pagination, ReminderManager.defaultListLimit),
-            items = (await this.remind_db.fetch(user, { limit, offset })) ?? [];
+            items = limit < 0 ? reminders : reminders.slice(offset, offset + limit);
 
-        return {
-            items,
-            totalCount
-        };
+        return { items, totalCount: reminders.length };
     }
 
     async exists(user) {
@@ -138,70 +126,35 @@ class ReminderManager extends DBManager {
         return await this.remind_db.exists(user);
     }
 
-    async listAll() {
-        return await this.remind_db.list();
-    }
+    async add(user, intent, msg) {
+        msg = this.checkMessage(msg);
 
-    async add(user, start, msg, validate = true, interval = null, end = null) {
-        if (validate) {
-            ReminderManager._validateSchedule(start, interval, end, interval === null);
-            msg = this.checkMessage(msg);
-        }
+        const schedule = ReminderSchedule.resolve(intent),
+            reminder = new Reminder({ user, createdAt: intent.now, ...schedule, msg });
 
-        const reminder = new Reminder({
-            user,
-            start,
-            end,
-            msg,
-            interval
-        });
-        await this.remind_db.add(reminder);
+        await this.remind_db.transactionImmediate(tx => this._insert(tx, reminder, ReminderReasons.add));
 
-        const intervalStr = reminder.isRecurring ? ` every ${IntervalUtil.format(reminder.interval)}` : "";
-        getLogger().info(
-            `Added reminder for user: ${user} starting: ${start}${intervalStr} with message:${LoggerUtil.formatLog(msg)}`
-        );
-
+        getLogger().info(`Added reminder for user: ${user} starting: ${reminder.nextAt}.`);
         return reminder;
     }
 
-    async edit(user, index, start = null, interval, validate = true, end) {
-        if (validate) {
-            index = this.checkIndex(index);
-        }
+    async edit(user, target, intent) {
+        await this._flushPending(user);
 
-        const result = await this.remind_db.transactionImmediate(async tx => {
-            const current = await this._selectReminder(tx, user, index);
+        const edited = await this.remind_db.transactionImmediate(async tx => {
+            const current = await this._selectOne(tx, user, target, intent.now),
+                schedule = ReminderSchedule.resolve(intent, current);
 
-            if (current === null) {
-                throw new ReminderError("Reminder doesn't exist");
+            if (current.sameSchedule(schedule)) {
+                return current;
             }
 
-            if (interval === null && current.isRecurring && start === null) {
-                start = current.getOccurrence(current.getOccurrenceIndex(Date.now(), true));
-            }
-
-            if (typeof end === "undefined") {
-                end = interval === null ? null : current.end;
-            }
-
-            const nextStart = start ?? current.start,
-                nextInterval = typeof interval === "undefined" ? current.interval : interval;
-
-            if (validate) {
-                ReminderManager._validateSchedule(nextStart, nextInterval, end, start !== null);
-            }
-
-            const edited = current.clone({ start: nextStart, interval: nextInterval, end });
-            await tx.update(edited);
-
-            return { current, edited };
+            const row = current.clone(schedule);
+            await this._update(tx, current, row, ReminderReasons.edit);
+            return row;
         });
 
-        this._clearOccurrence(result.current);
-
-        const edited = result.edited;
-        getLogger().info(`Updated reminder: ${index} for user: ${user} starting: ${edited.start}.`);
+        getLogger().info(`Updated reminder: ${edited.id} for user: ${user} starting: ${edited.nextAt}.`);
         return edited;
     }
 
@@ -210,273 +163,368 @@ class ReminderManager extends DBManager {
             throw new ReminderError("Invalid snooze duration", duration);
         }
 
+        await this._flushPending(user);
+
         const result = await this.remind_db.transactionImmediate(async tx => {
-            const { reminder, stored } = await this._getSnoozeTarget(tx, user, target);
+            const now = Date.now(),
+                { reminder, delivery } = await this._getSnoozeTarget(tx, user, target, now);
 
-            const now = Date.now();
+            const pending = delivery === null ? reminder.getPendingTime(now) : now,
+                start = Math.max(pending, now) + duration;
 
-            const canUpdate = stored && !reminder.isRecurring,
-                start = (canUpdate ? Math.max(reminder.start, now) : now) + duration;
+            const schedule = ReminderSchedule.resolve({ start, now });
 
-            const updated = canUpdate ? reminder.clone({ start }) : new Reminder({ user, start, msg: reminder.msg });
-            ReminderManager._validateSchedule(updated.start, updated.interval, updated.end, true);
-
-            if (canUpdate) {
-                await tx.update(updated);
-            } else {
-                await tx.add(updated);
+            if (delivery === null && !reminder.isRecurring) {
+                const updated = reminder.clone(schedule);
+                await this._update(tx, reminder, updated, ReminderReasons.snooze);
+                return { reminder: updated, recurring: false, delivery };
             }
 
-            return { reminder, updated };
+            if (delivery === null) {
+                const idx = reminder.getDueIndex(pending);
+                await this._advance(tx, reminder, idx, { actor: user, reason: ReminderReasons.snooze });
+            }
+
+            const copy = new Reminder({ user, createdAt: now, ...schedule, msg: reminder.msg });
+            await this._insert(tx, copy, ReminderReasons.snooze);
+
+            return { reminder: copy, recurring: reminder.isRecurring, delivery };
         });
 
-        const { reminder, updated } = result;
+        const { reminder, recurring, delivery } = result;
 
-        if (reminder.id === updated.id) {
-            this._clearOccurrence(reminder);
+        if (delivery !== null) {
+            await this._consumeDelivery(user, delivery, target === null);
         }
 
-        getLogger().info(`Snoozed reminder for user: ${user} until: ${updated.start}.`);
-        return updated;
+        getLogger().info(`Snoozed reminder for user: ${user} until: ${reminder.start}.`);
+        return { reminder, recurring };
     }
 
-    async remove(user, index, validate = false) {
-        if (validate) {
-            index = this.checkIndex(index);
-        }
+    async remove(user, targets) {
+        await this._flushPending(user);
 
         const removed = await this.remind_db.transactionImmediate(async tx => {
-            const current = await this._selectReminder(tx, user, index);
+            const rows = await this._select(tx, user, targets, Date.now());
 
-            if (current === null) {
-                return null;
+            await this._recordDeletes(tx, rows, ReminderReasons.remove);
+
+            for (const row of rows) {
+                const result = await tx.remove(row);
+                ReminderManager._requireChanges(result);
             }
 
-            await tx.remove(current);
-            return current;
+            return rows;
         });
 
-        if (removed !== null) {
-            this._clearOccurrence(removed);
-            getLogger().info(`Removed reminder: ${index} for user: ${user}.`);
+        if (!Util.empty(removed)) {
+            getLogger().info(`Removed ${removed.length} reminder${Util.s(removed)} for user: ${user}.`);
         }
 
         return removed;
     }
 
-    async removeAll(user) {
-        const removed = await this.remind_db.transactionImmediate(async tx => {
-            const reminders = await tx.fetch(user);
+    async removeAll(user, expectedIds) {
+        await this._flushPending(user);
 
-            if (reminders === null) {
-                return [];
+        const count = await this.remind_db.transactionImmediate(async tx => {
+            const rows = (await tx.fetch(user)) ?? [],
+                ids = rows.map(row => row.id);
+
+            if (!ArrayUtil.sameElements(ids, expectedIds, false)) {
+                throw new ReminderError("Reminders changed");
             }
 
-            await tx.removeAll(user);
-            return reminders;
+            await this._recordDeletes(tx, rows, ReminderReasons.removeAll);
+
+            const result = await tx.removeAll(user);
+            ReminderManager._requireChanges(result, rows.length);
+            return result.changes;
         });
 
-        for (const reminder of removed) {
-            this._clearOccurrence(reminder);
-        }
-
-        if (Util.empty(removed)) {
-            return false;
-        }
-
         getLogger().info(`Removed all reminders for user: ${user}`);
-        return true;
+        return count;
     }
 
-    async getPastReminders(date) {
-        const reminders = await this.listAll();
+    async listDeleted(user) {
+        const entries = await this.remind_db.transactionDeferred(tx => this.revisions.getDeleted(user, null, tx));
+        return entries.map(({ id, deletedAt, reminder }) => ({ id, deletedAt, reminder }));
+    }
 
-        const now = date ?? Date.now();
+    async restore(user, targets, options) {
+        options = ObjectUtil.guaranteeObject(options);
 
-        const due = [],
-            expired = [];
+        const now = options.now ?? Date.now(),
+            at = options.at ?? null;
 
-        for (const reminder of reminders) {
-            const idx = reminder.getOccurrenceIndex(now),
-                sent = this._lastSentOccurrences.get(reminder.id);
-
-            if (idx === null) {
-                continue;
-            } else if (sent?.idx !== idx || !reminder.sameSchedule(sent.reminder)) {
-                due.push({ reminder, idx });
-            } else if (reminder.getOccurrence(idx, true) === null) {
-                expired.push(reminder);
-            }
+        if (at !== null && !Util.single(targets)) {
+            throw new ReminderError("Invalid replacement time");
         }
 
-        if (!Util.empty(expired)) {
-            await this.remind_db.transactionImmediate(async tx => {
-                for (const reminder of expired) {
-                    await tx.removeScheduled(reminder);
+        return await this.remind_db.transactionImmediate(async tx => {
+            const ids = targets.map(target => target.id),
+                entries = await this.revisions.getDeleted(user, ids, tx),
+                available = new Map(entries.map(entry => [entry.id, entry]));
+
+            const batch = targets.map(({ idx, id }) => {
+                const entry = available.get(id);
+
+                if (typeof entry === "undefined") {
+                    throw new ReminderError("Deleted reminder unavailable", idx + 1);
+                }
+
+                available.delete(id);
+
+                try {
+                    const msg = this.checkMessage(entry.reminder.msg);
+
+                    const row = ReminderSchedule.restore(entry.reminder, now, at);
+                    row.msg = msg;
+
+                    return { entry, row };
+                } catch (err) {
+                    if (err.name === "ReminderError") {
+                        err.ref = idx + 1;
+                    }
+
+                    throw err;
                 }
             });
 
-            for (const reminder of expired) {
-                this._clearOccurrence(reminder);
+            for (const { entry, row } of batch) {
+                await tx.add(row);
+                await this.revisions.recordRevert(entry, row, tx, { actor: user, reason: ReminderReasons.restore });
+            }
+
+            return batch.map(item => item.row);
+        });
+    }
+
+    audit(filters, pagination) {
+        return this.remind_db.transactionDeferred(tx => this.revisions.list(filters, pagination, tx));
+    }
+
+    auditDetail(id) {
+        return this.remind_db.transactionDeferred(tx => this.revisions.getDetail(id, tx));
+    }
+
+    startSendLoop() {
+        if (!this.enabled || this.sendInterval <= 0 || this.delivery !== null) {
+            return;
+        }
+
+        this.delivery = new ReminderDelivery(this);
+        this.delivery.start();
+    }
+
+    async getPastReminders(now = Date.now()) {
+        for (const entry of this._pending.values()) {
+            try {
+                await this._complete(entry);
+            } catch (err) {
+                getLogger().error("Could not complete reminder:", err);
+            }
+        }
+
+        const rows = await this.remind_db.list(now),
+            due = [];
+
+        for (const reminder of rows) {
+            const idx = reminder.getDueIndex(now);
+
+            if (idx !== null && !this._pending.has(reminder.id)) {
+                due.push({ reminder, idx });
             }
         }
 
         return due;
     }
 
-    async sendReminder(reminder, idx) {
-        const user = await getClient().findUserById(reminder.user);
-
-        if (user === null) {
-            await this._completeOccurrence(reminder, idx);
-            return;
-        }
-
-        const prefix =
-            reminder.getOccurrence(idx, true) !== null
-                ? "Recurring reminder; next occurrence: "
-                : "You set a reminder for ";
-
-        const out = fmt`${prefix}${reminder.format()}`;
-        getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(user).render(false)}...`);
-
-        const prompt = new SnoozePrompt(reminder, user);
-        await prompt.send(new CommandContext({ author: user }), out);
-
-        this._lastSentReminders.set(reminder.user, reminder);
-        await this._completeOccurrence(reminder, idx);
+    async isCurrent(reminder, idx) {
+        const current = await this.remind_db.fetchById(reminder.id);
+        return (
+            current !== null &&
+            current.user === reminder.user &&
+            current.sameSchedule(reminder) &&
+            current.getDueIndex(Date.now()) === idx &&
+            !this._pending.has(reminder.id)
+        );
     }
 
-    startSendLoop() {
-        if (!this.enabled || this._sendLoop.running) {
-            return;
+    async completeOccurrence(reminder, idx, delivery) {
+        const reason = delivery === null ? ReminderReasons.unavailable : ReminderReasons.delivered,
+            entry = { reminder, idx, reason };
+
+        this._pending.set(reminder.id, entry);
+
+        if (delivery !== null) {
+            const last = this._lastDeliveries.get(reminder.user);
+
+            if (typeof last === "undefined" || BigInt(last.messageId) < BigInt(delivery.messageId)) {
+                const at = reminder.getOccurrence(idx);
+                this._lastDeliveries.set(reminder.user, { ...delivery, reminder, at });
+            }
         }
 
-        this._sendLoop.start();
-        getLogger().info("Started reminder loop.");
+        await this._complete(entry);
     }
 
     async unload() {
-        await this._sendLoop.stop();
+        await this.delivery?.stop();
+        this.delivery = null;
+
+        await this._flushPending();
         await super.unload();
 
-        this._lastSentReminders.clear();
-        this._lastSentOccurrences.clear();
+        this._lastDeliveries.clear();
     }
 
-    static _validateSchedule(start, interval, end, requireFuture) {
-        if (!Number.isSafeInteger(start) || (requireFuture && start < Date.now())) {
-            throw new ReminderError("Invalid start time", start);
-        } else if (interval !== null && !IntervalUtil.isValid(interval)) {
-            throw new ReminderError("Invalid reminder interval", interval);
-        } else if (end !== null && (!Number.isSafeInteger(end) || interval === null || end < start)) {
-            throw new ReminderError("Invalid reminder end time", end);
+    static _requireChanges(result, expected = 1) {
+        if (result.changes !== expected) {
+            throw new ReminderError("Reminder write failed");
         }
     }
 
-    static _logTime() {
-        const elapsed = Benchmark.stopTiming("send_reminders", false);
-        getLogger().info(`Sending reminders took ${Util.formatNumber(elapsed)} ms.`);
-    }
+    async _select(tx, user, targets, now) {
+        const live = typeof Util.first(targets).id === "undefined",
+            rows = live ? await tx.fetch(user, { now }) : null;
 
-    async _selectReminder(tx, user, index) {
-        const reminders = await tx.fetch(user);
-
-        if (reminders === null) {
-            return null;
+        if (live && rows === null) {
+            return [];
         }
 
-        const reminder = reminders[index];
+        const selected = [];
 
-        if (typeof reminder === "undefined") {
-            throw new ReminderError("Reminder doesn't exist");
+        for (const { idx, id } of targets) {
+            const row = live ? rows[idx] : await tx.fetchById(id);
+
+            if (row == null || row.user !== user) {
+                throw new ReminderError("Reminder doesn't exist", idx + 1);
+            }
+
+            selected.push(row);
         }
 
-        return reminder;
+        return selected;
     }
 
-    async _getSnoozeTarget(tx, user, target) {
-        if (target instanceof Reminder) {
-            if (!Number.isSafeInteger(target.id) || target.id <= 0 || target.user !== user) {
+    async _selectOne(tx, user, target, now) {
+        const row = Util.first(await this._select(tx, user, [target], now));
+
+        if (typeof row === "undefined") {
+            throw new ReminderError("Reminder doesn't exist", target.idx + 1);
+        }
+
+        return row;
+    }
+
+    async _getSnoozeTarget(tx, user, target, now) {
+        if (target !== null && !target.reminder) {
+            const reminder = await this._selectOne(tx, user, target, now);
+            return { reminder, delivery: null };
+        }
+
+        const delivery = target ?? this._lastDeliveries.get(user);
+
+        if (typeof delivery !== "undefined") {
+            const reminder = delivery.reminder;
+
+            if (reminder.user !== user || !Number.isSafeInteger(reminder.id) || reminder.id <= 0) {
                 throw new ReminderError("Reminder doesn't exist");
             }
 
-            const current = await tx.fetchById(target.id);
-
-            if (current !== null && current.user !== user) {
-                throw new ReminderError("Reminder doesn't exist");
-            }
-
-            return { reminder: current ?? target, stored: current !== null };
+            return { reminder, delivery };
         }
 
-        const index = this.checkIndex(target ?? 0),
-            current = await this._selectReminder(tx, user, index);
+        const rows = await tx.fetch(user, { now, limit: 1 });
 
-        if (current !== null) {
-            return { reminder: current, stored: true };
-        }
-
-        const delivered = this._lastSentReminders.get(user);
-
-        if (typeof delivered === "undefined") {
+        if (rows === null) {
             throw new ReminderError("No reminders to snooze");
         }
 
-        return { reminder: delivered, stored: false };
+        return { reminder: Util.first(rows), delivery: null };
     }
 
-    _clearOccurrence(reminder) {
-        const sent = this._lastSentOccurrences.get(reminder.id);
+    async _consumeDelivery(user, delivery, shortcut) {
+        const last = this._lastDeliveries.get(user);
 
-        if (typeof sent !== "undefined" && reminder.sameSchedule(sent.reminder)) {
-            this._lastSentOccurrences.delete(reminder.id);
+        if (last?.messageId === delivery.messageId) {
+            this._lastDeliveries.delete(user);
+        }
+
+        if (shortcut && delivery.sessionId != null) {
+            const session = getClient().interactionHandler.getSession(delivery.sessionId);
+            await session?.view.destroy(true);
         }
     }
 
-    async _completeOccurrence(reminder, idx) {
-        const current = await this.remind_db.fetchById(reminder.id);
+    async _insert(tx, row, reason) {
+        await tx.add(row);
+        await this.revisions.recordCreate(row, tx, { actor: row.user, reason });
+    }
 
-        if (current === null || !reminder.sameSchedule(current)) {
-            return;
-        }
+    async _update(tx, before, after, reason) {
+        const result = await tx.update(after);
+        ReminderManager._requireChanges(result);
+        await this.revisions.recordUpdate(before, after, tx, { actor: after.user, reason });
+    }
 
-        this._lastSentOccurrences.set(reminder.id, { reminder, idx });
-
-        if (reminder.getOccurrence(idx, true) === null) {
-            await this.remind_db.removeScheduled(reminder);
-            this._clearOccurrence(reminder);
+    async _recordDeletes(tx, rows, reason) {
+        for (const row of rows.toReversed()) {
+            await this.revisions.recordDelete(row, tx, { actor: row.user, reason });
         }
     }
 
-    _sendReminders = async () => {
-        Benchmark.startTiming("send_reminders");
+    async _advance(tx, row, idx, options) {
+        const successor = row.getOccurrence(idx + 1);
 
-        try {
-            const reminders = await this.getPastReminders();
+        if (successor === null) {
+            const result = await tx.removeScheduled(row);
+            ReminderManager._requireChanges(result);
+            await this.revisions.recordDelete(row, tx, options);
+        } else {
+            const result = await tx.advance(row, successor);
+            ReminderManager._requireChanges(result);
 
-            if (Util.empty(reminders)) {
-                Benchmark.stopTiming("send_reminders", null);
+            const advanced = row.clone({ nextAt: successor });
+            await this.revisions.recordUpdate(row, advanced, tx, options);
+        }
+    }
+
+    async _flushPending(user) {
+        for (const entry of this._pending.values()) {
+            if (typeof user === "undefined" || entry.reminder.user === user) {
+                await this._complete(entry);
+            }
+        }
+    }
+
+    async _complete(entry) {
+        const { reminder, idx, reason } = entry;
+
+        await this.remind_db.transactionImmediate(async tx => {
+            const current = await tx.fetchById(reminder.id);
+
+            if (
+                current === null ||
+                current.user !== reminder.user ||
+                current.start !== reminder.start ||
+                current.interval !== reminder.interval
+            ) {
                 return;
             }
 
-            getLogger().info(`Sending ${reminders.length} reminder(s)...`);
+            const at = current.getOccurrence(idx);
 
-            const results = await Promise.allSettled(
-                    reminders.map(({ reminder, idx }) => this.sendReminder(reminder, idx))
-                ),
-                failed = results.find(result => result.status === "rejected");
-
-            if (typeof failed !== "undefined") {
-                throw failed.reason;
+            if (at !== null && at >= current.nextAt) {
+                await this._advance(tx, current, idx, { actor: getClient().botId, reason });
             }
+        });
 
-            ReminderManager._logTime();
-        } catch (err) {
-            Benchmark.stopTiming("send_reminders", null);
-            throw err;
+        if (this._pending.get(reminder.id) === entry) {
+            this._pending.delete(reminder.id);
         }
-    };
+    }
 }
 
 export default ReminderManager;

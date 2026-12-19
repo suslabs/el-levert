@@ -248,7 +248,7 @@ class CommandParser {
 
         for (const [from, readers] of sources) {
             const leading = from === "args" && this.config.leadingOptions === true;
-            parsers.set(from, new CommandOptionParser(readers, leading));
+            parsers.set(from, new CommandOptionParser(readers, leading, this.config.quotes));
         }
 
         return parsers;

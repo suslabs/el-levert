@@ -147,6 +147,9 @@ const DefaultConfig = Object.freeze({
         }
     },
 
+    reminderRestoreLimit: {
+        min: 0
+    },
     reminderSendInterval: {
         limit: true,
         round: true,

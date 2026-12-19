@@ -20,7 +20,10 @@ let openDatabases;
 
 function createReminderDb(filename = "reminders.sqlite") {
     const dbPath = path.join(tempDir, filename);
-    return new ReminderDatabase(dbPath, reminderQueryPath, { enableWAL: false });
+    return new ReminderDatabase(dbPath, reminderQueryPath, {
+        enableWAL: false,
+        migrationsPath: reminderMigrationsPath
+    });
 }
 
 async function track(db) {
@@ -49,9 +52,9 @@ describe("ReminderDatabase", () => {
     test("stores reminders with generated ids and returns them sorted by start time", async () => {
         const db = await track(createReminderDb());
 
-        await db.add(new Reminder({ user: "42", start: 3000, msg: "late" }));
-        await db.add(new Reminder({ user: "42", start: 1000, msg: "early" }));
-        await db.add(new Reminder({ user: "99", start: 2000, msg: "other" }));
+        await db.add(new Reminder({ user: "42", start: 3000, nextAt: 3000, msg: "late" }));
+        await db.add(new Reminder({ user: "42", start: 1000, nextAt: 1000, msg: "early" }));
+        await db.add(new Reminder({ user: "99", start: 2000, nextAt: 2000, msg: "other" }));
 
         expect(await db.exists("42")).toBe(true);
         expect(await db.exists("404")).toBe(false);
@@ -79,7 +82,7 @@ describe("ReminderDatabase", () => {
             minuteMs = Util.durationMillis.minute,
             twoMinutesMs = 2 * Util.durationMillis.minute;
 
-        await db.add(new Reminder({ user: "42", start: 1000, msg: "repeat", interval: minuteMs }));
+        await db.add(new Reminder({ user: "42", start: 1000, nextAt: 1000, msg: "repeat", interval: minuteMs }));
         const list = await db.fetch("42");
         expect(list).toHaveLength(1);
 
@@ -92,12 +95,17 @@ describe("ReminderDatabase", () => {
         expect(fetched.interval).toBe(minuteMs);
 
         reminder.start = 2000;
+        reminder.nextAt = 2000;
         reminder.end = 2000 + twoMinutesMs;
         reminder.interval = twoMinutesMs;
         await db.update(reminder);
 
         const updated = await db.fetchById(reminder.id);
         expect(updated.start).toBe(2000);
+        expect(updated.nextAt).toBe(2000);
+        expect((await db.advance(fetched, fetched.start + minuteMs)).changes).toBe(0);
+        expect((await db.removeScheduled(fetched)).changes).toBe(0);
+        expect((await db.remove(updated.clone({ user: "99" }))).changes).toBe(0);
         expect(updated.end).toBe(2000 + twoMinutesMs);
         expect(updated.msg).toBe("repeat");
         expect(updated.interval).toBe(twoMinutesMs);
@@ -110,8 +118,11 @@ describe("ReminderDatabase", () => {
         const now = Date.now();
         const minute = Util.durationMillis.minute;
 
-        await db.add(new Reminder({ user: "42", start: now - minute, msg: "recurring", interval: minute }));
-        await db.add(new Reminder({ user: "42", start: now + minute / 2, msg: "first" }));
+        await db.add(
+            new Reminder({ user: "42", start: now - minute, nextAt: now + minute, msg: "recurring", interval: minute })
+        );
+        const start = now + minute / 2;
+        await db.add(new Reminder({ user: "42", start, nextAt: start, msg: "first" }));
 
         expect((await db.fetch("42", { limit: 1 })).map(item => item.msg)).toEqual(["first"]);
         expect((await db.fetch("42", { limit: 1, offset: 1 })).map(item => item.msg)).toEqual(["recurring"]);
@@ -119,7 +130,8 @@ describe("ReminderDatabase", () => {
 
     test("persists a calendar interval", async () => {
         const db = await track(createReminderDb());
-        const reminder = new Reminder({ user: "42", start: Date.now(), msg: "monthly", interval: "1M" });
+        const start = Date.now();
+        const reminder = new Reminder({ user: "42", start, nextAt: start, msg: "monthly", interval: "1M" });
 
         await db.add(reminder);
         expect((await db.fetchById(reminder.id)).interval).toBe("1M");
@@ -153,13 +165,15 @@ describe("ReminderDatabase", () => {
         const migrationRows = Array.from(await rawDb.db.all("SELECT id FROM migrations ORDER BY id ASC;")).map(
             row => row.id
         );
-        expect(migrationRows).toEqual([1, 2]);
+        expect(migrationRows).toEqual([1, 2, 3]);
 
         const reminders = await rawDb.fetch("user1");
         expect(reminders).toHaveLength(1);
         expect(reminders[0]).toMatchObject({
             user: "user1",
             start: 5000,
+            nextAt: 5000,
+            createdAt: null,
             end: null,
             msg: "legacy msg",
             interval: null
@@ -168,6 +182,7 @@ describe("ReminderDatabase", () => {
         const newReminder = new Reminder({
             user: "user1",
             start: 10000,
+            nextAt: 10000,
             msg: "recurring msg",
             interval: Util.durationMillis.hour
         });
@@ -176,5 +191,51 @@ describe("ReminderDatabase", () => {
         const fetchedAll = await rawDb.fetch("user1");
         expect(fetchedAll).toHaveLength(2);
         expect(fetchedAll[1].interval).toBe(Util.durationMillis.hour);
+    });
+
+    test("preserves both ledgers and the high water mark across down, up, backup and reopen", async () => {
+        const db = await track(createReminderDb());
+        const row = new Reminder({ user: "42", createdAt: 900, start: 1000, nextAt: 2000, interval: 1000 });
+        await db.add(row);
+        await db.add(row.clone());
+        await db.db.run("DELETE FROM Reminders WHERE id = 2");
+        const ledger = await db.db.all("SELECT id FROM revision_migrations");
+        expect(ledger.length).toBeGreaterThan(0);
+
+        await db.close();
+        await fs.copyFile(path.join(tempDir, "reminders.sqlite"), path.join(tempDir, "backup.sqlite"));
+        await db.migrate({ force: 2 });
+        const old = await db.db.get("SELECT * FROM Reminders");
+        expect(old.start).toBe(2000);
+        expect(old).not.toHaveProperty("createdAt");
+        expect(old).not.toHaveProperty("nextAt");
+
+        await db.load();
+        expect(await db.fetchById(row.id)).toMatchObject({ start: 2000, nextAt: 2000, createdAt: null });
+        expect(await db.db.all("SELECT id FROM revision_migrations")).toEqual(ledger);
+        expect((await db.db.all("PRAGMA index_list(Reminders)")).map(idx => idx.name).sort()).toEqual([
+            "idx_Reminders_start",
+            "idx_Reminders_user"
+        ]);
+        await db.removeAll(row.user);
+        await db.migrate({ force: 2 });
+        await db.migrate();
+        const copy = row.clone();
+        await db.add(copy);
+        expect(copy.id).toBe(3);
+
+        const backup = createReminderDb("backup.sqlite");
+        openDatabases.push(backup);
+        await backup.load();
+        expect((await backup.fetchById(row.id)).getData()).toEqual(row.getData());
+    });
+
+    test("aborts an upgrade with a null anchor without replacing the old table", async () => {
+        const db = await track(createReminderDb());
+        await db.migrate({ force: 2 });
+        await db.db.run("INSERT INTO Reminders (user, start) VALUES ('owner', NULL)");
+        await expect(db.migrate()).rejects.toThrow();
+        expect(await db.db.get("SELECT user, start FROM Reminders")).toEqual({ user: "owner", start: null });
+        expect(await db.db.get("SELECT MAX(id) AS id FROM migrations")).toEqual({ id: 2 });
     });
 });

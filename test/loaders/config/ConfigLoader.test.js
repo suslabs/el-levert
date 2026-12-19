@@ -226,6 +226,22 @@ describe("ConfigLoader", () => {
         expect(logger.warn).toHaveBeenCalledWith('No/invalid regex for bot "bad".');
     });
 
+    test("ships ten recoverable reminders and leaves old configurations opted out", async () => {
+        const validate = new Ajv().compile(configSchema);
+        expect(config.reminderRestoreLimit).toBe(10);
+
+        for (const limit of [0, 1, 10, 100, -1, 1.5, 101, null, "10"]) {
+            expect(validate({ ...config, reminderRestoreLimit: limit })).toBe([0, 1, 10, 100].includes(limit));
+        }
+
+        const loader = new ConfigLoader(null);
+        loader.data = structuredClone(config);
+        delete loader.data.reminderRestoreLimit;
+        expect(validate(loader.data)).toBe(true);
+        await loader.modify();
+        expect(loader.data.reminderRestoreLimit).toBe(0);
+    });
+
     test("validates -1 or >= 1 constraints in config schema", () => {
         const ajv = new Ajv(),
             validate = ajv.compile(configSchema);

@@ -2,6 +2,7 @@ SELECT COUNT(*) AS count
 FROM Revisions
 WHERE ($target IS NULL OR target = $target)
     AND ($subjectId IS NULL OR subjectId = $subjectId)
+    AND ($keyUser IS NULL OR json_extract(key, '$.user') = $keyUser)
     AND ($actor IS NULL OR actor = $actor)
     AND ($operation IS NULL OR operation = $operation)
     AND ($from IS NULL OR created >= $from)

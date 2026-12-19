@@ -1,9 +1,29 @@
+import PositionalCommandReader from "../../parsers/command/reader/PositionalCommandReader.js";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
+
+function parseInput(input) {
+    const duration = IntervalUtil.parse(input);
+
+    if (duration !== null) {
+        return { number: null, duration };
+    }
+
+    const [first, rest] = PositionalCommandReader.split(input),
+        number = Util.parseInt(first);
+
+    if (!/^\d+$/.test(first)) {
+        return null;
+    }
+
+    const delay = IntervalUtil.parse(rest);
+    return delay === null ? null : { number, duration: delay };
+}
 
 class ReminderSnoozeCommand {
     static info = {
@@ -12,53 +32,34 @@ class ReminderSnoozeCommand {
         parent: "reminder",
         subcommand: true,
         args: "[index] <duration>",
-        summary: "Snooze an active reminder or delay the last received reminder.",
+        summary: "Delay one occurrence of an active or delivered reminder.",
         description:
-            "Snooze an active reminder or delay the last received reminder by a specified duration (e.g. 5m, 15m, 1h).",
-        usage: "- [index]: Optional numerical index (1-based) of the reminder to snooze.\n- <duration>: Duration to delay the reminder by (e.g. 10m, 1h, 2d).",
-        parser: {
-            requireArgs: true
-        },
-        arguments: [
-            {
-                name: "input",
-                kind: "rest"
-            }
-        ]
+            "With a number, snooze that active reminder. Otherwise snooze the latest delivered reminder, or the earliest active one if none was delivered.",
+        usage: "Use 10 minutes for the last delivery or 2 10m for active reminder 2. Later occurrences stay on their original schedule.",
+        parser: { requireArgs: true },
+        arguments: [{ name: "input", kind: "rest" }]
     };
 
     async handler(ctx) {
-        const rawArgs = ctx.arg("input");
+        const input = ctx.arg("input"),
+            parsed = parseInput(input);
 
-        if (Util.empty(rawArgs)) {
-            return this.formatUsageReply();
+        if (parsed === null) {
+            return fmt`${configEmoji("warn")} Invalid duration: ${code(input)}.`;
         }
 
-        const parts = rawArgs.split(/\s+/),
-            firstPart = Util.first(parts);
-
-        let index = null,
-            durationText = rawArgs;
-
-        if (/^\d+$/.test(firstPart) && Util.multiple(parts)) {
-            index = Util.parseInt(firstPart) - 1;
-            durationText = parts.slice(1).join(" ");
-        }
-
-        if (Util.empty(durationText)) {
-            return this.formatUsageReply();
-        }
-
-        const duration = IntervalUtil.parse(durationText);
-
-        if (duration === null) {
-            return fmt`${configEmoji("warn")} Invalid duration: ${code(durationText)}.`;
-        }
-
-        let reminder;
+        const user = ctx.author.id,
+            { number, duration } = parsed;
 
         try {
-            reminder = await getClient().reminderManager.snooze(ctx.author.id, index, duration);
+            if (number !== null) {
+                getClient().reminderManager.checkIndex(number - 1);
+            }
+
+            const target = number === null ? null : Util.first(this.parentCmd.getTargets(user, [number]));
+            const { reminder, recurring } = await getClient().reminderManager.snooze(user, target, duration);
+
+            return reminder.formatSnooze(recurring);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -67,19 +68,16 @@ class ReminderSnoozeCommand {
             switch (err.message) {
                 case "No reminders to snooze":
                     return fmt`${configEmoji("warn")} You don't have any reminders to snooze.`;
-                case "Reminder doesn't exist": {
-                    const indexText = index !== null ? fmt`${bold(index + 1)} ` : "";
-                    return fmt`${configEmoji("warn")} Reminder ${indexText}doesn't exist.`;
-                }
+                case "Reminder doesn't exist":
+                    return fmt`${configEmoji("warn")} Reminder ${bold(number)} doesn't exist.`;
                 case "Invalid reminder index":
-                    return fmt`${configEmoji("warn")} Invalid reminder index: ${bold(index + 1)}.`;
+                case "Invalid start time":
+                case "Invalid snooze duration":
+                    return fmt`${configEmoji("warn")} Invalid duration: ${code(input)}.`;
                 default:
-                    return fmt`${configEmoji("warn")} ${err.message}.`;
+                    throw err;
             }
         }
-
-        const format = reminder.format(false);
-        return fmt`${configEmoji("info")} Reminder snoozed until ${format}.`;
     }
 }
 

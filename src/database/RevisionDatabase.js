@@ -187,6 +187,7 @@ class RevisionDatabase extends SqlDatabase {
         const row = await this.revisionQueries.count.get({
             $target: options.target ?? null,
             $subjectId: options.subjectId ?? null,
+            $keyUser: options.keyUser ?? null,
             $actor: options.actor ?? null,
             $operation: options.operation ?? null,
             $from: options.from ?? null,
@@ -202,6 +203,7 @@ class RevisionDatabase extends SqlDatabase {
         const rows = await this.revisionQueries.list.all({
             $target: options.target ?? null,
             $subjectId: options.subjectId ?? null,
+            $keyUser: options.keyUser ?? null,
             $actor: options.actor ?? null,
             $operation: options.operation ?? null,
             $from: options.from ?? null,

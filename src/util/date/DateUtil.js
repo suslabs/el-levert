@@ -1,6 +1,7 @@
-import { parseDate } from "chrono-node";
+import { parse } from "chrono-node";
 
 import Util from "../Util.js";
+import ObjectUtil from "../ObjectUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
@@ -21,22 +22,42 @@ const DateUtil = Object.freeze({
         });
     },
 
-    parse: value => {
+    parse: (value, options) => {
         if (!Util.nonemptyString(value)) {
             return null;
         }
 
         value = value.trim();
+        options = ObjectUtil.guaranteeObject(options);
 
-        const date = parseDate(value) ?? parseDate(`in ${value}`),
-            time = date?.getTime();
+        const reference = new Date(options.now ?? Date.now()),
+            candidates = [value, `in ${value}`];
 
-        return Number.isFinite(time) ? time : null;
+        for (const text of candidates) {
+            const matches = parse(text, reference),
+                [match] = matches;
+
+            if (typeof match === "undefined") {
+                continue;
+            }
+
+            if (
+                options.complete &&
+                (!Util.single(matches) || match.index !== 0 || match.text.length !== text.length || match.end)
+            ) {
+                continue;
+            }
+
+            const time = match.start.date().getTime();
+            return Number.isFinite(time) ? time : null;
+        }
+
+        return null;
     },
 
-    parseRange: (fromText, toText) => {
-        const from = DateUtil.parse(fromText),
-            to = DateUtil.parse(toText);
+    parseRange: (fromText, toText, options) => {
+        const from = DateUtil.parse(fromText, options),
+            to = DateUtil.parse(toText, options);
 
         if (Util.nonemptyString(fromText) && from === null) {
             throw new UtilError(`Invalid date: \`${fromText}\`.`);

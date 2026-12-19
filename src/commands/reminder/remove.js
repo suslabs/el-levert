@@ -1,6 +1,10 @@
+import ReminderCommand from "./reminder.js";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+
+import Util from "../../util/Util.js";
 
 class ReminderRemoveCommand {
     static info = {
@@ -8,49 +12,33 @@ class ReminderRemoveCommand {
         aliases: ["unset", "delete"],
         parent: "reminder",
         subcommand: true,
-        args: "<index>",
-        description: "Delete an active reminder by its 1-based list index.",
-        usage: "- <index>: Numerical index of the reminder to remove from your list.",
-        parser: {
-            requireArgs: true
-        },
-        arguments: [
-            {
-                name: "index",
-                from: "argsText",
-                type: "integer",
-                required: true,
-                valid: {
-                    min: 1
-                }
-            }
-        ]
+        args: "<index> [index ...]",
+        description:
+            "Remove one or more active reminders together. When auditing is enabled administrators can still see their history.",
+        usage: "Use numbers separated by spaces, for example 2 4. If any selection is unavailable, none are removed.",
+        parser: { requireArgs: true },
+        arguments: [ReminderCommand.indicesArg]
     };
 
     async handler(ctx) {
-        const idxRes = ctx.arg("index", { validate: true });
-
-        if (!idxRes.valid) {
-            return this.formatUsageReply("index");
+        if (!ctx.parseArgs().syntaxValid) {
+            return this.formatUsageReply();
         }
 
-        let index = idxRes.value,
-            dbIdx = index - 1;
+        const indices = this.parentCmd.readIndices(ctx);
 
-        {
-            let err;
-            [dbIdx, err] = getClient().reminderManager.checkIndex(dbIdx, false);
-
-            if (err !== null) {
-                return fmt`${configEmoji("warn")} ${err}.`;
-            }
+        if (indices === null) {
+            return this.formatUsageReply();
         }
 
-        let removed = false;
+        const user = ctx.author.id,
+            now = Date.now();
+
+        let removed;
 
         try {
-            const reminder = await getClient().reminderManager.remove(ctx.author.id, dbIdx);
-            removed = reminder !== null;
+            const targets = this.parentCmd.getTargets(user, indices);
+            removed = await getClient().reminderManager.remove(user, targets);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -58,17 +46,20 @@ class ReminderRemoveCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return fmt`${configEmoji("warn")} Reminder ${bold(index)} doesn't exist.`;
+                    return fmt`${configEmoji("warn")} Reminder ${bold(err.ref)} doesn't exist. Nothing was removed.`;
                 default:
-                    return fmt`${configEmoji("warn")} ${err.message}.`;
+                    throw err;
             }
         }
 
-        if (!removed) {
+        if (Util.empty(removed)) {
             return fmt`${configEmoji("info")} You don't have any reminders.`;
         }
 
-        return fmt`${configEmoji("info")} Removed reminder ${bold(index)}.`;
+        const recovery = this.parentCmd.formatRecovery(removed.length),
+            header = fmt`${configEmoji("info")} Removed ${removed.length} reminder${Util.s(removed)}. ${recovery}`;
+
+        return await this.parentCmd.formatBatch(ctx, header, removed, indices, now);
     }
 }
 

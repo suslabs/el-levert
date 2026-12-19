@@ -1,134 +1,96 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
-import ReminderSchedule from "../../../src/util/date/ReminderSchedule.js";
+import Util from "../../../src/util/Util.js";
 import DateUtil from "../../../src/util/date/DateUtil.js";
 import IntervalUtil from "../../../src/util/date/IntervalUtil.js";
+import ReminderSchedule from "../../../src/util/date/ReminderSchedule.js";
+
+const now = new Date(2026, 0, 31, 15, 23).getTime(),
+    today = new Date(2026, 0, 31, 16).getTime();
+
+function resolve(text, options, time = now) {
+    const intent = ReminderSchedule.parse(text, options, time);
+    expect(intent).not.toBeNull();
+    return ReminderSchedule.resolve(intent);
+}
 
 describe("ReminderSchedule", () => {
-    test("parses one-time dates with the reminder schedule parser", () => {
-        expect(ReminderSchedule.parse("")).toBeNull();
-        expect(ReminderSchedule.parse("not a date")).toBeNull();
-
-        const res = ReminderSchedule.parse("in 3 hours");
-        expect(res).not.toBeNull();
-        expect(res.interval).toBeNull();
-        expect(res.date).toBeGreaterThan(Date.now());
-    });
-
-    test("parses recurring intervals with initial times using natural language", () => {
-        // every <interval> <time>
-        const res1 = ReminderSchedule.parse("every 10d 12:46");
-        expect(res1).not.toBeNull();
-        expect(res1.interval).toBe("10D");
-        expect(res1.date).toBeGreaterThan(Date.now());
-
-        // every <interval> at <time>
-        const res2 = ReminderSchedule.parse("every 10d at 12:46");
-        expect(res2).not.toBeNull();
-        expect(res2.interval).toBe("10D");
-        expect(res2.date).toBeGreaterThan(Date.now());
-
-        // <time> every <interval>
-        const res3 = ReminderSchedule.parse("12:46 every 10d");
-        expect(res3).not.toBeNull();
-        expect(res3.interval).toBe("10D");
-        expect(res3.date).toBeGreaterThan(Date.now());
-
-        // at <time> every <interval>
-        const res4 = ReminderSchedule.parse("at 12:46 every 1d");
-        expect(res4).not.toBeNull();
-        expect(res4.interval).toBe("1D");
-        expect(res4.date).toBeGreaterThan(Date.now());
-
-        // daily at <time>
-        const res5 = ReminderSchedule.parse("daily at 12:46");
-        expect(res5).not.toBeNull();
-        expect(res5.interval).toBe("1D");
-        expect(res5.date).toBeGreaterThan(Date.now());
-
-        // every day 12:46
-        const res6 = ReminderSchedule.parse("every day 12:46");
-        expect(res6).not.toBeNull();
-        expect(res6.interval).toBe("1D");
-        expect(res6.date).toBeGreaterThan(Date.now());
-    });
-
-    test("supports explicit recurrence interval override argument", () => {
-        const res = ReminderSchedule.parse("12:46", "10D");
-        expect(res).not.toBeNull();
-        expect(res.interval).toBe("10D");
-        expect(res.date).toBeGreaterThan(Date.now());
-
-        const res2 = ReminderSchedule.parse("tomorrow at 14:00", "1D");
-        expect(res2).not.toBeNull();
-        expect(res2.interval).toBe("1D");
-        expect(res2.date).toBeGreaterThan(Date.now());
-
-        expect(ReminderSchedule.parse("invalid_date", "1D")).toBeNull();
-    });
-
-    test("starts pure intervals immediately when no time anchor is supplied", () => {
-        const before = Date.now();
-
-        const res1 = ReminderSchedule.parse("every 1d");
-        expect(res1).not.toBeNull();
-        expect(res1.interval).toBe("1D");
-        expect(res1.date).toBeGreaterThanOrEqual(before);
-        expect(res1.date).toBeLessThanOrEqual(Date.now());
-
-        const res2 = ReminderSchedule.parse("daily");
-        expect(res2).not.toBeNull();
-        expect(res2.interval).toBe("1D");
-        expect(res2.date).toBeGreaterThanOrEqual(before);
-        expect(res2.date).toBeLessThanOrEqual(Date.now());
-
-        const res3 = ReminderSchedule.parse("monthly");
-        expect(res3.interval).toBe("1M");
-    });
-
-    test("keeps an anchored monthly recurrence in the current month when its time is still ahead", () => {
-        const now = Date.now(),
-            candidate = DateUtil.parse("3 am"),
-            expected = candidate > now ? candidate : IntervalUtil.getOccurrence(candidate, "1M", 1),
-            parsed = ReminderSchedule.parse("every 1 month at 3 am");
-
-        expect(parsed).not.toBeNull();
-        expect(parsed.date).toBe(expected);
-        expect(parsed.interval).toBe("1M");
-    });
-
-    test("uses today's time for daily and monthly recurrences when it has not passed", () => {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(new Date(2026, 10, 23, 1));
-
-        try {
-            const expected = new Date(2026, 10, 23, 3).getTime();
-            const monthly = ReminderSchedule.parse("at 3 am every 1 month"),
-                daily = ReminderSchedule.parse("every day at 3 am");
-
-            expect(monthly.date).toBe(expected);
-            expect(monthly.interval).toBe("1M");
-            expect(daily.date).toBe(expected);
-            expect(daily.interval).toBe("1D");
-        } finally {
-            vi.useRealTimers();
+    test("parses complete relative, clock, calendar and ISO fragments at one reference", () => {
+        for (const [text, delta] of [
+            ["10m", 10 * Util.durationMillis.minute],
+            ["2h", 2 * Util.durationMillis.hour],
+            ["3d", 3 * Util.durationMillis.day],
+            ["in 1 hour", Util.durationMillis.hour]
+        ]) {
+            expect(resolve(text).nextAt).toBe(now + delta);
+            expect(ReminderSchedule.parse(`${text} surplus`, {}, now)).toBeNull();
         }
+
+        expect(resolve("tomorrow at 18:00").nextAt).toBe(new Date(2026, 1, 1, 18).getTime());
+        expect(resolve(new Date(today).toISOString()).nextAt).toBe(today);
+        expect(resolve("12:46", { every: "10d" }).interval).toBe("10D");
+        expect(resolve("every 10d 12:46")).toEqual(resolve("12:46 every 10d"));
+        expect(resolve("every day 12:46")).toEqual(resolve("daily at 12:46"));
+        expect(resolve("every 1 month at 3 am", {}, new Date(2026, 0, 31, 1).getTime()).nextAt).toBe(
+            new Date(2026, 0, 31, 3).getTime()
+        );
     });
 
-    test("parses recurrence duration and calendar cutoff", () => {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(new Date(2026, 10, 23, 1));
+    test("starts bare series after a full interval and keeps the original calendar anchor", () => {
+        const hourly = resolve("hourly");
+        expect(hourly).toEqual(resolve("every 1h"));
+        expect(hourly.nextAt).toBe(now + Util.durationMillis.hour);
+        expect(resolve("in 2 hours", { every: "1h" }).nextAt).toBe(now + 2 * Util.durationMillis.hour);
 
-        try {
-            const duration = ReminderSchedule.parse("every day for 1 month"),
-                cutoff = ReminderSchedule.parse("every day until 2027");
+        const monthly = resolve("monthly");
+        expect(monthly.start).toBe(now);
+        expect(monthly.nextAt).toBe(new Date(2026, 1, 28, 15, 23).getTime());
+        expect(IntervalUtil.getOccurrence(monthly.start, monthly.interval, 2)).toBe(
+            new Date(2026, 2, 31, 15, 23).getTime()
+        );
 
-            expect(duration).not.toBeNull();
-            expect(duration.end).toBe(IntervalUtil.getOccurrence(duration.date, "1M", 1));
-            expect(cutoff).not.toBeNull();
-            expect(cutoff.end).toBe(new Date(2027, 11, 31, 23, 59, 59, 999).getTime());
-        } finally {
-            vi.useRealTimers();
+        const bounded = resolve("every 1 month for 1 month");
+        expect(bounded.end).toBe(new Date(2026, 2, 28, 15, 23).getTime());
+        expect(resolve("every day until 2027").end).toBe(new Date(2027, 11, 31, 23, 59, 59, 999).getTime());
+    });
+
+    test("includes the exact boundary and skips earlier slots", () => {
+        for (const text of ["at 4pm every day", "every day at 4pm", "daily at 4pm", "4pm"]) {
+            const options = text === "4pm" ? { every: "1d" } : {};
+
+            expect(resolve(text, options).nextAt).toBe(today);
+            expect(resolve(text, options, today).nextAt).toBe(today);
+            expect(resolve(text, options, today + 1).nextAt).toBe(today + Util.durationMillis.day);
         }
+
+        const past = today - Util.durationMillis.day;
+        expect(ReminderSchedule.resolve({ start: past, interval: "1D", now: today }).nextAt).toBe(today);
+        expect(() => resolve("yesterday")).toThrow("Invalid start time");
+    });
+
+    test("rejects incomplete or unrepresentable schedules without changing permissive date callers", () => {
+        expect(DateUtil.parse("tomorrow garbage")).not.toBeNull();
+        expect(() => DateUtil.parseRange("today garbage", "tomorrow", { complete: true })).toThrow("Invalid date");
+
+        for (const input of [
+            "not a date",
+            "every",
+            "every 0d",
+            "hourly until tomorrow extra",
+            "tomorrow 1h garbage",
+            "today to tomorrow",
+            "12:46 every 1d junk",
+            "every day for 1d until 2027",
+            "every 1d at 12:46 --bad"
+        ]) {
+            expect(ReminderSchedule.parse(input, {}, now)).toBeNull();
+        }
+
+        expect(() => resolve("hourly until 2020")).toThrow("end time");
+        expect(() => resolve("tomorrow for 1d")).toThrow("end time");
+        expect(() => resolve("every 9999999999 years")).toThrow();
+        expect(() => ReminderSchedule.resolve({ now, start: now, interval: Number.MAX_SAFE_INTEGER })).toThrow(
+            "interval"
+        );
     });
 });

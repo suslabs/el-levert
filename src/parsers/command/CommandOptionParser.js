@@ -5,8 +5,10 @@ import Util from "../../util/Util.js";
 import CommandError from "../../errors/CommandError.js";
 
 class CommandOptionParser {
-    constructor(readers, leading = false) {
+    constructor(readers, leading = false, quotes) {
         this.leading = leading;
+        this.quotes = quotes;
+
         this._readers = new Map();
         this._maxLen = CommandOptionParser._endMarker.length;
 
@@ -31,7 +33,7 @@ class CommandOptionParser {
     }
 
     scan(text) {
-        const lexer = new CommandTextLexer(text);
+        const lexer = new CommandTextLexer(text, null, this.quotes);
 
         const peekBoundary = () => this._isBoundary(this._peekHead(lexer));
 

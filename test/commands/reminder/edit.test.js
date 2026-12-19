@@ -18,7 +18,16 @@ beforeEach(async () => {
         loadVMs: false
     });
     msg = createCommandMessage("%reminder edit");
-    await runtime.client.reminderManager.add(msg.author.id, Date.now() + 60_000, "Original task", false, 86_400_000);
+    const now = Date.now();
+    await runtime.client.reminderManager.add(
+        msg.author.id,
+        {
+            now,
+            start: now + Util.durationMillis.minute,
+            interval: Util.durationMillis.day
+        },
+        "Original task"
+    );
 });
 
 afterEach(async () => {
@@ -91,14 +100,15 @@ describe("reminder edit command", () => {
         expect(saved.end).toBeNull();
     });
 
-    test("uses the next occurrence when converting a recurrence to a one-time reminder", async () => {
+    test("preserves a due but unsent occurrence when clearing recurrence", async () => {
         const command = getCommand(runtime, "reminder");
         const { items } = await runtime.client.reminderManager.list({ user: msg.author.id }, { all: true });
         const reminder = Util.first(items);
         const day = Util.durationMillis.day;
 
-        reminder.start = Date.now() - day;
-        reminder.interval = "1D";
+        const due = Date.now() - Util.durationMillis.minute;
+        reminder.start = due - day;
+        reminder.nextAt = due;
         await runtime.client.reminderManager.remind_db.update(reminder);
 
         expect(await renderCommandContent(runtime, command, "edit 1 --clear-every", { msg })).toContain(
@@ -106,8 +116,45 @@ describe("reminder edit command", () => {
         );
 
         const saved = await runtime.client.reminderManager.remind_db.fetchById(reminder.id);
-        expect(saved.start).toBeGreaterThan(Date.now());
+        expect(saved.start).toBe(due);
+        expect(saved.nextAt).toBe(due);
         expect(saved.interval).toBeNull();
+    });
+
+    test("accepts independent cutoffs and rejects conflicts without changing the schedule or message", async () => {
+        const command = getCommand(runtime, "r");
+        const db = runtime.client.reminderManager.remind_db;
+        await execute("1 for 2 days");
+        const [before] = await db.fetch(msg.author.id);
+        const end = new Date(before.nextAt);
+        end.setDate(end.getDate() + 2);
+        expect(before.end).toBe(end.getTime());
+
+        for (const text of [
+            "--every 2h --clear-interval",
+            "--once daily",
+            "for 1d --clear-end",
+            "until 2029 --once",
+            "daily --every 2h",
+            "--for 3d --until 2029",
+            'tomorrow "new"',
+            "tomorrow --every=",
+            '--for ""',
+            "for 1d --for 1d",
+            "--until yesterday"
+        ]) {
+            await execute("1 " + text);
+            expect((await db.fetchById(before.id)).getData()).toEqual(before.getData());
+        }
+
+        await execute('1 --until "tomorrow at 18:00"');
+        expect((await db.fetchById(before.id)).end).not.toBe(before.end);
+        await execute("1 tomorrow until 2029");
+        expect((await db.fetchById(before.id)).end).toBe(new Date(2029, 11, 31, 23, 59, 59, 999).getTime());
+
+        function execute(text) {
+            return renderCommandContent(runtime, command, "edit " + text, { msg });
+        }
     });
 
     test("works with aliases change and modify", async () => {
@@ -140,7 +187,7 @@ describe("reminder edit command", () => {
         await expect(
             renderCommandContent(runtime, command, "edit 1 in 1 hour --every invalid", { msg })
         ).resolves.toContain("Invalid recurring interval");
-        await expect(renderCommandContent(runtime, command, "edit 1 yesterday", { msg })).resolves.toContain(
+        await expect(renderCommandContent(runtime, command, "edit 1 yesterday --once", { msg })).resolves.toContain(
             "Can't set a reminder for a time in the past"
         );
     });

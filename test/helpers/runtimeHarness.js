@@ -68,6 +68,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
         tagNameRegex: "^[A-Za-z0-9\\-_]+$",
         reminderSendInterval: 10,
         reminderMsgLimit: 512,
+        reminderRestoreLimit: 10,
         memLimit: 16,
         timeLimit: 50,
         otherMemLimit: 16,
@@ -168,6 +169,7 @@ function silenceLogger(logger) {
 
 function buildDefaultDiscordFns(tempDir) {
     return {
+        botId: "900000000000000001",
         fetchMessage: async () => null,
         fetchMessages: async () => [],
         findUserById: async id => ({

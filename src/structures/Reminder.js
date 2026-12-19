@@ -2,27 +2,27 @@ import { TimestampStyles } from "discord.js";
 
 import BaseStructure from "./BaseStructure.js";
 
-import { fmt, bold, literal, timestamp } from "./text/format.js";
+import { fmt, bold, configEmoji, timestamp } from "./text/format.js";
 
 import Util from "../util/Util.js";
 import IntervalUtil from "../util/date/IntervalUtil.js";
 
 class Reminder extends BaseStructure {
+    static revisionTarget = "reminder";
+
     static defaultValues = {
         id: 0,
         user: "0",
+        createdAt: null,
         start: 0,
+        nextAt: 0,
+        interval: null,
         end: null,
-        msg: "",
-        interval: null
+        msg: null
     };
 
-    static dataProps = ["id", "user", "start", "end", "msg", "interval"];
-    static nullableDataProps = ["msg", "end", "interval"];
-
-    constructor(data) {
-        super(data);
-    }
+    static dataProps = ["id", "user", "createdAt", "start", "nextAt", "interval", "end", "msg"];
+    static nullableDataProps = ["createdAt", "interval", "end", "msg"];
 
     get hasMessage() {
         return !Util.empty(this.msg);
@@ -33,42 +33,58 @@ class Reminder extends BaseStructure {
     }
 
     sameSchedule(other) {
-        return this.start === other.start && this.end === other.end && this.interval === other.interval;
+        return (
+            this.start === other.start &&
+            this.interval === other.interval &&
+            this.end === other.end &&
+            this.nextAt === other.nextAt
+        );
     }
 
-    getOccurrenceIndex(date = Date.now(), next = false) {
-        if (date < this.start) {
-            return next ? 0 : null;
+    getOccurrence(idx) {
+        if (idx === 0) {
+            return this.start;
+        } else if (idx < 0 || !this.isRecurring) {
+            return null;
+        }
+
+        const at = IntervalUtil.getOccurrence(this.start, this.interval, idx);
+        return this.end === null || at <= this.end ? at : null;
+    }
+
+    getDueIndex(now) {
+        if (now < this.nextAt) {
+            return null;
         } else if (!this.isRecurring) {
             return 0;
         }
 
-        const idx = IntervalUtil.getIndex(this.start, this.interval, date) + Number(next);
-        return this.end === null ? idx : Math.min(idx, IntervalUtil.getIndex(this.start, this.interval, this.end));
+        const through = this.end === null ? now : Math.min(now, this.end),
+            idx = IntervalUtil.getIndex(this.start, this.interval, through),
+            at = this.getOccurrence(idx);
+
+        return at !== null && at >= this.nextAt ? idx : null;
     }
 
-    getOccurrence(idx, next = false) {
-        idx += Number(next);
+    getPendingTime(now) {
+        const idx = this.getDueIndex(now);
+        return idx === null ? this.nextAt : this.getOccurrence(idx);
+    }
 
-        if (idx < 0 || (!this.isRecurring && idx !== 0)) {
-            return null;
+    getTimestamp(at, style = TimestampStyles.ShortDateTime) {
+        return timestamp(at, style);
+    }
+
+    format(at, includeMsg = true, relative = false) {
+        let format = this.getTimestamp(at);
+
+        if (relative) {
+            format = fmt`${format} (${this.getTimestamp(at, TimestampStyles.RelativeTime)})`;
         }
-
-        const occurrence = this.isRecurring ? IntervalUtil.getOccurrence(this.start, this.interval, idx) : this.start;
-        return this.end === null || occurrence <= this.end ? occurrence : null;
-    }
-
-    getTimestamp(style = TimestampStyles.ShortDateTime) {
-        const occurrence = this.getOccurrence(this.getOccurrenceIndex(Date.now(), true));
-        return occurrence === null ? literal("not scheduled") : timestamp(occurrence, style);
-    }
-
-    format(includeMsg = true) {
-        let format = this.getTimestamp();
 
         if (this.isRecurring) {
             const interval = IntervalUtil.format(this.interval),
-                end = this.end === null ? "" : fmt` until ${timestamp(this.end, TimestampStyles.ShortDateTime)}`;
+                end = this.end === null ? "" : fmt` until ${this.getTimestamp(this.end)}`;
 
             format = fmt`${format} (every ${interval}${end})`;
         }
@@ -78,6 +94,13 @@ class Reminder extends BaseStructure {
         }
 
         return format;
+    }
+
+    formatSnooze(recurring) {
+        const note = recurring ? " Only this occurrence moved." : "",
+            message = this.hasMessage ? fmt`\n${bold(this.msg)}` : "";
+
+        return fmt`${configEmoji("info")} Reminder snoozed until ${this.getTimestamp(this.nextAt)}.${note}${message}`;
     }
 }
 

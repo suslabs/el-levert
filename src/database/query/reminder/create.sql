@@ -1,7 +1,9 @@
 CREATE TABLE 'Reminders' (
     'id' INTEGER,
     'user' TEXT NOT NULL CHECK (trim(user) != ''),
-    'start' INTEGER,
+    'createdAt' INTEGER DEFAULT NULL,
+    'start' INTEGER NOT NULL,
+    'nextAt' INTEGER NOT NULL,
     'end' INTEGER DEFAULT NULL,
     'msg' TEXT DEFAULT NULL CHECK (msg IS NULL OR trim(msg) != ''),
     'interval' ANY DEFAULT NULL,

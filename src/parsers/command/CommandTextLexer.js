@@ -32,9 +32,11 @@ class CommandTextLexer {
         return match;
     }
 
-    constructor(str, separators) {
+    constructor(str, separators, quotes = CommandTextLexer.quotes) {
         this.str = String(str ?? "");
         this.separators = CommandTextLexer.normalizeSeparators(separators);
+        this.quotes = quotes;
+
         this.idx = 0;
     }
 
@@ -126,7 +128,7 @@ class CommandTextLexer {
 
             const char = this.str[end];
 
-            if (end - start === maxLen || char === "\\" || CommandTextLexer.quotes.includes(char)) {
+            if (end - start === maxLen || char === "\\" || this.quotes.includes(char)) {
                 return null;
             }
 
@@ -149,7 +151,7 @@ class CommandTextLexer {
     }
 
     _isOpeningQuote(char, start, idx) {
-        if (!CommandTextLexer.quotes.includes(char)) {
+        if (!this.quotes.includes(char)) {
             return false;
         }
 

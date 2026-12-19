@@ -94,6 +94,11 @@
             "type": "integer",
             "minimum": 1
         },
+        "reminderRestoreLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+        },
         "reminderSendInterval": {
             "type": "number"
         },

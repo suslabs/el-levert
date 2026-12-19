@@ -63,6 +63,10 @@ const RevisionAuditUtil = Object.freeze({
             entries.splice(-2, 0, ["Global ID", code("#" + revision.id)]);
         }
 
+        if (options.extraEntries != null) {
+            entries.push(...options.extraEntries);
+        }
+
         const summary = keyValues(entries),
             description = Util.empty(fields) ? fmt`${summary}\n\nNo tracked fields changed.` : summary;
 

@@ -350,7 +350,7 @@ class DiscordReplyRenderer {
 
                 const warning = DiscordReplyRenderer._formatFileSizeOversized(size, this._maxFileSize);
 
-                if (session !== null) {
+                if (session !== null || options.throwOnFailure) {
                     throw new HandlerError(warning);
                 }
 
@@ -367,6 +367,10 @@ class DiscordReplyRenderer {
         DiscordReplyRenderer._validateControls(payload.components, session);
 
         const out = this._applyLimits(payload, options, source);
+
+        if (options.throwOnFailure && !Util.empty(payload.files) && Util.empty(out.files)) {
+            throw new HandlerError(out.content);
+        }
 
         if (session !== null && Array.isArray(payload.components) && typeof out.components === "undefined") {
             throw new HandlerError(out.content);

@@ -36,6 +36,7 @@ class SnoozePrompt extends InteractiveView {
         });
 
         this.reminder = reminder;
+        this.at = options.at ?? reminder.nextAt;
         this.user = user;
     }
 
@@ -113,12 +114,18 @@ class SnoozePrompt extends InteractiveView {
 
     async _snooze(ctx, duration) {
         const user = ctx.interactionContext.user,
-            snoozed = await getClient().reminderManager.snooze(user.id, this.reminder, duration);
+            delivery = {
+                reminder: this.reminder,
+                at: this.at,
+                messageId: this.session.message.id,
+                sessionId: this.session.id
+            };
+
+        const { reminder, recurring } = await getClient().reminderManager.snooze(user.id, delivery, duration);
 
         await this.destroy(true);
 
-        const content = fmt`${configEmoji("info")} Reminder snoozed until ${snoozed.format(false)}.`;
-        await ctx.reply(content, { ephemeral: true });
+        await ctx.reply(reminder.formatSnooze(recurring), { ephemeral: true });
 
         return true;
     }

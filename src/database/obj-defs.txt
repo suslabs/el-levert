@@ -27,13 +27,22 @@ Usage row: name TEXT primary key, count INTEGER.
 Reminder database
 -----------------
 
-Reminders row: id INTEGER generated primary key, user TEXT, start INTEGER,
-    end INTEGER nullable, msg TEXT nullable, interval ANY nullable.
-    Start and end are milliseconds since the Unix epoch. Interval is a
-    millisecond duration or an encoded calendar interval.
-    Insert binds $user, $start, $end, $msg, and $interval. Schedule update
-    and guarded completion bind $id, $start, $end, and $interval. Lookup
-    and delete operations bind the reminder $id or the requesting $user.
+Reminders row: id INTEGER generated primary key, user TEXT, createdAt
+    INTEGER nullable, start INTEGER, nextAt INTEGER, end INTEGER nullable,
+    msg TEXT nullable, interval ANY nullable. Times are epoch milliseconds.
+    Start is the calendar anchor. nextAt is the first outstanding slot.
+    Interval is elapsed milliseconds or an encoded calendar interval.
+    Insert binds all fields except id. Update binds $id, $user, $start,
+    $nextAt, $end and $interval. Scheduled deletion and advancement guard
+    all six fields. Advance writes $successor. Manual removal binds $id
+    and $user. Bulk removal binds $user.
+
+    Back up the entire database before migration. Version 003 imports
+    start as nextAt and leaves createdAt unknown. A due slot may replay
+    once because older versions kept delivery progress in memory. A crash
+    between publication and commit can also replay a sent notification.
+    Downgrading uses nextAt as start and loses the separate anchor and
+    creation time. Restore the backup to recover the exact prior state.
 
 Permission database
 -------------------
@@ -47,8 +56,8 @@ Users row: id INTEGER generated primary key, user TEXT, group TEXT
     Membership writes bind $user and $group. The generated id belongs to
     the stored membership row.
 
-Revision tables in the tag and permission databases
----------------------------------------------------
+Revision tables in the tag, permission and reminder databases
+------------------------------------------------------------
 
 RevisionSubjects row: id INTEGER generated primary key, target TEXT,
     key TEXT containing JSON, staticSnapshot TEXT containing JSON,
@@ -65,3 +74,10 @@ Revisions row: id INTEGER generated primary key, target TEXT, subjectId
     $changed, $snapshot, $revertOf, $restores, and $reason. The insert query
     computes subjectIndex within each subject. Revision target specifications
     encode domain values before JSON serialization.
+    Count and list accept an optional $keyUser. Reminder subjects use
+    (user, id) and restoration links a new active id to the same subject.
+    When enableAuditLog is true all committed changes remain in the audit.
+    reminderRestoreLimit sets the personal window of latest manual deletes
+    per user (integer 0 to 100, shipped 10, omitted or 0 disables recovery).
+    Raising the limit can make older deletions available again. Disabling
+    auditing suspends recovery and recording without removing history.

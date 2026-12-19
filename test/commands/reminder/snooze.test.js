@@ -18,6 +18,11 @@ let runtime;
 let msg;
 let CommandContext, SnoozePrompt;
 
+function addReminder(text) {
+    const now = Date.now();
+    return runtime.client.reminderManager.add(msg.author.id, { now, start: now + minute }, text);
+}
+
 beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true,
@@ -47,28 +52,49 @@ describe("reminder snooze command", () => {
             "You don't have any reminders to snooze."
         );
 
-        await runtime.client.reminderManager.add(msg.author.id, Date.now() + minute, "Pay bill", false);
+        await addReminder("Pay bill");
 
         const out = await renderCommandContent(runtime, command, "snooze 15m", { msg });
         expect(out).toContain("Reminder snoozed until");
-        expect(out).not.toContain("Pay bill");
+        expect(out).toContain("Pay bill");
 
         const outWithIdx = await renderCommandContent(runtime, command, "snooze 1 30m", { msg });
         expect(outWithIdx).toContain("Reminder snoozed until");
-        expect(outWithIdx).not.toContain("Pay bill");
+        expect(outWithIdx).toContain("Pay bill");
 
         await expect(renderCommandContent(runtime, command, "snooze 5 10m", { msg })).resolves.toContain(
             "doesn't exist"
         );
     });
 
+    test("tries the entire duration before separating a position", async () => {
+        const command = getCommand(runtime, "r");
+        const db = runtime.client.reminderManager.remind_db;
+
+        for (let i = 1; i <= 10; i++) {
+            await addReminder(`task ${i}`);
+        }
+
+        for (const [input, idx, minutes] of [
+            ["10 minutes", 0, 10],
+            ["1 hour 30 minutes", 0, 90],
+            ["2 10 minutes", 1, 10]
+        ]) {
+            const rows = await db.fetch(msg.author.id);
+            const row = rows[idx];
+            await renderCommandContent(runtime, command, "delay " + input, { msg });
+            expect((await db.fetchById(row.id)).nextAt).toBe(row.nextAt + minutes * minute);
+        }
+
+        const before = await db.fetch(msg.author.id);
+        for (const input of ["0 2m", "-1 2m", "2 10m junk", "2", "0m"]) {
+            await renderCommandContent(runtime, command, "snooze " + input, { msg });
+        }
+        expect((await db.fetch(msg.author.id)).map(row => row.nextAt)).toEqual(before.map(row => row.nextAt));
+    });
+
     test("consumes a reminder prompt only once and rejects the overlapping action", async () => {
-        const reminder = await runtime.client.reminderManager.add(
-            msg.author.id,
-            Date.now() + minute,
-            "Clean room",
-            false
-        );
+        const reminder = await addReminder("Clean room");
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
@@ -99,7 +125,7 @@ describe("reminder snooze command", () => {
                 expect.objectContaining({ content: expect.stringContaining("previous command"), ephemeral: true })
             ]
         ]);
-        expect(preset.calls[0][1].content).not.toContain("Clean room");
+        expect(preset.calls[0][1].content).toContain("Clean room");
         expect(session.active).toBe(false);
     });
 
@@ -118,7 +144,7 @@ describe("reminder snooze command", () => {
             await gate;
         });
 
-        const reminder = await reminderManager.add(msg.author.id, Date.now() + minute, "Walk dog", false);
+        const reminder = await addReminder("Walk dog");
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
 
@@ -169,7 +195,7 @@ describe("reminder snooze command", () => {
 
     test("shares one slot between an active snooze, a second prompt, and a text command", async () => {
         const { commandHandler, interactionHandler, reminderManager } = runtime.client;
-        const reminder = await reminderManager.add(msg.author.id, Date.now() + minute, "Walk dog", false);
+        const reminder = await addReminder("Walk dog");
         const context = new CommandContext({ author: msg.author });
         const first = new SnoozePrompt(reminder, msg.author);
         const second = new SnoozePrompt(reminder, msg.author);
@@ -218,12 +244,7 @@ describe("reminder snooze command", () => {
     });
 
     test("rejects interactions from non-author callers", async () => {
-        const reminder = await runtime.client.reminderManager.add(
-            msg.author.id,
-            Date.now() + minute,
-            "Clean room",
-            false
-        );
+        const reminder = await addReminder("Clean room");
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
@@ -242,12 +263,7 @@ describe("reminder snooze command", () => {
     });
 
     test("handles custom modal snooze workflow", async () => {
-        const reminder = await runtime.client.reminderManager.add(
-            msg.author.id,
-            Date.now() + minute,
-            "Walk dog",
-            false
-        );
+        const reminder = await addReminder("Walk dog");
 
         const prompt = new SnoozePrompt(reminder, msg.author);
         const sent = await prompt.send(new CommandContext({ author: msg.author }), "Reminder");
@@ -276,7 +292,7 @@ describe("reminder snooze command", () => {
                 expect.objectContaining({ content: expect.stringContaining("Reminder snoozed until"), ephemeral: true })
             ]
         ]);
-        expect(modalSubmitInteraction.calls[0][1].content).not.toContain("Walk dog");
+        expect(modalSubmitInteraction.calls[0][1].content).toContain("Walk dog");
         expect(session.active).toBe(false);
     });
 });

@@ -1,10 +1,10 @@
+import ReminderCommand from "./reminder.js";
+
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import ReminderSchedule from "../../util/date/ReminderSchedule.js";
-import IntervalUtil from "../../util/date/IntervalUtil.js";
 
 class ReminderEditCommand {
     static info = {
@@ -12,111 +12,49 @@ class ReminderEditCommand {
         aliases: ["change", "modify"],
         parent: "reminder",
         subcommand: true,
-        args: "<index> [date] [--every <interval>] [--clear-every] [--clear-end]",
+        args: "<index> [date] [--every <interval>] [--until <date> | --for <duration>] [--clear-every] [--clear-end]",
         description:
-            "Edit an existing reminder's start time, recurrence interval, or end time by its 1-based list index.",
-        usage: "- <index>: Numerical index (1-based) of the reminder to edit.\n- [date]: New start date or relative duration. Add `for <duration>` or `until <date>` to set the recurrence end.\n- --every, --interval, -e <interval>: Update recurrence interval.\n- --clear-every, --clear-interval: Remove recurrence.\n- --clear-end: Let the recurrence continue indefinitely.",
-        parser: {
-            requireArgs: true
-        },
+            "Change a reminder's schedule by list number. To change its message, delete and recreate the reminder.",
+        usage: 'Use the same dates as add. Set an inclusive cutoff with until or for, even on its own. Examples: 2 for 3 days, 2 --until "tomorrow at 18:00", 2 --every 2h --for 3d. Use --clear-end to remove the cutoff or --clear-every to keep just the pending occurrence.',
         arguments: [
-            {
-                name: "every",
-                kind: "option",
-                aliases: ["interval", "repeat", "recurring"],
-                shorthand: "e"
-            },
-            {
-                name: "clearEvery",
-                kind: "flag",
-                aliases: ["clear-every", "clear-interval", "once"]
-            },
-            {
-                name: "clearEnd",
-                kind: "flag",
-                aliases: ["clear-end"]
-            },
-            {
-                name: "index",
-                kind: "positional",
-                index: 0,
-                type: "integer",
-                required: true,
-                valid: {
-                    min: 1
-                }
-            },
-            {
-                name: "date",
-                kind: "rest"
-            }
+            ReminderCommand.everyArg,
+            { name: "until", kind: "option" },
+            { name: "for", kind: "option" },
+            { name: "clearEvery", kind: "flag", aliases: ["clear-every", "clear-interval", "once"] },
+            { name: "clearEnd", kind: "flag", aliases: ["clear-end"] },
+            ReminderCommand.indexArg,
+            { name: "date", kind: "rest" }
         ]
     };
 
     async handler(ctx) {
-        const idxRes = ctx.arg("index", { validate: true });
-
-        if (!idxRes.valid) {
+        if (!ctx.parseArgs().valid) {
             return this.formatUsageReply();
         }
 
-        const idx = idxRes.value,
-            dbIdx = idx - 1;
+        const number = this.parentCmd.readIndex(ctx),
+            { index: _, date, ...options } = ctx.arg();
 
-        const date = ctx.arg("date"),
-            every = ctx.arg("every");
-
-        const clearEvery = ctx.arg("clearEvery") ?? false,
-            clearEnd = ctx.arg("clearEnd") ?? false;
-
-        if (Util.empty(date) && Util.empty(every) && !clearEvery && !clearEnd) {
+        if (
+            number === null ||
+            (Util.empty(date) && Object.values(options).every(value => typeof value === "undefined"))
+        ) {
             return this.formatUsageReply();
         }
 
-        let start = null,
-            interval,
-            end;
+        const { intent, error } = this.parentCmd.parseSchedule(date, options);
 
-        if (clearEvery) {
-            interval = null;
-            end = null;
-        } else if (Util.nonemptyString(every)) {
-            interval = IntervalUtil.parse(every, true);
-
-            if (interval === null) {
-                return fmt`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
-            }
+        if (error) {
+            return error;
         }
 
-        if (Util.nonemptyString(date)) {
-            const parsed = ReminderSchedule.parse(date, interval ?? null);
-
-            if (parsed === null) {
-                return fmt`${configEmoji("warn")} Invalid date: ${code(date)}.`;
-            }
-
-            start = parsed.date;
-
-            if (parsed.interval !== null && !clearEvery) {
-                interval = parsed.interval;
-                end = parsed.end;
-            }
-        }
-
-        if (clearEnd) {
-            end = null;
-        }
-
-        const intervalError = this.parentCmd.checkInterval(interval);
-
-        if (intervalError !== null) {
-            return intervalError;
-        }
+        const user = ctx.author.id;
 
         let reminder;
 
         try {
-            reminder = await getClient().reminderManager.edit(ctx.author.id, dbIdx, start, interval, true, end);
+            const [target] = this.parentCmd.getTargets(user, [number]);
+            reminder = await getClient().reminderManager.edit(user, target, intent);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -124,7 +62,7 @@ class ReminderEditCommand {
 
             switch (err.message) {
                 case "Reminder doesn't exist":
-                    return fmt`${configEmoji("warn")} Reminder ${bold(idx)} doesn't exist.`;
+                    return fmt`${configEmoji("warn")} Reminder ${bold(number)} doesn't exist.`;
                 case "Invalid start time":
                     return fmt`${configEmoji("warn")} Can't set a reminder for a time in the past.`;
                 case "Invalid reminder interval":
@@ -132,12 +70,11 @@ class ReminderEditCommand {
                 case "Invalid reminder end time":
                     return fmt`${configEmoji("warn")} The repeat end must be on or after the first reminder.`;
                 default:
-                    return fmt`${configEmoji("warn")} ${err.message}.`;
+                    throw err;
             }
         }
 
-        const format = reminder.format();
-        return fmt`${configEmoji("info")} Updated reminder ${bold(idx)}: ${format}`;
+        return this.parentCmd.formatReminderReply(reminder, reminder.getPendingTime(intent.now), { number });
     }
 }
 

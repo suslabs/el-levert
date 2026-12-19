@@ -28,6 +28,7 @@
     "commandWaitTime": 3,
     "interactionTimeout": 300,
     "reminderMsgLimit": 512,
+    "reminderRestoreLimit": 10,
     "reminderSendInterval": 10,
     "maxTagNameLength": 32,
     "tagNameRegex": "^[A-Za-z0-9\\-_]+$",

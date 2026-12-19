@@ -14,6 +14,8 @@ import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
+import HandlerError from "../../errors/HandlerError.js";
+
 function hasReplies(replies) {
     return Array.isArray(replies) ? !Util.empty(replies) : replies != null;
 }
@@ -329,6 +331,10 @@ class MessageHandler extends Handler {
                 () => this.delivery.renderer.prepare(data, options),
                 payload => {
                     if (MessageHandler._isEmptyPayload(payload)) {
+                        if (options.throwOnFailure) {
+                            throw new HandlerError("Empty reply payload");
+                        }
+
                         return handleEmptyMessage(handleError);
                     }
 
@@ -340,7 +346,7 @@ class MessageHandler extends Handler {
         } catch (err) {
             if (signal?.aborted) {
                 return null;
-            } else if (session !== null) {
+            } else if (session !== null || options.throwOnFailure) {
                 throw err;
             }
 

@@ -1,12 +1,63 @@
+import ReminderCommand from "./reminder.js";
+import CommandTextLexer from "../../parsers/command/CommandTextLexer.js";
+
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import ReminderSchedule from "../../util/date/ReminderSchedule.js";
-import IntervalUtil from "../../util/date/IntervalUtil.js";
+import DiscordUtil from "../../util/DiscordUtil.js";
+import { graphemes } from "../../util/misc/stringWidth.js";
 
-const messageRegex = /(.+?)\s*(?:(?:(['"`])((?:[^\2\\]|\\.)*?)\2)|$)/;
+const quotes = [...CommandTextLexer.quotes, "`"];
+
+function readInput(input) {
+    const lexer = new CommandTextLexer(input, null, quotes);
+
+    try {
+        for (const token of lexer) {
+            if (token.type === "quoted") {
+                if (!lexer.done || token.index === 0) {
+                    return null;
+                }
+
+                const date = input.slice(0, token.index).trimEnd();
+                return { date, message: token.value.value };
+            }
+        }
+    } catch (err) {
+        if (err.name !== "ParserError") {
+            throw err;
+        }
+
+        return null;
+    }
+
+    return Util.empty(input) ? null : { date: input };
+}
+
+function resolveMessage(reply) {
+    const url = reply.url ?? DiscordUtil.getMessageUrl(reply.guildId ?? "@me", reply.channelId, reply.id),
+        limit = getClient().reminderManager.maxMsgLength - url.length - 1;
+
+    if (limit <= 0 || !Util.nonemptyString(reply.content)) {
+        return url;
+    }
+
+    const line = Util.first(reply.content.split(/[\r\n]/, 1));
+
+    let text = "";
+
+    for (const part of graphemes(line.trim())) {
+        if (text.length + part.length > limit) {
+            break;
+        }
+
+        text += part;
+    }
+
+    return Util.empty(text) ? url : `${text.trimEnd()} ${url}`;
+}
 
 class ReminderAddCommand {
     static info = {
@@ -15,102 +66,41 @@ class ReminderAddCommand {
         parent: "reminder",
         subcommand: true,
         args: '<date> ["message"] [--every <interval>]',
+        summary: "Schedule a one-time or recurring reminder.",
         description:
-            "Create a scheduled or recurring reminder. The date can be a relative duration (e.g. 10m, 2h, 3d), a timestamp, or a recurring interval (e.g. every 10d 12:46, 12:46 every 1d, daily at 12:46). Recurrences can end after a duration or on a date (e.g. every 1 month for 1 month, every day until 2027). An initial date/time can also be combined with the --every option to schedule recurring notifications. When run as a reply with no message text, extracts the replied message content.",
-        usage: '- <date>: When to trigger the reminder (e.g. 1h, 30m, 12:46, tomorrow at 18:00, every 10d 12:46, 12:46 every 1d). Add `for <duration>` or `until <date>` to limit a recurrence.\n- ["message"]: Optional message text enclosed in quotes (or reply to a message).\n- --every, --interval, -e <interval>: Recurrence interval for repeated reminders (e.g. 1d, 2h, 10d).',
-        parser: {
-            requireArgs: true
-        },
-        arguments: [
-            {
-                name: "every",
-                kind: "option",
-                aliases: ["interval", "repeat", "recurring"],
-                shorthand: "e"
-            },
-            {
-                name: "date",
-                reader: {
-                    kind: "match",
-                    pattern: messageRegex,
-                    index: 1
-                }
-            },
-            {
-                name: "quote",
-                reader: {
-                    kind: "match",
-                    pattern: messageRegex,
-                    index: 2
-                }
-            },
-            {
-                name: "message",
-                reader: {
-                    kind: "match",
-                    pattern: messageRegex,
-                    index: 3
-                }
-            }
-        ]
+            "Use a duration (10m, 2h, 3d), a timestamp or a recurrence. With no start, hourly first fires after one hour. An explicit time such as 4pm every day first fires today if it is still 4pm or earlier.",
+        usage: 'Put one quoted message last or reply to a message to use its text and link. Examples: 1h "Take a break", tomorrow at 18:00, every 10d 12:46, 12:46 every 1d, daily at 12:46, at 4pm every day "Task", every 1 month for 1 month, every day until 2027. Use --every, --interval or -e with a date to specify a repeat interval of at least one minute.',
+        parser: { requireArgs: true, quotes },
+        arguments: [ReminderCommand.everyArg, { name: "input", kind: "rest" }]
     };
 
     async handler(ctx) {
-        const date = ctx.arg("date"),
-            every = ctx.arg("every");
-
-        if (Util.empty(date)) {
+        if (!ctx.parseArgs().valid) {
             return this.formatUsageReply();
         }
 
-        const interval = Util.empty(every) ? null : IntervalUtil.parse(every, true);
-
-        if (Util.nonemptyString(every) && interval === null) {
-            return fmt`${configEmoji("warn")} Invalid recurring interval: ${code(every)}.`;
-        }
-
-        const parsed = ReminderSchedule.parse(date, interval);
+        const { input, every } = ctx.arg(),
+            parsed = readInput(input);
 
         if (parsed === null) {
-            return fmt`${configEmoji("warn")} Invalid date: ${code(date)}.`;
+            return this.formatUsageReply();
         }
 
-        const intervalError = this.parentCmd.checkInterval(parsed.interval);
+        const { intent, error } = this.parentCmd.parseSchedule(parsed.date, { every });
 
-        if (intervalError !== null) {
-            return intervalError;
+        if (error) {
+            return error;
+        } else if (typeof intent.start === "undefined" && typeof intent.interval === "undefined") {
+            return this.formatUsageReply();
         }
 
-        let message = ctx.arg("message"),
-            quote = ctx.arg("quote");
-
-        if (typeof message === "string" && typeof quote === "string") {
-            message = message.replaceAll("\\" + quote, quote);
-        }
-
-        let fromReply;
-        ({ message, fromReply } = this.parentCmd.resolveMessage(ctx, message));
-
-        {
-            let err;
-            [message, err] = getClient().reminderManager.checkMessage(message, false);
-
-            if (err !== null) {
-                return fmt`${configEmoji("warn")} ${err}.`;
-            }
-        }
+        const fromReply = typeof parsed.message === "undefined" && ctx.replyMsg !== null,
+            message = fromReply ? resolveMessage(ctx.replyMsg) : parsed.message;
 
         let reminder;
 
         try {
-            reminder = await getClient().reminderManager.add(
-                ctx.author.id,
-                parsed.date,
-                message,
-                true,
-                parsed.interval,
-                parsed.end
-            );
+            reminder = await getClient().reminderManager.add(ctx.author.id, intent, message);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -122,13 +112,13 @@ class ReminderAddCommand {
                 case "Invalid reminder interval":
                     return fmt`${configEmoji("warn")} Invalid recurring interval.`;
                 case "Invalid reminder end time":
-                    return fmt`${configEmoji("warn")} The repeat end date must be on or after the first reminder.`;
+                    return fmt`${configEmoji("warn")} The repeat end must be on or after the first reminder.`;
                 default:
-                    return fmt`${configEmoji("warn")} ${err.message}.`;
+                    return fmt`${configEmoji("warn")} ${err.message}`;
             }
         }
 
-        return this.parentCmd.formatReminderReply(reminder, parsed, { fromReply });
+        return this.parentCmd.formatReminderReply(reminder, reminder.nextAt, { fromReply });
     }
 }
 

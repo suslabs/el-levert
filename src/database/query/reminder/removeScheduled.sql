@@ -1,1 +1,3 @@
-DELETE FROM Reminders WHERE id = $id AND start = $start AND end IS $end AND interval IS $interval;
+DELETE FROM Reminders
+WHERE id = $id AND user = $user AND start = $start AND nextAt = $nextAt
+    AND end IS $end AND interval IS $interval;

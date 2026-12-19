@@ -19,6 +19,10 @@ const ErrorCodes = Object.freeze({
     invalidFormBody: [RESTJSONErrorCodes.InvalidFormBodyOrContentType],
 
     emptyMessage: [RESTJSONErrorCodes.CannotSendAnEmptyMessage],
+    cannotSendToUser: [
+        RESTJSONErrorCodes.CannotSendMessagesToThisUser,
+        RESTJSONErrorCodes.CannotSendMessagesToThisUserDueToHavingNoMutualGuilds
+    ],
     nonTextChannel: [RESTJSONErrorCodes.CannotSendMessagesInNonTextChannel],
     searchIndexNotReady: [RESTJSONErrorCodes.IndexNotYetAvailable]
 });
