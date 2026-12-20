@@ -96,12 +96,16 @@ class PermissionDatabase extends RevisionDatabase {
     }
 
     async isInGroup(name, id) {
-        const row = await this.userQueries.isInGroup.get({
+        return (await this.fetchMembership(name, id)) !== null;
+    }
+
+    async fetchMembership(name, id) {
+        const row = await this.userQueries.fetchMembership.get({
             $user: id,
             $group: name
         });
 
-        return typeof row._data !== "undefined";
+        return DatabaseUtil.rowEntity(row, User);
     }
 
     async fetchUsersByGroup(name) {

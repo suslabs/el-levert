@@ -510,9 +510,50 @@ class TagManager extends DBManager {
     async delete(tag, validate = false, options) {
         const name = this._resolveTagName(tag, validate);
 
-        const deleted = await this._mutateTag(name, () => null, options);
+        const deleted = await this._mutateTag(
+            name,
+            current => {
+                TagManager._checkDeleteTarget(current, tag);
+                return null;
+            },
+            options
+        );
 
         getLogger().info(`Deleted tag: "${name}".`);
+        return deleted;
+    }
+
+    async deleteMany(tags, validate = false, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const names = tags.map(tag => this._resolveTagName(tag, validate));
+
+        if (Util.empty(names) || ArrayUtil.hasDuplicates(names)) {
+            throw new TagError("Invalid tag selection");
+        }
+
+        const deleted = await this.tag_db.transactionImmediate(async tx => {
+            const rows = [];
+
+            for (const [i, name] of names.entries()) {
+                const current = await TagManager._requireStoredTag(tx, name);
+                TagManager._checkDeleteTarget(current, tags[i]);
+
+                rows.push(current);
+            }
+
+            for (const row of rows) {
+                await this._writeMutation(row, null, tx, options);
+            }
+
+            return rows;
+        });
+
+        for (const row of deleted) {
+            this._publishTagNames(row, null);
+            getLogger().info(`Deleted tag: "${row.name}".`);
+        }
+
         return deleted;
     }
 
@@ -922,6 +963,19 @@ class TagManager extends DBManager {
         });
     }
 
+    static _checkDeleteTarget(current, expected) {
+        if (typeof expected === "string") {
+            return;
+        }
+
+        const before = Tag.from(expected).getData(),
+            stored = current.getData();
+
+        if (!Tag.dataProps.every(field => Util.sameValue(before[field], stored[field]))) {
+            throw new TagError(`Tag "${current.name}" changed. Request deletion again`, current.name);
+        }
+    }
+
     static async _requireStoredTag(tx, name) {
         const tag = await tx.fetch(name);
 
@@ -1166,29 +1220,32 @@ class TagManager extends DBManager {
         options = ObjectUtil.guaranteeObject(options);
 
         const result = await this.tag_db.transactionImmediate(async tx => {
-            const before = name === null ? null : await TagManager._requireStoredTag(tx, name);
+            const before = name === null ? null : await TagManager._requireStoredTag(tx, name),
+                after = await change(before, tx);
 
-            const after = await change(before, tx);
-
-            const aliases = await this._writeTag(before, after, tx);
-
-            const revision = this._getRevisionOptions(options, (before ?? after).owner);
-
-            if (before === null) {
-                await this.revisions.recordCreate(after, tx, revision);
-            } else if (after === null) {
-                await this.revisions.recordDelete(before, tx, revision);
-            } else {
-                await this.revisions.recordUpdate(before, after, tx, revision);
-            }
-
-            await this._recordAliasUpdates(aliases, before?.name, tx, revision);
+            await this._writeMutation(before, after, tx, options);
 
             return { before, after };
         });
 
         this._publishTagNames(result.before, result.after);
         return result.after ?? result.before;
+    }
+
+    async _writeMutation(before, after, tx, options) {
+        const aliases = await this._writeTag(before, after, tx);
+
+        const revision = this._getRevisionOptions(options, (before ?? after).owner);
+
+        if (before === null) {
+            await this.revisions.recordCreate(after, tx, revision);
+        } else if (after === null) {
+            await this.revisions.recordDelete(before, tx, revision);
+        } else {
+            await this.revisions.recordUpdate(before, after, tx, revision);
+        }
+
+        await this._recordAliasUpdates(aliases, before?.name, tx, revision);
     }
 
     async _writeTag(before, after, tx, setRegistered = true) {

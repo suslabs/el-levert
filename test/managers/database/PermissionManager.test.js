@@ -175,9 +175,8 @@ describe("PermissionManager", () => {
         await expect(command.execute({ message: { author: { id: "owner-id" } } })).resolves.toBe(
             manager.getLevels().owner
         );
-        await expect(command.execute({ message: { author: { id: "other-user" } } })).resolves.toContain(
-            "Only the bot owner"
-        );
+        const denied = await command.execute({ message: { author: { id: "other-user" } } });
+        expect(denied.render(true)).toContain("Only the bot owner");
     });
 
     test("covers disabled and error paths without mocking the database layer", async () => {

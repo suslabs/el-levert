@@ -7,32 +7,41 @@ import ControlRowComponent from "../components/ControlRowComponent.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getLogger } from "../../LevertClient.js";
+import { getLogger } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../text/format.js";
 
-class ReminderRemovalPrompt extends InteractiveView {
-    static customIdPrefix = "remove-reminders";
+class ConfirmationPrompt extends InteractiveView {
+    static customIdPrefix = "confirm";
+    static skipArg = { name: "skip", kind: "flag" };
 
-    constructor(command, ids) {
-        super({ interactionMode: InteractionModes.authorOnly });
-
-        this.command = command;
-        this.ids = ids;
+    static fromContext(ctx) {
+        const view = ctx.interactionContext?.session.view;
+        return view instanceof ConfirmationPrompt ? view : null;
     }
 
-    send(ctx, content) {
+    constructor(command, data, options) {
+        super({ interactionMode: InteractionModes.authorOnly });
+
+        this._command = command;
+        this._data = data;
+
+        this._args = options.args;
+        this._label = options.label;
+    }
+
+    send(ctx, body) {
         return this.publish(ctx, () => {
             const row = new ControlRowComponent([
                 new ButtonComponent({
                     id: this.buildCustomId("confirm"),
-                    label: "Remove all",
+                    label: this._label,
                     style: ButtonStyle.Danger
                 }),
                 new ButtonComponent({ id: this.buildCustomId("cancel"), label: "Cancel" })
             ]);
 
-            return ReplyView.compose({ content }, row);
+            return ReplyView.compose(body, row);
         });
     }
 
@@ -51,41 +60,33 @@ class ReminderRemovalPrompt extends InteractiveView {
             switch (interaction.componentId.action) {
                 case "cancel":
                     this.closeSession();
-                    await ctx.update(ReplyView.clear({ content: fmt`${configEmoji("info")} Removal cancelled.` }));
+                    await ctx.update(ReplyView.clear(fmt`${configEmoji("info")} Cancelled.`));
                     return true;
                 case "confirm":
-                    return await interaction.executeCommand("reminder", "remove_all");
+                    return await interaction.executeCommand(this._command.getName(false, " ", false), this._args);
                 default:
                     return false;
             }
         });
     }
 
-    confirm(ctx, command) {
-        const { session, componentId, isViewOwner } = ctx.interactionContext;
+    async confirm(ctx, command) {
+        const { session, componentId } = ctx.interactionContext;
 
-        if (
-            !isViewOwner ||
-            !session.active ||
-            session !== this.session ||
-            command !== this.command ||
-            componentId.action !== "confirm" ||
-            getClient().interactionHandler.getSession(session.id) !== session
-        ) {
+        if (command !== this._command || !session.active || componentId.action !== "confirm") {
             return null;
         }
 
         this.closeSession();
-        return this.ids;
-    }
 
-    async clearControls(session) {
         try {
             await session.edit({ components: [] });
         } catch (err) {
-            getLogger().debug("Could not clear reminder removal controls:", err);
+            getLogger().debug("Could not clear confirmation controls:", err);
         }
+
+        return this._data;
     }
 }
 
-export default ReminderRemovalPrompt;
+export default ConfirmationPrompt;

@@ -196,10 +196,11 @@ describe("Merged Branch Coverage", () => {
             expect(await run("remove missing alice")).toContain("doesn't exist");
             expect(await run("remove bosses boss")).toContain("higher than or equal to your own");
             expect(await run("remove mods nobody")).toContain("is not in group");
-            expect(await run("remove mods alice")).toContain("Removed user alice");
+            expect(await run("remove mods alice --skip")).toContain("Removed user alice");
 
+            await runtime.client.permManager.add(mods, "alice-id", true);
             vi.spyOn(runtime.client.permManager, "remove").mockRejectedValueOnce(new PermissionError("Removal failed"));
-            expect(await run("remove mods alice")).toContain("Removal failed");
+            expect(await run("remove mods alice --skip")).toContain("Removal failed");
         });
 
         test("covers remove_all branches for missing users, owner fallback, permission checks, and empty removals", async () => {
@@ -462,9 +463,9 @@ describe("Merged Branch Coverage", () => {
                     }
 
                     if (cfg.allowSameLevelManage && cfg.allowSelfManage) {
-                        expect(await exec("remove mods admin")).toContain("Removed user admin");
+                        expect(await exec("remove mods admin --skip")).toContain("Removed user admin");
                         expect(await exec("add peer_admins admin")).toContain("Added user admin");
-                        expect(await exec("remove peer_admins admin")).toContain(cfg.expectSelfRemoveSame);
+                        expect(await exec("remove peer_admins admin --skip")).toContain(cfg.expectSelfRemoveSame);
                         expect(await exec("update_group admins lead_admins unchanged")).toContain(
                             cfg.expectSelfUpdateJoinedSame
                         );
@@ -474,10 +475,10 @@ describe("Merged Branch Coverage", () => {
                         expect(await exec("remove_group peer_admins")).toContain("Removed group **peer\\_admins**");
                         expect(await exec("remove_all admin")).toContain(cfg.expectSelfRemoveAll);
                     } else {
-                        expect(await exec("remove mods admin")).toContain(
+                        expect(await exec("remove mods admin --skip")).toContain(
                             cfg.allowSelfManage ? "Removed user admin" : "Can't remove yourself from a group."
                         );
-                        expect(await exec("remove admins admin")).toContain(cfg.expectSelfRemoveSame);
+                        expect(await exec("remove admins admin --skip")).toContain(cfg.expectSelfRemoveSame);
                         expect(await exec("remove_group admins")).toContain(cfg.expectSelfRemoveJoinedSame);
 
                         if (cfg.allowSameLevelManage) {

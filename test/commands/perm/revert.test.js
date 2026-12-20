@@ -55,7 +55,7 @@ describe("permission revert command", () => {
         expect(await runtime.client.permManager.fetchGroup("moderators")).toMatchObject({ level: 5 });
         expect(await runtime.client.permManager.fetchGroup("helpers")).toBeNull();
 
-        await run("remove moderators alice");
+        await run("remove moderators alice --skip");
 
         const membershipRevision = (
             await runtime.client.permManager.audit({
@@ -91,7 +91,7 @@ describe("permission revert command", () => {
         expect(await runtime.client.permManager.fetchGroup("helpers")).toBeNull();
 
         // Remove alice from moderators
-        await run("remove moderators alice");
+        await run("remove moderators alice --skip");
         expect(await runtime.client.permManager.isInGroup("moderators", "alice-id")).toBeFalsy();
 
         // Omit revision ID and use username 'alice' instead of 'alice-id'

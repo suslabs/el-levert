@@ -380,6 +380,10 @@ class PermissionManager extends DBManager {
         return await this.perm_db.isInGroup(name, id);
     }
 
+    async fetchMembership(name, id) {
+        return await this.perm_db.fetchMembership(name, id);
+    }
+
     async fetchGroup(name, validate = false) {
         if (!this.enabled) {
             return DisabledGroup;
@@ -456,6 +460,18 @@ class PermissionManager extends DBManager {
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
             const current = await PermissionManager._requireStoredGroup(tx, group.name);
+
+            if (typeof options.expectedMembership !== "undefined") {
+                const membership = await tx.fetchMembership(current.name, id);
+
+                if (
+                    membership === null ||
+                    membership.id !== options.expectedMembership ||
+                    current.level !== group.level
+                ) {
+                    throw new PermissionError("Group membership changed. Request removal again");
+                }
+            }
 
             const res = await tx.remove(current, user),
                 removed = res.changes > 0;

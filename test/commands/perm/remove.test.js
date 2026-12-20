@@ -3,45 +3,57 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
     addAdmin,
     cleanupRuntime,
-    createCommandMessage,
     createCommandRuntime,
-    getCommand,
-    renderCommandContent
+    createInteractionCommandContext,
+    getButton
 } from "../../helpers/commandHarness.js";
 
-let runtime;
-let adminMsg;
+let runtime, ctx, manager, handler, group;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime({
-        loadVMs: false
-    });
+    runtime = await createCommandRuntime({ loadHandlers: true });
     await addAdmin(runtime);
 
-    const mods = await runtime.client.permManager.addGroup("mods", 5, true);
-    await runtime.client.permManager.add(mods, "alice-id", true);
+    manager = runtime.client.permManager;
+    handler = runtime.client.interactionHandler;
 
-    adminMsg = createCommandMessage("%perm remove", {
-        author: {
-            id: "admin-user",
-            username: "admin"
-        }
+    group = await manager.addGroup("mods", 5, true);
+    await manager.add(group, "alice-id", true);
+
+    ctx = createInteractionCommandContext(runtime, "perm", {
+        author: { id: "admin-user", username: "admin" }
     });
-});
+}, 30000);
 
 afterEach(async () => {
     await cleanupRuntime(runtime);
 });
 
 describe("perm remove command", () => {
-    test("removes users from groups through the real permission manager", async () => {
-        const command = getCommand(runtime, "perm");
+    test("requires confirmation for a single membership and supports --skip", async () => {
+        const prompt = await ctx.send("remove mods alice");
+        expect(await manager.isInGroup("mods", "alice-id")).toBe(true);
 
-        await expect(renderCommandContent(runtime, command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
-            "Removed user"
-        );
-        await expect(renderCommandContent(runtime, command, "remove mods alice", { msg: adminMsg })).resolves.toContain(
-            "is not in group"
-        );
+        const click = ctx.click(prompt, getButton(prompt, "confirm"));
+        await handler.execute(click);
+        expect((await click.fetchReply()).content).toContain("Removed user");
+        expect(await manager.isInGroup("mods", "alice-id")).toBe(false);
+
+        await manager.add(group, "alice-id", true);
+        expect((await ctx.send("remove mods alice alice --skip")).content).toContain("<user>");
+        expect((await ctx.send("remove mods alice --skip")).content).toContain("Removed user");
+        expect((await ctx.send("remove mods alice --skip")).content).toContain("is not in group");
+    });
+
+    test("does not remove a replacement membership on a stale confirmation", async () => {
+        const prompt = await ctx.send("remove mods alice");
+        await manager.remove(group, "alice-id", true);
+        await manager.add(group, "alice-id", true);
+
+        const click = ctx.click(prompt, getButton(prompt, "confirm"));
+        await handler.execute(click);
+
+        expect((await click.fetchReply()).content).toContain("changed");
+        expect(await manager.isInGroup("mods", "alice-id")).toBe(true);
     });
 });

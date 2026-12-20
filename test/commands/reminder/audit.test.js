@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { addAdmin, cleanupRuntime, createCommandRuntime, getCommand } from "../../helpers/commandHarness.js";
+import {
+    addAdmin,
+    cleanupRuntime,
+    createCommandRuntime,
+    createInteractionCommandContext,
+    getButton,
+    getCommand
+} from "../../helpers/commandHarness.js";
 import { createDiscordUser, defaultReplyValue } from "../../helpers/discordStubs.js";
-import { createReminderContext, getButton } from "../../helpers/reminderHarness.js";
 
 let runtime, ctx, manager, dm;
 const user = "100000000000000021";
@@ -11,7 +17,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
     manager = runtime.client.reminderManager;
     dm = vi.fn(data => defaultReplyValue(data));
-    ctx = createReminderContext(runtime, { author: createDiscordUser({ id: user, send: dm }) });
+    ctx = createInteractionCommandContext(runtime, "r", { author: createDiscordUser({ id: user, send: dm }) });
 }, 30000);
 
 afterEach(async () => {
@@ -104,7 +110,7 @@ describe("reminder audit", () => {
     test("uses the configured disabled-permissions behavior without an independent gate", async () => {
         await cleanupRuntime(runtime);
         runtime = await createCommandRuntime({ loadHandlers: true, config: { enablePermissions: false } });
-        ctx = createReminderContext(runtime, { author: createDiscordUser({ id: user, send: dm }) });
+        ctx = createInteractionCommandContext(runtime, "r", { author: createDiscordUser({ id: user, send: dm }) });
         await ctx.send("audit");
         expect(dm).toHaveBeenCalledTimes(1);
     });

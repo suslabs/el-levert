@@ -2,14 +2,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import Util from "../../../src/util/Util.js";
 
-import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
-import { createReminderContext, getButton } from "../../helpers/reminderHarness.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    createInteractionCommandContext,
+    getButton
+} from "../../helpers/commandHarness.js";
 
 let runtime, ctx, manager, handler;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
-    ctx = createReminderContext(runtime);
+    ctx = createInteractionCommandContext(runtime, "r");
     manager = runtime.client.reminderManager;
     handler = runtime.client.interactionHandler;
 }, 30000);

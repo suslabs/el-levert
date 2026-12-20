@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
+import {
+    cleanupRuntime,
+    createCommandRuntime,
+    createInteractionCommandContext,
+    getButton
+} from "../../helpers/commandHarness.js";
 import { createDiscordUser } from "../../helpers/discordStubs.js";
-import { createReminderContext, getButton } from "../../helpers/reminderHarness.js";
 
 let runtime, ctx, handler, manager;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
-    ctx = createReminderContext(runtime);
+    ctx = createInteractionCommandContext(runtime, "r");
     handler = runtime.client.interactionHandler;
     manager = runtime.client.reminderManager;
 }, 30000);
@@ -18,6 +22,19 @@ afterEach(async () => {
 });
 
 describe("reminder remove_all", () => {
+    test("skips confirmation only when requested and still offers exact Undo", async () => {
+        await ctx.send("add 1h");
+
+        const removed = await ctx.send("remove_all --skip");
+        expect(removed.content).toContain("Removed all 1 reminder");
+        expect(await manager.exists(ctx.user)).toBe(false);
+
+        const click = ctx.click(removed, getButton(removed, "undo"));
+        await handler.execute(click);
+        expect((await click.fetchReply()).content).toContain("Restored 1 reminder");
+        expect(await manager.exists(ctx.user)).toBe(true);
+    });
+
     test("requires confirmation, checks ownership and only consumes one click", async () => {
         expect((await ctx.send("remove_all")).content).toContain("don't have any reminders");
         await ctx.send("add 1h");

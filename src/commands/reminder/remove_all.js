@@ -1,4 +1,4 @@
-import ReminderRemovalPrompt from "../../structures/views/ReminderRemovalPrompt.js";
+import ConfirmationPrompt from "../../structures/views/ConfirmationPrompt.js";
 import ReminderUndoPrompt from "../../structures/views/ReminderUndoPrompt.js";
 
 import { getClient } from "../../LevertClient.js";
@@ -13,41 +13,46 @@ class ReminderRemoveAllCommand {
         aliases: ["delete_all"],
         parent: "reminder",
         subcommand: true,
+        args: "[--skip]",
         description:
-            "Remove all active reminders after confirmation. A changed set requires a new confirmation. Deleted reminders remain in the audit when enabled."
+            "Remove all active reminders after confirmation. Use --skip to remove immediately. Deleted reminders remain in the audit when enabled.",
+        arguments: [ConfirmationPrompt.skipArg, { name: "extra", kind: "rest" }]
     };
 
     async handler(ctx) {
-        if (!Util.empty(ctx.argsText)) {
+        if (!ctx.parseArgs().valid || !Util.empty(ctx.arg("extra"))) {
             return this.formatUsageReply();
         }
 
         const manager = getClient().reminderManager,
             user = ctx.author.id;
 
-        const session = ctx.interactionContext?.session;
+        const prompt = ConfirmationPrompt.fromContext(ctx);
 
-        if (!(session?.view instanceof ReminderRemovalPrompt)) {
+        let ids;
+
+        if (prompt === null) {
             const items = (await manager.list({ user }, { all: true })).items;
 
             if (Util.empty(items)) {
                 return fmt`${configEmoji("info")} You don't have any reminders.`;
             }
 
-            const ids = items.map(row => row.id),
-                recovery = this.parentCmd.formatRecovery(items.length);
+            ids = items.map(row => row.id);
 
-            const prompt = new ReminderRemovalPrompt(this, ids);
+            if (!ctx.arg("skip")) {
+                const recovery = this.parentCmd.formatRecovery(items.length),
+                    confirmation = new ConfirmationPrompt(this, ids, { args: "", label: "Remove all" });
 
-            await prompt.send(ctx, fmt`Remove all ${items.length} reminder${Util.s(items)}? ${recovery}`);
-            return;
-        }
+                await confirmation.send(ctx, fmt`Remove all ${items.length} reminder${Util.s(items)}? ${recovery}`);
+                return;
+            }
+        } else {
+            ids = await prompt.confirm(ctx, this);
 
-        const prompt = session.view,
-            ids = prompt.confirm(ctx, this);
-
-        if (ids === null) {
-            return fmt`${configEmoji("warn")} This confirmation is no longer valid. Request removal again.`;
+            if (ids === null) {
+                return fmt`${configEmoji("warn")} This confirmation is no longer valid. Request removal again.`;
+            }
         }
 
         let removed;
@@ -65,8 +70,6 @@ class ReminderRemoveAllCommand {
                 default:
                     throw err;
             }
-        } finally {
-            await prompt.clearControls(session);
         }
 
         const { count, deletionIds } = removed,

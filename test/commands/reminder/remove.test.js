@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
-import { createReminderContext } from "../../helpers/reminderHarness.js";
+import { cleanupRuntime, createCommandRuntime, createInteractionCommandContext } from "../../helpers/commandHarness.js";
 
 let runtime, ctx;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
-    ctx = createReminderContext(runtime);
+    ctx = createInteractionCommandContext(runtime, "r");
     for (const i of [1, 2, 3, 4]) {
         await ctx.send(`add ${i}h "Task ${i}"`);
     }

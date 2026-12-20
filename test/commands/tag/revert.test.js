@@ -165,7 +165,7 @@ describe("tag revert command", () => {
         const tag = await runtime.client.tagManager.fetch("unvedit");
         expect(tag.body).toBe("original");
 
-        expect(await run("delete unvedit")).toContain("Deleted tag **unvedit**");
+        expect(await run("delete unvedit --skip")).toContain("Deleted tag **unvedit**");
         expect(await run("revert unvedit")).toContain("Reverted tag **unvedit**");
         expect(await runtime.client.tagManager.fetch("unvedit")).not.toBeNull();
     });

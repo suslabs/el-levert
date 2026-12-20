@@ -1,8 +1,9 @@
+import ConfirmationPrompt from "../../structures/views/ConfirmationPrompt.js";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
-import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
 class PermRemoveCommand {
@@ -11,76 +12,103 @@ class PermRemoveCommand {
         parent: "perm",
         subcommand: true,
         allowed: "admin",
-        args: "<group_name> <user>",
-        description: "Remove a user from an existing permission group.",
-        usage: "- <group_name>: Name of the permission group.\n- <user>: Target user by mention, username, or Discord ID.",
-        parser: {
-            requireArgs: true
-        },
-        arguments: [
-            {
-                name: "groupName",
-                kind: "positional",
-                index: 0
-            },
-            {
-                name: "userName",
-                kind: "positional",
-                index: 1
-            }
-        ]
+        args: "<group_name> <user> [--skip]",
+        description: "Remove one user from an existing permission group.",
+        usage: "Supply a group name and one user mention, username or Discord ID. Use --skip to remove immediately.",
+        parser: { requireArgs: true },
+        arguments: [ConfirmationPrompt.skipArg, { name: "target", kind: "list" }]
     };
 
     async handler(ctx) {
-        let g_name = ctx.arg("groupName"),
-            u_name = ctx.arg("userName");
-
-        if (Util.empty(g_name) || Util.empty(u_name)) {
+        if (!ctx.parseArgs().valid) {
             return this.formatUsageReply();
         }
 
-        {
-            let err;
-            [g_name, err] = getClient().permManager.checkName(g_name, false);
+        const { target, skip } = ctx.arg();
+
+        if (target.length !== 2) {
+            return this.formatUsageReply();
+        }
+
+        const [groupName, userName] = target;
+
+        const manager = getClient().permManager;
+
+        const prompt = ConfirmationPrompt.fromContext(ctx);
+
+        let group, member;
+
+        let userId, userText;
+
+        if (prompt === null) {
+            const [name, err] = manager.checkName(groupName, false);
 
             if (err !== null) {
                 return fmt`${configEmoji("warn")} ${err}.`;
             }
+
+            group = await manager.fetchGroup(name);
+
+            if (group === null) {
+                return fmt`${configEmoji("warn")} Group ${bold(name)} doesn't exist.`;
+            }
+
+            const user = await this.parentCmd.findTargetUser(ctx, userName);
+
+            if (user === null) {
+                return fmt`${configEmoji("warn")} User ${code(userName)} not found.`;
+            }
+
+            userId = user.id;
+            userText = DiscordUtil.formatUser(user);
+        } else {
+            const data = await prompt.confirm(ctx, this);
+
+            if (data === null) {
+                return fmt`${configEmoji("warn")} This confirmation is no longer valid. Request removal again.`;
+            }
+
+            ({ group, member } = data);
+            userId = member.user;
+            userText = await getClient().formatUser(userId);
         }
 
-        const group = await getClient().permManager.fetchGroup(g_name),
-            targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
+        const action = fmt(false)`remove user ${userText} from a group`,
+            levelError = this.parentCmd.checkLevel(ctx, group.level, action);
 
-        if (targetUser === null) {
-            return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
+        if (levelError !== null) {
+            return levelError;
         }
 
-        if (group === null) {
-            return fmt`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
+        const selfError = this.parentCmd.checkSelfUser(ctx, userId, "remove yourself from a group");
+
+        if (selfError !== null) {
+            return selfError;
         }
 
-        {
-            const action = fmt(false)`remove user ${DiscordUtil.formatUser(targetUser)} from a group`,
-                err = this.parentCmd.checkLevel(ctx, group.level, action);
+        if (prompt === null) {
+            member = await manager.fetchMembership(group.name, userId);
 
-            if (err !== null) {
-                return err;
+            if (member === null) {
+                return fmt`${configEmoji("warn")} User ${userText} is not in group ${bold(group.name)}.`;
+            }
+
+            if (!skip) {
+                const confirmation = new ConfirmationPrompt(
+                    this,
+                    { group, member },
+                    { args: ctx.argsText, label: "Remove" }
+                );
+
+                await confirmation.send(ctx, fmt`Remove user ${userText} from group ${bold(group.name)}?`);
+                return;
             }
         }
-
-        {
-            const err = this.parentCmd.checkSelfUser(ctx, targetUser.id, "remove yourself from a group");
-
-            if (err !== null) {
-                return err;
-            }
-        }
-
-        let removed = false;
 
         try {
-            removed = await getClient().permManager.remove(group, targetUser.id, false, {
-                actor: ctx.author.id
+            await manager.remove(group, userId, false, {
+                actor: ctx.author.id,
+                expectedMembership: member.id
             });
         } catch (err) {
             if (err.name !== "PermissionError") {
@@ -90,11 +118,7 @@ class PermRemoveCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        if (removed) {
-            return fmt`${configEmoji("ok")} Removed user ${DiscordUtil.formatUser(targetUser)} from group ${bold(g_name)}.`;
-        }
-
-        return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(targetUser)} is not in group ${bold(g_name)}.`;
+        return fmt`${configEmoji("ok")} Removed user ${userText} from group ${bold(group.name)}.`;
     }
 }
 

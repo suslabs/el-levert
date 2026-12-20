@@ -602,11 +602,11 @@ describe("Merged Branch Coverage", () => {
             expect(await run("delete bad*")).toContain("must consist");
             expect(await run("delete missing")).toContain("doesn't exist");
             expect(await run("delete locked")).toContain("only delete your own tags");
-            expect(await run("delete owned")).toContain("Deleted tag **owned**");
+            expect(await run("delete owned --skip")).toContain("Deleted tag **owned**");
 
             await addTag(runtime, "beta", "body");
             vi.spyOn(runtime.client.tagManager, "delete").mockRejectedValueOnce(new TagError("Delete failed"));
-            expect(await run("delete beta")).toContain("Delete failed");
+            expect(await run("delete beta --skip")).toContain("Delete failed");
 
             await addTag(runtime, "gamma", "body");
             expect(await run("edit")).toContain("<name> [new_body]");
