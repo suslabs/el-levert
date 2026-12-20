@@ -15,7 +15,7 @@ class ListDetail extends InteractiveView {
     static customIdPrefix = "list";
     static backAction = "back";
     static defaultBackLabel = "Back";
-    static maxLimit = Picker.maxOptions - Picker.rowSize;
+    static maxLimit = Paginator.pickerLimit;
     static routePrefixes = new Set([ListDetail.customIdPrefix, Paginator.customIdPrefix, Picker.customIdPrefix]);
 
     constructor(spec) {
@@ -27,10 +27,11 @@ class ListDetail extends InteractiveView {
 
         this.detail = null;
 
-        this.picker = new Picker((ctx, item) => this.showItem(ctx, item), { getLabel: spec.getLabel });
+        this.paginator = Paginator.create(spec, this.showItem.bind(this));
+    }
 
-        const maxLimit = Math.min(spec.maxLimit ?? ListDetail.maxLimit, ListDetail.maxLimit);
-        this.paginator = new Paginator({ ...spec, maxLimit }, this.picker);
+    get picker() {
+        return this.paginator.picker;
     }
 
     async send(ctx, options) {
@@ -85,9 +86,12 @@ class ListDetail extends InteractiveView {
         }
     }
 
-    _cloneView({ page, item }) {
+    _cloneView(options) {
+        const { page, item } = options;
+
         const clone = new ListDetail(this.paginator.forkSpec(page));
         clone.detail = item ?? null;
+
         return clone;
     }
 

@@ -4,6 +4,7 @@ import AttachmentComponent from "./AttachmentComponent.js";
 import ButtonComponent from "./ButtonComponent.js";
 import ContentComponent from "./ContentComponent.js";
 import ControlRowComponent from "./ControlRowComponent.js";
+import Picker from "./Picker.js";
 import ReplyView from "../views/ReplyView.js";
 import ComponentSession from "../interaction/ComponentSession.js";
 
@@ -25,6 +26,7 @@ import UtilError from "../../errors/UtilError.js";
 class Paginator {
     static customIdPrefix = "page";
     static defaultLimit = 10;
+    static pickerLimit = Picker.maxOptions - Picker.rowSize;
 
     static getArguments(options) {
         options = ObjectUtil.guaranteeObject(options);
@@ -76,6 +78,35 @@ class Paginator {
             offset = (page - 1) * limit;
 
         return { page, limit, offset, all };
+    }
+
+    static create(spec, onPick = null) {
+        if (onPick === null) {
+            return new Paginator(spec);
+        }
+
+        let maxLimit = spec.maxLimit;
+
+        let picker;
+
+        if (typeof spec.createPicker === "function") {
+            picker = spec.createPicker(onPick);
+        } else {
+            picker = new Picker(onPick, { getLabel: spec.getLabel });
+            maxLimit = Math.min(maxLimit ?? Paginator.pickerLimit, Paginator.pickerLimit);
+        }
+
+        return new Paginator({ ...spec, maxLimit }, picker);
+    }
+
+    static initialPage(items, options) {
+        const totalCount = items.length,
+            limit = options.limit,
+            page = Math.min(options.page, Math.max(1, Math.ceil(totalCount / limit))),
+            offset = (page - 1) * limit;
+
+        const initialData = { page, items: items.slice(offset, offset + limit), totalCount };
+        return { pageOptions: { ...options, page, offset }, initialData };
     }
 
     static async fetchPageData(spec, request, ctx) {

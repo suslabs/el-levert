@@ -50,11 +50,11 @@ class ReminderEditCommand {
 
         const user = ctx.author.id;
 
-        let reminder;
+        let result;
 
         try {
-            const [target] = this.parentCmd.getTargets(user, [number]);
-            reminder = await getClient().reminderManager.edit(user, target, intent);
+            const target = Util.first(this.parentCmd.resolveTargets(ctx, [number]));
+            result = await getClient().reminderManager.edit(user, target, intent);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -63,6 +63,8 @@ class ReminderEditCommand {
             switch (err.message) {
                 case "Reminder doesn't exist":
                     return fmt`${configEmoji("warn")} Reminder ${bold(number)} doesn't exist.`;
+                case "Reminder changed":
+                    return fmt`${configEmoji("warn")} Reminder ${bold(number)} changed. Open its current details again.`;
                 case "Invalid start time":
                     return fmt`${configEmoji("warn")} Can't set a reminder for a time in the past.`;
                 case "Invalid reminder interval":
@@ -74,7 +76,26 @@ class ReminderEditCommand {
             }
         }
 
-        return this.parentCmd.formatReminderReply(reminder, reminder.getPendingTime(intent.now), { number });
+        const { reminder, changed } = result;
+
+        if (!changed) {
+            let message;
+
+            if (intent.interval === null && reminder.interval === null) {
+                message = "This reminder is already one-time.";
+            } else if (intent.end === null && reminder.end === null) {
+                message = "This reminder has no cutoff.";
+            } else {
+                message = "The reminder schedule is unchanged.";
+            }
+
+            return fmt`${configEmoji("info")} ${message}`;
+        }
+
+        const reply = this.parentCmd.formatReminderReply(reminder, reminder.getPendingTime(intent.now), { number });
+        await this.parentCmd.finishAction(ctx, reply);
+
+        return reply;
     }
 }
 

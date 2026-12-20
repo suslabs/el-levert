@@ -1,5 +1,6 @@
 import UserTracker from "../../handlers/discord/tracker/UserTracker.js";
 import Paginator from "../../structures/components/Paginator.js";
+import ReminderListView from "../../structures/views/ReminderListView.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
@@ -30,7 +31,7 @@ class ReminderCommand {
         args: "<subcommand> [args]",
         description: "Manage personal reminders. Set timed notifications to be delivered to you in Discord.",
         usage: "Choose a subcommand below. Use a DM to keep your list private. When auditing is enabled, administrators can see changes including deleted reminders.",
-        subcommands: ["add", "edit", "list", "remove", "remove_all", "snooze", "restore", "audit"]
+        subcommands: ["add", "edit", "list", "info", "remove", "remove_all", "snooze", "restore", "audit"]
     };
 
     load() {
@@ -48,8 +49,9 @@ class ReminderCommand {
     }
 
     handler(ctx) {
-        const help = fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`,
-            examples = [];
+        const help = fmt`${configEmoji("info")} ${this.formatSubcmdHelp(ctx.perm)}`;
+
+        const examples = [];
 
         for (const command of this.getSubcmds(ctx.perm)) {
             switch (command.name) {
@@ -81,9 +83,36 @@ class ReminderCommand {
 
         return ids => {
             if (tracker === this._lastLists) {
-                tracker.addUser({ id, ids });
+                const entry = { id, ids };
+                tracker.addUser(entry);
+
+                return entry;
             }
+
+            return null;
         };
+    }
+
+    ownsList(user, entry, deleted) {
+        return entry !== null && this._lastLists?.getUser(listKey(user, deleted)) === entry;
+    }
+
+    resolveTargets(ctx, indices, deleted = false) {
+        const view = ctx.interactionContext?.session.view;
+
+        if (view instanceof ReminderListView) {
+            return view.targets(ctx, indices, deleted);
+        }
+
+        return this.getTargets(ctx.author.id, indices, deleted);
+    }
+
+    async finishAction(ctx, reply) {
+        const view = ctx.interactionContext?.session.view;
+
+        if (view instanceof ReminderListView) {
+            await view.committed(ctx, reply);
+        }
     }
 
     getTargets(user, indices, deleted = false) {
@@ -153,14 +182,15 @@ class ReminderCommand {
     formatReminderReply(reminder, at, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const source = options.fromReply ? " from replied message" : "",
-            header =
-                options.number == null
-                    ? fmt`You will be reminded${source} on`
-                    : fmt`Updated reminder ${bold(options.number)}:`;
+        const disabled = getClient().reminderManager.pollingDisabled,
+            source = options.fromReply ? " from replied message" : "",
+            added = disabled ? "Reminder saved for" : `You will be reminded${source} on`,
+            header = options.number == null ? added : fmt`Updated reminder ${bold(options.number)}:`;
 
-        const end = reminder.hasMessage ? "" : ".";
-        return fmt`${configEmoji("info")} ${header} ${reminder.format(at)}${end}`;
+        const end = reminder.hasMessage ? "" : ".",
+            status = disabled ? "\nScheduled delivery is disabled." : "";
+
+        return fmt`${configEmoji("info")} ${header} ${reminder.format(at)}${end}${status}`;
     }
 
     formatRecovery(count) {
@@ -183,7 +213,7 @@ class ReminderCommand {
                 paragraphs(
                     items.map((row, i) => {
                         const at = row.getPendingTime(now);
-                        return fmt`${bold(indices[i])}. ${row.format(at)}`;
+                        return indices === null ? row.format(at) : fmt`${bold(indices[i])}. ${row.format(at)}`;
                     })
                 ),
             filename: "reminders.txt"

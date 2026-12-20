@@ -1,4 +1,5 @@
 import ReminderRemovalPrompt from "../../structures/views/ReminderRemovalPrompt.js";
+import ReminderUndoPrompt from "../../structures/views/ReminderUndoPrompt.js";
 
 import { getClient } from "../../LevertClient.js";
 
@@ -27,17 +28,16 @@ class ReminderRemoveAllCommand {
         const session = ctx.interactionContext?.session;
 
         if (!(session?.view instanceof ReminderRemovalPrompt)) {
-            const { items } = await manager.list({ user }, { all: true });
+            const items = (await manager.list({ user }, { all: true })).items;
 
             if (Util.empty(items)) {
                 return fmt`${configEmoji("info")} You don't have any reminders.`;
             }
 
-            const prompt = new ReminderRemovalPrompt(
-                    this,
-                    items.map(row => row.id)
-                ),
+            const ids = items.map(row => row.id),
                 recovery = this.parentCmd.formatRecovery(items.length);
+
+            const prompt = new ReminderRemovalPrompt(this, ids);
 
             await prompt.send(ctx, fmt`Remove all ${items.length} reminder${Util.s(items)}? ${recovery}`);
             return;
@@ -50,11 +50,10 @@ class ReminderRemoveAllCommand {
             return fmt`${configEmoji("warn")} This confirmation is no longer valid. Request removal again.`;
         }
 
-        try {
-            const count = await manager.removeAll(user, ids),
-                recovery = this.parentCmd.formatRecovery(count);
+        let removed;
 
-            return fmt`${configEmoji("info")} Removed all ${count} reminder${Util.s(count)}. ${recovery}`;
+        try {
+            removed = await manager.removeAll(user, ids);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -69,6 +68,12 @@ class ReminderRemoveAllCommand {
         } finally {
             await prompt.clearControls(session);
         }
+
+        const { count, deletionIds } = removed,
+            recovery = this.parentCmd.formatRecovery(count);
+
+        const reply = fmt`${configEmoji("info")} Removed all ${count} reminder${Util.s(count)}. ${recovery}`;
+        return await ReminderUndoPrompt.offer(ctx, reply, deletionIds);
     }
 }
 

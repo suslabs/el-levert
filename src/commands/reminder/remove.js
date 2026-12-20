@@ -1,4 +1,5 @@
 import ReminderCommand from "./reminder.js";
+import ReminderUndoPrompt from "../../structures/views/ReminderUndoPrompt.js";
 
 import { getClient } from "../../LevertClient.js";
 
@@ -37,7 +38,7 @@ class ReminderRemoveCommand {
         let removed;
 
         try {
-            const targets = this.parentCmd.getTargets(user, indices);
+            const targets = this.parentCmd.resolveTargets(ctx, indices);
             removed = await getClient().reminderManager.remove(user, targets);
         } catch (err) {
             if (err.name !== "ReminderError") {
@@ -47,19 +48,26 @@ class ReminderRemoveCommand {
             switch (err.message) {
                 case "Reminder doesn't exist":
                     return fmt`${configEmoji("warn")} Reminder ${bold(err.ref)} doesn't exist. Nothing was removed.`;
+                case "Reminder changed":
+                    return fmt`${configEmoji("warn")} Reminder ${bold(err.ref)} changed. Open its current details again.`;
                 default:
                     throw err;
             }
         }
 
-        if (Util.empty(removed)) {
+        const { items, deletionIds } = removed;
+
+        if (Util.empty(items)) {
             return fmt`${configEmoji("info")} You don't have any reminders.`;
         }
 
-        const recovery = this.parentCmd.formatRecovery(removed.length),
-            header = fmt`${configEmoji("info")} Removed ${removed.length} reminder${Util.s(removed)}. ${recovery}`;
+        const recovery = this.parentCmd.formatRecovery(items.length),
+            header = fmt`${configEmoji("info")} Removed ${items.length} reminder${Util.s(items)}. ${recovery}`;
 
-        return await this.parentCmd.formatBatch(ctx, header, removed, indices, now);
+        const reply = await this.parentCmd.formatBatch(ctx, header, items, indices, now);
+
+        await this.parentCmd.finishAction(ctx, reply);
+        return await ReminderUndoPrompt.offer(ctx, reply, deletionIds);
     }
 }
 

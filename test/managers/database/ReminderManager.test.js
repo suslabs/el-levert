@@ -37,9 +37,11 @@ describe("ReminderManager", () => {
         expect(await manager.list("a", { offset: 2 })).toEqual({ items: [], totalCount: 2 });
 
         await expect(manager.removeAll("a", [first.id])).rejects.toThrow("changed");
-        expect(await manager.removeAll("a", [second.id, first.id])).toBe(2);
+        const removed = await manager.removeAll("a", [second.id, first.id]);
+        expect(removed.count).toBe(2);
+        expect(removed.deletionIds).toHaveLength(2);
         expect(await manager.exists("b")).toBe(true);
-        expect(await manager.remove("a", [{ idx: 0 }])).toEqual([]);
+        expect(await manager.remove("a", [{ idx: 0 }])).toEqual({ items: [], deletionIds: [] });
     });
 
     test("guards a full batch against foreign or stale IDs", async () => {
@@ -95,6 +97,7 @@ describe("ReminderManager", () => {
         await db.db.exec("DROP TRIGGER reject_copy");
 
         const result = await manager.snooze("a", target, 10 * minute);
+        expect(result.nextRegularAt).toBe(start + day);
         expect(result.recurring).toBe(true);
         expect(result.reminder).toMatchObject({ start: start + 10 * minute, interval: null, msg: "daily" });
         expect(await db.fetchById(row.id)).toMatchObject({ start, nextAt: start + day });

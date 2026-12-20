@@ -28,6 +28,7 @@ class ReminderManager extends DBManager {
         super(enabled, "reminder", "remind_db", ReminderDatabase);
 
         this.revisions = new ReminderRevisionManager();
+
         this.maxMsgLength = Math.min(getConfig().reminderMsgLimit, DiscordUtil.msgCharLimit - 500);
 
         this.sendInterval = getConfig().reminderSendInterval;
@@ -39,6 +40,10 @@ class ReminderManager extends DBManager {
 
     get restoreLimit() {
         return this.revisions.restoreLimit;
+    }
+
+    get pollingDisabled() {
+        return this.sendInterval <= 0;
     }
 
     checkIndex(idx, throwErrors = true) {
@@ -106,6 +111,14 @@ class ReminderManager extends DBManager {
         }
     }
 
+    isDeliveryBlocked(user, now) {
+        return this.delivery !== null && this.delivery.refusals.getActive(user, now) !== null;
+    }
+
+    info(user, target, now = Date.now()) {
+        return this.remind_db.transactionDeferred(tx => this._selectOne(tx, user, target, now));
+    }
+
     async list(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "user");
 
@@ -141,21 +154,25 @@ class ReminderManager extends DBManager {
     async edit(user, target, intent) {
         await this._flushPending(user);
 
-        const edited = await this.remind_db.transactionImmediate(async tx => {
+        const result = await this.remind_db.transactionImmediate(async tx => {
             const current = await this._selectOne(tx, user, target, intent.now),
                 schedule = ReminderSchedule.resolve(intent, current);
 
             if (current.sameSchedule(schedule)) {
-                return current;
+                return { reminder: current, changed: false };
             }
 
             const row = current.clone(schedule);
             await this._update(tx, current, row, ReminderReasons.edit);
-            return row;
+            return { reminder: row, changed: true };
         });
 
-        getLogger().info(`Updated reminder: ${edited.id} for user: ${user} starting: ${edited.nextAt}.`);
-        return edited;
+        if (result.changed) {
+            const reminder = result.reminder;
+            getLogger().info(`Updated reminder: ${reminder.id} for user: ${user} starting: ${reminder.nextAt}.`);
+        }
+
+        return result;
     }
 
     async snooze(user, target, duration) {
@@ -180,45 +197,54 @@ class ReminderManager extends DBManager {
                 return { reminder: updated, recurring: false, delivery };
             }
 
+            let nextRegularAt;
+
             if (delivery === null) {
                 const idx = reminder.getDueIndex(pending);
-                await this._advance(tx, reminder, idx, { actor: user, reason: ReminderReasons.snooze });
+                nextRegularAt = await this._advance(tx, reminder, idx, { actor: user, reason: ReminderReasons.snooze });
+            } else if (reminder.isRecurring) {
+                nextRegularAt = await this._getContinuation(tx, delivery, now);
             }
 
             const copy = new Reminder({ user, createdAt: now, ...schedule, msg: reminder.msg });
             await this._insert(tx, copy, ReminderReasons.snooze);
 
-            return { reminder: copy, recurring: reminder.isRecurring, delivery };
+            const result = { reminder: copy, recurring: reminder.isRecurring, delivery };
+
+            if (reminder.isRecurring) {
+                result.nextRegularAt = nextRegularAt;
+            }
+
+            return result;
         });
 
-        const { reminder, recurring, delivery } = result;
+        const { delivery, ...snoozed } = result;
 
         if (delivery !== null) {
             await this._consumeDelivery(user, delivery, target === null);
         }
 
-        getLogger().info(`Snoozed reminder for user: ${user} until: ${reminder.start}.`);
-        return { reminder, recurring };
+        getLogger().info(`Snoozed reminder for user: ${user} until: ${snoozed.reminder.start}.`);
+        return snoozed;
     }
 
     async remove(user, targets) {
         await this._flushPending(user);
 
         const removed = await this.remind_db.transactionImmediate(async tx => {
-            const rows = await this._select(tx, user, targets, Date.now());
-
-            await this._recordDeletes(tx, rows, ReminderReasons.remove);
+            const rows = await this._select(tx, user, targets, Date.now()),
+                deletionIds = await this._recordDeletes(tx, rows, ReminderReasons.remove);
 
             for (const row of rows) {
                 const result = await tx.remove(row);
                 ReminderManager._requireChanges(result);
             }
 
-            return rows;
+            return { items: rows, deletionIds };
         });
 
-        if (!Util.empty(removed)) {
-            getLogger().info(`Removed ${removed.length} reminder${Util.s(removed)} for user: ${user}.`);
+        if (!Util.empty(removed.items)) {
+            getLogger().info(`Removed ${removed.items.length} reminder${Util.s(removed.items)} for user: ${user}.`);
         }
 
         return removed;
@@ -227,7 +253,7 @@ class ReminderManager extends DBManager {
     async removeAll(user, expectedIds) {
         await this._flushPending(user);
 
-        const count = await this.remind_db.transactionImmediate(async tx => {
+        const removed = await this.remind_db.transactionImmediate(async tx => {
             const rows = (await tx.fetch(user)) ?? [],
                 ids = rows.map(row => row.id);
 
@@ -235,20 +261,20 @@ class ReminderManager extends DBManager {
                 throw new ReminderError("Reminders changed");
             }
 
-            await this._recordDeletes(tx, rows, ReminderReasons.removeAll);
+            const deletionIds = await this._recordDeletes(tx, rows, ReminderReasons.removeAll);
 
             const result = await tx.removeAll(user);
             ReminderManager._requireChanges(result, rows.length);
-            return result.changes;
+            return { count: result.changes, deletionIds };
         });
 
         getLogger().info(`Removed all reminders for user: ${user}`);
-        return count;
+        return removed;
     }
 
     async listDeleted(user) {
         const entries = await this.remind_db.transactionDeferred(tx => this.revisions.getDeleted(user, null, tx));
-        return entries.map(({ id, deletedAt, reminder }) => ({ id, deletedAt, reminder }));
+        return entries.map(entry => ({ id: entry.id, deletedAt: entry.deletedAt, reminder: entry.reminder }));
     }
 
     async restore(user, targets, options) {
@@ -266,11 +292,13 @@ class ReminderManager extends DBManager {
                 entries = await this.revisions.getDeleted(user, ids, tx),
                 available = new Map(entries.map(entry => [entry.id, entry]));
 
-            const batch = targets.map(({ idx, id }) => {
-                const entry = available.get(id);
+            const batch = targets.map(target => {
+                const { idx, id } = target,
+                    entry = available.get(id),
+                    ref = typeof idx === "undefined" ? null : idx + 1;
 
                 if (typeof entry === "undefined") {
-                    throw new ReminderError("Deleted reminder unavailable", idx + 1);
+                    throw new ReminderError("Deleted reminder unavailable", ref);
                 }
 
                 available.delete(id);
@@ -284,7 +312,7 @@ class ReminderManager extends DBManager {
                     return { entry, row };
                 } catch (err) {
                     if (err.name === "ReminderError") {
-                        err.ref = idx + 1;
+                        err.ref = ref;
                     }
 
                     throw err;
@@ -309,7 +337,7 @@ class ReminderManager extends DBManager {
     }
 
     startSendLoop() {
-        if (!this.enabled || this.sendInterval <= 0 || this.delivery !== null) {
+        if (!this.enabled || this.pollingDisabled || this.delivery !== null) {
             return;
         }
 
@@ -395,11 +423,13 @@ class ReminderManager extends DBManager {
 
         const selected = [];
 
-        for (const { idx, id } of targets) {
+        for (const { idx, id, expected } of targets) {
             const row = live ? rows[idx] : await tx.fetchById(id);
 
             if (row == null || row.user !== user) {
                 throw new ReminderError("Reminder doesn't exist", idx + 1);
+            } else if (typeof expected !== "undefined" && !row.sameSchedule(expected)) {
+                throw new ReminderError("Reminder changed", idx + 1);
             }
 
             selected.push(row);
@@ -445,6 +475,29 @@ class ReminderManager extends DBManager {
         return { reminder: Util.first(rows), delivery: null };
     }
 
+    async _getContinuation(tx, delivery, now) {
+        const { reminder, at } = delivery,
+            row = await tx.fetchById(reminder.id);
+
+        if (
+            row === null ||
+            row.user !== reminder.user ||
+            row.start !== reminder.start ||
+            row.interval !== reminder.interval
+        ) {
+            return null;
+        }
+
+        const pending = row.getPendingTime(now);
+
+        if (pending > at) {
+            return pending;
+        }
+
+        const idx = row.getDueIndex(at);
+        return idx === null ? null : row.getOccurrence(idx + 1);
+    }
+
     async _consumeDelivery(user, delivery, shortcut) {
         const last = this._lastDeliveries.get(user);
 
@@ -470,9 +523,17 @@ class ReminderManager extends DBManager {
     }
 
     async _recordDeletes(tx, rows, reason) {
+        const ids = [];
+
         for (const row of rows.toReversed()) {
-            await this.revisions.recordDelete(row, tx, { actor: row.user, reason });
+            const revision = await this.revisions.recordDelete(row, tx, { actor: row.user, reason });
+
+            if (revision !== null) {
+                ids.push(revision.id);
+            }
         }
+
+        return ids.reverse();
     }
 
     async _advance(tx, row, idx, options) {
@@ -489,6 +550,8 @@ class ReminderManager extends DBManager {
             const advanced = row.clone({ nextAt: successor });
             await this.revisions.recordUpdate(row, advanced, tx, options);
         }
+
+        return successor;
     }
 
     async _flushPending(user) {

@@ -15,6 +15,7 @@ import { fmt, code, configEmoji } from "../text/format.js";
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 
 class SnoozePrompt extends InteractiveView {
     static customIdPrefix = "snooze";
@@ -121,11 +122,11 @@ class SnoozePrompt extends InteractiveView {
                 sessionId: this.session.id
             };
 
-        const { reminder, recurring } = await getClient().reminderManager.snooze(user.id, delivery, duration);
+        const result = await getClient().reminderManager.snooze(user.id, delivery, duration);
 
         await this.destroy(true);
 
-        await ctx.reply(reminder.formatSnooze(recurring), { ephemeral: true });
+        await ctx.reply(ReminderCommandUtil.formatSnoozeReply(result), { ephemeral: true });
 
         return true;
     }

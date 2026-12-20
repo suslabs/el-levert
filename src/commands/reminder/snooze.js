@@ -6,6 +6,7 @@ import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
+import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 
 function parseInput(input) {
     const duration = IntervalUtil.parse(input);
@@ -56,10 +57,14 @@ class ReminderSnoozeCommand {
                 getClient().reminderManager.checkIndex(number - 1);
             }
 
-            const target = number === null ? null : Util.first(this.parentCmd.getTargets(user, [number]));
-            const { reminder, recurring } = await getClient().reminderManager.snooze(user, target, duration);
+            const target = number === null ? null : Util.first(this.parentCmd.resolveTargets(ctx, [number]));
 
-            return reminder.formatSnooze(recurring);
+            const result = await getClient().reminderManager.snooze(user, target, duration);
+
+            const reply = ReminderCommandUtil.formatSnoozeReply(result);
+
+            await this.parentCmd.finishAction(ctx, reply);
+            return reply;
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -70,6 +75,8 @@ class ReminderSnoozeCommand {
                     return fmt`${configEmoji("warn")} You don't have any reminders to snooze.`;
                 case "Reminder doesn't exist":
                     return fmt`${configEmoji("warn")} Reminder ${bold(number)} doesn't exist.`;
+                case "Reminder changed":
+                    return fmt`${configEmoji("warn")} Reminder ${bold(number)} changed. Open its current details again.`;
                 case "Invalid reminder index":
                 case "Invalid start time":
                 case "Invalid snooze duration":

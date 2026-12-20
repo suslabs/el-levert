@@ -27,7 +27,7 @@ describe("reminder command", () => {
     test("shows the real reminder subcommand help", async () => {
         const command = getCommand(runtime, "reminder");
         await expect(renderCommandContent(runtime, command, "", { msg })).resolves.toContain(
-            "add|edit|list|remove|remove_all|restore|snooze"
+            "add|edit|info|list|remove|remove_all|restore|snooze"
         );
 
         const help = await renderCommandReply(runtime, command, "-h", { msg });

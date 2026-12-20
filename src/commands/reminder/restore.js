@@ -1,4 +1,5 @@
 import ReminderCommand from "./reminder.js";
+import ReminderUndoPrompt from "../../structures/views/ReminderUndoPrompt.js";
 
 import { getClient } from "../../LevertClient.js";
 
@@ -23,10 +24,17 @@ class ReminderRestoreCommand {
             return this.formatUsageReply();
         }
 
-        const indices = this.parentCmd.readIndices(ctx),
+        const view = ctx.interactionContext?.session.view,
+            undo = view instanceof ReminderUndoPrompt;
+
+        const indices = undo ? null : this.parentCmd.readIndices(ctx),
             date = ctx.arg("at");
 
-        if (indices === null || (typeof date !== "undefined" && Util.multiple(indices))) {
+        if (
+            undo
+                ? !Util.empty(ctx.argsText)
+                : indices === null || (typeof date !== "undefined" && Util.multiple(indices))
+        ) {
             return this.formatUsageReply();
         }
 
@@ -41,17 +49,26 @@ class ReminderRestoreCommand {
             manager = getClient().reminderManager;
 
         if (manager.restoreLimit === 0) {
+            if (undo) {
+                await view.retire();
+            }
+
             return fmt`${configEmoji("warn")} Reminder recovery is disabled.`;
         }
 
         let restored;
 
         try {
-            const targets = this.parentCmd.getTargets(user, indices, true);
+            const targets = undo ? view.targets(ctx, this) : this.parentCmd.resolveTargets(ctx, indices, true);
             restored = await manager.restore(user, targets, { now, at });
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
+            }
+
+            if (undo) {
+                await view.retire();
+                return fmt`${configEmoji("warn")} Undo is no longer available. Nothing was restored. Run ${this.prefix}r list deleted.`;
             }
 
             const list = code(`${this.prefix}r list deleted`);
@@ -76,8 +93,19 @@ class ReminderRestoreCommand {
             }
         }
 
-        const header = fmt`${configEmoji("info")} Restored ${restored.length} reminder${Util.s(restored)} from the deleted list. Run ${this.prefix}r list for active numbers.`;
-        return await this.parentCmd.formatBatch(ctx, header, restored, indices, now);
+        if (undo) {
+            await view.retire();
+        }
+
+        await ReminderUndoPrompt.retireUnavailable(user);
+
+        const status = manager.pollingDisabled ? " Scheduled delivery is disabled." : "",
+            header = fmt`${configEmoji("info")} Restored ${restored.length} reminder${Util.s(restored)}. Run ${this.prefix}r list for active numbers.${status}`;
+
+        const reply = await this.parentCmd.formatBatch(ctx, header, restored, indices, now);
+        await this.parentCmd.finishAction(ctx, reply);
+
+        return reply;
     }
 }
 

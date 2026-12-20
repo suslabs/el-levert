@@ -2,7 +2,7 @@ import { TimestampStyles } from "discord.js";
 
 import BaseStructure from "./BaseStructure.js";
 
-import { fmt, bold, configEmoji, timestamp } from "./text/format.js";
+import { fmt, bold, timestamp } from "./text/format.js";
 
 import Util from "../util/Util.js";
 import IntervalUtil from "../util/date/IntervalUtil.js";
@@ -94,13 +94,6 @@ class Reminder extends BaseStructure {
         }
 
         return format;
-    }
-
-    formatSnooze(recurring) {
-        const note = recurring ? " Only this occurrence moved." : "",
-            message = this.hasMessage ? fmt`\n${bold(this.msg)}` : "";
-
-        return fmt`${configEmoji("info")} Reminder snoozed until ${this.getTimestamp(this.nextAt)}.${note}${message}`;
     }
 }
 

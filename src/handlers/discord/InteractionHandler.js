@@ -34,6 +34,14 @@ class InteractionHandler extends Handler {
         return this.tracker.getSession(id);
     }
 
+    *sessionsFor(ownerId) {
+        for (const [, session] of this.tracker.entries()) {
+            if (session.active && session.ownerId === ownerId) {
+                yield session;
+            }
+        }
+    }
+
     refreshSession(session) {
         return this.tracker.refreshItem(session);
     }
