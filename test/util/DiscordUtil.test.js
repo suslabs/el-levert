@@ -417,5 +417,13 @@ describe("DiscordUtil", () => {
         expect(jsonBufferLog).toContain('"size":4');
         expect(jsonBufferLog).toContain("89504e47");
         expect(jsonBufferLog).not.toContain('"type":"Buffer"');
+
+        async function* stream() {
+            yield "stream contents";
+        }
+
+        const streamLog = DiscordUtil.formatMessageLog({ files: [{ attachment: stream(), name: "stream.txt" }] });
+        expect(streamLog).toContain('"data":"[stream]"');
+        expect(streamLog).not.toContain("stream contents");
     });
 });

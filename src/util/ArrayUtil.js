@@ -11,6 +11,18 @@ const ArrayUtil = Object.freeze({
         return Array.from({ length }, (_, i) => getValue(i));
     },
 
+    fromAsync: async (iterable, callback) => {
+        const getValue = ArrayUtil._valueFunc(callback);
+
+        const values = [];
+
+        for await (const value of iterable) {
+            values.push(await getValue(value));
+        }
+
+        return values;
+    },
+
     guaranteeArray: (obj, length, nullEmpty = false) => {
         if (nullEmpty && obj == null) {
             return [];

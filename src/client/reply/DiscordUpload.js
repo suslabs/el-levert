@@ -1,3 +1,4 @@
+import { constants as bufferConstants } from "node:buffer";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
@@ -73,13 +74,17 @@ class DiscordUpload {
             }
 
             const remaining = cap - size,
-                { stream, length } = await this._open(source, remaining, signal);
+                maxLength = Math.min(remaining, bufferConstants.MAX_LENGTH);
+
+            const { stream, length } = await this._open(source, maxLength, signal);
 
             if (length > remaining) {
                 return { files: null, size: size + length };
+            } else if (length > maxLength) {
+                throw new HandlerError("Attachment exceeds maximum buffer size");
             }
 
-            const result = await this._read(stream, remaining, cap === Infinity ? 0 : length, signal);
+            const result = await this._read(stream, remaining, maxLength, length, signal);
             size += result.size;
 
             if (size > cap) {
@@ -124,45 +129,48 @@ class DiscordUpload {
         return { stream: response.body, length };
     }
 
-    async _read(stream, remaining, length, signal) {
+    async _read(stream, remaining, maxLength, length, signal) {
         if (stream === null) {
             return { data: Buffer.alloc(0), size: 0 };
         }
 
-        const buffer = length > 0 ? Buffer.allocUnsafe(length) : null,
-            chunks = [];
+        const buffer = new ArrayBuffer(length, { maxByteLength: maxLength }),
+            view = new Uint8Array(buffer);
 
         let size = 0;
 
         for await (const chunk of stream) {
             signal?.throwIfAborted();
 
-            const bytes = ArrayUtil.toBuffer(chunk),
-                nextSize = size + bytes.byteLength;
+            const data = typeof chunk === "string" ? chunk : ArrayUtil.toBuffer(chunk),
+                nextSize = size + Util.getByteLength(data);
 
             if (nextSize > remaining) {
                 return { size: nextSize };
             }
 
-            if (buffer !== null && nextSize <= length) {
-                bytes.copy(buffer, size);
-            } else {
-                if (buffer !== null && Util.empty(chunks)) {
-                    chunks.push(buffer.subarray(0, size));
-                }
+            if (nextSize > maxLength) {
+                throw new HandlerError("Attachment exceeds maximum buffer size");
+            }
 
-                chunks.push(bytes);
+            if (nextSize > buffer.byteLength) {
+                buffer.resize(nextSize);
+            }
+
+            if (typeof data === "string") {
+                Buffer.from(buffer).write(data, size, nextSize - size);
+            } else {
+                view.set(data, size);
             }
 
             size = nextSize;
         }
 
-        if (buffer !== null && Util.empty(chunks)) {
-            return { data: buffer.subarray(0, size), size };
+        if (size !== buffer.byteLength) {
+            buffer.resize(size);
         }
 
-        const data = Util.single(chunks) ? Util.first(chunks) : Buffer.concat(chunks, size);
-        return { data, size };
+        return { data: Buffer.from(buffer), size };
     }
 }
 

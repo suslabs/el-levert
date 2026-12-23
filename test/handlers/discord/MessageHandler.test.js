@@ -792,6 +792,37 @@ describe("MessageHandler", () => {
         }
     });
 
+    test("assembles stream attachments and closes the source at the upload limit", async () => {
+        const renderer = runtime.client.replyDelivery.renderer;
+        renderer.setLimits({ maxFileSize: 10 });
+
+        let closed = false;
+
+        async function* source() {
+            try {
+                yield "😀";
+                yield Buffer.from([1, 2, 3]);
+            } finally {
+                closed = true;
+            }
+        }
+
+        const prepared = await renderer.prepare({ files: [{ attachment: source(), name: "mixed.bin" }] });
+        const data = prepared.files[0].attachment;
+
+        expect(data).toEqual(Buffer.from([240, 159, 152, 128, 1, 2, 3]));
+        expect(data.buffer.resizable).toBe(true);
+        expect(data.buffer.byteLength).toBe(data.length);
+        expect(closed).toBe(true);
+
+        closed = false;
+        renderer.setLimits({ maxFileSize: 5 });
+
+        const oversized = await renderer.prepare({ files: [{ attachment: source(), name: "mixed.bin" }] });
+        expect(oversized.content).toContain("Cannot send response over **5 B**");
+        expect(closed).toBe(true);
+    });
+
     test("runs beforeSend after the abort check and immediately before delivery", () => {
         const delivery = runtime.client.replyDelivery;
         const controller = new AbortController();

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import createHttpStubServer from "../../helpers/httpStubServer.js";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
+import ArrayUtil from "../../../src/util/ArrayUtil.js";
+
 let runtime;
 let Tag;
 let TagError;
@@ -627,13 +629,13 @@ describe("Merged Branch Coverage", () => {
             expect(await manager.dump()).not.toContain("mytext");
             expect(await manager.dump()).not.toContain("mybin");
 
-            const allDump = await manager.dump(false, null);
+            const allDump = await manager.dump(null);
             expect(allDump).toContain("mytext (hidden)");
             expect(allDump).toContain("mybin (hidden)");
 
-            const fullDump = await manager.dump(true);
-            expect(fullDump.map(t => t.name)).toContain("mytext");
-            expect(fullDump.map(t => t.name)).toContain("mybin");
+            const fullDump = await ArrayUtil.fromAsync(manager.fullDump(), tag => tag.name);
+            expect(fullDump).toContain("mytext");
+            expect(fullDump).toContain("mybin");
 
             const defaultList = await manager.list("u1");
             expect(defaultList.items.map(t => t.name)).not.toContain("mytext");

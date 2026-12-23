@@ -10,6 +10,8 @@ import TagDatabase from "../../src/database/TagDatabase.js";
 import OpenModes from "../../src/database/drivers/sqlite/OpenModes.js";
 import Tag from "../../src/structures/tag/Tag.js";
 
+import ArrayUtil from "../../src/util/ArrayUtil.js";
+
 const queryPath = path.resolve(projRoot, "src/database/query/tag");
 const migrationsPath = path.resolve(projRoot, "src/database/migrations/tag");
 
@@ -114,7 +116,16 @@ describe("TagDatabase", () => {
 
         expect(await db.dump()).toEqual(["alias2", "oldie", "plain2", "script1"]);
         expect(await db.dump(Tag.getFlag([false, "script"]))).toEqual(["alias2", "oldie"]);
-        expect((await db.fullDump()).map(tag => tag.name)).toEqual(["alias2", "oldie", "plain2", "script1"]);
+        expect(await ArrayUtil.fromAsync(db.fullDump(), tag => tag.name)).toEqual([
+            "alias2",
+            "oldie",
+            "plain2",
+            "script1"
+        ]);
+        expect(await ArrayUtil.fromAsync(db.fullDump(Tag.getFlag([false, "script"])), tag => tag.name)).toEqual([
+            "alias2",
+            "oldie"
+        ]);
         expect((await db.searchDump()).map(tag => tag.name).sort()).toEqual(["oldie", "plain2", "script1"]);
         expect(["alias2", "oldie", "plain2", "script1"]).toContain((await db.random()).name);
         expect(await db.searchWithPrefix("pl")).toEqual(["plain2"]);

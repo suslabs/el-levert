@@ -121,12 +121,19 @@ class TagDatabase extends RevisionDatabase {
         return tags;
     }
 
-    async fullDump(flag = null) {
-        const rows = await this.tagQueries.fullDump.all(TagBitField.query(flag)),
-            tags = DatabaseUtil.rowEntity(rows, Tag);
+    async *fullDump(flag = null) {
+        if (this._queryRoot !== null) {
+            yield* this._iterateFullDump(flag);
+            return;
+        }
 
-        sortTags(tags);
-        return tags;
+        const tx = await this.beginTransaction("deferred");
+
+        try {
+            yield* tx._iterateFullDump(flag);
+        } finally {
+            await tx.rollback();
+        }
     }
 
     async searchDump(flag = null) {
@@ -350,6 +357,44 @@ class TagDatabase extends RevisionDatabase {
     async usageLeaderboardTotal() {
         const row = await this.usageQueries.total.get();
         return row.count;
+    }
+
+    static _dumpBatchRows = 128;
+    static _dumpBatchBytes = Util.dataBytes.megabyte;
+
+    async *_iterateDumpBatch(names) {
+        const rows = await this.tagQueries.fullDumpBatch.all({
+            $names: JSON.stringify(names)
+        });
+
+        for (const row of rows) {
+            yield new Tag(row);
+        }
+    }
+
+    async *_iterateFullDump(flag) {
+        const rows = await this.tagQueries.fullDumpIndex.all(TagBitField.query(flag));
+        sortTags(rows);
+
+        let names = [],
+            size = 0;
+
+        for (const row of rows) {
+            const full = names.length >= TagDatabase._dumpBatchRows || size + row.bytes > TagDatabase._dumpBatchBytes;
+
+            if (!Util.empty(names) && full) {
+                yield* this._iterateDumpBatch(names);
+                names = [];
+                size = 0;
+            }
+
+            names.push(row.name);
+            size += row.bytes;
+        }
+
+        if (!Util.empty(names)) {
+            yield* this._iterateDumpBatch(names);
+        }
     }
 }
 

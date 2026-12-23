@@ -9,6 +9,7 @@ import { VMErrors } from "../VMErrors.js";
 import { getClient, getConfig } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 
@@ -98,11 +99,9 @@ const FakeUtil = Object.freeze({
     },
 
     dumpTags: async (full = false) => {
-        let tags = await getClient().tagManager.dump(full);
-
-        if (full) {
-            tags = tags.map(tag => tag.getData());
-        }
+        const tags = full
+            ? await ArrayUtil.fromAsync(getClient().tagManager.fullDump(), tag => tag.getData())
+            : await getClient().tagManager.dump();
 
         return new ExternalCopy(tags).copyInto();
     },

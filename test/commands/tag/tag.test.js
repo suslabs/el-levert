@@ -854,22 +854,10 @@ describe("Merged Branch Coverage", () => {
             vi.spyOn(runtime.client.tagManager, "dump").mockResolvedValueOnce([]);
             expect(await run("dump")).toContain("There are **no** tags registered");
 
-            vi.spyOn(runtime.client.tagManager, "dump").mockResolvedValueOnce([
-                {
-                    getData: () => ({
-                        name: "alpha"
-                    })
-                }
-            ]);
+            vi.spyOn(runtime.client.tagManager, "count").mockResolvedValueOnce(1);
             expect(await run("dump full nope")).toContain("Invalid indentation");
 
-            vi.spyOn(runtime.client.tagManager, "dump").mockResolvedValueOnce([
-                {
-                    getData: () => ({
-                        name: "alpha"
-                    })
-                }
-            ]);
+            vi.spyOn(runtime.client.tagManager, "count").mockResolvedValueOnce(1);
             expect(await render("dump full 2")).toMatchObject({
                 files: expect.any(Array)
             });

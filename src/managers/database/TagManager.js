@@ -677,15 +677,15 @@ class TagManager extends DBManager {
         return result.restored;
     }
 
-    async dump(full = false, flags = [false, "hidden"]) {
-        if (full) {
-            return await this.tag_db.fullDump(null);
-        }
-
+    async dump(flags = [false, "hidden"]) {
         const bitFlag = Tag.getFlag(flags),
             flag = bitFlag.isEmpty() ? null : bitFlag;
 
         return await this.tag_db.dump(flag);
+    }
+
+    fullDump() {
+        return this.tag_db.fullDump();
     }
 
     async list(options = {}, pagination = {}) {
@@ -1312,7 +1312,7 @@ class TagManager extends DBManager {
     }
 
     async _getTagNames() {
-        const pending = (this._tagNames ??= this.dump(false, [false, "hidden"]));
+        const pending = (this._tagNames ??= this.dump());
 
         try {
             return await pending;

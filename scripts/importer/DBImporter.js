@@ -137,7 +137,7 @@ class DBImporter {
         const owners = options.owners ?? this.options.owners ?? null;
 
         let importTags = await this._loadTags(path, { owners }),
-            currentTags = await this.tagManager.dump(true);
+            currentTags = await ArrayUtil.fromAsync(this.tagManager.fullDump());
 
         let diffTypes = [];
         let existingTags, newTags, deletedTags;
@@ -193,8 +193,13 @@ class DBImporter {
     }
 
     async purgeOld() {
-        const tags = await this.tagManager.dump(true),
-            oldTags = tags.filter(tag => tag.isOld);
+        const oldTags = [];
+
+        for await (const tag of this.tagManager.fullDump()) {
+            if (tag.isOld) {
+                oldTags.push(tag);
+            }
+        }
 
         if (Util.empty(oldTags)) {
             this.logger.info("No old tags to purge.");
@@ -415,17 +420,17 @@ class DBImporter {
     }
 
     async _fixQuotas() {
-        const tags = await this.tagManager.dump(true),
-            sizes = tags.reduce((acc, tag) => {
-                acc[tag.owner] ??= {
-                    quota: 0,
-                    count: 0
-                };
+        const sizes = {};
 
-                acc[tag.owner].quota += tag.getSize();
-                acc[tag.owner].count++;
-                return acc;
-            }, {});
+        for await (const tag of this.tagManager.fullDump()) {
+            sizes[tag.owner] ??= {
+                quota: 0,
+                count: 0
+            };
+
+            sizes[tag.owner].quota += tag.getSize();
+            sizes[tag.owner].count++;
+        }
 
         await this.tagManager.tag_db.db.run(DBImporter.maintenanceSql.deleteQuotas);
 
