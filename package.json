@@ -33,7 +33,8 @@
         "typescript": "^6.0.3",
         "winston": "^3.19.0",
         "ws": "^8.21.0",
-        "yargs": "^18.2.0"
+        "yargs": "^18.2.0",
+        "yazl": "^3.3.1"
     },
     "optionalDependencies": {
         "puppeteer": "^24.43.1",
@@ -51,6 +52,7 @@
         "jose": "6.3.0",
         "prettier": "^3.8.4",
         "ssh2-sftp-client": "^12.1.1",
-        "vitest": "^4.1.9"
+        "vitest": "^4.1.9",
+        "yauzl": "^2.10.0"
     }
 }

@@ -1,8 +1,13 @@
+import { Readable } from "node:stream";
+
+import yazl from "yazl";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
 const byteChunkSize = 4096;
@@ -96,6 +101,64 @@ async function* formatDump(tags, spaces) {
     yield endContainer(indent, 0, i, "]");
 }
 
+async function* continueDump(chunks, source) {
+    yield* chunks;
+    chunks.length = 0;
+    yield* source;
+}
+
+async function* zipDump(source, name, chunks = []) {
+    const stream = Readable.from(continueDump(chunks, source), { objectMode: false });
+
+    const archive = new yazl.ZipFile(),
+        output = archive.outputStream;
+
+    const onError = err => output.destroy(err);
+    stream.on("error", onError);
+    archive.on("error", onError);
+
+    try {
+        archive.addReadStream(stream, name);
+        archive.end();
+        yield* output;
+    } finally {
+        stream.destroy();
+        output.destroy();
+        await source.return();
+    }
+}
+
+async function prepareDump(source, name, signal) {
+    let chunks = [],
+        size = 0;
+
+    try {
+        // eslint-disable-next-line no-constant-condition
+        while (true) {
+            signal?.throwIfAborted();
+
+            const { value, done } = await source.next();
+
+            if (done) {
+                return { stream: Readable.from(chunks, { objectMode: false }), name };
+            }
+
+            const chunk = ArrayUtil.toBuffer(value);
+
+            chunks.push(chunk);
+            size += chunk.length;
+
+            if (size > TagDumpCommand.zipThreshold) {
+                const stream = zipDump(source, name, chunks);
+                return { stream, name: "tags.zip" };
+            }
+        }
+    } catch (err) {
+        await source.return();
+        throw err;
+    }
+}
+
 class TagDumpCommand {
     static info = {
         name: "dump",
@@ -104,7 +167,7 @@ class TagDumpCommand {
         subcommand: true,
         args: "[inline|full] [spaces] [--all]",
         description:
-            "Exports registered tags from the database. When called with 'full', exports a complete JSON file containing tag metadata and content. Without arguments or with 'inline', outputs tag names.",
+            "Exports registered tags from the database. When called with 'full', exports a complete JSON file containing tag metadata and content. Without arguments or with 'inline', outputs tag names. Large exports are compressed as ZIP files.",
         usage: "- [inline|full]: Dump format mode ('full' for JSON export, 'inline' for name list).\n- [spaces]: Number of indentation spaces for full JSON dump.\n- [--all]: Include hidden tags in name dump.",
         arguments: [
             {
@@ -125,6 +188,8 @@ class TagDumpCommand {
             }
         ]
     };
+
+    static zipThreshold = 10 * Util.dataBytes.megabyte;
 
     async handler(ctx) {
         const d_type = ctx.arg("dumpType"),
@@ -148,8 +213,10 @@ class TagDumpCommand {
                 }
             }
 
-            const stream = formatDump(getClient().tagManager.fullDump(), spaces);
-            return { files: [{ attachment: stream, name: "tags.json" }] };
+            const name = "tags.json",
+                attachment = signal => prepareDump(formatDump(getClient().tagManager.fullDump(), spaces), name, signal);
+
+            return { files: [{ attachment, name }] };
         }
 
         const all = ctx.arg("all") || TagDumpCommand.info.aliases.includes(ctx.commandName),
@@ -162,6 +229,14 @@ class TagDumpCommand {
         }
 
         const format = tags.join(inline ? "," : "\n");
+
+        if (Util.getByteLength(format) > TagDumpCommand.zipThreshold) {
+            const source = Readable.from([format])[Symbol.asyncIterator](),
+                attachment = zipDump(source, "tags.txt");
+
+            return { files: [{ attachment, name: "tags.zip" }] };
+        }
+
         return DiscordUtil.getFileAttach(format, "tags.txt");
     }
 }

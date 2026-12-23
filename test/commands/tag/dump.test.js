@@ -1,6 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { once } from "node:events";
+import { promisify } from "node:util";
 
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import yauzl from "yauzl";
+
+import Util from "../../../src/util/Util.js";
 import ArrayUtil from "../../../src/util/ArrayUtil.js";
+import StreamUtil from "../../../src/util/misc/StreamUtil.js";
 
 import {
     addTag,
@@ -11,6 +17,25 @@ import {
 } from "../../helpers/commandHarness.js";
 
 let runtime;
+
+async function extractDump(data, name) {
+    const archive = await promisify(yauzl.fromBuffer)(data, { lazyEntries: true });
+
+    try {
+        expect(archive.entryCount).toBe(1);
+
+        const pending = once(archive, "entry");
+        archive.readEntry();
+
+        const [entry] = await pending;
+        expect(entry.fileName).toBe(name);
+
+        const stream = await promisify(archive.openReadStream.bind(archive))(entry);
+        return (await StreamUtil.read(stream)).toString();
+    } finally {
+        archive.close();
+    }
+}
 
 beforeEach(async () => {
     runtime = await createCommandRuntime();
@@ -73,7 +98,7 @@ describe("tag dump command", () => {
         for (const spaces of [0, 2, 12]) {
             const reply = await executeCommand(command, `dump full ${spaces}`);
             const file = reply.files[0];
-            expect(typeof file.attachment[Symbol.asyncIterator]).toBe("function");
+            expect(typeof file.attachment).toBe("function");
 
             const prepared = await renderer.prepare(reply);
             expect(prepared.files[0].attachment.toString()).toBe(JSON.stringify(data, undefined, spaces));
@@ -92,5 +117,48 @@ describe("tag dump command", () => {
         expect(prepared.content).toContain("Cannot send response over **20 B**");
         expect(runtime.client.tagManager.tag_db.db.pool.pool.borrowed).toBe(0);
         expect(await runtime.client.tagManager.fetch("alpha")).not.toBeNull();
+    });
+
+    test("compresses only exports above the uncompressed byte threshold", async () => {
+        await addTag(runtime, "unicode", "é😀");
+
+        const command = getCommand(runtime, "tag"),
+            renderer = runtime.client.replyDelivery.renderer;
+
+        const dumpClass = command.getSubcmd("dump").constructor.plainClass,
+            threshold = dumpClass.zipThreshold;
+
+        expect(threshold).toBe(10 * Util.dataBytes.megabyte);
+
+        const tags = await ArrayUtil.fromAsync(runtime.client.tagManager.fullDump(), tag => tag.getData()),
+            json = JSON.stringify(tags, undefined, 2);
+
+        try {
+            dumpClass.zipThreshold = Buffer.byteLength(json);
+
+            const raw = await renderer.prepare(await executeCommand(command, "dump full 2"));
+            expect(raw.files[0].name).toBe("tags.json");
+            expect(raw.files[0].attachment.toString()).toBe(json);
+
+            dumpClass.zipThreshold--;
+
+            const zipped = await renderer.prepare(await executeCommand(command, "dump full 2"));
+            expect(zipped.files[0].name).toBe("tags.zip");
+            expect(await extractDump(zipped.files[0].attachment, "tags.json")).toBe(json);
+
+            dumpClass.zipThreshold = 5;
+
+            const names = await renderer.prepare(await executeCommand(command, "dump inline"));
+            expect(names.files[0].name).toBe("tags.zip");
+            expect(await extractDump(names.files[0].attachment, "tags.txt")).toBe("alpha,beta,unicode");
+
+            renderer.setLimits({ maxFileSize: 1 });
+
+            const limited = await renderer.prepare(await executeCommand(command, "dump full"));
+            expect(limited.content).toContain("Cannot send response over **1 B**");
+            expect(runtime.client.tagManager.tag_db.db.pool.pool.borrowed).toBe(0);
+        } finally {
+            dumpClass.zipThreshold = threshold;
+        }
     });
 });
