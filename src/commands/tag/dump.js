@@ -128,31 +128,30 @@ async function* zipDump(source, name, chunks = []) {
     }
 }
 
-async function prepareDump(source, name, signal) {
+async function prepareDump(source, name, signal, zipName = "tags.zip") {
     let chunks = [],
         size = 0;
 
     try {
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-            signal?.throwIfAborted();
+        signal?.throwIfAborted();
+        let step = await source.next();
 
-            const { value, done } = await source.next();
-
-            if (done) {
-                return { stream: Readable.from(chunks, { objectMode: false }), name };
-            }
-
-            const chunk = ArrayUtil.toBuffer(value);
+        while (!step.done) {
+            const chunk = ArrayUtil.toBuffer(step.value);
 
             chunks.push(chunk);
             size += chunk.length;
 
             if (size > TagDumpCommand.zipThreshold) {
                 const stream = zipDump(source, name, chunks);
-                return { stream, name: "tags.zip" };
+                return { stream, name: zipName };
             }
+
+            signal?.throwIfAborted();
+            step = await source.next();
         }
+
+        return { stream: Readable.from(chunks, { objectMode: false }), name };
     } catch (err) {
         await source.return();
         throw err;

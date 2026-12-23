@@ -85,6 +85,7 @@ class PermListCommand {
                     { fetchUsernames: true },
                     { all: true }
                 );
+
                 return formatGroups(allGroups);
             },
             filename: "permissions.txt"

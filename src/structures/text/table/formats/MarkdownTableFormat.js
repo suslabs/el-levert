@@ -5,8 +5,9 @@ import Util from "../../../../util/Util.js";
 import UtilError from "../../../../errors/UtilError.js";
 
 class MarkdownTableFormat extends TableFormat {
-    render(snapshot, { unsupported }, values) {
-        const count = snapshot.columnCount;
+    render(snapshot, options, values) {
+        const count = snapshot.columnCount,
+            unsupported = options.unsupported;
 
         if (count === 0) {
             return "";
@@ -38,6 +39,7 @@ class MarkdownTableFormat extends TableFormat {
         const alignment = header.map((_, i) =>
             this._alignment(snapshot.getColumn(i).align ?? snapshot._presentation.align)
         );
+
         return [this._line(header.map(values => values.join("<br>"))), this._line(alignment), ...lines].join("\n");
     }
 

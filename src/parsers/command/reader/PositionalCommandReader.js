@@ -29,7 +29,7 @@ class PositionalCommandReader extends BaseCommandReader {
         return PositionalCommandReader._formatSplitResult(first, second, lowercase);
     }
 
-    constructor(options = {}) {
+    constructor(options) {
         super(options);
 
         this.index = this.options.index ?? 0;

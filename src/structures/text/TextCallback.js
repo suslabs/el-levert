@@ -1,15 +1,17 @@
 import { types } from "node:util";
 
 import TypeTester from "../../util/TypeTester.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 
 import UtilError from "../../errors/UtilError.js";
 
 class TextCallback {
-    static compile(cb, name, trusted, label = "Text operation", options = {}) {
+    static compile(cb, name, trusted, label = "Text operation", options) {
         if (typeof cb !== "function" || types.isAsyncFunction(cb)) {
             throw new UtilError(`${label} requires a synchronous callback`, name);
         }
 
+        options = ObjectUtil.guaranteeObject(options);
         const { receiver, string = false } = options;
 
         if (trusted) {

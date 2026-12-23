@@ -86,7 +86,7 @@ class DBImporter {
         return diff;
     }
 
-    constructor(tagManager, logger, options = {}) {
+    constructor(tagManager, logger, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         this.logger = logger;
@@ -107,7 +107,7 @@ class DBImporter {
         }
     }
 
-    async updateDatabase(path, mode = DBUpdateModes.overwrite, options = {}) {
+    async updateDatabase(path, mode = DBUpdateModes.overwrite, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         path = String(path ?? "").trim();
@@ -256,14 +256,15 @@ class DBImporter {
                         }
 
                         const tags = rows.map(row => {
-                            const isAlias = Boolean(row.alias || row.aliasName);
+                            const isAlias = Boolean(row.alias || row.aliasName),
+                                fallbackAlias = isAlias ? (row.body ?? "") : "";
 
                             return {
                                 ...row,
                                 owner: String(row.owner ?? ""),
                                 name: String(row.name ?? ""),
                                 body: isAlias && !row.aliasName ? "" : String(row.body ?? ""),
-                                aliasName: String(row.aliasName ?? (isAlias ? (row.body ?? "") : ""))
+                                aliasName: String(row.aliasName ?? fallbackAlias)
                             };
                         });
 
@@ -305,7 +306,7 @@ class DBImporter {
         return true;
     }
 
-    async _loadTags(filePath, options = {}) {
+    async _loadTags(filePath, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const ext = path.extname(filePath).toLowerCase(),

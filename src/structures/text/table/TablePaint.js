@@ -94,6 +94,7 @@ class TablePaint {
                 .slice(1)
                 .match(/../g)
                 .map(val => parseInt(val, 16));
+
             return `${bg ? 48 : 38};2;${rgb.join(";")}`;
         }
 

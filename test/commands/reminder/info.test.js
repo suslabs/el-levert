@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import Util from "../../../src/util/Util.js";
 
 import {
@@ -79,5 +80,47 @@ describe("reminder management", () => {
 
         const page = await ctx.send("list");
         expect(page.content).toContain("Scheduled delivery is disabled");
+    });
+
+    test("guards restore-at backslashes, null picker revisions, and missing restore command", async () => {
+        const now = Date.now();
+        await manager.add(ctx.user, { now, start: now + Util.durationMillis.hour }, "past one-time");
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(now);
+        const removed = await ctx.send("remove 1");
+        vi.setSystemTime(now + 2 * Util.durationMillis.hour);
+
+        const list = await ctx.send("list deleted");
+        const select = ctx.click(list, getButton(list, "select"));
+        await handler.execute(select);
+        const detail = await select.fetchReply();
+
+        const restoreAt = ctx.click(detail, getButton(detail, "restore-at"));
+        await handler.execute(restoreAt);
+        const modal = restoreAt.calls[0][1].data.custom_id;
+        const backslash = ctx.click(detail, modal, { fields: { getTextInputValue: () => "tomorrow \\" } });
+        await handler.execute(backslash);
+        expect(backslash.calls[0][1].content).toContain("Invalid replacement time");
+
+        const active = await ctx.send("add 1h");
+        expect(active.content).toBeDefined();
+        const activeList = await ctx.send("list");
+        const forgedId = ComponentSession.createCustomId(
+            "pick",
+            "number",
+            [...handler.sessionsFor(ctx.user)].find(session => session.message?.id === activeList.id).id,
+            { revision: "null" }
+        );
+        const forged = ctx.click(activeList, forgedId);
+        await handler.execute(forged);
+        expect(forged.calls).toEqual([["deferUpdate"]]);
+
+        const { default: ReminderUndoPrompt } = await import("../../../src/structures/views/ReminderUndoPrompt.js");
+        const reminderCmd = runtime.client.commandManager.searchCommands("reminder");
+        vi.spyOn(reminderCmd, "getSubcmd").mockReturnValueOnce(null);
+        const fallback = { content: "removed" };
+        await expect(ReminderUndoPrompt.offer({ author: { id: ctx.user } }, fallback, [1])).resolves.toBe(fallback);
+        expect(removed.content).toContain("Removed 1");
     });
 });

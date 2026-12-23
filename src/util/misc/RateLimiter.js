@@ -13,8 +13,9 @@ class RateLimiter extends BaseLimiter {
         options = BaseLimiter.parseOptions([maxRequests, window], options, ["maxRequests", "window"]);
 
         const maxReq = options.maxRequests ?? RateLimiter.defaultValues.maxRequests,
-            win = options.window ?? RateLimiter.defaultValues.window,
-            unlimited = maxReq === -1 || win <= 0;
+            win = options.window ?? RateLimiter.defaultValues.window;
+
+        const unlimited = maxReq === -1 || win <= 0;
 
         if (unlimited) {
             options.enableSweep = false;

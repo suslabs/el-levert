@@ -8,7 +8,7 @@ import Util from "../src/util/Util.js";
 import UtilError from "../src/errors/UtilError.js";
 
 class AgentInstructions {
-    static maxBytes = 32 * 1024;
+    static maxBytes = 32 * Util.dataBytes.kilobyte;
     static requiredRules = [
         "workflow.md",
         "architecture.md",

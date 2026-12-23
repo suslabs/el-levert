@@ -27,7 +27,7 @@ class WebsocketCommandArgument {
         return { properties, required, additionalProperties };
     }
 
-    constructor(options = {}) {
+    constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
 
         this.name = options.name;

@@ -9,7 +9,9 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import CommandError from "../../errors/CommandError.js";
 
 class InteractionContext {
-    constructor({ interaction, componentId, delivery, session, handler }) {
+    constructor(data) {
+        const { interaction, componentId, delivery, session, handler } = data;
+
         this.interaction = interaction;
         this.componentId = componentId;
 

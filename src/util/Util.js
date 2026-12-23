@@ -994,6 +994,7 @@ let Util = {
             ["micro", "milli"],
             "second"
         );
+
         return Util.formatUnitDurations(durations, Util.durationNames, options);
     },
 

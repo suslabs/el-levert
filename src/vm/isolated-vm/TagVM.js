@@ -56,10 +56,10 @@ class TagVM extends VM {
         values = ObjectUtil.guaranteeObject(values);
         options = ObjectUtil.guaranteeObject(options);
 
-        const parent = options.context ?? null;
-        parent?.abortSignal.throwIfAborted();
+        const parent = options.context ?? null,
+            logContent = options.logContent ?? parent?.logContent ?? true;
 
-        const logContent = options.logContent ?? parent?.logContent ?? true;
+        parent?.abortSignal.throwIfAborted();
 
         code = transpileScript(code, options);
 

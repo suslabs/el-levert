@@ -73,6 +73,7 @@ class DiscordReplyRenderer {
             0,
             false
         );
+
         return { view, payload, oversized: error !== null };
     }
 

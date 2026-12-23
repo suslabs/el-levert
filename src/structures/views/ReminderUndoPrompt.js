@@ -30,7 +30,13 @@ class ReminderUndoPrompt extends InteractiveView {
         }
 
         const parent = getClient().commandManager.searchCommands("reminder"),
-            prompt = new ReminderUndoPrompt(parent.getSubcmd("restore"), ids);
+            restore = parent?.getSubcmd("restore");
+
+        if (restore == null) {
+            return body;
+        }
+
+        const prompt = new ReminderUndoPrompt(restore, ids);
 
         await prompt.send(ctx, body);
     }

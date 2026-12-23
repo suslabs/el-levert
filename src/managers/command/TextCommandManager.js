@@ -70,7 +70,7 @@ class TextCommandManager extends BaseCommandManager {
             return categories;
         }
 
-        let entries = Array.from(categories.entries());
+        const entries = Array.from(categories.entries());
 
         entries.sort(([aName], [bName]) => {
             const aInvalid = this._isInvalidCategory(aName),

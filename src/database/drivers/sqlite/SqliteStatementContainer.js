@@ -133,6 +133,7 @@ class SqliteStatementContainer {
         const defaultMsg = expected
             ? SqliteStatementContainer._stNotFinalizedMsg
             : SqliteStatementContainer._stFinalizedMsg;
+
         return new DatabaseError(msg ?? defaultMsg);
     }
 

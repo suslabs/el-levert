@@ -56,4 +56,24 @@ describe("perm remove command", () => {
         expect((await click.fetchReply()).content).toContain("changed");
         expect(await manager.isInGroup("mods", "alice-id")).toBe(true);
     });
+
+    test("defaults prompt options and rejects closed sessions", async () => {
+        const { default: ConfirmationPrompt } = await import("../../../src/structures/views/ConfirmationPrompt.js");
+        const prompt = new ConfirmationPrompt(ctx.command, { ok: true });
+        expect(prompt._args).toBe("");
+        expect(prompt._label).toBe("Confirm");
+
+        const message = await ctx.send("remove mods alice");
+        const confirmId = getButton(message, "confirm");
+        const sessionId = confirmId.split(":")[2].split("?")[0];
+        const session = handler.getSession(sessionId);
+
+        session.close();
+        await expect(
+            session.view.confirm(
+                { interactionContext: { session, componentId: { action: "confirm" } } },
+                session.view._command
+            )
+        ).resolves.toBeNull();
+    });
 });

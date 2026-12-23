@@ -1,7 +1,9 @@
 import TableFormat from "../TableFormat.js";
 
 class JsonTableFormat extends TableFormat {
-    render(snapshot, { includePresentation }, values) {
+    render(snapshot, options, values) {
+        const includePresentation = options.includePresentation;
+
         const { caption, notes, ...presentation } = snapshot.presentation;
 
         const columns = Array.from({ length: snapshot.columnCount }, (_, i) => {

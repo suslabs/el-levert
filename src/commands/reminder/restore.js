@@ -30,11 +30,11 @@ class ReminderRestoreCommand {
         const indices = undo ? null : this.parentCmd.readIndices(ctx),
             date = ctx.arg("at");
 
-        if (
-            undo
-                ? !Util.empty(ctx.argsText)
-                : indices === null || (typeof date !== "undefined" && Util.multiple(indices))
-        ) {
+        if (undo) {
+            if (!Util.empty(ctx.argsText)) {
+                return this.formatUsageReply();
+            }
+        } else if (indices === null || (typeof date !== "undefined" && Util.multiple(indices))) {
             return this.formatUsageReply();
         }
 
@@ -68,7 +68,8 @@ class ReminderRestoreCommand {
 
             if (undo) {
                 await view.retire();
-                return fmt`${configEmoji("warn")} Undo is no longer available. Nothing was restored. Run ${this.prefix}r list deleted.`;
+                const list = code(`${this.prefix}r list deleted`);
+                return fmt`${configEmoji("warn")} Undo is no longer available. Nothing was restored. Run ${list}.`;
             }
 
             const list = code(`${this.prefix}r list deleted`);

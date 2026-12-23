@@ -4,7 +4,7 @@ import { VMLanguages, normalizeVMLanguage } from "../../structures/vm/VMLanguage
 
 import ObjectUtil from "../ObjectUtil.js";
 
-function transpileScript(code, options = {}) {
+function transpileScript(code, options) {
     options = ObjectUtil.guaranteeObject(options);
 
     const language = normalizeVMLanguage(options.language ?? VMLanguages.js);

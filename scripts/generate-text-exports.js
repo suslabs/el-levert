@@ -141,6 +141,7 @@ ${bindings.join("\n\n")}
                 return `@param ${this._paramType(tag.typeExpression)} ${tag.isBracketed ? `[${name}]` : name}`;
             })
             .join("\n * ");
+
         return `/**\n * ${docs}\n * @type {${type}}\n */\nexport const ${name} = formatter.helpers.${name};`;
     }
 

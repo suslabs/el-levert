@@ -28,17 +28,6 @@ import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
 import TagError from "../../errors/TagError.js";
 
-function getBodyName(type) {
-    switch (type) {
-        case "tag":
-            return "tag";
-        case "eval":
-            return "script";
-        default:
-            throw new TagError("Invalid body type:" + type, type);
-    }
-}
-
 class TagManager extends DBManager {
     static $name = "tagManager";
     static loadPriority = 0;
@@ -565,7 +554,7 @@ class TagManager extends DBManager {
         return await this._setTagVisibility(tag, false, validate, options);
     }
 
-    async audit(options = {}, pagination = {}) {
+    async audit(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "name");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -688,7 +677,7 @@ class TagManager extends DBManager {
         return this.tag_db.fullDump();
     }
 
-    async list(options = {}, pagination = {}) {
+    async list(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "user");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -718,7 +707,7 @@ class TagManager extends DBManager {
         return await this.tag_db.count(user, flag.isEmpty() ? null : flag);
     }
 
-    async search(query, options = {}, pagination = {}) {
+    async search(query, options, pagination) {
         options = ObjectUtil.guaranteeObject(options);
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -744,7 +733,7 @@ class TagManager extends DBManager {
         };
     }
 
-    async fullSearch(query, options = {}) {
+    async fullSearch(query, options) {
         options = ObjectUtil.guaranteeObject(options, "maxResults");
 
         const maxResults = options.maxResults ?? options.limit ?? TagManager.defaultSearchLimit,
@@ -795,7 +784,7 @@ class TagManager extends DBManager {
         return Util.randomElement(tags) ?? null;
     }
 
-    async leaderboard(options = {}, pagination = {}) {
+    async leaderboard(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "type");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -861,7 +850,7 @@ class TagManager extends DBManager {
         return leaderboard;
     }
 
-    async userLeaderboard(options = {}, pagination = {}) {
+    async userLeaderboard(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "user");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -896,7 +885,7 @@ class TagManager extends DBManager {
     }
 
     async downloadBody(t_args, msg, type) {
-        const name = getBodyName(type);
+        const name = TagManager._getBodyName(type);
 
         const [target, openOptions] = TagManager._getAttachmentTarget(t_args, msg);
 
@@ -961,6 +950,17 @@ class TagManager extends DBManager {
             aliasName: options.aliasName ?? options.alias,
             meta: hasMeta ? meta : undefined
         });
+    }
+
+    static _getBodyName(type) {
+        switch (type) {
+            case "tag":
+                return "tag";
+            case "eval":
+                return "script";
+            default:
+                throw new TagError("Invalid body type:" + type, type);
+        }
     }
 
     static _checkDeleteTarget(current, expected) {

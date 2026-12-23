@@ -6,7 +6,7 @@ import ReplyView from "../../structures/views/ReplyView.js";
 
 import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
 
-import { getClient, getConfig } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
@@ -14,6 +14,7 @@ import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
+import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
 function parseId(text) {
     if (!/^\d+$/.test(text)) {
@@ -52,7 +53,7 @@ function parseFilters(args) {
     if (typeof reminder !== "undefined") {
         filters.reminder = parseId(reminder);
 
-        if (!filters.owner || filters.reminder === null) {
+        if (filters.owner == null || filters.reminder === null) {
             return null;
         }
     }
@@ -140,7 +141,8 @@ async function sendResult(ctx, body, pageOptions) {
             return;
         }
 
-        const sent = view?.session ? result : await getClient().replyDelivery.sendTo(recipient, result, replyOptions);
+        const sent =
+            view?.session != null ? result : await getClient().replyDelivery.sendTo(recipient, result, replyOptions);
 
         if (sent != null) {
             return fmt`${configEmoji("info")} Sent the reminder audit by DM.`;
@@ -157,6 +159,8 @@ async function sendResult(ctx, body, pageOptions) {
             return warning;
         } else if (recipient === null) {
             throw err;
+        } else if (!isErrorCode("cannotSendToUser", err)) {
+            getLogger().error("Could not deliver reminder audit:", err);
         }
     }
 

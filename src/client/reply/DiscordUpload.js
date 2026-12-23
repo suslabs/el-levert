@@ -76,6 +76,12 @@ class DiscordUpload {
             const remaining = cap - size,
                 maxLength = Math.min(remaining, bufferConstants.MAX_LENGTH);
 
+            signal?.throwIfAborted();
+
+            if (remaining < 0) {
+                return { files: null, size };
+            }
+
             const { stream, length, name } = await this._open(source, maxLength, signal);
 
             if (length > remaining) {
@@ -100,8 +106,14 @@ class DiscordUpload {
 
     async _open(source, remaining, signal) {
         if (typeof source === "function") {
-            const { stream, name } = await source(signal);
-            return { stream, name, length: 0 };
+            const result = await source(signal),
+                stream = result?.stream;
+
+            if (typeof stream?.[Symbol.asyncIterator] !== "function") {
+                throw new HandlerError("Invalid attachment source");
+            }
+
+            return { stream, name: result.name, length: 0 };
         } else if (typeof source !== "string") {
             if (typeof source?.[Symbol.asyncIterator] !== "function") {
                 throw new HandlerError("Invalid attachment source");
@@ -120,7 +132,8 @@ class DiscordUpload {
         const size = Number(response.headers.get("content-length")),
             encoded = response.headers.get("content-encoding");
 
-        const length = (encoded === null || encoded === "identity") && Number.isSafeInteger(size) ? size : 0;
+        const length =
+            (encoded === null || encoded === "identity") && Number.isSafeInteger(size) && size >= 0 ? size : 0;
 
         if (!response.ok || length > remaining) {
             await response.body?.cancel();
@@ -158,7 +171,8 @@ class DiscordUpload {
             }
 
             if (nextSize > buffer.byteLength) {
-                buffer.resize(nextSize);
+                const nextCapacity = Math.min(maxLength, Math.max(nextSize, buffer.byteLength * 2));
+                buffer.resize(nextCapacity);
             }
 
             if (typeof data === "string") {

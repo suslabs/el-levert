@@ -132,6 +132,7 @@ class TagSearchCommand {
                     {},
                     { page, limit, offset }
                 );
+
                 return { items: results, totalCount };
             },
 

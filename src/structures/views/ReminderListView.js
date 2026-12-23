@@ -15,6 +15,7 @@ import { getClient, getLogger } from "../../LevertClient.js";
 import { fmt, code, configEmoji } from "../text/format.js";
 
 import Util from "../../util/Util.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 import IntervalUtil from "../../util/date/IntervalUtil.js";
 import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
@@ -25,7 +26,20 @@ class ReminderListView extends ListDetail {
     static actionPrefix = "reminder-action";
     static routePrefixes = new Set([...ListDetail.routePrefixes, ReminderListView.actionPrefix]);
 
-    constructor(parent, user, items, spec, deleted = false, standalone = false) {
+    static createDetail(parent, user, item) {
+        const spec = {
+            render: entries => ReminderCommandUtil.formatDetail(Util.first(entries), user, false, Date.now())
+        };
+
+        return new ReminderListView(parent, user, [item], spec, { standalone: true });
+    }
+
+    constructor(parent, user, items, spec, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const deleted = options.deleted ?? false,
+            standalone = options.standalone ?? false;
+
         const ids = items.map(item => item.id),
             fetch = request => ReminderListView._fetch(user, ids, deleted, request);
 
@@ -139,6 +153,7 @@ class ReminderListView extends ListDetail {
         }
 
         const session = this.session;
+
         this._revision++;
         this._selection = null;
         this.picker.clearChoices();
@@ -158,6 +173,8 @@ class ReminderListView extends ListDetail {
             getLogger().debug("Could not update reminder detail:", err);
         }
     }
+
+    static _modalActions = new Set(["edit", "snooze", "restore-at"]);
 
     static async _fetch(user, ids, deleted, request) {
         const manager = getClient().reminderManager,
@@ -250,6 +267,7 @@ class ReminderListView extends ListDetail {
                     { idx: item.number - 1, id: item.id },
                     now
                 );
+
                 return ReminderCommandUtil.createListEntry(reminder, item.number, now);
             } catch (err) {
                 if (err.name !== "ReminderError") {
@@ -289,10 +307,10 @@ class ReminderListView extends ListDetail {
             const status = ReminderSchedule.recovery(item.reminder, Date.now()).status;
 
             switch (status) {
-                case "Available":
+                case ReminderSchedule.recoveryStatus.available:
                     buttons = [button("restore", "Restore", ButtonStyle.Success)];
                     break;
-                case "Needs a new time":
+                case ReminderSchedule.recoveryStatus.needsTime:
                     buttons = [button("restore-at", "Reschedule and restore", ButtonStyle.Primary)];
                     break;
                 default:
@@ -321,12 +339,14 @@ class ReminderListView extends ListDetail {
         const action = componentId.action,
             modal = interaction.interaction.isModalSubmit();
 
-        if (!modal && ["edit", "snooze", "restore-at"].includes(action)) {
+        const isModalAction = ReminderListView._modalActions.has(action);
+
+        if (!modal && isModalAction) {
             await ctx.showModal(this._createModal(action));
             return true;
         }
 
-        if (modal !== ["edit", "snooze", "restore-at"].includes(action)) {
+        if (modal !== isModalAction) {
             return false;
         }
 
@@ -357,7 +377,7 @@ class ReminderListView extends ListDetail {
                 args = `${action} ${number}`;
                 break;
             case "restore-at":
-                if (/["\r\n]/.test(value)) {
+                if (/["\\\r\n]/.test(value)) {
                     await ctx.reply("Invalid replacement time.", { ephemeral: true });
                     return true;
                 }
@@ -388,9 +408,23 @@ class ReminderListView extends ListDetail {
             .setStyle(TextInputStyle.Short)
             .setRequired(true);
 
+        let title;
+
+        switch (action) {
+            case "snooze":
+                title = "Snooze reminder";
+                break;
+            case "restore-at":
+                title = "Reschedule and restore";
+                break;
+            default:
+                title = "Reschedule reminder";
+                break;
+        }
+
         return new ModalBuilder()
             .setCustomId(id)
-            .setTitle(action === "snooze" ? "Snooze reminder" : "Reschedule reminder")
+            .setTitle(title)
             .addComponents(new ActionRowBuilder().addComponents(input));
     }
 }

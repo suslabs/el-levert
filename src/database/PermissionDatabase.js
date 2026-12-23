@@ -64,7 +64,7 @@ class PermissionDatabase extends RevisionDatabase {
         return row.count;
     }
 
-    async listGroups(options = {}) {
+    async listGroups(options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? -1,

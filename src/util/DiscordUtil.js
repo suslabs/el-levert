@@ -872,7 +872,7 @@ let DiscordUtil = {
         { pattern: "`", length: 1 }
     ],
     markdownTrimString: (str, charLimit, lineLimit) => {
-        let stack = [];
+        const stack = [];
 
         let contentCount = 0,
             i = 0;
@@ -1115,7 +1115,7 @@ let DiscordUtil = {
             }
         }
 
-        let size = file.size ?? Util.getByteLength(data);
+        const size = file.size ?? Util.getByteLength(data);
 
         let text = null;
 

@@ -398,7 +398,13 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return this._callConnection("backup", destination, options);
     }
 
-    async migrate({ force, table = "migrations", migrationsPath = "./migrations" } = {}) {
+    async migrate(options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const force = options.force,
+            table = options.table ?? "migrations",
+            migrationsPath = options.migrationsPath ?? "./migrations";
+
         const tableName = this._quoteIdentifier(table, "Migration table name");
 
         if (tableName === null) {

@@ -3,12 +3,15 @@ import SqliteResult from "./SqliteResult.js";
 import { ConnectionEvents } from "./ConnectionEvents.js";
 
 import Util from "../../../util/Util.js";
+import ObjectUtil from "../../../util/ObjectUtil.js";
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
 import DatabaseError from "../../../errors/DatabaseError.js";
 
 class SqliteStatement {
-    constructor(conn, sql, defaultParam = [], rawSt, options = {}) {
+    constructor(conn, sql, defaultParam = [], rawSt, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         this.sql = sql;
         this.defaultParam = defaultParam;
 

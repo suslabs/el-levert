@@ -61,7 +61,7 @@ async function processPacket(socket, data) {
     switch (data.packetType) {
         case "script":
             try {
-                let res = await runScript(socket, data.script);
+                const res = await runScript(socket, data.script);
                 await funcsResolved();
 
                 VMUtil.sockWrite(socket, "return", {

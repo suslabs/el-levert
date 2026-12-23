@@ -76,7 +76,7 @@ class BaseStructure {
         return ArrayUtil.guaranteeSet(shallow);
     }
 
-    _clone(overrides = {}, options = {}) {
+    _clone(overrides, options) {
         overrides = ObjectUtil.guaranteeObject(overrides);
         options = ObjectUtil.guaranteeObject(options);
 

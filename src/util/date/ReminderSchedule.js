@@ -6,9 +6,15 @@ import IntervalUtil from "./IntervalUtil.js";
 import ReminderError from "../../errors/ReminderError.js";
 
 const ReminderSchedule = Object.freeze({
+    recoveryStatus: {
+        available: "Available",
+        needsTime: "Needs a new time",
+        ended: "Ended"
+    },
+
     parse(value, options, now = Date.now()) {
         options = ObjectUtil.guaranteeObject(options);
-        value = value.trim();
+        value = String(value ?? "").trim();
 
         const cutoff = value.match(ReminderSchedule._cutoffRegex);
 
@@ -140,8 +146,8 @@ const ReminderSchedule = Object.freeze({
     recovery(reminder, now) {
         if (!reminder.isRecurring) {
             return reminder.nextAt < now
-                ? { status: "Needs a new time", nextAt: null }
-                : { status: "Available", nextAt: reminder.nextAt };
+                ? { status: ReminderSchedule.recoveryStatus.needsTime, nextAt: null }
+                : { status: ReminderSchedule.recoveryStatus.available, nextAt: reminder.nextAt };
         }
 
         const { start, interval, end } = reminder,
@@ -149,10 +155,10 @@ const ReminderSchedule = Object.freeze({
             nextAt = ReminderSchedule._firstAt(start, interval, earliest);
 
         if (!ReminderSchedule._validTime(nextAt) || (end !== null && nextAt > end)) {
-            return { status: "Ended", nextAt: null };
+            return { status: ReminderSchedule.recoveryStatus.ended, nextAt: null };
         }
 
-        return { status: "Available", nextAt };
+        return { status: ReminderSchedule.recoveryStatus.available, nextAt };
     },
 
     restore(reminder, now, at) {

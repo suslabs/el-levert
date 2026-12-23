@@ -313,7 +313,9 @@ class Table {
         return this._state;
     }
 
-    _project({ grids, columns }, base) {
+    _project(state, base) {
+        const { grids, columns } = state;
+
         const ids = TableOptions.columnIds(columns),
             presentation = TableOptions.presentation({ rulesAfter: [] }, grids.body.rows.length, base);
 

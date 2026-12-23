@@ -113,7 +113,7 @@ class PermissionRevisionManager {
         return await tx.countRevertsOf(revision);
     }
 
-    async list(options = {}, pagination = {}, tx = this.permissionManager.perm_db) {
+    async list(options, pagination, tx = this.permissionManager.perm_db) {
         options = ObjectUtil.guaranteeObject(options, "subject");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 

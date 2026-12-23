@@ -170,6 +170,7 @@ class ReminderCommand {
                 typeof options.every === "undefined"
                     ? fmt`${configEmoji("warn")} Invalid date or conflicting schedule options.`
                     : fmt`${configEmoji("warn")} Invalid recurring interval or conflicting schedule options.`;
+
             return { error };
         } else if (typeof intent.interval === "number" && intent.interval < ReminderCommand.minInterval) {
             const min = Util.duration(ReminderCommand.minInterval, { format: true });

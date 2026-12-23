@@ -668,7 +668,7 @@ class PermissionManager extends DBManager {
         return users;
     }
 
-    async listGroups(options = {}, pagination = {}) {
+    async listGroups(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "fetchUsernames");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
@@ -728,7 +728,7 @@ class PermissionManager extends DBManager {
         };
     }
 
-    async audit(options = {}, pagination = {}) {
+    async audit(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "subject");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 

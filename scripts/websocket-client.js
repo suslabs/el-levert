@@ -97,8 +97,9 @@ function parseInteractiveLine(line) {
         data.debug = debug;
     } else if (op === "execute_tag") {
         const words = Util.empty(rest) ? [] : rest.split(/\s+/),
-            first = Util.first(words),
-            hasName = first != null && !first.includes("="),
+            first = Util.first(words);
+
+        const hasName = first != null && !first.includes("="),
             tagName = hasName ? words.shift() : "";
 
         let argsEnd = words.findIndex(word => word.includes("="));
@@ -198,8 +199,9 @@ async function main() {
             Object.assign(data, parseKeyValueArgs(args.slice(2)));
         } else if (op === "execute_tag") {
             const rest = args.slice(1),
-                first = Util.first(rest),
-                hasName = first != null && !first.includes("="),
+                first = Util.first(rest);
+
+            const hasName = first != null && !first.includes("="),
                 offset = hasName ? 1 : 0;
 
             if (hasName) {

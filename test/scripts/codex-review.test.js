@@ -59,6 +59,19 @@ describe("Codex review hooks", () => {
             execFileSync("git", ["add", "src"], { cwd: root, env });
             const singleton = JSON.parse(runHook("PreToolUse", "git commit", env));
             expect(singleton.hookSpecificOutput.permissionDecisionReason).toContain("runtime singleton");
+
+            await writeFile(file, "export const pairs = [[1, 2]].map(([a, b]) => a + b);\n");
+            execFileSync("git", ["add", "src"], { cwd: root, env });
+            expect(runHook("PreToolUse", "git commit", env)).toBe("");
+
+            await writeFile(file, "export class Example { _run() {} run() { throw new Error(); } }\n");
+            execFileSync("git", ["add", "src"], { cwd: root, env });
+            const combined = JSON.parse(runHook("PreToolUse", "git commit", env));
+            expect(combined.hookSpecificOutput.permissionDecisionReason).toContain("repo error class");
+            expect(combined.hookSpecificOutput.permissionDecisionReason).toContain("private section");
+
+            const missingInput = JSON.stringify({ hook_event_name: "PreToolUse", tool_input: {} });
+            expect(execFileSync(process.execPath, [script], { input: missingInput, env, encoding: "utf8" })).toBe("");
         } finally {
             await rm(root, { recursive: true });
         }

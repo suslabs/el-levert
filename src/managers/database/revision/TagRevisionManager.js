@@ -132,7 +132,7 @@ class TagRevisionManager {
         return await tx.countRevertsOf(revision);
     }
 
-    async list(options = {}, pagination = {}, tx = this.tagManager.tag_db) {
+    async list(options, pagination, tx = this.tagManager.tag_db) {
         options = ObjectUtil.guaranteeObject(options, "name");
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 

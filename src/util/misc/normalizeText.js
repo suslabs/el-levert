@@ -115,7 +115,7 @@ function onlyNormalChars(str) {
 }
 
 function stripCombiningMarks(str) {
-    let clean = str.replace(lineBreakCombiningMarksExp, "");
+    const clean = str.replace(lineBreakCombiningMarksExp, "");
     return clean.replace(symbolCombiningMarksExp, "$1");
 }
 

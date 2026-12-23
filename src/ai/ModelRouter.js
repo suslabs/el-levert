@@ -165,6 +165,7 @@ class ModelRouter {
         const out = options.stream
             ? await provider.readStream(res.data, options.onParts)
             : provider.parseResponse(res.data);
+
         return { res, out };
     }
 

@@ -261,7 +261,9 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         }
     }
 
-    async pragma(pragma, options = {}) {
+    async pragma(pragma, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const sql = RegexUtil.templateReplace(SqliteConnection.pragmaSql.run, { pragma }),
             rows = await this.all(sql);
 
@@ -481,10 +483,12 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         return `el_sqlite_sp_${this._savepointId}`;
     }
 
-    async backup(destination, options = {}) {
+    async backup(destination, options) {
         if (!(await this._checkOpenPromise())) {
             return;
         }
+
+        options = ObjectUtil.guaranteeObject(options);
 
         const filename = path.resolve(destination);
 

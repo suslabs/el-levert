@@ -120,7 +120,7 @@ let VMUtil = {
         "url"
     ],
     formatReply: (text, msg) => {
-        let out = {};
+        const out = {};
 
         if (TypeTester.isObject(text)) {
             msg = text;

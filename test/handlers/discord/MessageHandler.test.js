@@ -843,6 +843,33 @@ describe("MessageHandler", () => {
             attachment: Buffer.from("prepared"),
             name: "ready.txt"
         });
+
+        await expect(
+            renderer.prepare({ files: [{ attachment: () => ({ stream: null, name: "bad.txt" }), name: "bad.txt" }] })
+        ).rejects.toThrow("Invalid attachment source");
+
+        renderer.setLimits({ maxFileSize: 4 });
+        const secondOpen = vi.fn(() => ({ stream: source(), name: "second.txt" }));
+        const capped = await renderer.prepare({
+            files: [
+                { attachment: Buffer.from("12345"), name: "first.bin" },
+                { attachment: secondOpen, name: "second.txt" }
+            ]
+        });
+        expect(secondOpen).not.toHaveBeenCalled();
+        expect(capped.content).toContain("Cannot send response over **4 B**");
+
+        renderer.setLimits({ maxFileSize: 100 });
+        async function* manyChunks() {
+            yield Buffer.from("aa");
+            yield "bbb";
+            yield Buffer.from("cccc");
+            yield "ddddd";
+        }
+        const grown = await renderer.prepare({ files: [{ attachment: manyChunks(), name: "grown.txt" }] });
+        const grownData = grown.files[0].attachment;
+        expect(grownData.toString()).toBe("aabbbccccddddd");
+        expect(grownData.buffer.byteLength).toBe(grownData.length);
     });
 
     test("runs beforeSend after the abort check and immediately before delivery", () => {

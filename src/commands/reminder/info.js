@@ -6,7 +6,6 @@ import { getClient } from "../../LevertClient.js";
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 
 class ReminderInfoCommand {
     static info = {
@@ -45,10 +44,8 @@ class ReminderInfoCommand {
             return fmt`${configEmoji("warn")} Reminder ${bold(number)} doesn't exist.`;
         }
 
-        const item = ReminderCommandUtil.createListEntry(reminder, number, now),
-            spec = { render: entries => ReminderCommandUtil.formatDetail(Util.first(entries), user, false, now) };
-
-        const view = new ReminderListView(this.parentCmd, user, [item], spec, false, true);
+        const item = { id: reminder.id, number, reminder, at: reminder.getPendingTime(now) },
+            view = ReminderListView.createDetail(this.parentCmd, user, item);
 
         await view.sendDetail(ctx, item);
     }

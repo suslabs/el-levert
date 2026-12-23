@@ -5,7 +5,7 @@ import CommandReaderKinds from "./CommandReaderKinds.js";
 class MatchCommandReader extends BaseCommandReader {
     static kind = CommandReaderKinds.match;
 
-    constructor(options = {}) {
+    constructor(options) {
         super(options);
 
         this.pattern = this.options.pattern instanceof RegExp ? this.options.pattern : null;

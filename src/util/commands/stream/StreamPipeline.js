@@ -31,7 +31,7 @@ class StreamPipeline {
         this.steps = steps;
     }
 
-    async execute(input = "", options = {}) {
+    async execute(input = "", options) {
         options = ObjectUtil.guaranteeObject(options);
 
         for (let i = 0; i < this.steps.length; i++) {

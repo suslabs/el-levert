@@ -3,12 +3,12 @@ import Manager from "../Manager.js";
 import BaseCommand from "../../structures/command/BaseCommand.js";
 import CommandLoader from "../../loaders/command/CommandLoader.js";
 
+import { LoadStatus } from "../../loaders/LoadStatus.js";
+
 import { getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-
-import { LoadStatus } from "../../loaders/LoadStatus.js";
 
 import CommandError from "../../errors/CommandError.js";
 

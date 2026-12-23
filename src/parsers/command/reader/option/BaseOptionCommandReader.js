@@ -10,7 +10,7 @@ import FunctionUtil from "../../../../util/misc/FunctionUtil.js";
 import ParserError from "../../../../errors/ParserError.js";
 
 class BaseOptionCommandReader extends BaseCommandReader {
-    constructor(options = {}) {
+    constructor(options) {
         super(options);
 
         FunctionUtil.requireFunction(

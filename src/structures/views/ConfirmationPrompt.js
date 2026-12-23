@@ -11,6 +11,8 @@ import { getLogger } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../text/format.js";
 
+import ObjectUtil from "../../util/ObjectUtil.js";
+
 class ConfirmationPrompt extends InteractiveView {
     static customIdPrefix = "confirm";
     static skipArg = { name: "skip", kind: "flag" };
@@ -21,13 +23,14 @@ class ConfirmationPrompt extends InteractiveView {
     }
 
     constructor(command, data, options) {
+        options = ObjectUtil.guaranteeObject(options);
         super({ interactionMode: InteractionModes.authorOnly });
 
         this._command = command;
         this._data = data;
 
-        this._args = options.args;
-        this._label = options.label;
+        this._args = options.args ?? "";
+        this._label = options.label ?? "Confirm";
     }
 
     send(ctx, body) {

@@ -77,7 +77,7 @@ class StreamStep extends BaseStructure {
         return [inputStr, this.args].filter(Util.nonemptyString).join(" ");
     }
 
-    async execute(input, options = {}, stepIndex = 0, initialInput = "") {
+    async execute(input, options, stepIndex = 0, initialInput = "") {
         options = ObjectUtil.guaranteeObject(options);
 
         if (this.isOperator()) {

@@ -414,6 +414,10 @@ class ReminderManager extends DBManager {
     }
 
     async _select(tx, user, targets, now) {
+        if (Util.empty(targets)) {
+            return [];
+        }
+
         const live = typeof Util.first(targets).id === "undefined",
             rows = live ? await tx.fetch(user, { now }) : null;
 

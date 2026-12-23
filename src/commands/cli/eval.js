@@ -1,8 +1,8 @@
+import { getClient } from "../../LevertClient.js";
+
 import Util from "../../util/Util.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import replEval from "../../util/commands/replEval.js";
-
-import { getClient } from "../../LevertClient.js";
 
 class EvalCommand {
     static info = {

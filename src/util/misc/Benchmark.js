@@ -41,7 +41,7 @@ class Benchmark {
 
     static restartTiming(key) {
         key = this._formatTimeKey(key);
-        let t0 = this.data[key];
+        const t0 = this.data[key];
 
         if (typeof t0 === "undefined") {
             return this.startTiming(key);

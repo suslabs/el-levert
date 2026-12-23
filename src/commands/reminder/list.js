@@ -102,7 +102,7 @@ class ReminderListCommand {
             pageOptions = initial.pageOptions;
 
             const initialData = initial.initialData;
-            view = new ReminderListView(this.parentCmd, user, items, { ...spec, initialData }, deleted);
+            view = new ReminderListView(this.parentCmd, user, items, { ...spec, initialData }, { deleted });
         } else {
             view = new PageView({ ...spec, items });
         }

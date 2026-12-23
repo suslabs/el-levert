@@ -51,7 +51,11 @@ class ReminderPicker extends Picker {
             return await super.handleInteraction(ctx);
         }
 
-        if (componentId.params.get("revision") !== String(this._activeRevision) || Util.empty(this.choices)) {
+        if (
+            this._activeRevision === null ||
+            componentId.params.get("revision") !== String(this._activeRevision) ||
+            Util.empty(this.choices)
+        ) {
             await ctx.deferUpdate();
             return false;
         }

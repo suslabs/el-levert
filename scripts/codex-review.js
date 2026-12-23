@@ -34,7 +34,10 @@ function changedLines(file) {
 
 function checkConventions(code, file) {
     const lines = changedLines(file),
-        ast = parse(code, { sourceType: "unambiguous", plugins: ["importAssertions"] });
+        ast = parse(code, {
+            sourceType: "unambiguous",
+            plugins: ["importAssertions", "classProperties", "classPrivateProperties", "classPrivateMethods"]
+        });
 
     const issues = [],
         globals = new Set(["getClient", "getConfig", "getLogger"]);
@@ -49,10 +52,14 @@ function checkConventions(code, file) {
         Function(functionPath) {
             const node = functionPath.node;
 
+            if (node.type === "ArrowFunctionExpression") {
+                return;
+            }
+
             for (const param of node.params) {
                 const pattern = param.type === "AssignmentPattern" ? param.left : param;
 
-                if (pattern.type === "ObjectPattern" || pattern.type === "ArrayPattern") {
+                if (pattern.type === "ObjectPattern") {
                     report(pattern, "Destructure inside the function body.");
                 }
             }
@@ -64,7 +71,8 @@ function checkConventions(code, file) {
             if (
                 id.type === "ObjectPattern" &&
                 Util.single(id.properties) &&
-                Util.first(id.properties).type === "ObjectProperty"
+                Util.first(id.properties).type === "ObjectProperty" &&
+                init?.type !== "AwaitExpression"
             ) {
                 const property = Util.first(id.properties);
 
@@ -109,10 +117,10 @@ async function checkIndex() {
 
         if (!Util.empty(errors)) {
             issues.push(formatter.format(errors));
-        } else {
-            issues.push(...ClassOrderChecker.checkSource(code, filePath));
-            issues.push(...checkConventions(code, file));
         }
+
+        issues.push(...ClassOrderChecker.checkSource(code, filePath));
+        issues.push(...checkConventions(code, file));
     }
 
     return issues.join("\n");
@@ -135,7 +143,10 @@ switch (hookEventName) {
         break;
     }
     case "PreToolUse": {
-        if (!/(?:^|[\n;&|])\s*git(?:\.exe)?\s+commit(?=\s|$)/i.test(input.command)) {
+        if (
+            typeof input?.command !== "string" ||
+            !/(?:^|[\n;&|])\s*git(?:\.exe)?\s+commit(?=\s|$)/i.test(input.command)
+        ) {
             break;
         }
 

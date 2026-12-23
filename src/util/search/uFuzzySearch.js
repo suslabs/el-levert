@@ -23,18 +23,19 @@ function outputResult(results, ranges, oversized, hasInfo, total) {
     };
 }
 
-function slice(sorted, offset = 0, limit = null, options = {}) {
+function slice(sorted, offset = 0, limit = null, options) {
     options = ObjectUtil.guaranteeObject(options);
 
     if (sorted == null || sorted.total === 0) {
         return outputResult([], [], false, false, 0);
     }
 
-    const total = sorted.total,
-        safeOffset = Math.max(0, offset);
+    const total = sorted.total;
 
-    const safeLimit = typeof limit === "number" && limit >= 0 ? limit : total - safeOffset,
-        count = Math.max(0, Math.min(safeLimit, total - safeOffset));
+    offset = Math.max(0, offset);
+    limit = typeof limit === "number" && limit >= 0 ? limit : total - offset;
+
+    const count = Math.max(0, Math.min(limit, total - offset));
 
     const infoThresh = options.infoThresh ?? 1000,
         hasInfo = sorted.info != null && count <= infoThresh;
@@ -49,7 +50,7 @@ function slice(sorted, offset = 0, limit = null, options = {}) {
             info = sorted.info;
 
         for (let i = 0; i < count; i++) {
-            const infoInd = order[safeOffset + i],
+            const infoInd = order[offset + i],
                 haystackInd = info.idx[infoInd];
 
             results[i] = haystack[haystackInd];
@@ -59,16 +60,16 @@ function slice(sorted, offset = 0, limit = null, options = {}) {
         const inds = sorted.inds;
 
         for (let i = 0; i < count; i++) {
-            const idx = inds[safeOffset + i];
+            const idx = inds[offset + i];
             results[i] = haystack[idx];
         }
     }
 
-    const oversized = safeOffset + count < total;
+    const oversized = offset + count < total;
     return outputResult(results, ranges, oversized, hasInfo, total);
 }
 
-function createuFuzzySearch(options = {}) {
+function createuFuzzySearch(options) {
     options = ObjectUtil.guaranteeObject(options);
 
     const uFuzzyOptions = {

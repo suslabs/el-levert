@@ -37,7 +37,9 @@ class TableText {
         return { snapshot: table.snapshot(), formatter, language };
     }
 
-    static draw({ snapshot, formatter }, out) {
+    static draw(data, out) {
+        const { snapshot, formatter } = data;
+
         return TableOutput.draw(snapshot, "text", null, value => {
             value = formatter.normalize(value);
             return typeof value === "string" ? value : out.plain(value);

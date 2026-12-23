@@ -9,7 +9,7 @@ import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 class BaseCommandType {
     static type = CommandTypeNames.any;
 
-    constructor(options = {}) {
+    constructor(options) {
         this.options = ObjectUtil.guaranteeObject(options);
 
         FunctionUtil.wrapMethods(this, "coerce");

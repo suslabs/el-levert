@@ -38,8 +38,13 @@ describe("reminder audit", () => {
         const result = await ctx.send("audit 1");
         expect(result.content).not.toContain("secret");
         expect(JSON.stringify(dm.mock.calls.at(-1))).toContain("secret text");
+        const logError = vi.spyOn(runtime.client.logger, "error");
         dm.mockRejectedValueOnce(new TypeError("secret"));
         expect((await ctx.send("audit 1")).content).toContain("privately");
+        expect(logError).toHaveBeenCalledWith(
+            "Could not deliver reminder audit:",
+            expect.objectContaining({ message: "secret" })
+        );
         runtime.client.config.enableAuditLog = false;
         await runtime.client.commandManager.reloadCommands();
         expect(getCommand(runtime, "r").getSubcmd("audit")).toBeNull();

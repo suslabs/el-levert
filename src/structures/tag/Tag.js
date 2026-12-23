@@ -203,6 +203,7 @@ class Tag extends BaseStructure {
         const entry = TagTypes.versions.entries.find(
             ([, version]) => this.type.hasFlag(version.flag) === version.value
         );
+
         return Util.first(entry);
     }
 
@@ -219,6 +220,7 @@ class Tag extends BaseStructure {
         const entry = TagTypes.types.entries.find(([, type]) =>
             type.flags.every(([flag, value]) => this.type.hasFlag(flag) === value)
         );
+
         return Util.first(entry);
     }
 

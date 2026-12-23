@@ -15,14 +15,15 @@ function parseInput(input) {
         return { number: null, duration };
     }
 
-    const [first, rest] = PositionalCommandReader.split(input),
-        number = Util.parseInt(first);
+    const [first, rest] = PositionalCommandReader.split(input);
 
     if (!/^\d+$/.test(first)) {
         return null;
     }
 
-    const delay = IntervalUtil.parse(rest);
+    const number = Util.parseInt(first),
+        delay = IntervalUtil.parse(rest);
+
     return delay === null ? null : { number, duration: delay };
 }
 

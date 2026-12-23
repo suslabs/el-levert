@@ -7,7 +7,8 @@ import FunctionUtil from "./FunctionUtil.js";
 import BitFieldError from "../../errors/BitFieldError.js";
 
 class BitField {
-    static from(bits = 0, options = {}) {
+    static from(bits = 0, options) {
+        options = ObjectUtil.guaranteeObject(options);
         return bits instanceof this && Util.empty(Object.keys(options)) ? bits : new this(bits, options);
     }
 

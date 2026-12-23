@@ -43,7 +43,9 @@ class TableStream {
         return new TableStream(writable, snapshot, draw);
     }
 
-    constructor(writable, snapshot, { format, formatValue }) {
+    constructor(writable, snapshot, draw) {
+        const { format, formatValue } = draw;
+
         this._writable = writable;
         this._formatValue = formatValue;
         this._ansi = format === "ansi";

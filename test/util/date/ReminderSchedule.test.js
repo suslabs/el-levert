@@ -86,6 +86,16 @@ describe("ReminderSchedule", () => {
             expect(ReminderSchedule.parse(input, {}, now)).toBeNull();
         }
 
+        expect(ReminderSchedule.parse(undefined, {}, now)).toEqual({ now });
+        expect(ReminderSchedule.parse(null, {}, now)).toEqual({ now });
+
+        expect(ReminderSchedule.recovery({ isRecurring: false, nextAt: now - 1 }, now).status).toBe(
+            ReminderSchedule.recoveryStatus.needsTime
+        );
+        expect(ReminderSchedule.recovery({ isRecurring: false, nextAt: now }, now).status).toBe(
+            ReminderSchedule.recoveryStatus.available
+        );
+
         expect(() => resolve("hourly until 2020")).toThrow("end time");
         expect(() => resolve("tomorrow for 1d")).toThrow("end time");
         expect(() => resolve("every 9999999999 years")).toThrow();

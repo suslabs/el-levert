@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import net from "node:net";
 import crypto from "node:crypto";
-import genericPool from "generic-pool";
 
-import VMError from "../../../errors/VMError.js";
+import genericPool from "generic-pool";
 
 import Util from "../../../util/Util.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
+
+import VMError from "../../../errors/VMError.js";
 
 function listener(socket, funcs) {
     return new Promise((resolve, reject) => {
@@ -34,7 +35,7 @@ function listener(socket, funcs) {
         };
 
         socket.on("data", recieve);
-        socket.on("close", _ => reject(new Error("Socket was cabaled")));
+        socket.on("close", _ => reject(new VMError("Socket was closed")));
     });
 }
 
@@ -67,7 +68,12 @@ async function processPacket(socket, data, funcs, resolve, reject) {
 }
 
 class VM2ProcPool {
-    constructor({ min, max, ...limits }) {
+    constructor(options) {
+        let { min, max, ...limits } = options;
+
+        this.min = min;
+        this.max = max;
+
         limits = Object.assign(
             {
                 cpu: 100,

@@ -190,8 +190,8 @@ class SearchRecipesTool extends RecipeTool {
             alternatives
         };
 
-        const entries = (uses ? data.uses : data.recipes) ?? [],
-            getType = uses ? use => use.t : recipe => recipe.type;
+        const getType = uses ? use => use.t : recipe => recipe.type,
+            entries = (uses ? data.uses : data.recipes) ?? [];
 
         const matches = SearchRecipesTool._filterByMachine(entries, getType, machine),
             shown = matches.slice(0, SearchRecipesTool.maxResults);

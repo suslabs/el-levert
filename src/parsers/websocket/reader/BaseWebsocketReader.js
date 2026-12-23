@@ -4,7 +4,7 @@ import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 import ParserError from "../../../errors/ParserError.js";
 
 class BaseWebsocketReader {
-    constructor(options = {}) {
+    constructor(options) {
         this.options = ObjectUtil.guaranteeObject(options);
 
         FunctionUtil.requireFunction(this.read, ParserError, "Child class must have a read function");

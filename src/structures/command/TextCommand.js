@@ -34,12 +34,12 @@ function chunkHelpText(text, maxLen) {
     let current = "";
 
     for (const line of lines) {
-        const safeLine = line.length > maxLen ? Util.trimString(line, maxLen) : line,
-            next = Util.empty(current) ? safeLine : `${current}\n${safeLine}`;
+        const part = line.length > maxLen ? Util.trimString(line, maxLen) : line,
+            next = Util.empty(current) ? part : `${current}\n${part}`;
 
         if (next.length > maxLen && !Util.empty(current)) {
             chunks.push(current);
-            current = safeLine;
+            current = part;
         } else {
             current = next;
         }
@@ -111,7 +111,7 @@ class TextCommand extends BaseCommand {
             return "";
         }
 
-        let subNames = this.getSubcmdNames(includeAliases);
+        const subNames = this.getSubcmdNames(includeAliases);
         ArrayUtil.sort(subNames);
 
         return subNames.join(sep);

@@ -154,7 +154,7 @@ class TagDatabase extends RevisionDatabase {
         return tags;
     }
 
-    async list(user, flag = null, options = {}) {
+    async list(user, flag = null, options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? -1,
@@ -170,7 +170,7 @@ class TagDatabase extends RevisionDatabase {
         return DatabaseUtil.rowEntity(rows, Tag);
     }
 
-    async topUserTags(user, options = {}) {
+    async topUserTags(user, options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? 50,
@@ -188,7 +188,7 @@ class TagDatabase extends RevisionDatabase {
         return DatabaseUtil.rowEntity(rows, Tag);
     }
 
-    async topUserTagsTotal(user, options = {}) {
+    async topUserTagsTotal(user, options) {
         options = ObjectUtil.guaranteeObject(options, "onlyUsed");
 
         const onlyUsed = options.onlyUsed ? 1 : 0;
@@ -247,7 +247,7 @@ class TagDatabase extends RevisionDatabase {
         });
     }
 
-    async sizeLeaderboard(options = {}) {
+    async sizeLeaderboard(options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? 20,
@@ -264,7 +264,7 @@ class TagDatabase extends RevisionDatabase {
         return row.count;
     }
 
-    async countLeaderboard(options = {}) {
+    async countLeaderboard(options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? 20,
@@ -336,7 +336,7 @@ class TagDatabase extends RevisionDatabase {
         await this.usageDelete(oldName);
     }
 
-    async usageLeaderboard(options = {}) {
+    async usageLeaderboard(options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
         const limit = options.limit ?? 20,
