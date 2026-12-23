@@ -425,5 +425,9 @@ describe("DiscordUtil", () => {
         const streamLog = DiscordUtil.formatMessageLog({ files: [{ attachment: stream(), name: "stream.txt" }] });
         expect(streamLog).toContain('"data":"[stream]"');
         expect(streamLog).not.toContain("stream contents");
+
+        const deferred = () => ({ stream: stream(), name: "stream.txt" });
+        const deferredLog = DiscordUtil.formatMessageLog({ files: [{ attachment: deferred, name: "stream.txt" }] });
+        expect(deferredLog).toContain('"data":"[stream]"');
     });
 });

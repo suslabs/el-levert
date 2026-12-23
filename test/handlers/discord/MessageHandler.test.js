@@ -823,6 +823,28 @@ describe("MessageHandler", () => {
         expect(closed).toBe(true);
     });
 
+    test("resolves a deferred stream and its filename only when preparing the upload", async () => {
+        const renderer = runtime.client.replyDelivery.renderer,
+            controller = new AbortController();
+
+        async function* source() {
+            yield "prepared";
+        }
+
+        const open = vi.fn(() => ({ stream: source(), name: "ready.txt" }));
+        const reply = { files: [{ attachment: open, name: "pending.txt" }] };
+
+        expect(renderer.render(reply).files[0].attachment).toBe(open);
+        expect(open).not.toHaveBeenCalled();
+
+        const prepared = await renderer.prepare(reply, { signal: controller.signal });
+        expect(open).toHaveBeenCalledExactlyOnceWith(controller.signal);
+        expect(prepared.files[0]).toMatchObject({
+            attachment: Buffer.from("prepared"),
+            name: "ready.txt"
+        });
+    });
+
     test("runs beforeSend after the abort check and immediately before delivery", () => {
         const delivery = runtime.client.replyDelivery;
         const controller = new AbortController();

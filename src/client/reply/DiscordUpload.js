@@ -76,7 +76,7 @@ class DiscordUpload {
             const remaining = cap - size,
                 maxLength = Math.min(remaining, bufferConstants.MAX_LENGTH);
 
-            const { stream, length } = await this._open(source, maxLength, signal);
+            const { stream, length, name } = await this._open(source, maxLength, signal);
 
             if (length > remaining) {
                 return { files: null, size: size + length };
@@ -92,13 +92,17 @@ class DiscordUpload {
             }
 
             file.attachment = result.data;
+            file.name = name ?? file.name;
         }
 
         return { files, size };
     }
 
     async _open(source, remaining, signal) {
-        if (typeof source !== "string") {
+        if (typeof source === "function") {
+            const { stream, name } = await source(signal);
+            return { stream, name, length: 0 };
+        } else if (typeof source !== "string") {
             if (typeof source?.[Symbol.asyncIterator] !== "function") {
                 throw new HandlerError("Invalid attachment source");
             }

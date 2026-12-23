@@ -1097,7 +1097,7 @@ let DiscordUtil = {
             });
 
             return { name, size, data: text };
-        } else if (typeof data?.[Symbol.asyncIterator] === "function") {
+        } else if (typeof data === "function" || typeof data?.[Symbol.asyncIterator] === "function") {
             return { name, size: file.size, data: "[stream]" };
         }
 
