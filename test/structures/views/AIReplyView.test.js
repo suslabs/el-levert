@@ -255,6 +255,52 @@ describe("AIReplyView", () => {
         expect(AIReplyView.isExpertAnswer({ embeds: [] })).toBe(false);
     });
 
+    test("prefixes answers with the selected follow-up and keeps it within the embed limit", () => {
+        const question = "Show me **Steel_Ingot** recipes?";
+        const followUpView = new AIReplyView(runtime.client.replyDelivery.renderer, {
+            followUp: AIAnswerParser.describeFollowUp(question)
+        });
+
+        const shortPayload = render(
+            followUpView.renderResult({
+                answer: "Answer.",
+                sources: [],
+                followUps: [],
+                files: [],
+                images: [],
+                models: ["test-model"],
+                tokens: 1,
+                reasoning: 0,
+                elapsed: 1000
+            })
+        );
+
+        expect(shortPayload.embeds[0].description).toBe(
+            "*Follow-up selected:* Show me **Steel\\_Ingot** recipes?\n\nAnswer."
+        );
+
+        const longAnswer = "a".repeat(5000);
+        const longPayload = render(
+            followUpView.renderResult({
+                answer: longAnswer,
+                sources: [],
+                followUps: [],
+                files: [],
+                images: [],
+                models: ["test-model"],
+                tokens: 1,
+                reasoning: 0,
+                elapsed: 1000
+            })
+        );
+
+        const [embed] = longPayload.embeds;
+
+        expect(DiscordUtil.embedComponentsOverSizeLimit(embed, { total: DiscordUtil.embedCharLimit })).toBe(false);
+        expect(embed.description.startsWith("*Follow-up selected:* Show me **Steel\\_Ingot** recipes?\n\n")).toBe(true);
+        expect(longPayload.files[0].attachment.toString()).toBe(longAnswer);
+    });
+
     test("supports overriding error formatting cleanly via formatError option or subclass hook", () => {
         const custom = new AIReplyView(runtime.client.replyDelivery.renderer, {
             formatError: err => `Custom: ${err.message}`

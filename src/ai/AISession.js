@@ -360,6 +360,7 @@ class AISession {
                 );
                 answerOnly = true;
                 await this._resetText();
+
                 continue;
             }
 

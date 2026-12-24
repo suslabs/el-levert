@@ -102,6 +102,7 @@ class WebSearcher {
                 getLogger().error(
                     AuthLoader.formatMissingKey(`"${Backend.$name}" web search backend`, Backend.keyName)
                 );
+
                 continue;
             }
 

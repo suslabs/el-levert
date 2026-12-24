@@ -7,6 +7,7 @@ import LiveReply from "../views/LiveReply.js";
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import ObjectUtil from "../../util/ObjectUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 
 import AIError from "../../errors/AIError.js";
@@ -45,22 +46,26 @@ class AIReply {
         return new AIConversation({ replyMsg, turns });
     }
 
-    constructor(ctx, conversation = null) {
-        const isFollowUp = conversation !== null && ctx.isInteraction;
+    constructor(ctx, options) {
+        options = ObjectUtil.guaranteeObject(options);
 
-        conversation ??= AIReply.resolveConversation(ctx);
+        const conversation = options.conversation ?? null,
+            followUp = options.followUp ?? null,
+            isFollowUp = conversation !== null && ctx.isInteraction;
 
         this.ctx = ctx;
-        this.conversation = conversation;
-        this.request = AIRequest.fromContext(ctx, conversation.replyMsg);
+        this.conversation = conversation ?? AIReply.resolveConversation(ctx);
+        this.request = AIRequest.fromContext(ctx, this.conversation.replyMsg);
+        this.followUp = isFollowUp ? followUp : null;
 
         this.replace = isFollowUp && ctx.interactionContext.isViewOwner && getConfig().ai.followUpsEditAnswer;
-
         const pingUser = isFollowUp && !this.replace ? this.request.author.id : null;
 
         this.view = new AIReplyView(getClient().replyDelivery.renderer, {
             pingUser,
-            createReply: (nextCtx, nextConversation) => new AIReply(nextCtx, nextConversation)
+            followUp: this.followUp,
+            createReply: (nextCtx, nextConversation, nextFollowUp) =>
+                new AIReply(nextCtx, { conversation: nextConversation, followUp: nextFollowUp })
         });
 
         this.live = new LiveReply(ctx, this.view, { replace: this.replace, label: "AI progress" });
@@ -97,6 +102,14 @@ class AIReply {
         );
     }
 
+    async answerFollowUp(onPublish) {
+        if (this.followUp === null) {
+            throw new AIError("No follow-up selected");
+        }
+
+        return await this.answer(this.followUp.question, onPublish);
+    }
+
     static async _isAdmin(userId) {
         const permManager = getClient().permManager,
             perm = permManager.enabled ? await permManager.maxLevel(userId) : permManager.getLevels().default;
@@ -128,10 +141,7 @@ class AIReply {
             return false;
         }
 
-        this.view.setFollowUps(
-            result.followUps.map(item => item.question),
-            updatedConversation
-        );
+        this.view.setFollowUps(result.followUps, updatedConversation);
         return true;
     }
 }

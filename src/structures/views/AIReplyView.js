@@ -9,7 +9,7 @@ import AIPhases from "../ai/AIPhases.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import { fmt, TextFormats, bold, configEmoji, join, list, rich, shortDuration } from "../text/format.js";
+import { fmt, TextFormats, bold, configEmoji, italic, join, list, rich, shortDuration } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -30,6 +30,7 @@ class AIReplyView extends LiveView {
 
     static answerFilename = "answer.md";
     static expertLabel = "Expert mode";
+    static selectedFollowUpLabel = "Follow-up selected:";
 
     static isExpertAnswer(msg) {
         return Util.first(msg.embeds)?.footer?.text?.includes(AIReplyView.expertLabel) ?? false;
@@ -56,6 +57,7 @@ class AIReplyView extends LiveView {
         });
 
         this.renderer = renderer;
+        this.followUpHeader = AIReplyView._formatSelectedFollowUp(options.followUp);
         this.controls = new AIReplyControls(this, options.createReply ?? null);
     }
 
@@ -63,8 +65,8 @@ class AIReplyView extends LiveView {
         return this.controls.hasFollowUps;
     }
 
-    setFollowUps(questions, conversation) {
-        this.controls.setFollowUps(questions, conversation);
+    setFollowUps(followUps, conversation) {
+        this.controls.setFollowUps(followUps, conversation);
     }
 
     async handleInteraction(ctx) {
@@ -93,15 +95,19 @@ class AIReplyView extends LiveView {
                 text: LiveView.fitText(AIReplyView._formatFooter(result), DiscordUtil.embedLimits.footer)
             });
 
+        const header = this.followUpHeader,
+            headerLength = Util.empty(header) ? 0 : DiscordUtil.escapeMassMentions(header).length + 2;
+
         const limit = LiveView.getDescriptionLimit(embed),
-            tailLimit = Math.max(0, limit - Math.min(answer.length, LiveView.maxPreviewLength) - 2);
+            bodyLimit = Math.max(0, limit - headerLength),
+            tailLimit = Math.max(0, bodyLimit - Math.min(answer.length, LiveView.maxPreviewLength) - 2);
 
         const sources = result.sources.map(source => rich(TextFormats.discord, source)),
             { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
 
-        const preview = LiveView.fitText(answer, limit, extras);
+        const preview = LiveView.fitText(answer, bodyLimit, extras);
 
-        embed.setDescription(LiveView.joinSections(preview, extras));
+        embed.setDescription(LiveView.joinSections(header, preview, extras));
 
         const needsAttachment = preview !== answer || omittedSources,
             fullAnswer = omittedSources
@@ -130,6 +136,16 @@ class AIReplyView extends LiveView {
             header = fmt`${configEmoji("error")} ${LiveView.formatErrorText(err)}`;
 
         return join(hint ? [header, hint] : [header], "\n").render(true);
+    }
+
+    static _formatSelectedFollowUp(followUp) {
+        const label = followUp?.label;
+
+        if (label == null || (typeof label === "string" && Util.empty(label.trim()))) {
+            return "";
+        }
+
+        return fmt`${italic(AIReplyView.selectedFollowUpLabel)} ${label}`.render(true);
     }
 
     static _addImages(embed, images) {

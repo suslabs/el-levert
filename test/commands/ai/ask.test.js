@@ -430,7 +430,7 @@ describe("a command", () => {
         const payloads = click.reply.payloads;
 
         expect(embedOf(payloads[0]).author.name).toBe("Test Rabbit - Thinking...");
-        expect(embedOf(payloads.at(-1)).description).toBe("More details.");
+        expect(embedOf(payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore details.");
         expect(payloads.at(-1).components).toEqual([]);
 
         const [hidden, restored] = recorder.msg.payloads.slice(-2);
@@ -461,7 +461,7 @@ describe("a command", () => {
         await expect(runtime.client.interactionHandler.execute(asker.interaction)).resolves.toBe(true);
 
         expect(script).toEqual([]);
-        expect(embedOf(asker.reply.payloads.at(-1)).description).toBe("More.");
+        expect(embedOf(asker.reply.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
     });
 
     test("the asker's follow-ups replace the clicked answer when followUpsEditAnswer is on", async () => {
@@ -483,7 +483,7 @@ describe("a command", () => {
 
         expect(buttonsOf(thinking).map(button => button.label)).toEqual(["Cancel"]);
         expect(thinking.attachments).toEqual([]);
-        expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe("More.");
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
         expect(runtime.client.interactionHandler.getSession(sessionId)).toBeNull();
     });
 
@@ -500,7 +500,7 @@ describe("a command", () => {
         await expect(runtime.client.interactionHandler.execute(click.interaction)).resolves.toBe(true);
 
         expect(script).toEqual([]);
-        expect(embedOf(click.reply.payloads.at(-1)).description).toBe("More.");
+        expect(embedOf(click.reply.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
         expect(click.reply.payloads.map(payload => payload.content)).toEqual([`<@${clickerId}>`, `<@${clickerId}>`]);
         expect(Util.first(click.reply.payloads).allowedMentions.users).toEqual([clickerId]);
 
@@ -572,7 +572,7 @@ describe("a command", () => {
         const click = createClick(button.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
         await expect(handler.execute(click.interaction)).resolves.toBe(true);
 
-        expect(embedOf(click.reply.payloads.at(-1)).description).toBe("More.");
+        expect(embedOf(click.reply.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
         expect(recorder.msg.payloads.at(-1)).toEqual({ components: [] });
     });
 

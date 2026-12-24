@@ -63,9 +63,9 @@ class AIReplyControls {
 
     async _handleFollowUp(ctx, arg) {
         const idx = Util.parseInt(arg),
-            question = this.followUps[idx];
+            followUp = this.followUps[idx];
 
-        if (typeof question === "undefined") {
+        if (typeof followUp === "undefined") {
             return false;
         } else if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
             await ctx.reply(fmt`${configEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
@@ -80,7 +80,7 @@ class AIReplyControls {
                 return true;
             }
 
-            return await interactionContext.runAction(() => this._answerFollowUp(ctx, question));
+            return await interactionContext.runAction(() => this._answerFollowUp(ctx, followUp));
         });
     }
 
@@ -109,10 +109,10 @@ class AIReplyControls {
         }
     }
 
-    async _answerFollowUp(ctx, question) {
+    async _answerFollowUp(ctx, followUp) {
         FunctionUtil.requireFunction(this.createReply, HandlerError, "Follow-up handler is unavailable");
 
-        const nextReply = this.createReply(ctx, this.conversation);
+        const nextReply = this.createReply(ctx, this.conversation, followUp);
 
         const session = ctx.interactionContext.session;
 
@@ -127,7 +127,7 @@ class AIReplyControls {
         };
 
         try {
-            await nextReply.answer(question, onPublish);
+            await nextReply.answerFollowUp(onPublish);
         } finally {
             if (hidden && this._isCurrentSession(session)) {
                 const view = new ReplyView(this.renderFollowUpRow());

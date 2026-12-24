@@ -307,6 +307,7 @@ class ModelRouter {
 
                     this._failMidStream(state, spec, i, stream, { message: err.message });
                     await options.onRestart();
+
                     continue;
                 }
 
