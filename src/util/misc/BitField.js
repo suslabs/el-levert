@@ -228,7 +228,6 @@ class BitField {
         if (value) {
             if (byteIndex >= this.buffer.length) {
                 const newLength = Math.max(byteIndex + 1, Math.min(2 * this.buffer.length, this.grow));
-
                 this._growBuffer(newLength);
             }
 
@@ -277,6 +276,7 @@ class BitField {
 
     _validate() {
         FunctionUtil.apply(this._childValidate, this);
+
         return this;
     }
 }

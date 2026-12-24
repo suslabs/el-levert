@@ -121,6 +121,7 @@ class Tag extends BaseStructure {
 
     constructor(data) {
         data = ObjectUtil.guaranteeObject(data);
+
         super(data);
 
         this.aliasName = this._resolveAliasName(data.hops);
@@ -402,7 +403,6 @@ class Tag extends BaseStructure {
 
     async formatOwner(options) {
         const { getClient } = await import("../../LevertClient.js");
-
         return await getClient().formatUser(this.owner, options);
     }
 
@@ -453,6 +453,7 @@ class Tag extends BaseStructure {
     sameAlias(tag) {
         return this.aliasName === tag.aliasName;
     }
+
     equals(tag) {
         return this.equivalent(tag) && this.sameAlias(tag);
     }
@@ -713,6 +714,7 @@ class Tag extends BaseStructure {
                 case "write":
                     this._registerFunc(this._getFlagFunc, flag, true);
                     this._registerFunc(this._setFlagFunc, flag, "both");
+
                     break;
                 case "read":
                     this._registerFunc(this._getFlagFunc, flag, true);

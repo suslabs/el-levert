@@ -358,6 +358,7 @@ class AISession {
                 getLogger().warn(
                     `AI could not request required tool "${forcedTool}" (${LoggerUtil.formatErrorSummary(err, aiManager.redactLogText)}).`
                 );
+
                 answerOnly = true;
                 await this._resetText();
 
@@ -487,6 +488,7 @@ class AISession {
         if (!this.toolPolicy.allows(call.name)) {
             const name = tools.getLogName(call.name);
             getLogger().debug(`Skipped AI tool "${name}" because the user's tool restrictions prohibit it.`);
+
             return { error: `The user's tool restrictions prohibit "${call.name}".` };
         }
 

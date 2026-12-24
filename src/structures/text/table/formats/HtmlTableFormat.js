@@ -33,6 +33,7 @@ class HtmlTableFormat extends TableFormat {
             );
 
             lines.push(`<${tag}>`);
+
             for (let i = 0; i < grid.rows.length; i++) {
                 const slots = grid.rows[i].slots;
 
@@ -56,10 +57,12 @@ class HtmlTableFormat extends TableFormat {
                 fragments.push(empty.repeat(count - column));
                 lines.push(`<tr>${fragments.join("")}</tr>`);
             }
+
             lines.push(`</${tag}>`);
         }
 
         lines.push("</table>");
+
         for (const note of notes) {
             lines.push(`<p>${this._text(values.ancillary(note))}</p>`);
         }

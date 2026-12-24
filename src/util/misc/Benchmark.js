@@ -63,7 +63,6 @@ class Benchmark {
 
         if (save === null) {
             this._deleteCurrentTimepoint(store, key);
-
             return NaN;
         }
 

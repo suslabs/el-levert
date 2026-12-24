@@ -167,6 +167,7 @@ class DirectoryLoader extends Loader {
             }
 
             res = this._loadFilePaths();
+
             if (res === LoadStatus.failed) {
                 return res;
             }

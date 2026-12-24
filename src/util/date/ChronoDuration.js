@@ -91,6 +91,7 @@ let ChronoDuration = {
         `^(?:([\\s,]*(?:and\\s+)?))?(${NUMBER_PATTERN})\\s*(${unitPattern})(?=\\d|\\W|$)`,
         "i"
     );
+
     ChronoDuration._bareUnitRegex = new RegExp(`^(${barePattern})(?=\\s|$)`, "i");
 }
 

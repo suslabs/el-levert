@@ -113,6 +113,7 @@ class TagCommand {
     attachmentWarning = bold(
         "Heads-up! Discord-hosted images disappear if the original message that provided them is deleted."
     );
+
     localFileWarning = bold("Heads-up! Tag content was loaded from a local file.");
 
     matchesSubcmd(name, checkAliases = true) {

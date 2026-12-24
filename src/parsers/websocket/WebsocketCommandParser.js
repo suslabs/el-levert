@@ -142,7 +142,6 @@ class WebsocketCommandParser {
 
     _normalizeTypeName(type) {
         const name = typeof type === "string" ? type : (type?.name ?? CommandTypeNames.string);
-
         return commandArgumentShorthands.type.fields[name] ?? name;
     }
 }

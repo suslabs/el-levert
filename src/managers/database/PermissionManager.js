@@ -519,7 +519,6 @@ class PermissionManager extends DBManager {
             if (removed) {
                 for (const groupUser of groups) {
                     const group = await tx.fetchGroup(groupUser.group);
-
                     await this.revisions.recordUserDelete(group, groupUser, tx, this._revisionOptions(options));
                 }
             }

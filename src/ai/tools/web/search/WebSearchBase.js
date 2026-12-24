@@ -33,6 +33,7 @@ class WebSearchBase extends WebTool {
             getLogger().error(
                 `Cannot initialize "${this.name}" tool without any available ${this.constructor.searchLabel} backend.`
             );
+
             return false;
         }
     }

@@ -91,6 +91,48 @@ class TagRevisionManager {
         return Object.keys(manager.diff(oldSnapshot, newSnapshot));
     }
 
+    async getDetail(id, tagName, tx = this.tagManager.tag_db) {
+        let revision = null,
+            subject = null;
+
+        if (Util.nonemptyString(tagName)) {
+            subject = await this.findSubject(tagName, tx);
+
+            if (subject !== null) {
+                revision = await this.fetchRevisionByIndex(subject, id, tx);
+            }
+        }
+
+        if (revision === null) {
+            revision = await this.fetchRevision(id, tx);
+        }
+
+        if (revision === null || revision.target !== this.spec.target) {
+            throw new TagError("Revision doesn't exist", id);
+        }
+
+        if (subject === null) {
+            subject = await tx.fetchSubjectById(revision.subjectId);
+        }
+
+        const previous = await this.fetchPrevious(revision, tx),
+            manager = this._manager(tx);
+
+        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
+            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
+
+        const diff = manager.diff(before, after);
+
+        return {
+            subject,
+            revision,
+            previous,
+            before,
+            after,
+            diff
+        };
+    }
+
     async recordCreate(tag, tx, options) {
         return await this._manager(tx).recordCreate(this._data(tag), options);
     }
@@ -187,49 +229,6 @@ class TagRevisionManager {
         }
 
         return await this._manager(tx).clear(options);
-    }
-
-    async getDetail(id, tagName, tx = this.tagManager.tag_db) {
-        let revision = null,
-            subject = null;
-
-        if (Util.nonemptyString(tagName)) {
-            subject = await this.findSubject(tagName, tx);
-
-            if (subject !== null) {
-                revision = await this.fetchRevisionByIndex(subject, id, tx);
-            }
-        }
-
-        if (revision === null) {
-            revision = await this.fetchRevision(id, tx);
-        }
-
-        if (revision === null || revision.target !== this.spec.target) {
-            throw new TagError("Revision doesn't exist", id);
-        }
-
-        if (subject === null) {
-            subject = await tx.fetchSubjectById(revision.subjectId);
-        }
-
-        const previous = await this.fetchPrevious(revision, tx);
-
-        const manager = this._manager(tx);
-
-        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
-            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
-
-        const diff = manager.diff(before, after);
-
-        return {
-            subject,
-            revision,
-            previous,
-            before,
-            after,
-            diff
-        };
     }
 
     makeTag(subject, revision) {

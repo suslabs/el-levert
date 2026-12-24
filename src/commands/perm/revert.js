@@ -29,7 +29,6 @@ function parseArgs(data) {
     }
 
     const revisionId = Number(revisionText);
-
     return Number.isInteger(revisionId) ? { subject, revisionId } : null;
 }
 

@@ -96,9 +96,11 @@ class GatewayClient extends EventEmitter {
         });
 
         this.destroyed = false;
+
         if (!reconnect) {
             this._reconnectAttempts = 0;
         }
+
         this._connectSocket();
 
         return this._connectionReady;
@@ -306,9 +308,11 @@ class GatewayClient extends EventEmitter {
         if (this._reconnectAttempts >= this.maxReconnectAttempts) {
             console.error("Max reconnection attempts reached.");
             this.emit("max_reconnect_reached");
+
             this._rejectConnectionAttempt(
                 new ClientError(isRateLimited ? "WebSocket rate limit exceeded." : "Max reconnection attempts reached.")
             );
+
             return;
         }
 
@@ -406,9 +410,11 @@ class GatewayClient extends EventEmitter {
         }
 
         this.ws.removeAllListeners();
+
         if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
             this.ws.close();
         }
+
         this.ws = null;
 
         if (this.connected) {

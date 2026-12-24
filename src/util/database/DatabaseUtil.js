@@ -222,7 +222,6 @@ const DatabaseUtil = Object.freeze({
             });
 
             const existing = new Set(rows.map(row => row[fieldName]));
-
             return value.map(item => existing.has(item));
         }
 

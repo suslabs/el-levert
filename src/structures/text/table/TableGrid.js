@@ -129,6 +129,7 @@ class TableGrid {
                 }
 
                 column = pinned;
+
                 while (i < active.length && active[i].end <= column) {
                     slots.push(active[i++]);
                 }

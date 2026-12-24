@@ -32,6 +32,7 @@ class GatewayManager extends Manager {
 
     constructor(enabled, host, port, options) {
         options = ObjectUtil.guaranteeObject(options);
+
         super(enabled, options);
 
         this.host = host ?? GatewayServer.defaultHost;
@@ -95,6 +96,7 @@ class GatewayManager extends Manager {
                 closeCodes.NOT_AUTHENTICATED,
                 "Missing clientId"
             );
+
             return;
         }
 
@@ -119,6 +121,7 @@ class GatewayManager extends Manager {
                 closeCodes.NOT_AUTHENTICATED,
                 "Missing credentials"
             );
+
             return;
         }
 
@@ -269,6 +272,7 @@ class GatewayManager extends Manager {
                     data: "Invalid JSON format"
                 })
             );
+
             return;
         }
 

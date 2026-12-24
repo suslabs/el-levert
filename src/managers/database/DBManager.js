@@ -90,6 +90,7 @@ class DBManager extends Manager {
     async _unloadDatabase() {
         await this[this.fieldName].close();
         delete this[this.fieldName];
+
         getLogger().info(`Successfully closed ${this.dbName} database.`);
     }
 }

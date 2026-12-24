@@ -11,6 +11,7 @@ class RestartCommand {
     async handler() {
         await getClient().restart(() => {
             getLogger().info("Reloading configs...");
+
             return loadBotConfig(getLogger());
         });
 

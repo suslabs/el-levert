@@ -281,7 +281,6 @@ let Util = {
 
     toggleCase: str => {
         str = String(str);
-
         return [...str].map(char => (char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase())).join("");
     },
 
@@ -854,7 +853,6 @@ let Util = {
                 scale = scaleTable[unit];
 
             const val = typeof digits === "number" ? amount / scale : Math.floor(amount / scale);
-
             return { [unit]: val };
         }
 

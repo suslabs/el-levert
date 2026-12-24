@@ -20,6 +20,7 @@ class ListDetail extends InteractiveView {
 
     constructor(spec) {
         spec = ObjectUtil.guaranteeObject(spec);
+
         super(spec);
 
         this.renderItem = spec.renderItem;

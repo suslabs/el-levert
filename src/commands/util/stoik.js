@@ -18,7 +18,6 @@ function evaluate(ctx, side) {
         }
 
         const out = fmt`${configEmoji("warn")} Malformed ${bold(side + "-hand side")} expression. ${formatError(err)}`;
-
         return [null, out];
     }
 }

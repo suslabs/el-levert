@@ -93,6 +93,26 @@ class ReminderRevisionManager {
         return entries;
     }
 
+    async getDetail(id, tx) {
+        const revision = await tx.fetchRevision(id);
+
+        if (revision === null || revision.target !== this.spec.target) {
+            throw new ReminderError("Revision doesn't exist", id);
+        }
+
+        const { target, subjectId, subjectIndex } = revision,
+            subject = await tx.fetchSubjectById(subjectId),
+            previous = await tx.fetchRevisionBySubjectIndex(target, subjectId, subjectIndex - 1);
+
+        const manager = new RevisionManager(this.spec, tx),
+            before = manager.restoreSnapshot(subject, previous),
+            after = manager.restoreSnapshot(subject, revision),
+            diff = manager.diff(before, after);
+
+        const label = this.spec.getLabel(revision.key);
+        return { subject, revision, previous, before, after, diff, label };
+    }
+
     async list(filters, pagination, tx) {
         filters = ObjectUtil.guaranteeObject(filters);
 
@@ -115,26 +135,6 @@ class ReminderRevisionManager {
             items = totalCount === 0 ? [] : await tx.listRevisions({ ...query, ...page });
 
         return { items, totalCount };
-    }
-
-    async getDetail(id, tx) {
-        const revision = await tx.fetchRevision(id);
-
-        if (revision === null || revision.target !== this.spec.target) {
-            throw new ReminderError("Revision doesn't exist", id);
-        }
-
-        const { target, subjectId, subjectIndex } = revision,
-            subject = await tx.fetchSubjectById(subjectId),
-            previous = await tx.fetchRevisionBySubjectIndex(target, subjectId, subjectIndex - 1);
-
-        const manager = new RevisionManager(this.spec, tx),
-            before = manager.restoreSnapshot(subject, previous),
-            after = manager.restoreSnapshot(subject, revision),
-            diff = manager.diff(before, after);
-
-        const label = this.spec.getLabel(revision.key);
-        return { subject, revision, previous, before, after, diff, label };
     }
 
     static _withResync(options) {

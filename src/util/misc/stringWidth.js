@@ -69,6 +69,7 @@ function hangulWidth(text) {
             if (!syllable || !trailing) {
                 width += scalarWidth(cp);
             }
+
             syllable = false;
         }
 

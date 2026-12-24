@@ -475,6 +475,7 @@ class DiscordReplyRenderer {
             }
 
             oversized = Util.overSizeLimits(content, ...limits.out);
+
             if (!oversized) {
                 return [content, null, filesSize];
             }

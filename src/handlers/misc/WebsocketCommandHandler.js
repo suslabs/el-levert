@@ -75,7 +75,6 @@ class WebsocketCommandHandler extends Handler {
         packet = WebsocketCommandHandler._normalizePacket(packet);
 
         const payload = JSON.stringify({ id: packet.id, op: packet.op, status, data });
-
         return socket.send(payload);
     }
 
@@ -98,7 +97,6 @@ class WebsocketCommandHandler extends Handler {
     async _executeAndReply(cmd, context) {
         await this.clientTracker.withUser(context.clientId, async () => {
             const data = await this._executeCommand(cmd, context);
-
             await context.reply("success", data);
         });
     }

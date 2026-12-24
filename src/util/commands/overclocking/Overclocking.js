@@ -351,6 +351,7 @@ class Overclocking {
             effectiveEu = Math.floor(
                 baseEu * Math.pow(OverclockingValues.euMultiplier, this.hasParallel ? ocTiers : effectiveOc)
             );
+
             effectiveTime = Math.max(1, Math.floor(this.duration / Math.pow(ocRatio, ocTiers)));
 
             if (this.subtick && ocTiers > effectiveOc) {

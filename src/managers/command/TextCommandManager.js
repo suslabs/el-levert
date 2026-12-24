@@ -58,43 +58,6 @@ class TextCommandManager extends BaseCommandManager {
         return str.slice(this.commandPrefix.length);
     }
 
-    _isInvalidCategory(name) {
-        return name === this._commandInvalidValues.category;
-    }
-
-    _categorizeCommands(sort, ...etc) {
-        const allowedCmds = this.getCommands(...etc),
-            categories = ArrayUtil.groupByMap(allowedCmds, "category");
-
-        if (!sort) {
-            return categories;
-        }
-
-        const entries = Array.from(categories.entries());
-
-        entries.sort(([aName], [bName]) => {
-            const aInvalid = this._isInvalidCategory(aName),
-                bInvalid = this._isInvalidCategory(bName);
-
-            if (aInvalid === bInvalid) {
-                return aName.localeCompare(bName);
-            } else {
-                return aInvalid ? -1 : 1;
-            }
-        });
-
-        for (const [, cmds] of entries) {
-            cmds.sort(({ name: aName }, { name: bName }) =>
-                aName.localeCompare(bName, undefined, {
-                    numeric: true,
-                    sensitivity: "base"
-                })
-            );
-        }
-
-        return new Map(entries);
-    }
-
     _getCategoryHeaders(categories) {
         const headers = Array(categories.size);
 
@@ -131,6 +94,43 @@ class TextCommandManager extends BaseCommandManager {
         }
 
         return names;
+    }
+
+    _isInvalidCategory(name) {
+        return name === this._commandInvalidValues.category;
+    }
+
+    _categorizeCommands(sort, ...etc) {
+        const allowedCmds = this.getCommands(...etc),
+            categories = ArrayUtil.groupByMap(allowedCmds, "category");
+
+        if (!sort) {
+            return categories;
+        }
+
+        const entries = Array.from(categories.entries());
+
+        entries.sort(([aName], [bName]) => {
+            const aInvalid = this._isInvalidCategory(aName),
+                bInvalid = this._isInvalidCategory(bName);
+
+            if (aInvalid === bInvalid) {
+                return aName.localeCompare(bName);
+            } else {
+                return aInvalid ? -1 : 1;
+            }
+        });
+
+        for (const [, cmds] of entries) {
+            cmds.sort(({ name: aName }, { name: bName }) =>
+                aName.localeCompare(bName, undefined, {
+                    numeric: true,
+                    sensitivity: "base"
+                })
+            );
+        }
+
+        return new Map(entries);
     }
 }
 

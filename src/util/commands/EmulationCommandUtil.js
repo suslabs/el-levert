@@ -132,7 +132,6 @@ function makeCliFieldValue(source, prefix, field) {
 
 function makeCliOverride(source, fields, prefix = "") {
     source = ObjectUtil.guaranteeObject(source);
-
     return makeOverride(fields, field => makeCliFieldValue(source, prefix, field));
 }
 

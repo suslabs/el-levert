@@ -250,6 +250,7 @@ class TagVM extends VM {
             case InspectorModes.console:
                 inspectorSession = this._inspectorServer.getConsoleSession();
                 connectTimeout = getConfig().vmInspector.connectTimeout;
+
                 break;
             case InspectorModes.user:
                 if (options.enableInspector) {
@@ -334,6 +335,7 @@ class TagVM extends VM {
                 if (logContent) {
                     getLogger().debug(`IVM error: ${err.message}`);
                 }
+
                 throw err;
 
             case VMErrors.custom[0]:

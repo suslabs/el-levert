@@ -90,6 +90,7 @@ class BaseOptionCommandReader extends BaseCommandReader {
             case OptionSyntaxTypes.both:
                 addDashed();
                 addNamed();
+
                 break;
             default:
                 throw new ParserError(`Unsupported option syntax: ${syntax}`);

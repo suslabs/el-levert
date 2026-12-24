@@ -184,6 +184,7 @@ class AIManager extends Manager {
             getLogger().error(
                 'Cannot initialize "browser" search backend: optional browser dependencies could not be loaded.'
             );
+
             return null;
         }
 

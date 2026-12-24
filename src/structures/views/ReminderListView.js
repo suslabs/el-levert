@@ -211,7 +211,6 @@ class ReminderListView extends ListDetail {
 
     _isCurrent() {
         const parent = getClient().commandManager.searchCommands("reminder");
-
         return parent === this.parent && (this.standalone || parent.ownsList(this.user, this.order, this.deleted));
     }
 

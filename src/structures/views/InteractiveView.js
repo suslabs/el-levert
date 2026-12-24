@@ -16,6 +16,7 @@ class InteractiveView extends ReplyView {
 
     constructor(options) {
         super();
+
         options = ObjectUtil.guaranteeObject(options);
 
         FunctionUtil.requireFunction(
@@ -23,6 +24,7 @@ class InteractiveView extends ReplyView {
             HandlerError,
             "An interactive view must handle its actions"
         );
+
         FunctionUtil.wrapMethods(this, "handleInteraction");
 
         this.prefix = options.prefix ?? this.constructor.customIdPrefix;

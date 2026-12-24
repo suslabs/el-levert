@@ -200,6 +200,7 @@ class TableLayout {
                 const lines = text.every(line => line.width <= width)
                     ? text
                     : text.flatMap(line => TableCellLayout.wrap(line, width, props));
+
                 if (props.align === "decimal" && decimal !== null) {
                     for (const line of lines) {
                         if (typeof line.decimal === "undefined") {
@@ -230,6 +231,7 @@ class TableLayout {
             for (let i = slot.row; i < slot.endRow; i++) {
                 available += heights[i] + Number(i + 1 < slot.endRow && rules[i]);
             }
+
             heights[slot.endRow - 1] += Math.max(0, lines.length - available);
         }
 

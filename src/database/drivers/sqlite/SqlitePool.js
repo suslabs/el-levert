@@ -38,6 +38,7 @@ class SqlitePool extends EventEmitter {
         try {
             const conn = await this.pool.acquire();
             conn._released = false;
+
             this.emit(PoolEvents.acquire, conn);
             return conn;
         } catch (err) {
@@ -162,6 +163,7 @@ class SqlitePool extends EventEmitter {
             create: async () => {
                 const conn = new SqlitePoolConnection(this);
                 await conn.open();
+
                 this.connections.add(conn);
                 return conn;
             },

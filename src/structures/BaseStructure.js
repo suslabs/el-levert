@@ -72,7 +72,6 @@ class BaseStructure {
 
     _shallowProps(options) {
         const shallow = FunctionUtil.applyOr(this._childShallowProps, this, [options], () => options.shallow);
-
         return ArrayUtil.guaranteeSet(shallow);
     }
 

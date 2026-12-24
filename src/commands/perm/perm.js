@@ -96,10 +96,12 @@ class PermCommand {
             case PermissionManageModes.strict:
                 relation = "higher than or equal to";
                 op = "<=";
+
                 break;
             case PermissionManageModes.sameLevel:
                 relation = "higher than";
                 op = "<";
+
                 break;
             default:
                 throw new PermissionError(`Unknown permission manage mode: ${permManager.manageMode}`);

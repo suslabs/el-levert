@@ -43,7 +43,6 @@ async function processPacket(socket, data, funcs, resolve, reject) {
     switch (data.packetType) {
         case "return":
             resolve(data);
-
             break;
         case "funcCall":
             {

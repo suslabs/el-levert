@@ -119,6 +119,7 @@ const LoggerUtil = Object.freeze({
                     str = JSON.stringify(str, function (key, value) {
                         return LoggerUtil._jsonReplacer.call(this, key, value, redactText);
                     });
+
                     break;
                 } catch (err) {
                     return ` error: ${redactText(err.message)}`;

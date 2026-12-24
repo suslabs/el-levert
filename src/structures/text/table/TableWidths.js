@@ -4,10 +4,10 @@ import UtilError from "../../../errors/UtilError.js";
 
 class TableWidths {
     constructor(columns, gutters, frame, cap) {
-        this._columns = columns;
-        this._gutters = gutters;
-        this._frame = frame;
-        this._cap = cap;
+        this.columns = columns;
+        this.gutters = gutters;
+        this.frame = frame;
+        this.cap = cap;
 
         this._floors = columns.map(col => col.min);
         this._natural = columns.map(col => col.min);
@@ -16,7 +16,7 @@ class TableWidths {
 
     demand(first, end, min, natural) {
         if (end === first + 1) {
-            const max = this._columns[first].max;
+            const max = this.columns[first].max;
 
             if (min > max) {
                 throw new UtilError("Table value exceeds column width", { column: first });
@@ -33,7 +33,7 @@ class TableWidths {
         this._spans.sort((a, b) => a.end - b.end || b.first - a.first);
         this._satisfy(this._floors, "min", true);
 
-        const available = this._cap - this._frame,
+        const available = this.cap - this.frame,
             floor = this._sum(this._floors);
 
         if (floor > available) {
@@ -48,11 +48,11 @@ class TableWidths {
 
         let natural = this._sum(this._natural);
 
-        if (!Number.isFinite(this._cap) && ancillaryWidth > natural + this._frame) {
-            const extra = ancillaryWidth - natural - this._frame;
+        if (!Number.isFinite(this.cap) && ancillaryWidth > natural + this.frame) {
+            const extra = ancillaryWidth - natural - this.frame;
 
             for (let i = this._natural.length - 1, remaining = extra; i >= 0 && remaining > 0; i--) {
-                const add = Math.min(remaining, this._columns[i].max - this._natural[i]);
+                const add = Math.min(remaining, this.columns[i].max - this._natural[i]);
                 this._natural[i] += add;
                 remaining -= add;
             }
@@ -88,44 +88,49 @@ class TableWidths {
                 totals[i] += add;
             }
         };
+
         const prefix = end => {
             let total = 0;
 
             for (let i = end; i > 0; i -= i & -i) {
                 total += totals[i];
             }
+
             return total;
         };
 
         const prev = [];
 
         for (let i = 0; i < widths.length; i++) {
-            prev.push(widths[i] < this._columns[i].max ? i : (prev[i - 1] ?? -1));
+            prev.push(widths[i] < this.columns[i].max ? i : (prev[i - 1] ?? -1));
             increase(i, widths[i]);
         }
 
         const find = i => {
             let idx = i;
+
             while (idx >= 0 && prev[idx] !== idx) {
                 idx = prev[idx];
             }
+
             while (i >= 0 && prev[i] !== idx) {
                 const next = prev[i];
                 prev[i] = idx;
                 i = next;
             }
+
             return idx;
         };
 
         for (const constraint of this._spans) {
             const { first, end } = constraint,
-                width = prefix(end) - prefix(first) + (end - first - 1) * this._gutters;
+                width = prefix(end) - prefix(first) + (end - first - 1) * this.gutters;
 
             let missing = constraint[key] - width,
                 i = find(end - 1);
 
             while (missing > 0 && i >= first) {
-                const max = this._columns[i].max,
+                const max = this.columns[i].max,
                     add = Math.min(max - widths[i], missing);
 
                 widths[i] += add;

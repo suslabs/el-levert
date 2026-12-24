@@ -40,15 +40,15 @@ class CommandManager extends TextCommandManager {
         return perm == null ? commands : commands.filter(command => command.canExecute(perm));
     }
 
+    getHelp(perm) {
+        return super.getHelp(undefined, perm);
+    }
+
     searchCommands(name) {
         const commands = this.getCommands(),
             command = commands.find(command => command.matches(name));
 
         return command ?? null;
-    }
-
-    getHelp(perm) {
-        return super.getHelp(undefined, perm);
     }
 
     async load() {
@@ -65,6 +65,10 @@ class CommandManager extends TextCommandManager {
         } else {
             return super._getCommandContent(str);
         }
+    }
+
+    _getBridgeBotExp(id) {
+        return this._individualBridgeBotExps ? this._bridgeBotExps.get(id) : this._bridgeBotExp;
     }
 
     _wrapBridgeBotExp(exp) {
@@ -93,10 +97,6 @@ class CommandManager extends TextCommandManager {
             const exp = getClient().bridgeBotExp;
             this._bridgeBotExp = this._wrapBridgeBotExp(exp);
         }
-    }
-
-    _getBridgeBotExp(id) {
-        return this._individualBridgeBotExps ? this._bridgeBotExps.get(id) : this._bridgeBotExp;
     }
 }
 

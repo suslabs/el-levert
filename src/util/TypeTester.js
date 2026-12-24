@@ -55,6 +55,7 @@ const TypeTester = Object.freeze({
             }
 
             obj = obj.prototype;
+
             if (obj == null) {
                 return "Function";
             }

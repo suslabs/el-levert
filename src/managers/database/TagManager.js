@@ -317,6 +317,7 @@ class TagManager extends DBManager {
         getLogger().info(
             `Added tag: "${tag.name}" with type: ${tag.type.toNumber()}, body:${LoggerUtil.formatLog(sample)}`
         );
+
         return tag;
     }
 
@@ -400,6 +401,7 @@ class TagManager extends DBManager {
         });
 
         target = Tag.from(target, true);
+
         if (target === null) {
             throw new TagError("Alias target doesn't exist");
         }
@@ -662,6 +664,7 @@ class TagManager extends DBManager {
         });
 
         this._publishTagNames(result.current, result.restored);
+
         getLogger().info(`Reverted tag: "${name}" to revision: ${result.revision}`);
         return result.restored;
     }
@@ -804,15 +807,18 @@ class TagManager extends DBManager {
             case "count":
                 totalCount = await this.tag_db.countLeaderboardTotal();
                 leaderboard = await this.tag_db.countLeaderboard({ limit, offset });
+
                 break;
             case "size":
                 totalCount = await this.tag_db.sizeLeaderboardTotal();
                 leaderboard = await this.tag_db.sizeLeaderboard({ limit, offset });
+
                 break;
             case "uses":
             case "usage":
                 totalCount = await this.tag_db.usageLeaderboardTotal();
                 leaderboard = await this.tag_db.usageLeaderboard({ limit, offset });
+
                 break;
             default:
                 throw new TagError("Invalid leaderboard type: " + type, type);
@@ -823,6 +829,11 @@ class TagManager extends DBManager {
         }
 
         return { items: leaderboard, totalCount };
+    }
+
+    async getQuota(user) {
+        const quota = await this.tag_db.quotaFetch(user);
+        return quota ?? { quota: 0, count: 0 };
     }
 
     async resolveLeaderboardUsers(leaderboard, type) {
@@ -844,6 +855,7 @@ class TagManager extends DBManager {
                         entry.user = user ?? defaultUser;
                     })
                 );
+
                 break;
         }
 
@@ -877,11 +889,6 @@ class TagManager extends DBManager {
             items: tags,
             totalCount
         };
-    }
-
-    async getQuota(user) {
-        const quota = await this.tag_db.quotaFetch(user);
-        return quota ?? { quota: 0, count: 0 };
     }
 
     async downloadBody(t_args, msg, type) {
@@ -952,17 +959,6 @@ class TagManager extends DBManager {
         });
     }
 
-    static _getBodyName(type) {
-        switch (type) {
-            case "tag":
-                return "tag";
-            case "eval":
-                return "script";
-            default:
-                throw new TagError("Invalid body type:" + type, type);
-        }
-    }
-
     static _checkDeleteTarget(current, expected) {
         if (typeof expected === "string") {
             return;
@@ -976,14 +972,15 @@ class TagManager extends DBManager {
         }
     }
 
-    static async _requireStoredTag(tx, name) {
-        const tag = await tx.fetch(name);
-
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist", name);
+    static _getBodyName(type) {
+        switch (type) {
+            case "tag":
+                return "tag";
+            case "eval":
+                return "script";
+            default:
+                throw new TagError("Invalid body type:" + type, type);
         }
-
-        return tag;
     }
 
     static _getAttachmentTarget(t_args, msg) {
@@ -1040,6 +1037,75 @@ class TagManager extends DBManager {
         };
     }
 
+    static async _requireStoredTag(tx, name) {
+        const tag = await tx.fetch(name);
+
+        if (tag === null) {
+            throw new TagError("Tag doesn't exist", name);
+        }
+
+        return tag;
+    }
+
+    _checkTagSize(tag) {
+        const tagSize = tag.getSize(),
+            typeLimit = this._getMaxTagSize(tag.isBinary, tag.isScript);
+
+        if (typeLimit !== -1 && tagSize > typeLimit) {
+            const typeName = tag.isBinary ? "Binary tag" : tag.isScript ? "Script tag" : "Tag";
+
+            throw new TagError(`${typeName}s can take up at most ${typeLimit} kb`, {
+                size: tagSize,
+                limit: typeLimit
+            });
+        }
+
+        return tagSize;
+    }
+
+    _getMaxTagSize(isBinary, isScript) {
+        if (isBinary) {
+            return this.maxTagSize.binary;
+        } else if (isScript) {
+            return this.maxTagSize.script;
+        } else {
+            return this.maxTagSize.text;
+        }
+    }
+
+    _getRevisionOptions(options, fallbackActor) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        return ObjectUtil.removeUndefinedValues({
+            actor: options.actor ?? fallbackActor,
+            revertOf: options.revertOf,
+            restores: options.restores,
+            reason: options.reason
+        });
+    }
+
+    _getRevertedTag(subject, target, previous) {
+        if (target.operation === RevisionOperationTypes.create && previous === null) {
+            return null;
+        }
+
+        return this.revisions.makeTag(subject, previous ?? target);
+    }
+
+    async _getTagNames() {
+        const pending = (this._tagNames ??= this.dump());
+
+        try {
+            return await pending;
+        } catch (err) {
+            if (this._tagNames === pending) {
+                this._tagNames = null;
+            }
+
+            throw err;
+        }
+    }
+
     _resolveUsageName(tag, rows, targetTag) {
         if (Util.nonemptyString(tag.args)) {
             return tag.name;
@@ -1047,6 +1113,18 @@ class TagManager extends DBManager {
 
         const paramHop = rows.find(row => Util.nonemptyString(row.args));
         return paramHop?.name ?? targetTag.name;
+    }
+
+    _resolveTagName(tag, validate) {
+        const name = typeof tag === "string" ? tag : (Tag.from(tag, true)?.name ?? null);
+
+        if (name === null) {
+            throw new TagError("Tag doesn't exist");
+        } else if (FakeTagRegistry.has(name)) {
+            throw new TagError("Cannot manipulate command", name);
+        }
+
+        return validate ? this.checkName(name) : name;
     }
 
     async _incrementUsage(name) {
@@ -1092,26 +1170,6 @@ class TagManager extends DBManager {
         }
     }
 
-    _getMaxTagSize(isBinary, isScript) {
-        return isBinary ? this.maxTagSize.binary : isScript ? this.maxTagSize.script : this.maxTagSize.text;
-    }
-
-    _checkTagSize(tag) {
-        const tagSize = tag.getSize(),
-            typeLimit = this._getMaxTagSize(tag.isBinary, tag.isScript);
-
-        if (typeLimit !== -1 && tagSize > typeLimit) {
-            const typeName = tag.isBinary ? "Binary tag" : tag.isScript ? "Script tag" : "Tag";
-
-            throw new TagError(`${typeName}s can take up at most ${typeLimit} kb`, {
-                size: tagSize,
-                limit: typeLimit
-            });
-        }
-
-        return tagSize;
-    }
-
     async _updateQuota(user, sizeDiff, countDiff, tx) {
         let userQuota = await tx.quotaFetch(user);
 
@@ -1153,37 +1211,6 @@ class TagManager extends DBManager {
 
         await tx.quotaSet(user, newQuota, newCount);
         getLogger().debug(`Updated quota for: ${user} size diff: ${sizeDiff} count diff: ${countDiff}`);
-    }
-
-    _getRevisionOptions(options, fallbackActor) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        return ObjectUtil.removeUndefinedValues({
-            actor: options.actor ?? fallbackActor,
-            revertOf: options.revertOf,
-            restores: options.restores,
-            reason: options.reason
-        });
-    }
-
-    _getRevertedTag(subject, target, previous) {
-        if (target.operation === RevisionOperationTypes.create && previous === null) {
-            return null;
-        }
-
-        return this.revisions.makeTag(subject, previous ?? target);
-    }
-
-    _resolveTagName(tag, validate) {
-        const name = typeof tag === "string" ? tag : (Tag.from(tag, true)?.name ?? null);
-
-        if (name === null) {
-            throw new TagError("Tag doesn't exist");
-        } else if (FakeTagRegistry.has(name)) {
-            throw new TagError("Cannot manipulate command", name);
-        }
-
-        return validate ? this.checkName(name) : name;
     }
 
     async _setTagVisibility(tag, hidden, validate, options) {
@@ -1308,20 +1335,6 @@ class TagManager extends DBManager {
 
         if (oldName !== newName) {
             this._tagNames = null;
-        }
-    }
-
-    async _getTagNames() {
-        const pending = (this._tagNames ??= this.dump());
-
-        try {
-            return await pending;
-        } catch (err) {
-            if (this._tagNames === pending) {
-                this._tagNames = null;
-            }
-
-            throw err;
         }
     }
 }

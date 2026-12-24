@@ -208,6 +208,14 @@ class PermissionRevisionManager {
         };
     }
 
+    getDiff(target, before, after, tx = this.permissionManager.perm_db) {
+        const manager = this._manager(this._getSpec(target), tx),
+            beforeSnapshot = before === null ? null : manager.getSnapshot(before),
+            afterSnapshot = after === null ? null : manager.getSnapshot(after);
+
+        return manager.diff(beforeSnapshot, afterSnapshot);
+    }
+
     makeGroup(subject, revision, tx = this.permissionManager.perm_db) {
         const data = this._manager(this.groupSpec, tx).restoreSnapshot(subject, revision);
         return data === null ? null : new Group(data);
@@ -216,14 +224,6 @@ class PermissionRevisionManager {
     makeUser(subject, revision, tx = this.permissionManager.perm_db) {
         const data = this._manager(this.userSpec, tx).restoreSnapshot(subject, revision);
         return data === null ? null : new User(data);
-    }
-
-    getDiff(target, before, after, tx = this.permissionManager.perm_db) {
-        const manager = this._manager(this._getSpec(target), tx),
-            beforeSnapshot = before === null ? null : manager.getSnapshot(before),
-            afterSnapshot = after === null ? null : manager.getSnapshot(after);
-
-        return manager.diff(beforeSnapshot, afterSnapshot);
     }
 
     _getSpec(target) {

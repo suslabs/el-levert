@@ -17,6 +17,7 @@ class QuotaLimiter extends BaseLimiter {
             "fallbackDelay",
             "maxFallbackDelay"
         ]);
+
         super({ ...options, canExpire: item => !item.probing });
     }
 
@@ -97,6 +98,7 @@ class QuotaLimiter extends BaseLimiter {
             resolvedDelay + grace,
             now
         );
+
         return resolvedDelay;
     }
 

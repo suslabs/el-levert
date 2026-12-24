@@ -39,6 +39,7 @@ class TimedStore {
             if (this._isExpired(entry, now)) {
                 this._items.delete(key);
                 this._notifyExpired(key, entry);
+
                 continue;
             }
 

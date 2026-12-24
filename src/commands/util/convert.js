@@ -73,6 +73,7 @@ class ConvertCommand {
                     errOut = Util.single(err.ref)
                         ? fmt`Invalid ${bold("output")} unit: ${code(Util.first(err.ref))}.`
                         : fmt`Invalid ${bold("output")} units provided.`;
+
                     break;
                 default:
                     errOut = fmt`${err.message}.`;

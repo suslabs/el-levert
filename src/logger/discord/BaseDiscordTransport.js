@@ -21,6 +21,7 @@ function getEmbedColor(level) {
 class BaseDiscordTransport extends Transport {
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
+
         super(options);
 
         const compName = this.constructor.$name;

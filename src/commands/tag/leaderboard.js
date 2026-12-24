@@ -46,7 +46,6 @@ function formatLeaderboard(leaderboard, type, startIndex = 0) {
 
 function formatUserTags(tags, startIndex = 0) {
     const rows = tags.map(tag => fmt`${code(tag.name)}: ${bold(number(tag.uses))} use${Util.s(tag.uses)}`);
-
     return list(rows, { ordered: true, start: startIndex + 1 });
 }
 

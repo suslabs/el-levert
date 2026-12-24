@@ -41,6 +41,7 @@ class LevertClient extends DiscordClient {
 
     constructor(auth, configs) {
         super();
+
         setClient(this);
 
         this.version = version;
@@ -895,6 +896,7 @@ class LevertClient extends DiscordClient {
             case "function":
                 const obj = await configs();
                 setReloadData(obj);
+
                 break;
         }
 

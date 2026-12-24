@@ -156,4 +156,5 @@ class PermUpdateGroupCommand {
         return fmt`${configEmoji("ok")} Updated group ${bold(g_name)}.`;
     }
 }
+
 export default PermUpdateGroupCommand;

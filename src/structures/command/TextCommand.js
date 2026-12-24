@@ -282,6 +282,7 @@ class TextCommand extends BaseCommand {
         const entries = sections.map(
             section => fmt`${bold(section.name + ":")}\n${richBlock(TextFormats.discord, section.value)}`
         );
+
         const fullText = join(entries, "\n\n").render(true);
 
         if (fullText.length <= DiscordUtil.embedLimits.description) {

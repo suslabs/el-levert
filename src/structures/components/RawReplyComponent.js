@@ -7,6 +7,7 @@ import TypeTester from "../../util/TypeTester.js";
 class RawReplyComponent extends ReplyComponent {
     constructor(data) {
         super();
+
         this.data = data;
     }
 

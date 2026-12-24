@@ -11,6 +11,7 @@ import Util from "../../util/Util.js";
 class ReminderPicker extends Picker {
     constructor(onPick) {
         super(onPick, { getLabel: item => item.number });
+
         this._activeRevision = null;
     }
 
@@ -77,6 +78,7 @@ class ReminderPicker extends Picker {
                     .setTitle("Select reminder")
                     .addComponents(new ActionRowBuilder().addComponents(input))
             );
+
             return true;
         }
 

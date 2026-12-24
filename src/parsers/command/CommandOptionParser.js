@@ -50,6 +50,7 @@ class CommandOptionParser {
             if (this._isEndMarker(head)) {
                 parts.push(text.slice(keptFrom, head.start));
                 keptFrom = head.end;
+
                 break;
             }
 

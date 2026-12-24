@@ -233,9 +233,11 @@ class ModelRouter {
 
         if (ModelRouter._isKeyRejected(status)) {
             this.rejectedKeys.set(ModelRouter._getProviderKeyId(spec.provider, keyIdx), status);
+
             getLogger().error(
                 `AI key ${keyIdx + 1} for ${spec.provider} was rejected (HTTP ${status}${note}). Skipping it until the bot restarts.`
             );
+
             return;
         }
 

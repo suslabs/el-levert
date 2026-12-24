@@ -31,6 +31,7 @@ class SnoozePrompt extends InteractiveView {
 
     constructor(reminder, user, options) {
         options = ObjectUtil.guaranteeObject(options);
+
         super({
             interactionMode: InteractionModes.authorOnly,
             ...options

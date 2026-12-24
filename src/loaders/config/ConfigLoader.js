@@ -191,6 +191,7 @@ class ConfigLoader extends BaseConfigLoader {
         const missingPaths = await Promise.all(
             Object.values(paths).map(async filePath => ((await FileUtil.isFile(filePath)) ? null : filePath))
         );
+
         const missingPath = missingPaths.find(filePath => filePath !== null);
 
         if (typeof missingPath !== "undefined") {

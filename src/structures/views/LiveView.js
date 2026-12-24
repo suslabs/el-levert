@@ -110,6 +110,7 @@ class LiveView extends InteractiveView {
         options = ObjectUtil.guaranteeObject(options);
 
         const interactionMode = options.interactionMode ?? InteractionModes.authorOnly;
+
         super({ ...options, interactionMode });
 
         const renderResult = FunctionUtil.guaranteeFunction(options.renderResult, this.renderResult);

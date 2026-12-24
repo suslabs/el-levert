@@ -214,4 +214,5 @@ class PreviewHandler extends MessageHandler {
         return [prevMsg, sv_id, ch_id, msg_id];
     }
 }
+
 export default PreviewHandler;

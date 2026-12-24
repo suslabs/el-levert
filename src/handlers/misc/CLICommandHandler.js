@@ -77,4 +77,5 @@ Use ${getClient().cliCommandManager.commandPrefix}help to get all available comm
         return;
     }
 }
+
 export default CLICommandHandler;

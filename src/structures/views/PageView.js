@@ -8,6 +8,7 @@ class PageView extends InteractiveView {
 
     constructor(spec) {
         spec = ObjectUtil.guaranteeObject(spec);
+
         super(spec);
 
         this.paginator = new Paginator(spec);

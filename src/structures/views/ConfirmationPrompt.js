@@ -24,6 +24,7 @@ class ConfirmationPrompt extends InteractiveView {
 
     constructor(command, data, options) {
         options = ObjectUtil.guaranteeObject(options);
+
         super({ interactionMode: InteractionModes.authorOnly });
 
         this._command = command;

@@ -89,9 +89,11 @@ class TableCellLayout {
             }
             case "decimal": {
                 const left = decimal - line.decimal;
+
                 if (left >= 0 && left <= gap) {
                     return " ".repeat(left) + line.text + " ".repeat(gap - left);
                 }
+
                 return " ".repeat(gap) + line.text;
             }
             case "right":
@@ -100,6 +102,7 @@ class TableCellLayout {
                 if (line.wrapped && gap > 0) {
                     return TableCellLayout._justify(line.text, gap);
                 }
+
                 break;
         }
 

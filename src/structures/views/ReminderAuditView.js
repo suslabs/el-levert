@@ -9,6 +9,7 @@ import { fmt, configEmoji } from "../text/format.js";
 class ReminderAuditView extends PageView {
     constructor(command, spec) {
         super({ ...spec, interactionMode: InteractionModes.authorOnly });
+
         this.command = command;
     }
 

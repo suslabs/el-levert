@@ -48,7 +48,6 @@ class TagRandomCommand {
         }
 
         const tagContext = this.parentCmd.createContext(ctx.withArgs([name, t_args].filter(Boolean).join(" ")));
-
         return await this.parentCmd.handler(tagContext);
     }
 }

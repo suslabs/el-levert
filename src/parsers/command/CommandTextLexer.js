@@ -205,6 +205,7 @@ class CommandTextLexer {
 
                     cooked += next;
                     this.idx += 2;
+
                     continue;
                 }
             } else if (char === quote) {
@@ -212,11 +213,13 @@ class CommandTextLexer {
                 quoted = outerOpen;
                 outerOpen = false;
                 this.idx++;
+
                 continue;
             } else if (quote === null && this._isOpeningQuote(char, start, this.idx)) {
                 outerOpen = this.idx === start;
                 quote = char;
                 this.idx++;
+
                 continue;
             }
 

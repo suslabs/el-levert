@@ -18,10 +18,12 @@ class RestartCommand {
     async handler(ctx) {
         const time = await getClient().restart(() => {
             getLogger().info("Reloading configs...");
+
             return loadBotConfig(getLogger());
         });
 
         DiscordUtil.rebindMessage(ctx.msg, getClient().client);
+
         const elapsed = fmt`${number(time)} ms`;
         return fmt`${configEmoji("ok")} Restarted bot in ${bold(elapsed)}.`;
     }

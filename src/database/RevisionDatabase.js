@@ -31,6 +31,7 @@ class RevisionDatabase extends SqlDatabase {
                     migrationsPath: revisionMigrationsPath,
                     table: revisionMigrationsTable
                 });
+
                 break;
             case "create":
                 const migrations = await this._loadMigrations(revisionMigrationsPath);
@@ -39,6 +40,7 @@ class RevisionDatabase extends SqlDatabase {
                     revisionMigrationsPath,
                     revisionMigrationsTable
                 );
+
                 break;
         }
     }

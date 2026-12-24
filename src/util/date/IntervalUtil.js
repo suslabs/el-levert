@@ -63,7 +63,6 @@ const IntervalUtil = Object.freeze({
                     case "week":
                     case "day":
                         days += count * (unit === "week" ? IntervalUtil._daysPerWeek : 1);
-
                         continue;
                 }
             }

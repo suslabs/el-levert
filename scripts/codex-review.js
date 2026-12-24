@@ -131,7 +131,6 @@ const { hook_event_name: hookEventName, tool_input: input } = await json(process
 switch (hookEventName) {
     case "SessionStart":
         console.log(await readFile(skill, "utf8"));
-
         break;
     case "PostToolUse": {
         const rules = await readFile(skill, "utf8"),

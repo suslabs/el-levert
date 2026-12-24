@@ -57,11 +57,9 @@ class ReminderCommand {
             switch (command.name) {
                 case "add":
                     examples.push(code(`${this.prefix}r add at 4pm every day "Task"`));
-
                     break;
                 case "remove":
                     examples.push(code(`${this.prefix}r remove 2 4`));
-
                     break;
                 case "list":
                     if (getClient().reminderManager.restoreLimit > 0) {

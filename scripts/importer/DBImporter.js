@@ -146,10 +146,12 @@ class DBImporter {
             case DBUpdateModes.overwrite:
                 diffTypes = TagDifferenceType.all;
                 this.logger.warn("Overwriting existing tags...");
+
                 break;
             case DBUpdateModes.amend:
                 diffTypes = [TagDifferenceType.existing, TagDifferenceType.new];
                 this.logger.warn("Amending existing tags...");
+
                 break;
         }
 
@@ -179,6 +181,7 @@ class DBImporter {
             case DBUpdateModes.amend:
                 count += await this._updateTags(existingTags, importTags, currentTags);
                 count += await this._addTags(newTags, importTags, currentTags);
+
                 break;
         }
 
@@ -225,6 +228,7 @@ class DBImporter {
 
         this.tracker?.finish();
         this.logger.info(`Finished purging ${count} old tags.`);
+
         return true;
     }
 

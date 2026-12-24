@@ -87,6 +87,7 @@ class TableStream {
         }
 
         let body;
+
         try {
             body = new TableGrid("body", TableOptions.rows(rows));
             body.complete();
@@ -121,6 +122,7 @@ class TableStream {
             const canvas = this._bookends;
 
             await this._start();
+
             if (canvas.hasRows("footer")) {
                 await this._writeLines(canvas.section("footer", this._edge));
                 this._edge = canvas.end("footer");
@@ -211,6 +213,7 @@ class TableStream {
             };
 
             writable.once("drain", onDrain);
+
             try {
                 drained =
                     writable.write(line + "\n", err => {

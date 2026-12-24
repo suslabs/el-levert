@@ -209,6 +209,7 @@ class Table {
         }
 
         cell = TableOptions.cell(cell);
+
         if (cell !== null && column + cell.colSpan > this.columnCount) {
             throw new UtilError("Table cell extends beyond the current columns");
         }

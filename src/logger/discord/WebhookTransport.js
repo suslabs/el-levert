@@ -13,6 +13,7 @@ class WebhookTransport extends BaseDiscordTransport {
 
     constructor(options) {
         options = ObjectUtil.guaranteeObject(options);
+
         super(options);
 
         let webhook = options.webhook;

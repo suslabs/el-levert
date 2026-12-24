@@ -22,6 +22,7 @@ class RestartCommand {
         setTimeout(async () => {
             await getClient().restart(() => {
                 getLogger().info("Reloading configs...");
+
                 return loadBotConfig(getLogger());
             });
         }, 500);
