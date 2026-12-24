@@ -1,4 +1,4 @@
-import PermissionManageModes from "../../structures/permission/PermissionManageModes.js";
+import { PermissionManageModes } from "../../structures/permission/PermissionManageModes.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 

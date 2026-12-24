@@ -7,12 +7,15 @@ import Group from "../../structures/permission/Group.js";
 import User from "../../structures/permission/User.js";
 
 import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
-import PermissionManageModes from "../../structures/permission/PermissionManageModes.js";
+import {
+    canManagePermissionLevel,
+    resolvePermissionManageMode,
+    resolveAllowSelfManage
+} from "../../structures/permission/PermissionManageModes.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
@@ -213,8 +216,8 @@ class PermissionManager extends DBManager {
     setManagePolicy(policy) {
         policy = ObjectUtil.guaranteeObject(policy);
 
-        const manageMode = PermissionManager._resolveManageMode(policy, this._manageMode),
-            allowSelfManage = PermissionManager._resolveAllowSelfManage(policy, this._allowSelfManage);
+        const manageMode = resolvePermissionManageMode(policy, this._manageMode),
+            allowSelfManage = resolveAllowSelfManage(policy, this._allowSelfManage);
 
         this._manageMode = manageMode;
         this._allowSelfManage = allowSelfManage;
@@ -269,7 +272,7 @@ class PermissionManager extends DBManager {
             return true;
         }
 
-        return PermissionManager._manageLevelPolicies[this._manageMode].allows(perm, level);
+        return canManagePermissionLevel(this._manageMode, perm, level);
     }
 
     canManageUser(actorId, targetUserId, validate = true) {
@@ -804,15 +807,6 @@ class PermissionManager extends DBManager {
 
     static _groupNameRegex = /^[A-Za-z0-9\-_]+$/;
 
-    static _manageLevelPolicies = Object.freeze({
-        [PermissionManageModes.strict]: {
-            allows: (perm, level) => perm > level
-        },
-        [PermissionManageModes.sameLevel]: {
-            allows: (perm, level) => perm >= level
-        }
-    });
-
     static _resolveValidation(value, msg, ref, throwErrors) {
         const errored = typeof msg !== "undefined";
 
@@ -825,37 +819,6 @@ class PermissionManager extends DBManager {
         } else {
             return errored ? [null, msg] : [value, null];
         }
-    }
-
-    static _resolveManageMode(policy, current) {
-        if (typeof policy.mode !== "undefined") {
-            return TypeTester.normalizeEnum(
-                policy.mode,
-                PermissionManageModes,
-                "permission manage mode",
-                PermissionError
-            );
-        } else if (typeof policy.allowSameLevel !== "undefined") {
-            if (typeof policy.allowSameLevel !== "boolean") {
-                throw new PermissionError("Invalid same-level permission policy", policy.allowSameLevel);
-            }
-
-            return policy.allowSameLevel ? PermissionManageModes.sameLevel : PermissionManageModes.strict;
-        }
-
-        return current ?? PermissionManageModes.strict;
-    }
-
-    static _resolveAllowSelfManage(policy, current) {
-        if (typeof policy.allowSelf !== "undefined") {
-            if (typeof policy.allowSelf !== "boolean") {
-                throw new PermissionError("Invalid self-administration permission policy", policy.allowSelf);
-            }
-
-            return policy.allowSelf;
-        }
-
-        return current ?? false;
     }
 
     static async _requireStoredGroup(tx, name) {
