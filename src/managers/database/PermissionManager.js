@@ -128,26 +128,17 @@ class PermissionManager extends DBManager {
         return PermissionManager._resolveValidation(id, msg, ref, throwErrors);
     }
 
-    setLevels(levels) {
-        this.disabledLevel = levels.disabledLevel ?? this.disabledLevel;
-        this._defaultLevel = levels.defaultLevel ?? this._defaultLevel;
+    checkPerm(perm, throwErrors = true, clampDefault = false) {
+        let msg, ref;
 
-        this._ownerLevel = levels.ownerLevel ?? this._ownerLevel;
+        if (!Number.isInteger(perm)) {
+            msg = "Invalid permission level";
+            ref = perm;
+        } else if (clampDefault) {
+            perm = Util.clamp(perm, this._defaultLevel);
+        }
 
-        this._modLevel = Util.clamp(levels.modLevel ?? this._modLevel, 0, this._ownerLevel);
-        this._adminLevel = Util.clamp(levels.adminLevel ?? this._adminLevel, 0, this._ownerLevel);
-    }
-
-    getLevels() {
-        return {
-            disabled: this.disabledLevel,
-            default: this.enabled ? this._defaultLevel : this.disabledLevel,
-
-            owner: this._ownerLevel,
-
-            mod: this._modLevel,
-            admin: this._adminLevel
-        };
+        return PermissionManager._resolveValidation(perm, msg, ref, throwErrors);
     }
 
     checkLevel(level, throwErrors = true, allowOwner = true) {
@@ -169,35 +160,64 @@ class PermissionManager extends DBManager {
         return PermissionManager._resolveValidation(level, msg, ref, throwErrors);
     }
 
+    getLevels() {
+        return {
+            disabled: this.disabledLevel,
+            default: this.enabled ? this._defaultLevel : this.disabledLevel,
+
+            owner: this._ownerLevel,
+
+            mod: this._modLevel,
+            admin: this._adminLevel
+        };
+    }
+
+    getLevelName(level) {
+        const matched = Object.entries(this.getLevels()).find(([, val]) => val === level);
+        return matched ? Util.first(matched) : null;
+    }
+
+    resolveLevel(level, validate = true, clampDefault = false) {
+        switch (typeof level) {
+            case "string": {
+                const name = level;
+                level = this.getLevels()[name];
+
+                if (validate && typeof level === "undefined") {
+                    throw new PermissionError("Unknown level name: " + name, name);
+                }
+
+                return level;
+            }
+            case "number":
+                if (validate && !Number.isInteger(level)) {
+                    throw new PermissionError("Invalid level", level);
+                }
+
+                return clampDefault ? Util.clamp(level, this._defaultLevel) : level;
+            default:
+                throw new PermissionError("Invalid level");
+        }
+    }
+
+    setLevels(levels) {
+        this.disabledLevel = levels.disabledLevel ?? this.disabledLevel;
+        this._defaultLevel = levels.defaultLevel ?? this._defaultLevel;
+
+        this._ownerLevel = levels.ownerLevel ?? this._ownerLevel;
+
+        this._modLevel = Util.clamp(levels.modLevel ?? this._modLevel, 0, this._ownerLevel);
+        this._adminLevel = Util.clamp(levels.adminLevel ?? this._adminLevel, 0, this._ownerLevel);
+    }
+
     setManagePolicy(policy) {
         policy = ObjectUtil.guaranteeObject(policy);
 
-        if (typeof policy.mode !== "undefined") {
-            this._manageMode = TypeTester.normalizeEnum(
-                policy.mode,
-                PermissionManageModes,
-                "permission manage mode",
-                PermissionError
-            );
-        } else if (typeof policy.allowSameLevel !== "undefined") {
-            if (typeof policy.allowSameLevel !== "boolean") {
-                throw new PermissionError("Invalid same-level permission policy", policy.allowSameLevel);
-            }
+        const manageMode = PermissionManager._resolveManageMode(policy, this._manageMode),
+            allowSelfManage = PermissionManager._resolveAllowSelfManage(policy, this._allowSelfManage);
 
-            this._manageMode = policy.allowSameLevel ? PermissionManageModes.sameLevel : PermissionManageModes.strict;
-        } else {
-            this._manageMode ??= PermissionManageModes.strict;
-        }
-
-        if (typeof policy.allowSelf !== "undefined") {
-            if (typeof policy.allowSelf !== "boolean") {
-                throw new PermissionError("Invalid self-administration permission policy", policy.allowSelf);
-            }
-
-            this._allowSelfManage = policy.allowSelf;
-        } else {
-            this._allowSelfManage ??= false;
-        }
+        this._manageMode = manageMode;
+        this._allowSelfManage = allowSelfManage;
     }
 
     allowed(perm, level, validate = true) {
@@ -206,35 +226,32 @@ class PermissionManager extends DBManager {
         }
 
         if (validate) {
-            if (!Number.isInteger(perm)) {
-                throw new PermissionError("Invalid permission level", perm);
-            }
-
-            perm = Util.clamp(perm, this._defaultLevel);
+            perm = this.checkPerm(perm, true, true);
         }
 
-        switch (typeof level) {
-            case "string":
-                var levelName = level;
-                level = this.getLevels()[levelName];
+        level = this.resolveLevel(level, validate, validate);
+        return perm >= level;
+    }
 
-                if (validate && typeof level === "undefined") {
-                    throw new PermissionError("Unknown level name: " + levelName, levelName);
-                }
-            // eslint-disable-next-line no-fallthrough
-            case "number":
-                if (validate && !levelName && !Number.isInteger(level)) {
-                    throw new PermissionError("Invalid level", level);
-                }
+    async hasLevel(id, level, validate = true) {
+        level = this.resolveLevel(level, validate, validate);
 
-                if (validate && !levelName) {
-                    level = Util.clamp(level, this._defaultLevel);
-                }
-
-                return perm >= level;
-            default:
-                throw new PermissionError("Invalid level");
+        if (this.isOwner(id)) {
+            return true;
+        } else if (!this.enabled) {
+            return false;
         }
+
+        const perm = await this.maxLevel(id);
+        return perm >= level;
+    }
+
+    async isMod(id) {
+        return await this.hasLevel(id, "mod");
+    }
+
+    async isAdmin(id) {
+        return await this.hasLevel(id, "admin");
     }
 
     canManageLevel(perm, level, validate = true) {
@@ -242,22 +259,11 @@ class PermissionManager extends DBManager {
             return true;
         }
 
-        if (validate && !Number.isInteger(perm)) {
-            throw new PermissionError("Invalid permission level", perm);
+        if (validate) {
+            perm = this.checkPerm(perm);
         }
 
-        if (typeof level === "string") {
-            const levelName = level;
-            level = this.getLevels()[levelName];
-
-            if (validate && typeof level === "undefined") {
-                throw new PermissionError("Unknown level name: " + levelName, levelName);
-            }
-        }
-
-        if (validate && !Number.isInteger(level)) {
-            throw new PermissionError("Invalid level", level);
-        }
+        level = this.resolveLevel(level, validate);
 
         if (perm >= this._ownerLevel) {
             return true;
@@ -821,6 +827,37 @@ class PermissionManager extends DBManager {
         }
     }
 
+    static _resolveManageMode(policy, current) {
+        if (typeof policy.mode !== "undefined") {
+            return TypeTester.normalizeEnum(
+                policy.mode,
+                PermissionManageModes,
+                "permission manage mode",
+                PermissionError
+            );
+        } else if (typeof policy.allowSameLevel !== "undefined") {
+            if (typeof policy.allowSameLevel !== "boolean") {
+                throw new PermissionError("Invalid same-level permission policy", policy.allowSameLevel);
+            }
+
+            return policy.allowSameLevel ? PermissionManageModes.sameLevel : PermissionManageModes.strict;
+        }
+
+        return current ?? PermissionManageModes.strict;
+    }
+
+    static _resolveAllowSelfManage(policy, current) {
+        if (typeof policy.allowSelf !== "undefined") {
+            if (typeof policy.allowSelf !== "boolean") {
+                throw new PermissionError("Invalid self-administration permission policy", policy.allowSelf);
+            }
+
+            return policy.allowSelf;
+        }
+
+        return current ?? false;
+    }
+
     static async _requireStoredGroup(tx, name) {
         const group = await tx.fetchGroup(name);
 
@@ -829,6 +866,20 @@ class PermissionManager extends DBManager {
         }
 
         return group;
+    }
+
+    _getRevertedEntity(subject, target, previous, tx) {
+        if (target.operation === RevisionOperationTypes.create && previous === null) {
+            return null;
+        }
+
+        const revision = previous ?? target;
+
+        if (subject.target === PermissionRevisionManager.groupTarget) {
+            return this.revisions.makeGroup(subject, revision, tx);
+        } else {
+            return this.revisions.makeUser(subject, revision, tx);
+        }
     }
 
     _resolveManageUserId(id, validate) {
@@ -953,20 +1004,6 @@ class PermissionManager extends DBManager {
             currentGroup,
             targetGroup
         };
-    }
-
-    _getRevertedEntity(subject, target, previous, tx) {
-        if (target.operation === RevisionOperationTypes.create && previous === null) {
-            return null;
-        }
-
-        const revision = previous ?? target;
-
-        if (subject.target === PermissionRevisionManager.groupTarget) {
-            return this.revisions.makeGroup(subject, revision, tx);
-        } else {
-            return this.revisions.makeUser(subject, revision, tx);
-        }
     }
 
     async _revertGroup(subject, restored, tx, options, current = undefined) {

@@ -521,14 +521,18 @@ describe("MessageHandler", () => {
         expect(getRenderer().render(warning, { limitType: MessageLimitTypes.none }).content).toContain("slow down");
 
         runtime.client.permManager.enabled = true;
-        runtime.client.permManager.allowed = lvl => lvl >= 2;
-        vi.spyOn(runtime.client.permManager, "maxLevel").mockResolvedValue(2);
+        vi.spyOn(runtime.client.permManager, "maxLevel").mockResolvedValue(5);
         const modMsg = {
             author: { id: "mod-456" }
         };
         expect(await handler.checkRateLimit(modMsg)).toBe(false);
         expect(await handler.checkRateLimit(modMsg)).toBe(false);
         expect(await handler.checkRateLimit(modMsg)).toBe(false);
+
+        runtime.client.permManager.enabled = false;
+        runtime.client.permManager.isOwner = id => id === "owner-789";
+        expect(await handler.checkRateLimit(userMsg)).toBe(true);
+        expect(await handler.checkRateLimit({ author: { id: "owner-789" } })).toBe(false);
 
         await handler.unload();
         expect(handler.rateLimiter.getRemaining("user-123")).toBe(2);

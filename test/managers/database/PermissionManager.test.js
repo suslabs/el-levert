@@ -58,6 +58,15 @@ describe("PermissionManager", () => {
         expect(manager.owner.user).toBe("owner-id");
         expect(manager.isOwner("owner-id")).toBe(true);
         expect(manager.allowed(5, "mod")).toBe(true);
+        expect(manager.getLevelName(5)).toBe("mod");
+        expect(manager.getLevelName(8)).toBe("admin");
+        expect(manager.getLevelName(99)).toBeNull();
+        expect(manager.resolveLevel("mod")).toBe(5);
+        expect(manager.resolveLevel(-1, true, true)).toBe(0);
+        expect(manager.checkPerm(-1, true, true)).toBe(0);
+        expect(manager.checkPerm("5", false)).toEqual([null, "Invalid permission level"]);
+        expect(() => manager.checkPerm("5")).toThrow("Invalid permission level");
+        expect(() => manager.resolveLevel("unknown")).toThrow("Unknown level name");
         expect(await manager.fetch("owner-id")).toEqual([OwnerGroup]);
 
         const mods = await manager.addGroup("mods", 5, true);
@@ -279,6 +288,35 @@ describe("PermissionManager", () => {
         expect(disabled.canManageLevel(0, 999)).toBe(true);
         expect(disabled.canManageUser("", "")).toBe(true);
         expect(await disabled.canManageGroup("", "anything")).toBe(true);
+    });
+
+    test("separates permission admission from holding mod/admin rank", async () => {
+        const manager = await createManager();
+        const mods = await manager.addGroup("mods", 5, true);
+        const admins = await manager.addGroup("admins", 8, true);
+
+        await manager.add(mods, "mod-1", true);
+        await manager.add(admins, "admin-1", true);
+
+        expect(await manager.isMod("user-1")).toBe(false);
+        expect(await manager.isAdmin("user-1")).toBe(false);
+        expect(await manager.isMod("mod-1")).toBe(true);
+        expect(await manager.isAdmin("mod-1")).toBe(false);
+        expect(await manager.isMod("admin-1")).toBe(true);
+        expect(await manager.isAdmin("admin-1")).toBe(true);
+        expect(await manager.isMod("owner-id")).toBe(true);
+        expect(await manager.isAdmin("owner-id")).toBe(true);
+
+        const disabled = await createManager(false);
+        expect(disabled.allowed(0, "mod")).toBe(true);
+        expect(disabled.allowed(0, "admin")).toBe(true);
+        expect(await disabled.hasLevel("user-1", "mod")).toBe(false);
+        expect(await disabled.isMod("user-1")).toBe(false);
+        expect(await disabled.isAdmin("user-1")).toBe(false);
+        expect(await disabled.isMod("owner-id")).toBe(true);
+        expect(await disabled.isAdmin("owner-id")).toBe(true);
+        await expect(disabled.hasLevel("owner-id", "unknown")).rejects.toThrow("Unknown level name");
+        await expect(disabled.hasLevel("user-1", "unknown")).rejects.toThrow("Unknown level name");
     });
 
     test("inspects revert plans read-only without altering state or audit records", async () => {

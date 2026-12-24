@@ -205,9 +205,22 @@ function buildDefaultManagers() {
     return {
         permManager: {
             enabled: false,
-            getLevels: () => ({ default: 0 }),
-            allowed: () => false,
-            maxLevel: async () => 0
+            getLevels: () => ({ default: 0, mod: 5, admin: 8, owner: 2 ** 31 - 1 }),
+            isOwner: () => false,
+            allowed() {
+                return !this.enabled;
+            },
+            maxLevel: async () => 0,
+            async hasLevel(id, level) {
+                const required = typeof level === "string" ? this.getLevels()[level] : level;
+                return this.isOwner(id) || (this.enabled && (await this.maxLevel(id)) >= required);
+            },
+            async isMod(id) {
+                return await this.hasLevel(id, "mod");
+            },
+            async isAdmin(id) {
+                return await this.hasLevel(id, "admin");
+            }
         }
     };
 }

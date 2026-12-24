@@ -74,9 +74,8 @@ class AIReply {
     async answer(question, onPublish) {
         const aiManager = getClient().aiManager;
 
-        const userId = this.request.author.id;
-
-        const isAdmin = await AIReply._isAdmin(userId);
+        const userId = this.request.author.id,
+            isAdmin = await getClient().permManager.isAdmin(userId);
 
         if (!isAdmin && !aiManager.rateLimiter.check(userId)) {
             const waitTime = aiManager.rateLimiter.getTimeToReset(userId);
@@ -108,13 +107,6 @@ class AIReply {
         }
 
         return await this.answer(this.followUp.question, onPublish);
-    }
-
-    static async _isAdmin(userId) {
-        const permManager = getClient().permManager,
-            perm = permManager.enabled ? await permManager.maxLevel(userId) : permManager.getLevels().default;
-
-        return permManager.allowed(perm, "admin");
     }
 
     static _mapError(err) {

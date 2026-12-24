@@ -132,10 +132,8 @@ class Command extends TextCommand {
         } else if (typeof subcmd.allowed === "string") {
             label = subcmd.allowed;
         } else if (subcmd.allowed > getClient().permManager.getLevels().default) {
-            const levels = getClient().permManager.getLevels(),
-                matched = Object.entries(levels).find(([, val]) => val === subcmd.allowed);
-
-            label = matched ? Util.first(matched) : `perm ${subcmd.allowed}`;
+            const levelName = getClient().permManager.getLevelName(subcmd.allowed);
+            label = levelName ?? `perm ${subcmd.allowed}`;
         }
 
         if (label === null) {

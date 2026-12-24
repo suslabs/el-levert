@@ -57,14 +57,7 @@ class MessageHandler extends Handler {
     }
 
     async checkRateLimit(msg) {
-        if (this.rateLimiter === null) {
-            return false;
-        }
-
-        const permManager = getClient().permManager,
-            perm = permManager.enabled ? await permManager.maxLevel(msg.author.id) : permManager.getLevels().default;
-
-        if (permManager.allowed(perm, "mod")) {
+        if (this.rateLimiter === null || (await getClient().permManager.isMod(msg.author.id))) {
             return false;
         }
 
