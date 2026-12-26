@@ -53,4 +53,29 @@ describe("StreamPipeline", () => {
 
         expect(out).toBe("hello world");
     });
+
+    test("getReferencedTags skips operators, dynamic $ steps, quotes, and malformed pipelines", () => {
+        expect(StreamPipeline.getReferencedTags('echo "echo_tag | upper" | Foo $ > $dyn | foo')).toEqual(["foo"]);
+        expect(StreamPipeline.getReferencedTags("echo_tag > > upper")).toEqual([]);
+        expect(StreamPipeline.getReferencedTags("")).toEqual([]);
+    });
+
+    test("renameTag splices only matching static step names and preserves formatting", () => {
+        const pipeline = 'echo "echo_tag | upper" |  echo_tag $  >  $echo_tag | echo_tag arg';
+        const res = StreamPipeline.renameTag(pipeline, "echo_tag", "renamed");
+
+        expect(res).toEqual({
+            text: 'echo "echo_tag | upper" |  renamed $  >  $echo_tag | renamed arg',
+            changed: true
+        });
+
+        expect(StreamPipeline.renameTag('echo "echo_tag"', "echo_tag", "renamed")).toEqual({
+            text: 'echo "echo_tag"',
+            changed: false
+        });
+        expect(StreamPipeline.renameTag("echo_tag > > upper", "echo_tag", "renamed")).toEqual({
+            text: "echo_tag > > upper",
+            changed: false
+        });
+    });
 });

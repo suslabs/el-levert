@@ -194,4 +194,20 @@ describe("tag aliases command", () => {
         expect(forwardPipe.name).toBe("my_pipe");
         expect(forwardPipe.hops).toEqual(["my_pipe", "pipe"]);
     });
+
+    test("lists both direct aliases and chained pipeline aliases without crashing on malformed legacy aliases", async () => {
+        const command = getCommand(runtime, "tag");
+        await addTag(runtime, "echo_tag", "hello", msg.author.id);
+
+        await executeCommand(command, "alias e1 echo_tag", { msg });
+        await executeCommand(command, "alias e2 e1", { msg });
+        await executeCommand(command, "alias s stream", { msg });
+        await executeCommand(command, "alias shout s echo_tag $ | upper", { msg });
+        await executeCommand(command, "alias broken stream echo_tag > > upper", { msg });
+
+        const out = await renderCommandContent(runtime, command, "aliases echo_tag", { msg });
+        expect(out).toContain("Tag **echo\\_tag** has **2** aliases: **e1**, **e2**");
+        expect(out).toContain("Tag **echo\\_tag** is referenced by **1** pipeline alias: **shout**");
+        expect(out).not.toContain("broken");
+    });
 });

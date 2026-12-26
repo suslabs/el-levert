@@ -23,6 +23,7 @@ import { BinaryExtensions, TextExtensions } from "../../util/misc/FileExtensions
 import DiscordUtil from "../../util/DiscordUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
+import StreamPipeline from "../../util/commands/stream/StreamPipeline.js";
 import VMLanguage from "../../util/vm/VMLanguage.js";
 import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
@@ -207,6 +208,25 @@ class TagManager extends DBManager {
                   throw new TagError("Tag doesn't exist", name);
               })()
             : aliases;
+    }
+
+    async fetchReferences(name, validate = false) {
+        if (validate) {
+            name = this.checkName(name);
+        }
+
+        const aliases = await this.fetchAliases(name, false);
+
+        if (aliases === null) {
+            if (validate) {
+                throw new TagError("Tag doesn't exist", name);
+            }
+
+            return null;
+        }
+
+        const pipelineAliases = await this._collectPipelineAliases(name, this.tag_db);
+        return { aliases, pipelineAliases };
     }
 
     async fetchAlias(tag, options = true) {
@@ -651,7 +671,7 @@ class TagManager extends DBManager {
 
             const aliases = await this._writeTag(current, restored, tx, false);
             await this.revisions.recordRevert(subject, restored, changed, tx, revisionOptions);
-            await this._recordAliasUpdates(aliases, current?.name, tx, revisionOptions);
+            await this._recordAliasUpdates(aliases, tx, revisionOptions);
 
             if (restored !== null) {
                 restored._targetRevision = target;
@@ -1272,7 +1292,7 @@ class TagManager extends DBManager {
             await this.revisions.recordUpdate(before, after, tx, revision);
         }
 
-        await this._recordAliasUpdates(aliases, before?.name, tx, revision);
+        await this._recordAliasUpdates(aliases, tx, revision);
     }
 
     async _writeTag(before, after, tx, setRegistered = true) {
@@ -1283,6 +1303,8 @@ class TagManager extends DBManager {
         }
 
         const renamed = before !== null && before.name !== after.name;
+
+        let pipelineAliases = [];
 
         if (before === null || renamed) {
             if (FakeTagRegistry.has(after.name)) {
@@ -1295,8 +1317,21 @@ class TagManager extends DBManager {
                 throw new TagError("Tag already exists", existing);
             }
 
-            if (renamed && after.aliasName === before.name) {
-                after.aliasTo(after, after.args);
+            if (renamed) {
+                if (after.aliasName === before.name) {
+                    after.aliasTo(after, after.args);
+                }
+
+                pipelineAliases = await this._collectPipelineAliases(before.name, tx);
+
+                if (pipelineAliases.some(alias => alias.name === before.name)) {
+                    const { text, changed } = StreamPipeline.renameTag(after.args, before.name, after.name);
+
+                    if (changed) {
+                        after.args = text;
+                        this._checkTagSize(after);
+                    }
+                }
             }
         }
 
@@ -1319,13 +1354,69 @@ class TagManager extends DBManager {
             await tx.updateProps(before.name, after);
         }
 
-        return renamed ? await tx.updateAliases(before.name, after.name) : [];
+        if (!renamed) {
+            return [];
+        }
+
+        const updates = [],
+            directAliases = await tx.updateAliases(before.name, after.name);
+
+        for (const alias of directAliases) {
+            updates.push({ before: alias.clone({ aliasName: before.name }), after: alias });
+        }
+
+        for (const alias of pipelineAliases) {
+            if (alias.name === before.name) {
+                continue;
+            }
+
+            const { text, changed } = StreamPipeline.renameTag(alias.args, before.name, after.name);
+
+            if (!changed) {
+                continue;
+            }
+
+            const updated = alias.clone({ args: text });
+            this._checkTagSize(updated);
+
+            await this._updateQuota(alias.owner, updated.getSize() - alias.getSize(), 0, tx);
+            updated.setLastEdited();
+            await tx.updateProps(alias.name, updated);
+
+            updates.push({ before: alias, after: updated });
+        }
+
+        return updates;
     }
 
-    async _recordAliasUpdates(aliases, oldName, tx, options) {
-        for (const alias of aliases) {
-            const before = alias.clone({ aliasName: oldName });
-            await this.revisions.recordUpdate(before, alias, tx, options);
+    async _collectPipelineAliases(targetName, db) {
+        const normalized = targetName.toLowerCase(),
+            seen = new Set(),
+            matches = [];
+
+        for (const fakeName of FakeTagRegistry.getNames()) {
+            const candidates = await db.fetchAliases(fakeName, true);
+
+            for (const alias of candidates) {
+                if (seen.has(alias.name)) {
+                    continue;
+                }
+
+                seen.add(alias.name);
+
+                if (StreamPipeline.getReferencedTags(alias.args).includes(normalized)) {
+                    matches.push(alias);
+                }
+            }
+        }
+
+        matches.sort((a, b) => a.name.localeCompare(b.name));
+        return matches;
+    }
+
+    async _recordAliasUpdates(updates, tx, options) {
+        for (const { before, after } of updates) {
+            await this.revisions.recordUpdate(before, after, tx, options);
         }
     }
 

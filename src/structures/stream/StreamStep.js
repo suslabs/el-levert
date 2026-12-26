@@ -15,27 +15,36 @@ class StreamStep extends BaseStructure {
     static defaultValues = {
         name: "",
         args: "",
-        raw: ""
+        raw: "",
+        nameStart: null,
+        nameEnd: null
     };
 
-    static dataProps = ["name", "args", "raw"];
+    static dataProps = ["name", "args", "raw", "nameStart", "nameEnd"];
 
-    static parse(stepText) {
+    static parse(stepText, offset = 0) {
         if (!Util.nonemptyString(stepText)) {
             throw new TagError("Empty step in pipeline");
         }
 
-        const trimmed = stepText.trim(),
+        const leadingWs = stepText.length - stepText.trimStart().length,
+            trimmed = stepText.trim(),
             [name, args] = PositionalCommandReader.split(trimmed);
 
         if (Util.empty(name)) {
             throw new TagError("Empty step in pipeline");
         }
 
+        const hasSpan = trimmed.startsWith(name),
+            nameStart = hasSpan ? offset + leadingWs : null,
+            nameEnd = hasSpan ? nameStart + name.length : null;
+
         return new this({
             name,
             args: args.trim(),
-            raw: trimmed
+            raw: trimmed,
+            nameStart,
+            nameEnd
         });
     }
 
@@ -45,6 +54,14 @@ class StreamStep extends BaseStructure {
 
     isOperator() {
         return StreamOperatorRegistry.has(this.name.toLowerCase());
+    }
+
+    getReferencedTag() {
+        if (this.isOperator() || this.name.includes("$")) {
+            return null;
+        }
+
+        return this.name.toLowerCase();
     }
 
     formatArgs(input, isFirstStep = false, initialInput = "") {

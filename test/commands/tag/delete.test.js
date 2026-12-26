@@ -76,4 +76,28 @@ describe("tag delete command", () => {
         const history = await manager.audit({ operation: "delete" });
         expect(history.items).toEqual([]);
     });
+
+    test("warns about external direct and pipeline aliases and excludes in-batch tags", async () => {
+        await addTag(runtime, "echo_tag", "body", ctx.user);
+        await ctx.send("alias e1 echo_tag");
+        await ctx.send("alias e2 e1");
+        await ctx.send("alias s stream");
+        await ctx.send("alias shout s echo_tag $ | upper");
+        await ctx.send("alias broken stream echo_tag > > upper");
+
+        const singlePrompt = await ctx.send("delete echo_tag");
+        expect(singlePrompt.content).toContain("Direct aliases that will break: **e1**, **e2**.");
+        expect(singlePrompt.content).toContain("Pipeline alias that will break: **shout**.");
+        expect(singlePrompt.content).not.toContain("broken");
+
+        const batchPrompt = await ctx.send("delete echo_tag e1");
+        expect(batchPrompt.content).toContain("Direct alias that will break: **e2**.");
+        expect(batchPrompt.content).not.toContain("**e1**");
+        expect(batchPrompt.content).toContain("Pipeline alias that will break: **shout**.");
+
+        const skipped = await ctx.send("delete echo_tag --skip");
+        expect(skipped.content).toContain("Deleted tag **echo\\_tag**.");
+        expect(skipped.content).toContain("Direct aliases that may now be broken: **e1**, **e2**.");
+        expect(skipped.content).toContain("Pipeline alias that may now be broken: **shout**.");
+    });
 });

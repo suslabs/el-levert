@@ -3,18 +3,88 @@ import Paginator from "../../structures/components/Paginator.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 
-function formatDeletion(ctx, parent, tags, confirm) {
-    if (Util.single(tags)) {
-        const name = bold(Util.first(tags).name);
-        return confirm ? fmt`Delete tag ${name}?` : fmt`${configEmoji("ok")} Deleted tag ${name}.`;
+const maxWarnedAliases = 10;
+
+async function collectExternalAliases(manager, tags) {
+    const deletedNames = new Set(tags.map(tag => tag.name)),
+        direct = new Map(),
+        pipeline = new Map();
+
+    for (const tag of tags) {
+        const refs = await manager.fetchReferences(tag.name, false);
+
+        if (refs === null) {
+            continue;
+        }
+
+        for (const alias of refs.aliases) {
+            if (!deletedNames.has(alias.name)) {
+                direct.set(alias.name, alias);
+            }
+        }
+
+        for (const alias of refs.pipelineAliases) {
+            if (!deletedNames.has(alias.name)) {
+                pipeline.set(alias.name, alias);
+            }
+        }
     }
 
-    const header = confirm ? fmt`Delete ${tags.length} tags?` : fmt`${configEmoji("ok")} Deleted ${tags.length} tags.`;
+    for (const name of direct.keys()) {
+        pipeline.delete(name);
+    }
+
+    return {
+        aliases: Array.from(direct.values()).sort((a, b) => a.name.localeCompare(b.name)),
+        pipelineAliases: Array.from(pipeline.values()).sort((a, b) => a.name.localeCompare(b.name))
+    };
+}
+
+function formatAliasList(aliases) {
+    const shown = aliases.slice(0, maxWarnedAliases).map(alias => bold(alias.name)),
+        remaining = aliases.length - shown.length;
+
+    if (remaining > 0) {
+        return fmt`${join(shown, ", ")} and ${remaining} more`;
+    }
+
+    return join(shown, ", ");
+}
+
+function formatAliasWarning(refs, confirm) {
+    const lines = [],
+        verb = confirm ? "will break" : "may now be broken";
+
+    if (!Util.empty(refs.aliases)) {
+        const s = Util.s(refs.aliases, "es");
+        lines.push(fmt`${configEmoji("warn")} Direct alias${s} that ${verb}: ${formatAliasList(refs.aliases)}.`);
+    }
+
+    if (!Util.empty(refs.pipelineAliases)) {
+        const s = Util.s(refs.pipelineAliases, "es");
+        lines.push(
+            fmt`${configEmoji("warn")} Pipeline alias${s} that ${verb}: ${formatAliasList(refs.pipelineAliases)}.`
+        );
+    }
+
+    return Util.empty(lines) ? null : join(lines, "\n");
+}
+
+function formatDeletion(ctx, parent, tags, confirm, warning = null) {
+    if (Util.single(tags)) {
+        const name = bold(Util.first(tags).name),
+            base = confirm ? fmt`Delete tag ${name}?` : fmt`${configEmoji("ok")} Deleted tag ${name}.`;
+
+        return warning === null ? base : fmt`${base}\n${warning}`;
+    }
+
+    const base = confirm ? fmt`Delete ${tags.length} tags?` : fmt`${configEmoji("ok")} Deleted ${tags.length} tags.`,
+        header = warning === null ? base : fmt`${base}\n${warning}`;
 
     return Paginator.dumpAll(ctx, {
         items: tags,
@@ -95,11 +165,21 @@ class TagDeleteCommand {
         }
 
         if (prompt === null && !skip) {
-            const body = await formatDeletion(ctx, this.parentCmd, tags, true);
+            const refs = await collectExternalAliases(manager, tags),
+                warning = formatAliasWarning(refs, true),
+                body = await formatDeletion(ctx, this.parentCmd, tags, true, warning);
+
             const confirmation = new ConfirmationPrompt(this, tags, { args: ctx.argsText, label: "Delete" });
 
             await confirmation.send(ctx, body);
             return;
+        }
+
+        let skipWarning = null;
+
+        if (skip) {
+            const refs = await collectExternalAliases(manager, tags);
+            skipWarning = formatAliasWarning(refs, false);
         }
 
         const options = { actor: ctx.author.id };
@@ -118,7 +198,7 @@ class TagDeleteCommand {
             return fmt`${configEmoji("warn")} ${err.message}. Nothing was deleted.`;
         }
 
-        return await formatDeletion(ctx, this.parentCmd, tags, false);
+        return await formatDeletion(ctx, this.parentCmd, tags, false, skipWarning);
     }
 }
 

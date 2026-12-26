@@ -63,33 +63,75 @@ class TagAliasesCommand {
             }
         }
 
-        const aliases = await getClient().tagManager.fetchAliases(t_name);
+        const refs = await getClient().tagManager.fetchReferences(t_name);
 
-        if (aliases === null) {
+        if (refs === null) {
             return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
-        if (Util.empty(aliases)) {
+        const { aliases, pipelineAliases } = refs;
+
+        if (Util.empty(aliases) && Util.empty(pipelineAliases)) {
             return fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold("no")} aliases.`;
         }
 
-        const s = Util.s(aliases, "es"),
-            count = number(aliases.length),
-            header = fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold(count)} alias${s}:`;
+        const total = aliases.length + pipelineAliases.length,
+            lines = [];
 
-        if (aliases.length > TagAliasesCommand.maxInlineLimit) {
-            const dump = join(
-                aliases.map(alias => alias.format()),
-                "\n"
-            ).render(false);
+        if (!Util.empty(aliases)) {
+            const s = Util.s(aliases, "es"),
+                count = number(aliases.length),
+                header = fmt`${configEmoji("info")} Tag ${bold(t_name)} has ${bold(count)} alias${s}:`;
+
+            if (total > TagAliasesCommand.maxInlineLimit) {
+                lines.push(header);
+            } else {
+                lines.push(fmt`${header} ${join(aliases.map(formatAlias), ", ")}`);
+            }
+        }
+
+        if (!Util.empty(pipelineAliases)) {
+            const s = Util.s(pipelineAliases, "es"),
+                count = number(pipelineAliases.length),
+                header = fmt`${configEmoji("info")} Tag ${bold(t_name)} is referenced by ${bold(count)} pipeline alias${s}:`;
+
+            if (total > TagAliasesCommand.maxInlineLimit) {
+                lines.push(header);
+            } else {
+                lines.push(fmt`${header} ${join(pipelineAliases.map(formatAlias), ", ")}`);
+            }
+        }
+
+        const content = join(lines, "\n");
+
+        if (total > TagAliasesCommand.maxInlineLimit) {
+            const sections = [];
+
+            if (!Util.empty(aliases)) {
+                sections.push(
+                    join(
+                        aliases.map(alias => alias.format()),
+                        "\n"
+                    ).render(false)
+                );
+            }
+
+            if (!Util.empty(pipelineAliases)) {
+                const pipeDump = join(
+                    pipelineAliases.map(alias => alias.format()),
+                    "\n"
+                ).render(false);
+
+                sections.push(`Pipeline aliases:\n${pipeDump}`);
+            }
 
             return {
-                content: header,
-                ...DiscordUtil.getFileAttach(dump, "aliases.txt")
+                content,
+                ...DiscordUtil.getFileAttach(sections.join("\n\n"), "aliases.txt")
             };
         }
 
-        return fmt`${header} ${join(aliases.map(formatAlias), ", ")}`;
+        return content;
     }
 }
 

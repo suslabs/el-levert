@@ -23,8 +23,62 @@ class StreamPipeline {
             throw new TagError(`Pipeline exceeds maximum of ${this.maxSteps} steps`);
         }
 
-        const steps = rawSteps.map(step => StreamStep.parse(step));
+        const steps = rawSteps.map(step => StreamStep.parse(step.text, step.start));
         return new this(steps);
+    }
+
+    static getReferencedTags(pipelineText) {
+        if (!Util.nonemptyString(pipelineText)) {
+            return [];
+        }
+
+        const pipeline = this._tryParse(pipelineText);
+
+        if (pipeline === null) {
+            return [];
+        }
+
+        const refs = [];
+
+        for (const step of pipeline.steps) {
+            const ref = step.getReferencedTag();
+
+            if (ref !== null && !refs.includes(ref)) {
+                refs.push(ref);
+            }
+        }
+
+        return refs;
+    }
+
+    static renameTag(pipelineText, oldName, newName) {
+        if (!Util.nonemptyString(pipelineText)) {
+            return { text: pipelineText, changed: false };
+        }
+
+        const pipeline = this._tryParse(pipelineText);
+
+        if (pipeline === null) {
+            return { text: pipelineText, changed: false };
+        }
+
+        const target = oldName.toLowerCase(),
+            spans = pipeline.steps.filter(step => {
+                return step.getReferencedTag() === target && step.nameStart !== null && step.nameEnd !== null;
+            });
+
+        if (Util.empty(spans)) {
+            return { text: pipelineText, changed: false };
+        }
+
+        let text = pipelineText;
+
+        for (let i = spans.length - 1; i >= 0; i--) {
+            const { nameStart, nameEnd } = spans[i];
+            text = text.slice(0, nameStart) + newName + text.slice(nameEnd);
+        }
+
+        return { text, changed: text !== pipelineText };
     }
 
     constructor(steps = []) {
@@ -39,6 +93,18 @@ class StreamPipeline {
         }
 
         return input;
+    }
+
+    static _tryParse(pipelineText) {
+        try {
+            return this.parse(pipelineText);
+        } catch (err) {
+            if (err.name === "TagError") {
+                return null;
+            }
+
+            throw err;
+        }
     }
 
     static _splitPipeline(pipelineText) {
@@ -60,14 +126,14 @@ class StreamPipeline {
             } else if (char === '"' || char === "'") {
                 quoteChar = char;
             } else if (char === ">" || char === "|") {
-                steps.push(pipelineText.slice(start, i).trim());
+                steps.push({ text: pipelineText.slice(start, i), start });
                 start = i + 1;
             }
         }
 
-        steps.push(pipelineText.slice(start).trim());
+        steps.push({ text: pipelineText.slice(start), start });
 
-        if (steps.some(Util.empty)) {
+        if (steps.some(step => Util.empty(step.text.trim()))) {
             throw new TagError("Empty step in pipeline");
         }
 

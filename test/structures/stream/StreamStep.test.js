@@ -46,7 +46,9 @@ describe("StreamStep", () => {
         expect(step.getData()).toEqual({
             name: "echo_tag",
             args: "$ bar",
-            raw: "echo_tag $ bar"
+            raw: "echo_tag $ bar",
+            nameStart: 0,
+            nameEnd: 8
         });
 
         const cloned = step.clone({ args: "new_args" });
