@@ -344,4 +344,38 @@ describe("AIReplyView", () => {
 
         expect(embedOf(custom.renderError(new AIError("quota exhausted"))).description).toBe("Custom: quota exhausted");
     });
+
+    test("places Answer now next to Cancel during active runs and hides it once requested or finishing", async () => {
+        const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
+        const ctx = new CommandContext({ message: createDiscordMessage("%ask query") });
+        const activeView = new AIReplyView(runtime.client.replyDelivery.renderer, {
+            onAnswerNow: () => true
+        });
+        activeView.createSession(ctx, { id: "now-1", timeout: 0 });
+
+        const operation = new CommandOperation(activeView.session.ownerId);
+        activeView.session.bindOperation(operation);
+
+        operation.run(() => {
+            const initial = render(activeView.renderInitial()),
+                buttons = initial.components[0].toJSON().components;
+
+            expect(buttons.map(button => button.label)).toEqual(["Answer now", "Cancel"]);
+            expect(buttons[0]).toMatchObject({
+                style: ButtonStyle.Primary,
+                custom_id: `ai:answer-now:now-1?scope=${operation.id}`
+            });
+            expect(buttons[1]).toMatchObject({
+                style: ButtonStyle.Danger,
+                custom_id: `cancel:stop:now-1?scope=${operation.id}`
+            });
+
+            const wrapping = render(activeView.renderProgress({ ...session([], ""), answerNowRequested: true }));
+            expect(wrapping.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
+            expect(wrapping.embeds[0].description).toContain("*Wrapping up with what I found...*");
+
+            const finishing = render(activeView.renderProgress(session([], "Draft", true)));
+            expect(finishing.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
+        });
+    });
 });

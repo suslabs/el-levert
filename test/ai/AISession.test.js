@@ -470,4 +470,129 @@ describe("AISession private prompt protection", () => {
         expect(requests).toHaveLength(2);
         expect(result.answer).toBe("Explain Minecraft mechanics in plain language and link to reliable sources.");
     });
+
+    test("answerNow aborts an in-flight tool step and synthesizes a final answer without tools", async () => {
+        let activeSession = null;
+        let streamCalls = 0;
+
+        runtime = await createCommandRuntime({
+            loadHandlers: false,
+            config: { enableAI: true, logLevel: "debug" },
+            auth: { geminiKey: "test-key" },
+            modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
+        });
+
+        const manager = runtime.client.aiManager;
+        const requests = [];
+
+        manager.http.defaults.adapter = config => {
+            const body = JSON.parse(config.data);
+            requests.push(body);
+
+            if (config.responseType === "json") {
+                return Promise.resolve({
+                    status: 200,
+                    headers: {},
+                    data: candidate([text(JSON.stringify({ effort: "research", lookup: "" }))])
+                });
+            }
+
+            streamCalls++;
+
+            if (streamCalls === 1) {
+                return new Promise((resolve, reject) => {
+                    const abort = () => {
+                        const err = new Error("aborted");
+                        err.name = "AbortError";
+                        reject(err);
+                    };
+
+                    config.signal?.addEventListener("abort", abort, { once: true });
+                    queueMicrotask(() => activeSession.answerNow());
+                });
+            }
+
+            return Promise.resolve({
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+                data: Readable.from([
+                    Buffer.from(`data: ${JSON.stringify(candidate([text("Wrapped up answer.")]))}\n\n`)
+                ])
+            });
+        };
+
+        const request = new AIRequest({
+            author: { id: "reader", username: "Reader" },
+            channel: { id: "test-channel" },
+            guild: { id: "guild-1" }
+        });
+
+        const result = await manager.ask("Do a long research task.", request, {
+            onSession: session => {
+                activeSession = session;
+            }
+        });
+
+        expect(result.answer).toBe("Wrapped up answer.");
+        expect(streamCalls).toBe(2);
+        expect(requests[2].tools).toBeUndefined();
+    });
+
+    test("answerNow during triage skips lookups and answers directly without tools", async () => {
+        let activeSession = null;
+
+        runtime = await createCommandRuntime({
+            loadHandlers: false,
+            config: { enableAI: true, logLevel: "debug" },
+            auth: { geminiKey: "test-key" },
+            modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
+        });
+
+        const manager = runtime.client.aiManager;
+        const requests = [];
+
+        manager.http.defaults.adapter = config => {
+            const body = JSON.parse(config.data);
+            requests.push(body);
+
+            if (config.responseType === "json") {
+                return new Promise((resolve, reject) => {
+                    config.signal?.addEventListener(
+                        "abort",
+                        () => {
+                            const err = new Error("aborted");
+                            err.name = "AbortError";
+                            reject(err);
+                        },
+                        { once: true }
+                    );
+                    queueMicrotask(() => activeSession.answerNow());
+                });
+            }
+
+            return Promise.resolve({
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+                data: Readable.from([
+                    Buffer.from(`data: ${JSON.stringify(candidate([text("Immediate answer.")]))}\n\n`)
+                ])
+            });
+        };
+
+        const request = new AIRequest({
+            author: { id: "reader", username: "Reader" },
+            channel: { id: "test-channel" },
+            guild: { id: "guild-1" }
+        });
+
+        const result = await manager.ask("Tell me everything.", request, {
+            onSession: session => {
+                activeSession = session;
+            }
+        });
+
+        expect(result.answer).toBe("Immediate answer.");
+        expect(requests).toHaveLength(2);
+        expect(requests[1].tools).toBeUndefined();
+    });
 });

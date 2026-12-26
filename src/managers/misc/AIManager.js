@@ -150,7 +150,14 @@ class AIManager extends Manager {
     }
 
     async ask(question, request, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const session = new AISession(request, options);
+
+        if (typeof options.onSession === "function") {
+            options.onSession(session);
+        }
+
         return await session.run(question);
     }
 

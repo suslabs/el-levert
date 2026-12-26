@@ -12,8 +12,9 @@ import { httpStatusCodes, isServerErrorStatus, isSuccessStatus } from "../util/m
 
 import AIError from "../errors/AIError.js";
 
-function combineSignals(timeoutSignal, signal) {
-    return signal === null ? timeoutSignal : AbortSignal.any([timeoutSignal, signal]);
+function combineSignals(timeoutSignal, signal, stepSignal = null) {
+    const signals = [timeoutSignal, signal, stepSignal].filter(Boolean);
+    return Util.single(signals) ? Util.first(signals) : AbortSignal.any(signals);
 }
 
 class ModelRouter {
@@ -207,7 +208,8 @@ class ModelRouter {
                 return FunctionUtil.call(onParts, parts);
             };
 
-        const signal = options.signal ?? null;
+        const signal = options.signal ?? null,
+            stepSignal = options.stepSignal ?? null;
 
         const toolStep = options.toolStep ?? false,
             thinkingLevel = state.noThinking.has(spec.id)
@@ -217,7 +219,7 @@ class ModelRouter {
         const requestOptions = {
             stream,
             thinkingLevel,
-            signal: combineSignals(controller.signal, signal),
+            signal: combineSignals(controller.signal, signal, stepSignal),
             onParts: refreshOnParts
         };
 
@@ -226,6 +228,8 @@ class ModelRouter {
         } catch (err) {
             if (signal?.aborted) {
                 throw new AIError("Answer cancelled");
+            } else if (stepSignal?.aborted) {
+                throw new AIError("Answer requested now", { stepAborted: true });
             } else if (controller.signal.aborted || ModelRouter._timeoutErrors.has(err.name)) {
                 return null;
             }
@@ -317,7 +321,12 @@ class ModelRouter {
                 try {
                     attempt = await this._tryRequest(spec, i, body, state, options, stream, deadline);
                 } catch (err) {
-                    if (!stream || !(err instanceof AIError) || options.signal?.aborted) {
+                    if (
+                        !stream ||
+                        !(err instanceof AIError) ||
+                        options.signal?.aborted ||
+                        err.ref?.stepAborted === true
+                    ) {
                         throw err;
                     }
 

@@ -45,7 +45,7 @@ class AITriage {
         this.instructions = instructions;
     }
 
-    async classify(session, contents) {
+    async classify(session, contents, stepSignal = null) {
         const aiManager = getClient().aiManager,
             names = aiManager.tools.getRegisteredNames(),
             triageTools = aiManager.tools.getTriageTools();
@@ -55,14 +55,17 @@ class AITriage {
         const instructions = `${this.instructions}\n\nServer modpack: ${modpack}.\nRegistered tool names: ${names.join(", ")}.`,
             responseSchema = AITriage._buildSchema(triageTools);
 
-        const text = await session.generateText({
-            systemInstruction: { parts: [{ text: instructions }] },
-            contents,
-            generationConfig: {
-                responseMimeType: "application/json",
-                responseSchema
-            }
-        });
+        const text = await session.generateText(
+            {
+                systemInstruction: { parts: [{ text: instructions }] },
+                contents,
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema
+                }
+            },
+            { stepSignal }
+        );
 
         return AITriage._parse(text, names, aiManager.promptGuard, triageTools);
     }

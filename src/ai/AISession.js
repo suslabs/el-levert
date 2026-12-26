@@ -73,6 +73,13 @@ class AISession {
 
         this.text = "";
         this._streamText = "";
+
+        this._answerNow = false;
+        this._stepController = null;
+    }
+
+    get answerNowRequested() {
+        return this._answerNow;
     }
 
     get model() {
@@ -90,6 +97,17 @@ class AISession {
     get maxSteps() {
         const aiManager = getClient().aiManager;
         return this.effort === AIEfforts.quick ? aiManager.quickMaxSteps : aiManager.maxSteps;
+    }
+
+    answerNow() {
+        if (this.finishing || this._answerNow || this.signal?.aborted) {
+            return false;
+        }
+
+        this._answerNow = true;
+        this._stepController?.abort();
+
+        return true;
     }
 
     async run(question) {
@@ -111,11 +129,13 @@ class AISession {
         this.effort = this.toolPolicy.isExplicit || triage.requiresResearch ? AIEfforts.research : triage.effort;
         this._checkCancelled();
 
-        const reply = await this._runPreLookups(triage);
+        if (!this._answerNow) {
+            const reply = await this._runPreLookups(triage);
 
-        if (reply !== null) {
-            this._streamText = reply;
-            return await this._finish(null);
+            if (reply !== null) {
+                this._streamText = reply;
+                return await this._finish(null);
+            }
         }
 
         const prompt = aiManager.prompt.build(this.request, this.modpack, aiManager.tools.getNames(this), this.effort);
@@ -124,12 +144,15 @@ class AISession {
         return await this._respond();
     }
 
-    async generateText(body) {
+    async generateText(body, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
         const aiManager = getClient().aiManager;
 
         const out = await aiManager.router.generate(body, this.state, {
             timeLeft: this.timeLeft,
-            signal: this.signal
+            signal: this.signal,
+            stepSignal: options.stepSignal ?? null
         });
 
         const text = AIUtil.getText(out.parts).trim();
@@ -236,8 +259,10 @@ class AISession {
 
         const startTime = Date.now();
 
+        this._stepController = new AbortController();
+
         try {
-            const triage = await aiManager.triage.classify(this, this.contents),
+            const triage = await aiManager.triage.classify(this, this.contents, this._stepController.signal),
                 lookup = triage.lookup === null ? "" : `, looking up "${aiManager.redactLogText(triage.lookup)}"`;
 
             getLogger().debug(`AI question sorted as ${triage.effort}${lookup} in ${AIUtil.formatElapsed(startTime)}.`);
@@ -247,9 +272,10 @@ class AISession {
                 throw err;
             }
 
-            const privateInstructions = err.ref?.privateInstructions === true;
+            const privateInstructions = err.ref?.privateInstructions === true,
+                stepAborted = err.ref?.stepAborted === true;
 
-            if (!privateInstructions) {
+            if (!privateInstructions && !stepAborted) {
                 getLogger().warn(
                     `Couldn't sort an AI question by effort (${LoggerUtil.formatErrorSummary(err, aiManager.redactLogText)}).`
                 );
@@ -263,12 +289,18 @@ class AISession {
                 privateInstructions,
                 toolPolicy: this.toolPolicy
             };
+        } finally {
+            this._stepController = null;
         }
     }
 
     async _runPreLookups(triage) {
         if (!Util.empty(triage.customLookups)) {
             for (const { tool, value } of triage.customLookups) {
+                if (this._answerNow) {
+                    return null;
+                }
+
                 const out = await tool.preLookup(value, this);
                 this._checkCancelled();
 
@@ -282,7 +314,7 @@ class AISession {
             return null;
         }
 
-        if (triage.lookup === null || this.toolPolicy.isExplicit) {
+        if (triage.lookup === null || this.toolPolicy.isExplicit || this._answerNow) {
             return null;
         }
 
@@ -321,6 +353,11 @@ class AISession {
         for (let i = 0; this.maxSteps === -1 || i < this.maxSteps; i++) {
             this._checkCancelled();
 
+            if (this._answerNow) {
+                answerOnly = true;
+                forcedTool = null;
+            }
+
             const left = this.timeLeft;
 
             if (left !== -1 && left < AISession.minCallTime) {
@@ -348,10 +385,22 @@ class AISession {
 
             let res;
 
+            if (!final) {
+                this._stepController = new AbortController();
+            }
+
             try {
                 res = await this._stream(body, final);
             } catch (err) {
-                if (final || forcedTool === null || !(err instanceof AIError) || this.signal?.aborted) {
+                if (this.signal?.aborted) {
+                    throw new AIError("Answer cancelled");
+                } else if (!final && err.ref?.stepAborted === true) {
+                    answerOnly = true;
+                    forcedTool = null;
+
+                    await this._resetText();
+                    continue;
+                } else if (final || forcedTool === null || !(err instanceof AIError)) {
                     throw err;
                 }
 
@@ -363,6 +412,8 @@ class AISession {
                 await this._resetText();
 
                 continue;
+            } finally {
+                this._stepController = null;
             }
 
             const modelCalls = res.calls;
@@ -376,7 +427,13 @@ class AISession {
 
             const hasCalls = !Util.empty(calls);
 
-            if (hasCalls) {
+            if (hasCalls && this._answerNow) {
+                answerOnly = true;
+                forcedTool = null;
+
+                await this._resetText();
+                continue;
+            } else if (hasCalls) {
                 const responses = await this._runCalls(calls);
 
                 const turn = { role: "model", parts: res.parts, providerContext: res.providerContext };
@@ -439,9 +496,16 @@ class AISession {
     async _stream(body, final) {
         const aiManager = getClient().aiManager;
 
+        let stepSignal = null;
+
+        if (!final && this._stepController !== null) {
+            stepSignal = this._stepController.signal;
+        }
+
         return await aiManager.router.stream(body, this.state, {
             timeLeft: this.timeLeft,
             signal: this.signal,
+            stepSignal,
             toolStep: !final,
             onParts: parts => {
                 this._streamText += AIUtil.getText(parts);

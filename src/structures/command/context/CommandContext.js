@@ -105,6 +105,10 @@ class CommandContext extends TextCommandContext {
         return this.interactionContext.handler.runIndependent(this, action);
     }
 
+    runInteractionOperation(action) {
+        return this.interactionContext.handler.runOperationAction(this, action);
+    }
+
     runInteractionCancellation(action) {
         return this.interactionContext.handler.runCancellation(this, action);
     }

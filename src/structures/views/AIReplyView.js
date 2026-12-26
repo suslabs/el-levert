@@ -1,9 +1,11 @@
-import { EmbedBuilder } from "discord.js";
+import { ButtonStyle, EmbedBuilder } from "discord.js";
 
 import LiveView from "./LiveView.js";
 import AIAnswerParser from "../../ai/AIAnswerParser.js";
 import AIReplyControls from "../components/AIReplyControls.js";
 import AttachmentComponent from "../components/AttachmentComponent.js";
+import ButtonComponent from "../components/ButtonComponent.js";
+import ControlRowComponent from "../components/ControlRowComponent.js";
 
 import AIPhases from "../ai/AIPhases.js";
 
@@ -24,7 +26,10 @@ class AIReplyView extends LiveView {
 
     static thinkingEmoji = "💭";
     static finishingStatus = "Finishing response";
+    static wrappingUpStatus = "Wrapping up with what I found";
     static cancelMessage = "Thinking cancelled.";
+
+    static answerNowAction = "answer-now";
 
     static answerColor = 0x75fa4c;
 
@@ -59,6 +64,10 @@ class AIReplyView extends LiveView {
         this.renderer = renderer;
         this.followUpHeader = AIReplyView._formatSelectedFollowUp(options.followUp);
         this.controls = new AIReplyControls(this, options.createReply ?? null);
+
+        this._onAnswerNow = options.onAnswerNow ?? null;
+        this._answerNowRequested = false;
+        this._finishing = false;
     }
 
     get hasFollowUps() {
@@ -74,18 +83,69 @@ class AIReplyView extends LiveView {
             return true;
         }
 
+        const { componentId, interaction } = ctx.interactionContext;
+
+        if (
+            !interaction.isModalSubmit() &&
+            componentId.prefix === this.prefix &&
+            componentId.action === AIReplyView.answerNowAction
+        ) {
+            return await ctx.runInteractionOperation(() => this._handleAnswerNow(ctx));
+        }
+
         return await this.controls.handleInteraction(ctx);
     }
 
+    renderInitial() {
+        this._answerNowRequested = false;
+        this._finishing = false;
+
+        return super.renderInitial();
+    }
+
     renderProgress(session) {
+        this._finishing = session.finishing === true;
+
+        if (session.answerNowRequested) {
+            this._answerNowRequested = true;
+        }
+
         const preview = AIAnswerParser.getPreview(session.text);
+
+        let finishing = "";
+
+        if (session.finishing) {
+            finishing = AIReplyView.finishingStatus;
+        } else if (this._answerNowRequested) {
+            finishing = AIReplyView.wrappingUpStatus;
+        }
 
         return super.renderProgress({
             phase: session.phase,
             steps: session.steps,
             text: AIReplyView._stripEmbeddedImages(preview, session.images).trim(),
-            finishing: session.finishing ? AIReplyView.finishingStatus : ""
+            finishing
         });
+    }
+
+    renderActiveControls(session) {
+        const cancelRow = this.cancelControl?.renderRow(session) ?? null;
+
+        if (cancelRow === null) {
+            return [];
+        }
+
+        if (this._onAnswerNow === null || this._answerNowRequested || this._finishing) {
+            return [cancelRow];
+        }
+
+        const answerNow = new ButtonComponent({
+            id: this.buildCustomId(AIReplyView.answerNowAction, { scope: session.operation.id }),
+            label: "Answer now",
+            style: ButtonStyle.Primary
+        });
+
+        return [new ControlRowComponent([answerNow, ...cancelRow.buttons])];
     }
 
     renderResult(result) {
@@ -322,6 +382,18 @@ class AIReplyView extends LiveView {
         } else {
             return "";
         }
+    }
+
+    async _handleAnswerNow(ctx) {
+        if (typeof this._onAnswerNow !== "function") {
+            return false;
+        }
+
+        if (await this._onAnswerNow(ctx)) {
+            this._answerNowRequested = true;
+        }
+
+        return true;
     }
 }
 

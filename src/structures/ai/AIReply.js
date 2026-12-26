@@ -64,11 +64,24 @@ class AIReply {
         this.view = new AIReplyView(getClient().replyDelivery.renderer, {
             pingUser,
             followUp: this.followUp,
+            onAnswerNow: () => this.requestAnswerNow(),
             createReply: (nextCtx, nextConversation, nextFollowUp) =>
                 new AIReply(nextCtx, { conversation: nextConversation, followUp: nextFollowUp })
         });
 
         this.live = new LiveReply(ctx, this.view, { replace: this.replace, label: "AI progress" });
+        this._session = null;
+    }
+
+    requestAnswerNow() {
+        const session = this._session;
+
+        if (session === null || !session.answerNow()) {
+            return false;
+        }
+
+        this.live.update(session);
+        return true;
     }
 
     async answer(question, onPublish) {
@@ -84,21 +97,28 @@ class AIReply {
 
         const timeLimit = isAdmin && aiManager.unlimitedTimeForAdmins ? -1 : aiManager.timeLimit;
 
-        return await this.live.run(
-            live =>
-                aiManager.ask(question, this.request, {
-                    history: this.conversation.turns,
-                    timeLimit,
-                    signal: live.signal,
-                    onProgress: session => live.update(session)
-                }),
-            {
-                ownerId: userId,
-                onPublish,
-                onError: err => AIReply._mapError(err),
-                onComplete: (result, msg) => this._completeAnswer(question, result, msg)
-            }
-        );
+        try {
+            return await this.live.run(
+                live =>
+                    aiManager.ask(question, this.request, {
+                        history: this.conversation.turns,
+                        timeLimit,
+                        signal: live.signal,
+                        onSession: session => {
+                            this._session = session;
+                        },
+                        onProgress: session => live.update(session)
+                    }),
+                {
+                    ownerId: userId,
+                    onPublish,
+                    onError: err => AIReply._mapError(err),
+                    onComplete: (result, msg) => this._completeAnswer(question, result, msg)
+                }
+            );
+        } finally {
+            this._session = null;
+        }
     }
 
     async answerFollowUp(onPublish) {

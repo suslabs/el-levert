@@ -246,4 +246,63 @@ describe("ModelRouter", () => {
         ]);
         expect(onParts.mock.calls).toEqual([[[{ text: "The image search did not run." }]]]);
     });
+
+    test("propagates stepSignal aborts without cooling down the model or switching providers", async () => {
+        const stepController = new AbortController();
+        const http = {
+            request: vi.fn((req, ...rest) => {
+                stepController.abort();
+                const err = new Error("aborted");
+                err.name = "AbortError";
+                return Promise.reject(err);
+            })
+        };
+        const provider = new OpenRouterProvider(http, ["sk-1"], { endpoint: "https://openrouter.test/api/v1" });
+        const providers = new Map([["openrouter", provider]]);
+        const models = ["vendor/first", "vendor/second"].map(model =>
+            ModelRouter.parseModel(model, ["openrouter"], "openrouter")
+        );
+        const router = new ModelRouter(http, providers, models, { modelCooldown: second, maxModelCooldown: second });
+        const state = router.createState();
+        const onRestart = vi.fn();
+
+        const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
+
+        await expect(
+            router.stream(body, state, { stepSignal: stepController.signal, onRestart })
+        ).rejects.toMatchObject({
+            name: "AIError",
+            ref: { stepAborted: true }
+        });
+
+        expect(http.request).toHaveBeenCalledTimes(1);
+        expect(onRestart).not.toHaveBeenCalled();
+        expect(router.quotas.isLimited("openrouter:vendor/first#0")).toBe(false);
+        expect(state.failed.size).toBe(0);
+    });
+
+    test("gives session signal precedence over stepSignal when both abort", async () => {
+        const sessionController = new AbortController();
+        const stepController = new AbortController();
+        const http = {
+            request: vi.fn(() => {
+                stepController.abort();
+                sessionController.abort();
+                const err = new Error("aborted");
+                err.name = "AbortError";
+                return Promise.reject(err);
+            })
+        };
+        const provider = new OpenRouterProvider(http, ["sk-1"], { endpoint: "https://openrouter.test/api/v1" });
+        const router = new ModelRouter(http, new Map([["openrouter", provider]]), [
+            ModelRouter.parseModel("openrouter:vendor/first", ["openrouter"], "openrouter")
+        ]);
+
+        await expect(
+            router.stream({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, router.createState(), {
+                signal: sessionController.signal,
+                stepSignal: stepController.signal
+            })
+        ).rejects.toThrow("Answer cancelled");
+    });
 });

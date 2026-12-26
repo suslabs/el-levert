@@ -196,8 +196,12 @@ class LiveView extends InteractiveView {
         const limit = LiveView.getDescriptionLimit(embed);
         embed.setDescription(LiveView.fitText(LiveView.joinSections(statusText, preview), limit));
 
-        const rows = this.cancelControl?.renderRows(this.session) ?? [];
+        const rows = this.renderActiveControls(this.session);
         return this.createPayload([embed], rows);
+    }
+
+    renderActiveControls(session) {
+        return this.cancelControl?.renderRows(session) ?? [];
     }
 
     renderCancelled() {

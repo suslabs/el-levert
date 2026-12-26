@@ -80,28 +80,12 @@ class InteractionHandler extends Handler {
         return operation.run(() => ctx.runOperation(operation, action));
     }
 
+    async runOperationAction(ctx, action) {
+        return await this._runScopedOperation(ctx, action, false);
+    }
+
     async runCancellation(ctx, action) {
-        const interactionContext = ctx.interactionContext,
-            { componentId, interaction, session, user } = interactionContext;
-
-        const operation = session.operation,
-            operationId = componentId.params.get("scope");
-
-        if (!operation?.canCancelFor(user.id) || operation.id !== operationId) {
-            await this._replyExpired(interaction);
-            return false;
-        }
-
-        await interactionContext.deferUpdate();
-
-        if (this.getSession(session.id) === session && session.operation === operation) {
-            if (operation.requestCancellation(user.id)) {
-                return await action();
-            }
-        }
-
-        await this._replyExpired(interaction, true);
-        return false;
+        return await this._runScopedOperation(ctx, action, true);
     }
 
     async execute(interaction) {
@@ -180,6 +164,32 @@ class InteractionHandler extends Handler {
 
     unload() {
         this.tracker.destroy();
+    }
+
+    async _runScopedOperation(ctx, action, cancel) {
+        const interactionContext = ctx.interactionContext,
+            { componentId, interaction, session, user } = interactionContext;
+
+        const operation = session.operation,
+            operationId = componentId.params.get("scope");
+
+        if (!operation?.canCancelFor(user.id) || operation.id !== operationId) {
+            await this._replyExpired(interaction);
+            return false;
+        }
+
+        await interactionContext.deferUpdate();
+
+        if (this.getSession(session.id) === session && session.operation === operation) {
+            const allowed = cancel ? operation.requestCancellation(user.id) : operation.canCancelFor(user.id);
+
+            if (allowed) {
+                return await action();
+            }
+        }
+
+        await this._replyExpired(interaction, true);
+        return false;
     }
 
     async _replyExpired(interaction, followUp = false) {
