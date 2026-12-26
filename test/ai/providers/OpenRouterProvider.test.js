@@ -100,6 +100,18 @@ describe("OpenRouterProvider", () => {
         expect(request.data.tool_choice).toEqual({ type: "function", function: { name: "search_quests" } });
     });
 
+    test("keeps automatic tool selection when there is no named tool", () => {
+        const body = {
+            contents: [],
+            tools: [{ functionDeclarations: [{ name: "search_quests", description: "Search quests." }] }],
+            toolConfig: { functionCallingConfig: { mode: "ANY" } }
+        };
+
+        const request = provider.buildRequest("model", "key", body, { stream: true });
+
+        expect(request.data.tool_choice).toBe("auto");
+    });
+
     test("reads streamed text and tool calls into the bot's parts", async () => {
         const streamed = [];
 

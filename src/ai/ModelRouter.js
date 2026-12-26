@@ -5,6 +5,8 @@ import { getLogger } from "../LevertClient.js";
 import Util from "../util/Util.js";
 import LoggerUtil from "../util/LoggerUtil.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import AIUtil from "../util/ai/AIUtil.js";
+import FunctionUtil from "../util/misc/FunctionUtil.js";
 import StreamUtil from "../util/misc/StreamUtil.js";
 import { httpStatusCodes, isServerErrorStatus, isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
 
@@ -70,20 +72,36 @@ class ModelRouter {
     }
 
     async generate(body, state, options) {
-        return await this._send(body, state, options, false);
+        options = ObjectUtil.guaranteeObject(options);
+
+        const forcedTool = AIUtil.getForcedTool(body);
+        return await this._send(body, state, options, { stream: false, forcedTool });
     }
 
     async stream(body, state, options) {
-        const { parts, finishReason, providerData } = await this._send(body, state, options, true);
+        options = ObjectUtil.guaranteeObject(options);
 
-        if (typeof providerData === "undefined") {
-            return { parts, finishReason };
+        const forcedTool = AIUtil.getForcedTool(body),
+            mode = { stream: true, forcedTool };
+
+        const requestOptions = forcedTool === null ? options : { ...options, onParts: null, onRestart: null },
+            res = await this._send(body, state, requestOptions, mode);
+
+        const { parts, calls, finishReason, providerData } = res,
+            result = { parts, calls, finishReason };
+
+        if (forcedTool !== null) {
+            await FunctionUtil.call(options.onParts, parts);
         }
 
-        const spec = this._getSpec(state),
-            providerContext = { provider: spec.provider, model: spec.name, data: providerData };
+        if (typeof providerData === "undefined") {
+            return result;
+        }
 
-        return { parts, finishReason, providerContext };
+        const { provider, name: model } = this._getSpec(state),
+            providerContext = { provider, model, data: providerData };
+
+        return { ...result, providerContext };
     }
 
     static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
@@ -178,7 +196,7 @@ class ModelRouter {
 
         let timer = startTimer();
 
-        const onParts = options.onParts ?? null,
+        const onParts = options.onParts,
             refreshOnParts = parts => {
                 if (timer !== null) {
                     clearTimeout(timer);
@@ -186,11 +204,7 @@ class ModelRouter {
 
                 timer = startTimer();
 
-                if (typeof onParts !== "function") {
-                    return;
-                }
-
-                return onParts(parts);
+                return FunctionUtil.call(onParts, parts);
             };
 
         const signal = options.signal ?? null;
@@ -308,7 +322,7 @@ class ModelRouter {
                     }
 
                     this._failMidStream(state, spec, i, stream, { message: err.message });
-                    await options.onRestart();
+                    await FunctionUtil.apply(options.onRestart, options);
 
                     continue;
                 }
@@ -344,7 +358,7 @@ class ModelRouter {
                 }
 
                 if (stream) {
-                    await options.onRestart();
+                    await FunctionUtil.apply(options.onRestart, options);
                 }
             } finally {
                 release(recovered, stream);
@@ -397,21 +411,47 @@ class ModelRouter {
         return { status: soonest.status, retryIn: Util.getRemainingTime(soonest.until) };
     }
 
-    async _send(body, state, options, stream) {
-        options = ObjectUtil.guaranteeObject(options);
+    async _send(body, state, options, mode) {
+        const { stream, forcedTool } = mode;
 
         const deadline = Util.createDeadline(options.timeLeft);
+
+        const startIdx = state.modelIdx;
+
+        let missedRequired = false;
 
         for (; state.modelIdx < this.models.length; state.modelIdx++) {
             const spec = this.models[state.modelIdx],
                 res = await this._requestWithKeys(spec, body, state, options, stream, deadline);
 
-            if (res !== null) {
-                return res;
+            if (res === null) {
+                continue;
             }
+
+            const calls = stream || forcedTool !== null ? AIUtil.getCalls(res.parts) : [];
+
+            if (forcedTool !== null && !calls.some(call => call.name === forcedTool)) {
+                const reason = this.redactLogText(res.finishReason ?? "unknown"),
+                    msg = `AI model ${spec.id} omitted required tool "${forcedTool}" (finish reason: ${reason}).`;
+
+                getLogger().warn(msg);
+                missedRequired = true;
+
+                continue;
+            }
+
+            return stream ? { ...res, calls } : res;
         }
 
-        throw new AIError("All models are unavailable right now", this._getRetryInfo(state));
+        if (forcedTool !== null) {
+            state.modelIdx = startIdx;
+        }
+
+        if (missedRequired) {
+            throw new AIError(`No model returned required tool "${forcedTool}"`);
+        } else {
+            throw new AIError("All models are unavailable right now", this._getRetryInfo(state));
+        }
     }
 }
 

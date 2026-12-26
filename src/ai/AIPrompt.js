@@ -8,7 +8,7 @@ import DiscordUtil from "../util/DiscordUtil.js";
 class AIPrompt {
     static maxReplyLength = 1200;
 
-    static finalNote = "Tools are no longer available. Answer now with what you already have.";
+    static finalNote = "Answer now using the information you already have.";
     static expertNote = "The pack mode is expert (hard mode). Use expert recipes and quests from now on.";
     static nothingFoundNote =
         "Nothing your tools returned so far answers this: every search came back empty or failed. Try another spelling, a broader name or another tool that fits. If that still finds nothing, say plainly what you couldn't confirm and mention any search that failed. Don't present guessed names, dates, numbers or recipes as facts; general knowledge you're sure of is fine if you say it isn't from a lookup.";

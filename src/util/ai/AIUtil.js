@@ -25,6 +25,17 @@ const AIUtil = Object.freeze({
         return { functionResponse };
     },
 
+    getForcedTool: body => {
+        const calling = body.toolConfig?.functionCallingConfig;
+
+        if (calling?.mode !== "ANY") {
+            return null;
+        }
+
+        const name = Util.first(calling.allowedFunctionNames);
+        return typeof name === "string" ? name : null;
+    },
+
     normalizeQuery: query => query.trim().replace(/\s+/g, " ").toLowerCase(),
 
     pageChars: {

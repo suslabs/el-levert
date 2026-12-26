@@ -159,15 +159,18 @@ describe("ModelRouter", () => {
         ];
 
         const router = new ModelRouter(http, providers, models);
-        const onRestart = vi.fn();
+        const onRestart = vi.fn(),
+            options = { onParts: () => {}, onRestart };
 
         const streamed = await router.stream(
             { contents: [{ role: "user", parts: [{ text: "hi" }] }] },
             router.createState(),
-            { onParts: () => {}, onRestart }
+            options
         );
         expect(streamed.parts).toEqual([{ text: "recovered" }]);
+        expect(streamed.calls).toEqual([]);
         expect(onRestart).toHaveBeenCalledOnce();
+        expect(onRestart.mock.contexts).toEqual([options]);
 
         const generated = await router.generate(
             {
@@ -183,8 +186,7 @@ describe("ModelRouter", () => {
                 contents: [{ role: "user", parts: [{ text: "hi" }] }],
                 generationConfig: { responseSchema: { type: "object" } }
             },
-            router.createState(),
-            { onParts: () => {}, onRestart }
+            router.createState()
         );
         expect(schemaStreamed.parts).toEqual([{ text: "stream schema fallback" }]);
 
@@ -194,5 +196,54 @@ describe("ModelRouter", () => {
                 onRestart
             })
         ).rejects.toThrow("Invalid input");
+    });
+
+    test("rejects responses with the wrong tool without publishing their parts", async () => {
+        const toolCall = { index: 0, id: "c1", function: { name: "search_web", arguments: '{"query":"PEX"}' } };
+        const rejectedDelta = { content: "Discard this text.", tool_calls: [toolCall] };
+
+        const response = (delta, finishReason) => {
+            const chunk = { choices: [{ delta, finish_reason: finishReason }] };
+            const data = Readable.from([Buffer.from(`data: ${JSON.stringify(chunk)}\n\n`)]);
+            return { status: 200, data };
+        };
+        const http = {
+            request: vi
+                .fn()
+                .mockImplementationOnce(() => response(rejectedDelta, "tool_calls"))
+                .mockImplementationOnce(() => response({ content: "No call on the second model." }, "stop"))
+                .mockImplementationOnce(() => response({ content: "The image search did not run." }, "stop"))
+        };
+        const provider = new OpenRouterProvider(http, ["sk-1"], { endpoint: "https://openrouter.test/api/v1" });
+        const providers = new Map([["openrouter", provider]]);
+        const models = ["vendor/first", "vendor/second"].map(model =>
+            ModelRouter.parseModel(model, ["openrouter"], "openrouter")
+        );
+        const router = new ModelRouter(http, providers, models);
+        const state = router.createState();
+        const onParts = vi.fn();
+
+        const answerBody = { contents: [{ role: "user", parts: [{ text: "Find an image of PEX." }] }] };
+        const toolBody = {
+            ...answerBody,
+            tools: [{ functionDeclarations: [{ name: "search_images" }, { name: "search_web" }] }],
+            toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["search_images"] } }
+        };
+
+        await expect(router.stream(toolBody, state, { onParts })).rejects.toThrow(
+            'No model returned required tool "search_images"'
+        );
+        expect(onParts).not.toHaveBeenCalled();
+
+        await expect(router.stream(answerBody, state, { onParts })).resolves.toMatchObject({
+            parts: [{ text: "The image search did not run." }],
+            calls: []
+        });
+        expect(http.request.mock.calls.map(([req]) => req.data.model)).toEqual([
+            "vendor/first",
+            "vendor/second",
+            "vendor/first"
+        ]);
+        expect(onParts.mock.calls).toEqual([[[{ text: "The image search did not run." }]]]);
     });
 });

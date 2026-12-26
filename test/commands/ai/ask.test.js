@@ -1448,7 +1448,9 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(bodies[1].body.tools).toBeUndefined();
-        expect(bodies[1].body.contents.at(-1).parts.at(-1).text).toContain("Tools are no longer available.");
+        expect(bodies[1].body.contents.at(-1).parts.at(-1).text).toContain(
+            "Answer now using the information you already have."
+        );
         expect(embedOf(recorder.sent.at(-1)).description).toContain("No member called **pexa** here.");
     });
 

@@ -365,7 +365,7 @@ class AISession {
                 continue;
             }
 
-            const modelCalls = AIUtil.getCalls(res.parts);
+            const modelCalls = res.calls;
 
             if (aiManager.promptGuard.contains([this._streamText, modelCalls])) {
                 return await this._refuseDisclosure();

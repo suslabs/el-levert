@@ -15,6 +15,8 @@ import {
 } from "../helpers/commandHarness.js";
 import createHttpStubServer from "../helpers/httpStubServer.js";
 
+import Util from "../../src/util/Util.js";
+
 let runtime, server;
 
 afterEach(async () => {
@@ -28,10 +30,12 @@ const call = (name, args) => ({ functionCall: { name, args } });
 const text = value => ({ text: value });
 const candidate = (parts, finishReason = "STOP") => ({ candidates: [{ content: { parts }, finishReason }] });
 
-async function setup(triage, turns, loadHandlers = false) {
+async function setup(triage, turns, options = {}) {
+    const { loadHandlers = false, ai } = options;
+
     runtime = await createCommandRuntime({
         loadHandlers,
-        config: { enableAI: true, logLevel: "debug" },
+        config: { enableAI: true, logLevel: "debug", ai },
         auth: { geminiKey: "test-key" },
         modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
     });
@@ -108,18 +112,24 @@ async function loadQuest() {
 const toolNames = body => body.tools[0].functionDeclarations.map(tool => tool.name);
 
 describe("AISession tool requests", () => {
-    test(
-        "uses the questbook exclusively even when triage said quick and the model initially skips it",
+    test.each([false, true])(
+        "uses the questbook exclusively after a premature answer (fallback model: %s)",
         {
-            timeout: 10000
+            timeout: 25 * Util.durationMillis.second
         },
-        async () => {
+        async useFallback => {
             const turns = [
-                [text("Premature answer without the questbook.")],
                 [call("search_quests", { query: "Steel Age" })],
                 [call("read_quest", { ids: ["1"] })],
                 [text('Make steel in the **EBF**.\n[[EXTRAS]]\nFollow-ups:\nSources:\n- Quest "Steel Age"')]
             ];
+
+            if (useFallback) {
+                turns.unshift([text("Missed the forced questbook call.")]);
+            }
+
+            turns.unshift([text("Premature answer without the questbook.")]);
+
             const { ask, requests, debug } = await setup(
                 {
                     effort: "quick",
@@ -128,7 +138,8 @@ describe("AISession tool requests", () => {
                     requiredTools: ["search_quests"],
                     allowedTools: ["search_quests", "read_quest"]
                 },
-                turns
+                turns,
+                { ai: { models: ["first-model", "second-model"] } }
             );
             await loadQuest();
 
@@ -140,7 +151,8 @@ describe("AISession tool requests", () => {
                 }
             });
 
-            const [, first, retry, read, answer] = requests;
+            const [, first, retry] = requests;
+            const [read, answer] = requests.slice(-2);
 
             expect(turns).toEqual([]);
             expect(first.contents.at(-1).parts[0].text).toBe("Use only the QB to tell me what Steel Age asks for");
@@ -149,6 +161,14 @@ describe("AISession tool requests", () => {
                 mode: "ANY",
                 allowedFunctionNames: ["search_quests"]
             });
+
+            if (useFallback) {
+                expect(requests[3]).toEqual(retry);
+                expect(result.models).toEqual(["first-model", "second-model"]);
+            } else {
+                expect(result.models).toEqual(["first-model"]);
+            }
+
             expect(read.contents.at(-1).parts[0].functionResponse.response.quests).toEqual([
                 expect.objectContaining({ id: "1", title: "Steel Age" })
             ]);
@@ -156,11 +176,32 @@ describe("AISession tool requests", () => {
                 expect.objectContaining({ text: "Make steel in the EBF." })
             ]);
             expect(progress).not.toContain("Premature answer without the questbook.");
+            expect(progress).not.toContain("Missed the forced questbook call.");
             expect(result).toMatchObject({ answer: "Make steel in the **EBF**.", sources: ['Quest "Steel Age"'] });
             expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "search_quests" took'));
             expect(debug).toHaveBeenCalledWith(expect.stringContaining('AI tool "read_quest" took'));
         }
     );
+
+    test("reports a required tool that did not run without calling it unavailable", async () => {
+        const turns = [
+            [text("Premature answer.")],
+            [text("Missed the forced questbook call.")],
+            [text("I did not search the questbook.")]
+        ];
+        const { ask, requests } = await setup({ effort: "research", requiredTools: ["search_quests"] }, turns);
+        await loadQuest();
+
+        const result = await ask("Search the questbook for Steel Age");
+        const final = requests.at(-1);
+        const note = final.contents.at(-1).parts.at(-1).text;
+
+        expect(turns).toEqual([]);
+        expect(final.tools).toBeUndefined();
+        expect(note).toContain("These requested tools did not run: search_quests.");
+        expect(note).not.toContain("unavailable");
+        expect(result.answer).toBe("I did not search the questbook.");
+    });
 
     test("skips automatic lookup and rejects a prohibited tool even if the model asks for it", async () => {
         const turns = [
@@ -221,7 +262,7 @@ describe("AISession tool requests", () => {
 
     test("offers the questbook and other enabled tools through %a for an ordinary progression question", async () => {
         const turns = [[call("search_quests", { query: "Steel Age" })], [text("Steel Age asks for steel.")]];
-        const { requests } = await setup({ effort: "research", lookup: "" }, turns, true);
+        const { requests } = await setup({ effort: "research", lookup: "" }, turns, { loadHandlers: true });
         await loadQuest();
 
         const command = getCommand(runtime, "a");
