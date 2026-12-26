@@ -257,6 +257,12 @@ function createClick(customId, user, message) {
             Object.assign(reply, data);
             return data.withResponse ? { resource: { message: reply } } : { interaction };
         },
+        followUp: async data => {
+            interaction.replied = true;
+            reply.payloads.push(data);
+            Object.assign(reply, data);
+            return data.withResponse ? { resource: { message: reply } } : { interaction };
+        },
         editReply: async data => {
             const target = interaction.updated ? message : reply;
             target.payloads.push(data);
@@ -270,7 +276,9 @@ function createClick(customId, user, message) {
 }
 
 function buttonsOf(payload) {
-    return payload.components.flatMap(row => row.toJSON().components);
+    return payload.components.flatMap(row =>
+        typeof row.toJSON === "function" ? row.toJSON().components : row.components
+    );
 }
 
 function embedOf(payload) {
@@ -362,14 +370,14 @@ describe("a command", () => {
         expect(route.params.get("index")).toBe("0");
     });
 
-    test("answers without follow-ups have no buttons", async () => {
+    test("answers without follow-ups still offer Ask… to continue the conversation", async () => {
         await setup([answer(["Hi!"]), extras([], [])]);
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
 
-        expect(recorder.sent.at(-1).components).toEqual([]);
-        expect(runtime.client.interactionHandler.tracker.size).toBe(0);
+        expect(buttonsOf(recorder.sent.at(-1)).map(button => button.label)).toEqual(["Ask…"]);
+        expect(runtime.client.interactionHandler.tracker.size).toBe(1);
     });
 
     test("follow-up buttons answer as the clicking user with conversation history", async () => {
@@ -388,7 +396,7 @@ describe("a command", () => {
         await getCommand(runtime, "a").handler(ctx);
 
         const buttons = buttonsOf(recorder.sent.at(-1));
-        expect(buttons.map(button => button.label)).toEqual(["1", "2"]);
+        expect(buttons.map(button => button.label)).toEqual(["1", "2", "Ask…"]);
         expect(embedOf(recorder.sent.at(-1)).description).toContain(
             "Follow-ups:\n1. Tell me more?\n2. Something else?"
         );
@@ -400,6 +408,7 @@ describe("a command", () => {
         const unknown = createClick(unknownId, clicker, recorder.msg);
         await expect(runtime.client.interactionHandler.execute(unknown.interaction)).resolves.toBe(false);
 
+        const initialEdits = recorder.msg.payloads.length;
         const handler = runtime.client.interactionHandler;
         const click = createClick(buttons[0].custom_id, clicker, recorder.msg);
         const overlap = createClick(buttons[1].custom_id, clicker, recorder.msg);
@@ -431,15 +440,9 @@ describe("a command", () => {
 
         expect(embedOf(payloads[0]).author.name).toBe("Test Rabbit - Thinking...");
         expect(embedOf(payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore details.");
-        expect(payloads.at(-1).components).toEqual([]);
+        expect(buttonsOf(payloads.at(-1)).map(button => button.label)).toEqual(["Ask…"]);
 
-        const [hidden, restored] = recorder.msg.payloads.slice(-2);
-
-        expect(hidden).toEqual({ components: [] });
-        expect(restored.components.flatMap(row => row.toJSON().components).map(button => button.label)).toEqual([
-            "1",
-            "2"
-        ]);
+        expect(recorder.msg.payloads).toHaveLength(initialEdits);
     });
 
     test("only the asker can use the follow-up buttons when followUpsAnyone is off", async () => {
@@ -481,19 +484,20 @@ describe("a command", () => {
 
         const thinking = recorder.msg.payloads.at(-2);
 
-        expect(buttonsOf(thinking).map(button => button.label)).toEqual(["Cancel"]);
+        expect(buttonsOf(thinking).map(button => button.label)).toEqual(["Answer now", "Cancel"]);
         expect(thinking.attachments).toEqual([]);
         expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
-        expect(runtime.client.interactionHandler.getSession(sessionId)).toBeNull();
+        expect(runtime.client.interactionHandler.getSession(sessionId)).not.toBeNull();
     });
 
-    test("other people's follow-ups get a new message even when followUpsEditAnswer is on", async () => {
+    test("other people's follow-ups get a new message without hiding the owner's controls", async () => {
         const script = [answer(["First answer."]), extras(["Tell me more"], []), answer(["More."]), extras([], [])];
         await setup(script, { ai: { followUpsEditAnswer: true } });
 
         const recorder = createRecorder();
         await getCommand(runtime, "a").handler(createAskContext("hello", recorder));
 
+        const initialEdits = recorder.msg.payloads.length;
         const [button] = buttonsOf(recorder.sent.at(-1));
 
         const click = createClick(button.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
@@ -504,10 +508,142 @@ describe("a command", () => {
         expect(click.reply.payloads.map(payload => payload.content)).toEqual([`<@${clickerId}>`, `<@${clickerId}>`]);
         expect(Util.first(click.reply.payloads).allowedMentions.users).toEqual([clickerId]);
 
-        const [hidden, restored] = recorder.msg.payloads.slice(-2);
+        expect(recorder.msg.payloads).toHaveLength(initialEdits);
+    });
 
-        expect(hidden).toEqual({ components: [] });
-        expect(buttonsOf(restored).map(restoredButton => restoredButton.label)).toEqual(["1"]);
+    test("branches follow-ups in place on one session with Back, Forward, sibling cycling, and owner checks", async () => {
+        const script = [
+            answer(["Root answer."]),
+            extras(["Branch one", "Branch two"], []),
+            answer(["First branch."]),
+            extras([], []),
+            answer(["Second branch."]),
+            extras([], [])
+        ];
+        const bodies = await setup(script, { ai: { followUpsEditAnswer: true, followUpsAnyone: true } });
+
+        const recorder = createRecorder();
+        await getCommand(runtime, "a").handler(createAskContext("root question", recorder));
+
+        const handler = runtime.client.interactionHandler,
+            owner = createDiscordUser({ id: askerId }),
+            other = createDiscordUser({ id: clickerId });
+
+        const [b1] = buttonsOf(recorder.sent.at(-1)),
+            sessionId = ComponentSession.parseCustomId(b1.custom_id).sessionId;
+
+        await expect(handler.execute(createClick(b1.custom_id, owner, recorder.msg).interaction)).resolves.toBe(true);
+        expect(handler.getSession(sessionId)).not.toBeNull();
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe(
+            "*Follow-up selected:* Branch one?\n\nFirst branch."
+        );
+
+        const backBtn = buttonsOf(recorder.msg.payloads.at(-1)).find(btn => btn.custom_id.includes(":back:"));
+        expect(backBtn).toBeDefined();
+
+        // Non-owner cannot navigate owner's history
+        const deniedBack = createClick(backBtn.custom_id, other, recorder.msg);
+        await expect(handler.execute(deniedBack.interaction)).resolves.toBe(true);
+        expect(deniedBack.reply.payloads[0]).toMatchObject({
+            ephemeral: true,
+            content: expect.stringContaining("Only the owner")
+        });
+
+        // Owner goes Back with zero extra API calls
+        await expect(handler.execute(createClick(backBtn.custom_id, owner, recorder.msg).interaction)).resolves.toBe(
+            true
+        );
+        expect(bodies).toHaveLength(2);
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toContain("Root answer.");
+
+        // Click follow-up 2 to create branch 2 under root
+        const [, b2] = buttonsOf(recorder.msg.payloads.at(-1));
+        await expect(handler.execute(createClick(b2.custom_id, owner, recorder.msg).interaction)).resolves.toBe(true);
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe(
+            "*Follow-up selected:* Branch two?\n\nSecond branch."
+        );
+
+        const siblingBtn = buttonsOf(recorder.msg.payloads.at(-1)).find(btn => btn.custom_id.includes(":sibling:"));
+        expect(siblingBtn.label).toBe("2/2");
+
+        await expect(handler.execute(createClick(siblingBtn.custom_id, owner, recorder.msg).interaction)).resolves.toBe(
+            true
+        );
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe(
+            "*Follow-up selected:* Branch one?\n\nFirst branch."
+        );
+        expect(bodies).toHaveLength(3);
+    });
+
+    test("recovers the parent answer on follow-up error and supports Back after Cancel", async () => {
+        const firstAnswer = withExtras(answer(["Parent answer."]), extras(["Slow follow-up"], []));
+        let release,
+            streamCalls = 0;
+
+        const gate = new Promise(resolve => {
+            release = resolve;
+        });
+
+        await setup([], {
+            ai: { followUpsEditAnswer: true },
+            routes: {
+                [`POST ${streamPath("test-model")}`]: async () => {
+                    streamCalls++;
+
+                    if (streamCalls === 1) {
+                        return firstAnswer;
+                    } else if (streamCalls === 2) {
+                        return { statusCode: 503, json: { error: { message: "Overloaded." } } };
+                    }
+
+                    await gate;
+                    return answer(["Too late."]);
+                },
+                [`POST ${streamPath("fallback-model")}`]: () => ({
+                    statusCode: 503,
+                    json: { error: { message: "Overloaded." } }
+                })
+            }
+        });
+
+        const handler = runtime.client.interactionHandler,
+            owner = createDiscordUser({ id: askerId }),
+            recorder = createRecorder();
+
+        await getCommand(runtime, "a").handler(createAskContext("root", recorder));
+
+        const [btn] = buttonsOf(recorder.sent.at(-1));
+        const failClick = createClick(btn.custom_id, owner, recorder.msg);
+        await expect(handler.execute(failClick.interaction)).resolves.toBe(true);
+
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toContain("Parent answer.");
+        expect(failClick.reply.payloads.at(-1)).toMatchObject({
+            ephemeral: true,
+            content: expect.stringContaining("All models are unavailable")
+        });
+
+        const [retryBtn] = buttonsOf(recorder.msg.payloads.at(-1));
+        const cancelClick = createClick(retryBtn.custom_id, owner, recorder.msg);
+        const running = handler.execute(cancelClick.interaction);
+        await vi.waitFor(() =>
+            expect(buttonsOf(recorder.msg.payloads.at(-1)).map(b => b.label)).toEqual(["Answer now", "Cancel"])
+        );
+
+        const [, cancelBtn] = buttonsOf(recorder.msg.payloads.at(-1));
+        await expect(handler.execute(createClick(cancelBtn.custom_id, owner, recorder.msg).interaction)).resolves.toBe(
+            true
+        );
+        await running;
+        release();
+
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toContain("Thinking cancelled.");
+        const backBtn = buttonsOf(recorder.msg.payloads.at(-1)).find(b => b.custom_id.includes(":back:"));
+        expect(backBtn).toBeDefined();
+
+        await expect(handler.execute(createClick(backBtn.custom_id, owner, recorder.msg).interaction)).resolves.toBe(
+            true
+        );
+        expect(embedOf(recorder.msg.payloads.at(-1)).description).toContain("Parent answer.");
     });
 
     test.each([
@@ -569,11 +705,16 @@ describe("a command", () => {
             return await ask(...args);
         });
 
+        const initialEdits = recorder.msg.payloads.length;
         const click = createClick(button.custom_id, createDiscordUser({ id: clickerId }), recorder.msg);
         await expect(handler.execute(click.interaction)).resolves.toBe(true);
 
         expect(embedOf(click.reply.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
-        expect(recorder.msg.payloads.at(-1)).toEqual({ components: [] });
+        if (code === null) {
+            expect(buttonsOf(recorder.msg.payloads.at(-1)).every(btn => btn.disabled)).toBe(true);
+        } else {
+            expect(recorder.msg.payloads).toHaveLength(initialEdits);
+        }
     });
 
     test("follow-up buttons on expired answers report that they expired", async () => {
@@ -1185,7 +1326,7 @@ describe("a command", () => {
 
         expect(embedOf(final).description).toContain("1 B is **1000 mB**.");
         expect(embedOf(final).footer.text).toMatch(/^Models: test-model, openrouter:vendor\/model:free \| 80 tok \| /);
-        expect(buttonsOf(final).map(button => button.label)).toEqual(["1"]);
+        expect(buttonsOf(final).map(button => button.label)).toEqual(["1", "Ask…"]);
     });
 
     test("tries the same model on the next key before moving to the next model", async () => {
@@ -1303,7 +1444,7 @@ describe("a command", () => {
         const final = recorder.sent.at(-1);
 
         expect(embedOf(final).description).toBe("The answer.");
-        expect(final.components).toEqual([]);
+        expect(buttonsOf(final).map(button => button.label)).toEqual(["Ask…"]);
     });
 
     test("skips a model that takes too long and answers with the next one", async () => {
@@ -1623,7 +1764,7 @@ describe("a command", () => {
         await vi.waitFor(() => expect(recorder.sent).toHaveLength(1));
         expect(commandHandler.userTracker.hasUser(askerId)).toBe(true);
 
-        const [cancel] = buttonsOf(recorder.sent[0]);
+        const [, cancel] = buttonsOf(recorder.sent[0]);
         expect(cancel.label).toBe("Cancel");
 
         const { interactionHandler } = runtime.client;
@@ -1711,7 +1852,7 @@ describe("a command", () => {
                 const running = interactionHandler.execute(click.interaction);
                 await vi.waitFor(() => expect(click.reply.payloads).toHaveLength(1));
 
-                const [cancel] = buttonsOf(click.reply.payloads[0]);
+                const [, cancel] = buttonsOf(click.reply.payloads[0]);
                 await commandHandler.userTracker.sweepItems(Date.now() + Util.durationMillis.day);
                 expect(commandHandler.userTracker.hasUser(clickerId)).toBe(true);
                 expect(commandHandler.userTracker.hasUser(askerId)).toBe(false);

@@ -41,7 +41,20 @@ class LiveReply {
 
         const ownerId = options.ownerId ?? this.ctx.author.id;
 
-        const { onPublish, onError, onComplete, onCancel } = options;
+        const { onPublish, onError, onRecover, onComplete, onCancel } = options;
+
+        const reuseSession = options.reuseSession ?? false,
+            preserveSessionOnCancel = options.preserveSessionOnCancel ?? false;
+
+        if (reuseSession) {
+            const existing = this.view.session;
+
+            if (existing === null || !existing.active || existing.operation !== null) {
+                throw new HandlerError("This session cannot be reused for a live reply");
+            }
+
+            this.updater.replace = true;
+        }
 
         const operation = this.ctx.operation,
             signal = operation?.signal ?? null;
@@ -51,13 +64,19 @@ class LiveReply {
         }
 
         this._finalReply = null;
+        this._cancelled = false;
         this._onCancel = onCancel ?? this._viewCancel;
 
         const onAbort = () => {
             queueMicrotask(() => {
                 if (this._finalReply === null) {
                     this.updater.close();
-                    this.view.closeSession();
+
+                    if (reuseSession) {
+                        void this.view.destroy(true);
+                    } else {
+                        this.view.closeSession();
+                    }
                 }
             });
         };
@@ -72,11 +91,18 @@ class LiveReply {
                 return this.updater.replace ? ReplyView.clear(initial) : initial;
             };
 
-            const msgStart = await this.updater.start(() =>
-                this.view.publish(this.ctx, buildInitial, {
+            const publish = () => {
+                if (reuseSession) {
+                    this.view.session.bindOperation(operation);
+                    return this.view.update(this.ctx, buildInitial());
+                }
+
+                return this.view.publish(this.ctx, buildInitial, {
                     sessionOptions: { ownerId, operation }
-                })
-            );
+                });
+            };
+
+            const msgStart = await this.updater.start(publish);
 
             if (msgStart == null || signal?.aborted) {
                 return null;
@@ -96,6 +122,17 @@ class LiveReply {
                 }
 
                 const mappedErr = FunctionUtil.callOr(onError, err, err);
+
+                if (typeof onRecover === "function") {
+                    keepSession = (await onRecover(mappedErr, this)) === true;
+
+                    if (keepSession) {
+                        this.view.session.releaseOperation();
+                    }
+
+                    return null;
+                }
+
                 return await this.finish(this.view.renderError(mappedErr));
             }
 
@@ -122,6 +159,11 @@ class LiveReply {
         } finally {
             signal?.removeEventListener("abort", onAbort);
             this._onCancel = null;
+
+            if (this._cancelled && preserveSessionOnCancel && this.view.session !== null) {
+                keepSession = true;
+                this.view.session.releaseOperation();
+            }
 
             if (!keepSession) {
                 if (signal?.aborted && this._finalReply !== null) {
@@ -159,6 +201,7 @@ class LiveReply {
     }
 
     async _cancel(clickCtx) {
+        this._cancelled = true;
         await this.finish(this.view.renderCancelled(clickCtx), clickCtx);
 
         if (typeof this._onCancel === "function") {

@@ -36,6 +36,8 @@ class AIReplyView extends LiveView {
     static answerFilename = "answer.md";
     static expertLabel = "Expert mode";
     static selectedFollowUpLabel = "Follow-up selected:";
+    static customFollowUpLabel = "Follow-up:";
+    static filesOmittedNote = "*Attached files from this earlier answer were dropped from history.*";
 
     static isExpertAnswer(msg) {
         return Util.first(msg.embeds)?.footer?.text?.includes(AIReplyView.expertLabel) ?? false;
@@ -63,6 +65,9 @@ class AIReplyView extends LiveView {
 
         this.renderer = renderer;
         this.followUpHeader = AIReplyView._formatSelectedFollowUp(options.followUp);
+        this.filesOmitted = false;
+        this.showingCancelled = false;
+
         this.controls = new AIReplyControls(this, options.createReply ?? null);
 
         this._onAnswerNow = options.onAnswerNow ?? null;
@@ -74,12 +79,22 @@ class AIReplyView extends LiveView {
         return this.controls.hasFollowUps;
     }
 
+    setNode(node) {
+        this.followUpHeader = AIReplyView._formatSelectedFollowUp(node.followUp);
+        this.filesOmitted = node.filesOmitted === true;
+        this.showingCancelled = false;
+    }
+
     setFollowUps(followUps, conversation) {
         this.controls.setFollowUps(followUps, conversation);
     }
 
     setTrace(trace) {
         this.controls.setTrace(trace);
+    }
+
+    setAnswerNowHandler(onAnswerNow) {
+        this._onAnswerNow = onAnswerNow;
     }
 
     async handleInteraction(ctx) {
@@ -103,6 +118,7 @@ class AIReplyView extends LiveView {
     renderInitial() {
         this._answerNowRequested = false;
         this._finishing = false;
+        this.showingCancelled = false;
 
         return super.renderInitial();
     }
@@ -152,7 +168,18 @@ class AIReplyView extends LiveView {
         return [new ControlRowComponent([answerNow, ...cancelRow.buttons])];
     }
 
+    renderCancelled() {
+        this.showingCancelled = true;
+
+        const description = fmt`${configEmoji("error")} ${this.cancelMessage}`.render(true),
+            embed = this.createEmbed(this.title).setColor(this.errorColor).setDescription(description);
+
+        return this.createPayload([embed], this.controls.renderCancelledRows());
+    }
+
     renderResult(result) {
+        this.showingCancelled = false;
+
         const answer = AIReplyView._stripEmbeddedImages(result.answer, result.images).trim();
 
         const embed = this.createEmbed(this.title)
@@ -169,7 +196,9 @@ class AIReplyView extends LiveView {
             tailLimit = Math.max(0, bodyLimit - Math.min(answer.length, LiveView.maxPreviewLength) - 2);
 
         const sources = result.sources.map(source => rich(TextFormats.discord, source)),
-            { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
+            { extras: baseExtras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
+
+        const extras = this.filesOmitted ? LiveView.joinSections(baseExtras, AIReplyView.filesOmittedNote) : baseExtras;
 
         const preview = LiveView.fitText(answer, bodyLimit, extras),
             description = LiveView.joinSections(header, preview, extras);
@@ -215,6 +244,11 @@ class AIReplyView extends LiveView {
 
         if (label == null || (typeof label === "string" && Util.empty(label.trim()))) {
             return "";
+        }
+
+        if (followUp.isCustom === true) {
+            const text = typeof label === "string" ? Util.trimString(label.trim(), 200) : label;
+            return fmt`${italic(AIReplyView.customFollowUpLabel)} ${text}`.render(true);
         }
 
         return fmt`${italic(AIReplyView.selectedFollowUpLabel)} ${label}`.render(true);

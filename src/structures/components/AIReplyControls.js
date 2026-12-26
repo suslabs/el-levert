@@ -1,3 +1,6 @@
+import { ActionRowBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+
+import AIReplyHistory from "../ai/AIReplyHistory.js";
 import AttachmentComponent from "./AttachmentComponent.js";
 import ButtonComponent from "./ButtonComponent.js";
 import ContentComponent from "./ContentComponent.js";
@@ -12,17 +15,24 @@ import { fmt, configEmoji, table } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
-import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
 class AIReplyControls {
     static followUpAction = "followup";
+    static backAction = "back";
+    static forwardAction = "forward";
+    static siblingAction = "sibling";
+    static askAction = "ask";
+    static askModalAction = "ask-modal";
+    static askField = "question";
     static traceAction = "trace";
 
     constructor(view, createReply = null) {
         this.view = view;
         this.createReply = createReply;
+
+        this.history = new AIReplyHistory();
 
         this.followUps = [];
         this.conversation = null;
@@ -37,8 +47,12 @@ class AIReplyControls {
         return Boolean(getConfig().ai.enableTrace) && !Util.empty(this.trace);
     }
 
+    get canEditInPlace() {
+        return Boolean(getConfig().ai.followUpsEditAnswer) && this.view.session !== null;
+    }
+
     get hasActiveControls() {
-        return this.hasFollowUps || this.hasTrace;
+        return this.hasFollowUps || this.hasTrace || this.createReply !== null || this.history.canGoBack;
     }
 
     setFollowUps(followUps, conversation) {
@@ -54,6 +68,55 @@ class AIReplyControls {
         this.trace = Array.isArray(trace) ? trace : [];
     }
 
+    setActiveNode(node, msg = null) {
+        this.history.setActive(node.id);
+
+        this.followUps = node.result.followUps;
+        this.conversation = node.conversation;
+        this.trace = Array.isArray(node.result.trace) ? node.result.trace : [];
+
+        this.view.setNode(node);
+
+        if (this.view.session !== null) {
+            this.view.session.interactionMode = getConfig().ai.followUpsAnyone
+                ? InteractionModes.anyone
+                : InteractionModes.authorOnly;
+        }
+
+        if (Util.nonemptyString(msg?.id)) {
+            getClient().aiManager.saveConversation(msg.id, node.conversation);
+        }
+    }
+
+    recordCompletion(question, followUp, result, conversation, msg) {
+        const data = { question, followUp, result, conversation };
+
+        let node;
+
+        if (this.history.rootId === null) {
+            node = this.history.addRoot(data);
+        } else {
+            node = this.history.addChild(this.history.activeId, data);
+        }
+
+        this.setActiveNode(node, msg);
+        return node;
+    }
+
+    renderCancelledRows() {
+        if (!this.canEditInPlace || this.history.active === null) {
+            return [];
+        }
+
+        const backButton = new ButtonComponent({
+            id: this.view.buildCustomId(AIReplyControls.backAction),
+            emoji: "◀",
+            label: "Back"
+        });
+
+        return [new ControlRowComponent([backButton])];
+    }
+
     renderRows(followUps = this.followUps, trace = this.trace) {
         const rows = [];
 
@@ -66,6 +129,51 @@ class AIReplyControls {
             rows.push(new ControlRowComponent(buttons));
         }
 
+        const navButtons = [];
+
+        if (this.canEditInPlace && (this.history.canGoBack || this.history.canGoForward)) {
+            const canBack = this.history.canGoBack || this.view.showingCancelled;
+
+            navButtons.push(
+                new ButtonComponent({
+                    id: this.view.buildCustomId(AIReplyControls.backAction),
+                    emoji: "◀",
+                    disabled: !canBack
+                }),
+                new ButtonComponent({
+                    id: this.view.buildCustomId(AIReplyControls.forwardAction),
+                    emoji: "▶",
+                    disabled: !this.history.canGoForward
+                })
+            );
+
+            const branch = this.history.getBranchInfo();
+
+            if (branch !== null) {
+                navButtons.push(
+                    new ButtonComponent({
+                        id: this.view.buildCustomId(AIReplyControls.siblingAction),
+                        label: `${branch.index}/${branch.count}`,
+                        style: ButtonStyle.Secondary
+                    })
+                );
+            }
+        }
+
+        if (this.createReply !== null) {
+            navButtons.push(
+                new ButtonComponent({
+                    id: this.view.buildCustomId(AIReplyControls.askAction),
+                    label: "Ask…",
+                    style: ButtonStyle.Secondary
+                })
+            );
+        }
+
+        if (!Util.empty(navButtons)) {
+            rows.push(new ControlRowComponent(navButtons));
+        }
+
         if (Boolean(getConfig().ai.enableTrace) && !Util.empty(trace)) {
             const traceId = this.view.buildCustomId(AIReplyControls.traceAction);
             rows.push(new ControlRowComponent([new ButtonComponent({ id: traceId, label: "Trace" })]));
@@ -75,15 +183,25 @@ class AIReplyControls {
     }
 
     async handleInteraction(ctx) {
-        const { componentId, interaction } = ctx.interactionContext;
+        const { componentId, interaction } = ctx.interactionContext,
+            isModal = interaction.isModalSubmit(),
+            action = componentId.action;
 
-        if (interaction.isModalSubmit()) {
+        if (action === AIReplyControls.askAction && !isModal) {
+            return await this._openAskModal(ctx);
+        } else if (action === AIReplyControls.askModalAction && isModal) {
+            return await this._submitAskModal(ctx);
+        } else if (isModal) {
             return false;
         }
 
-        switch (componentId.action) {
+        switch (action) {
             case AIReplyControls.followUpAction:
                 return await this._handleFollowUp(ctx, componentId.params.get("index"));
+            case AIReplyControls.backAction:
+            case AIReplyControls.forwardAction:
+            case AIReplyControls.siblingAction:
+                return await this._handleNavigation(ctx, action);
             case AIReplyControls.traceAction:
                 return await this._handleTrace(ctx);
             default:
@@ -164,21 +282,120 @@ class AIReplyControls {
         return true;
     }
 
+    async _requireOwner(ctx) {
+        if (ctx.interactionContext.isViewOwner) {
+            return true;
+        }
+
+        await ctx.reply(fmt`${configEmoji("warn")} Only the owner can use this control.`, { ephemeral: true });
+        return false;
+    }
+
+    _createAskModal() {
+        const input = new TextInputBuilder()
+            .setCustomId(AIReplyControls.askField)
+            .setLabel("Follow-up question")
+            .setStyle(TextInputStyle.Paragraph)
+            .setRequired(true);
+
+        return new ModalBuilder()
+            .setCustomId(this.view.buildCustomId(AIReplyControls.askModalAction))
+            .setTitle("Ask a follow-up")
+            .addComponents(new ActionRowBuilder().addComponents(input));
+    }
+
+    async _openAskModal(ctx) {
+        if (!(await this._requireOwner(ctx))) {
+            return true;
+        }
+
+        const session = ctx.interactionContext.session;
+
+        if (session.hasPendingAction || session.operation !== null) {
+            await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+            return true;
+        }
+
+        await ctx.showModal(this._createAskModal());
+        return true;
+    }
+
+    async _submitAskModal(ctx) {
+        if (!(await this._requireOwner(ctx))) {
+            return true;
+        }
+
+        const question = ctx.interactionContext.interaction.fields.getTextInputValue(AIReplyControls.askField).trim();
+
+        if (Util.empty(question)) {
+            await ctx.reply(fmt`${configEmoji("warn")} Enter a question.`, { ephemeral: true });
+            return true;
+        }
+
+        return await this._runFollowUp(ctx, { label: question, question, isCustom: true });
+    }
+
+    async _handleNavigation(ctx, action) {
+        if (!(await this._requireOwner(ctx))) {
+            return true;
+        }
+
+        const interactionContext = ctx.interactionContext,
+            session = interactionContext.session;
+
+        if (session.hasPendingAction || session.operation !== null) {
+            await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+            return true;
+        }
+
+        return await interactionContext.runAction(async () => {
+            let target = null;
+
+            switch (action) {
+                case AIReplyControls.backAction:
+                    target = this.view.showingCancelled ? this.history.active : this.history.goBack();
+                    break;
+                case AIReplyControls.forwardAction:
+                    target = this.history.goForward();
+                    break;
+                case AIReplyControls.siblingAction:
+                    target = this.history.cycleSibling();
+                    break;
+            }
+
+            if (target === null) {
+                return false;
+            }
+
+            this.setActiveNode(target, session.message);
+            await this.view.update(ctx, this.view.renderResult(target.result));
+
+            return true;
+        });
+    }
+
     async _handleFollowUp(ctx, arg) {
         const idx = Util.parseInt(arg),
             followUp = this.followUps[idx];
 
         if (typeof followUp === "undefined") {
             return false;
-        } else if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
+        }
+
+        return await this._runFollowUp(ctx, followUp);
+    }
+
+    async _runFollowUp(ctx, followUp) {
+        if (getClient().checkComponent("managers", "aiManager", { throwErrors: false, altName: "AI" })) {
             await ctx.reply(fmt`${configEmoji("error")} AI is currently unavailable.`, { ephemeral: true });
             return true;
         }
 
-        const interactionContext = ctx.interactionContext;
+        const interactionContext = ctx.interactionContext,
+            session = interactionContext.session;
 
         return await ctx.runInteractionCommand(async () => {
-            if (interactionContext.session.hasPendingAction) {
+            if (session.hasPendingAction || session.operation !== null) {
                 await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
                 return true;
             }
@@ -187,56 +404,11 @@ class AIReplyControls {
         });
     }
 
-    _isCurrentSession(session) {
-        return (
-            this.view.session === session &&
-            session.active &&
-            getClient().interactionHandler.getSession(session.id) === session
-        );
-    }
-
-    async _editButtons(session, data) {
-        try {
-            await getClient().replyDelivery.editMessage(session, data);
-            return true;
-        } catch (err) {
-            if (
-                isErrorCode("messageInaccessible", err) ||
-                isErrorCode("channelInaccessible", err) ||
-                isErrorCode("webhookInaccessible", err)
-            ) {
-                return false;
-            }
-
-            throw err;
-        }
-    }
-
     async _answerFollowUp(ctx, followUp) {
         FunctionUtil.requireFunction(this.createReply, HandlerError, "Follow-up handler is unavailable");
 
-        const nextReply = this.createReply(ctx, this.conversation, followUp);
-
-        const session = ctx.interactionContext.session;
-
-        let hidden = false;
-
-        const onPublish = async () => {
-            if (nextReply.replace) {
-                this.view.closeSession();
-            } else if (this._isCurrentSession(session)) {
-                hidden = await this._editButtons(session, { components: [] });
-            }
-        };
-
-        try {
-            await nextReply.answerFollowUp(onPublish);
-        } finally {
-            if (hidden && this._isCurrentSession(session)) {
-                const view = new ReplyView(this.renderRows());
-                await this._editButtons(session, view);
-            }
-        }
+        const nextReply = this.createReply(ctx, this.conversation, followUp, this.view);
+        await nextReply.answerFollowUp();
 
         return true;
     }
