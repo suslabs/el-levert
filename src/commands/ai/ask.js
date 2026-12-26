@@ -11,6 +11,7 @@ class AskCommand {
         name: "ask",
         aliases: ["a", "ai"],
         category: "ai",
+        subcommands: ["status"],
         continueOnReply: true,
         disableTimeout: true,
         args: "<question>",

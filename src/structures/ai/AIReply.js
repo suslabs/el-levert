@@ -149,12 +149,10 @@ class AIReply {
             getClient().aiManager.saveConversation(msg.id, updatedConversation);
         }
 
-        if (Util.empty(result.followUps)) {
-            return false;
-        }
-
+        this.view.setTrace(result.trace);
         this.view.setFollowUps(result.followUps, updatedConversation);
-        return true;
+
+        return this.view.controls.hasActiveControls;
     }
 }
 

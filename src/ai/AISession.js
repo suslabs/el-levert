@@ -3,6 +3,7 @@ import { isUtf8 } from "node:buffer";
 import AIAnswerParser from "./AIAnswerParser.js";
 import AIPromptGuard from "./AIPromptGuard.js";
 import AIToolPolicy from "./AIToolPolicy.js";
+import ModelRouter from "./ModelRouter.js";
 import AISourceLedger from "../structures/ai/AISourceLedger.js";
 import AICallLedger from "../structures/ai/AICallLedger.js";
 
@@ -547,18 +548,38 @@ class AISession {
     }
 
     async _runTool(call) {
-        const tools = getClient().aiManager.tools;
+        const tools = getClient().aiManager.tools,
+            name = tools.getLogName(call.name);
 
         if (!this.toolPolicy.allows(call.name)) {
-            const name = tools.getLogName(call.name);
             getLogger().debug(`Skipped AI tool "${name}" because the user's tool restrictions prohibit it.`);
+
+            ModelRouter.recordTrace(this.state, {
+                kind: "tool",
+                name,
+                elapsedMs: 0,
+                ok: false,
+                error: "prohibited by user tool restrictions"
+            });
 
             return { error: `The user's tool restrictions prohibit "${call.name}".` };
         }
 
-        const res = await this.calls.run(call, () => tools.execute(call.name, call.args, this));
-        this.ledger.record(tools.getSources(call.name, AICallLedger.unwrap(res)));
+        const startTime = Date.now(),
+            res = await this.calls.run(call, () => tools.execute(call.name, call.args, this));
 
+        const unwrapped = AICallLedger.unwrap(res),
+            ok = typeof unwrapped?.error === "undefined";
+
+        ModelRouter.recordTrace(this.state, {
+            kind: "tool",
+            name,
+            elapsedMs: Date.now() - startTime,
+            ok,
+            error: ok ? null : getClient().aiManager.redactLogText(String(unwrapped.error))
+        });
+
+        this.ledger.record(tools.getSources(call.name, unwrapped));
         return res;
     }
 
@@ -605,7 +626,8 @@ class AISession {
             models: this.state.models,
             tokens: this.state.tokens,
             reasoning: this.state.reasoning,
-            elapsed: Date.now() - this.startTime
+            elapsed: Date.now() - this.startTime,
+            trace: [...this.state.trace]
         };
     }
 

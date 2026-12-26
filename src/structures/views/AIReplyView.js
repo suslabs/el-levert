@@ -78,6 +78,10 @@ class AIReplyView extends LiveView {
         this.controls.setFollowUps(followUps, conversation);
     }
 
+    setTrace(trace) {
+        this.controls.setTrace(trace);
+    }
+
     async handleInteraction(ctx) {
         if (await super.handleInteraction(ctx)) {
             return true;
@@ -185,7 +189,7 @@ class AIReplyView extends LiveView {
             this.renderer.getLimits().upload
         );
 
-        const rows = this.controls.renderFollowUpRow(result.followUps);
+        const rows = this.controls.renderRows(result.followUps, result.trace);
 
         const embeds = AIReplyView._addImages(embed, result.images);
 

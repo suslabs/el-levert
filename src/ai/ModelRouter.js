@@ -19,8 +19,17 @@ function combineSignals(timeoutSignal, signal, stepSignal = null) {
 
 class ModelRouter {
     static minTimeout = Util.durationMillis.second;
+    static maxTraceEntries = 40;
 
     static providerSeparator = ":";
+
+    static recordTrace(state, entry) {
+        if (state.trace.length >= ModelRouter.maxTraceEntries) {
+            state.trace.shift();
+        }
+
+        state.trace.push(entry);
+    }
 
     static parseModel(id, providerNames, defaultProvider) {
         const [prefix, ...rest] = id.split(ModelRouter.providerSeparator);
@@ -45,6 +54,7 @@ class ModelRouter {
 
         this.quotas = new ModelQuotas(options.modelCooldown ?? 0, options.maxModelCooldown ?? -1);
         this.rejectedKeys = new Map();
+        this.noThinkingModels = new Set();
     }
 
     get endpoints() {
@@ -64,8 +74,70 @@ class ModelRouter {
             noThinking: new Set(),
 
             tokens: 0,
-            reasoning: 0
+            reasoning: 0,
+            trace: []
         };
+    }
+
+    getStatus(now = Date.now()) {
+        const rows = [];
+
+        for (const spec of this.models) {
+            const provider = this._getProviderFor(spec),
+                thinkingDisabled = this.noThinkingModels.has(spec.id);
+
+            for (let i = 0; i < provider.keys.length; i++) {
+                const rejectedStatus = this.rejectedKeys.get(ModelRouter._getProviderKeyId(spec.provider, i)) ?? null;
+
+                let probing = false,
+                    strictest = null;
+
+                for (const scope of provider.getQuotaKeys(spec.name, i)) {
+                    const entry = this.quotas.getState(scope, now);
+
+                    if (entry === null) {
+                        continue;
+                    }
+
+                    if (entry.probing) {
+                        probing = true;
+                    }
+
+                    if (entry.until > now && (strictest === null || entry.until > strictest.until)) {
+                        strictest = { scope, ...entry };
+                    }
+                }
+
+                let state;
+
+                if (rejectedStatus !== null) {
+                    state = "rejected";
+                } else if (probing) {
+                    state = "probing";
+                } else if (strictest !== null) {
+                    state = "cooldown";
+                } else {
+                    state = "ready";
+                }
+
+                rows.push({
+                    model: spec.id,
+                    provider: spec.provider,
+                    key: i + 1,
+                    state,
+                    rejectedStatus,
+                    scope: strictest?.scope ?? null,
+                    status: strictest?.status ?? null,
+                    stream: strictest?.stream ?? false,
+                    hits: strictest?.hits ?? 0,
+                    remainingMs: strictest === null ? 0 : Util.getRemainingTime(strictest.until, -1, null, now),
+                    probing,
+                    thinkingDisabled
+                });
+            }
+        }
+
+        return rows;
     }
 
     getModel(state) {
@@ -170,22 +242,26 @@ class ModelRouter {
     async _request(spec, keyIdx, body, state, options) {
         const provider = this._getProviderFor(spec);
 
-        let res = await this._post(spec, keyIdx, body, options);
+        let res = await this._post(spec, keyIdx, body, options),
+            thinkingFallback = false;
 
         if (options.thinkingLevel !== null && provider.isThinkingError(res)) {
             state.noThinking.add(spec.id);
+            this.noThinkingModels.add(spec.id);
+            thinkingFallback = true;
+
             res = await this._post(spec, keyIdx, body, { ...options, thinkingLevel: null });
         }
 
         if (!isSuccessStatus(res.status)) {
-            return { res, out: null };
+            return { res, out: null, thinkingFallback };
         }
 
         const out = options.stream
             ? await provider.readStream(res.data, options.onParts)
             : provider.parseResponse(res.data);
 
-        return { res, out };
+        return { res, out, thinkingFallback };
     }
 
     async _tryRequest(spec, keyIdx, body, state, options, stream, deadline) {
@@ -292,7 +368,7 @@ class ModelRouter {
         this._fail(state, spec, keyIdx, stream, "stopped mid-answer", failure);
     }
 
-    async _requestWithKeys(spec, body, state, options, stream, deadline) {
+    async _requestWithKeys(spec, body, state, options, stream, deadline, forcedTool = null) {
         const provider = this._getProviderFor(spec);
 
         for (let i = 0; i < provider.keys.length; i++) {
@@ -309,6 +385,24 @@ class ModelRouter {
                 continue;
             }
 
+            const attemptStart = Date.now(),
+                recordAttempt = fields =>
+                    ModelRouter.recordTrace(state, {
+                        kind: "model",
+                        model: spec.id,
+                        key: i + 1,
+                        stream,
+                        forcedTool,
+                        outcome: "error",
+                        status: null,
+                        reason: null,
+                        elapsedMs: Date.now() - attemptStart,
+                        tokens: 0,
+                        reasoning: 0,
+                        thinkingFallback: false,
+                        ...fields
+                    });
+
             let recovered = false;
 
             try {
@@ -321,15 +415,18 @@ class ModelRouter {
                 try {
                     attempt = await this._tryRequest(spec, i, body, state, options, stream, deadline);
                 } catch (err) {
-                    if (
-                        !stream ||
-                        !(err instanceof AIError) ||
-                        options.signal?.aborted ||
-                        err.ref?.stepAborted === true
-                    ) {
+                    if (options.signal?.aborted) {
+                        recordAttempt({ outcome: "cancelled" });
+                        throw err;
+                    } else if (err.ref?.stepAborted === true) {
+                        recordAttempt({ outcome: "step_aborted" });
+                        throw err;
+                    } else if (!stream || !(err instanceof AIError)) {
+                        recordAttempt({ outcome: "error", reason: this.redactLogText(err.message) });
                         throw err;
                     }
 
+                    recordAttempt({ outcome: "stream_error", reason: this.redactLogText(err.message) });
                     this._failMidStream(state, spec, i, stream, { message: err.message });
                     await FunctionUtil.apply(options.onRestart, options);
 
@@ -337,13 +434,21 @@ class ModelRouter {
                 }
 
                 if (attempt === null) {
+                    recordAttempt({ outcome: "timeout", status: httpStatusCodes.REQUEST_TIMEOUT });
                     this._fail(state, spec, i, stream, "took too long to respond", {
                         status: httpStatusCodes.REQUEST_TIMEOUT
                     });
                 } else {
-                    const { res, out } = attempt;
+                    const { res, out, thinkingFallback } = attempt;
 
                     if (out === null) {
+                        recordAttempt({
+                            outcome: "http_error",
+                            status: res.status,
+                            reason: this.redactLogText(provider.getErrorMessage(res)),
+                            thinkingFallback
+                        });
+
                         if (!provider.canFallback(res)) {
                             throw this._createError(spec, res);
                         }
@@ -359,10 +464,24 @@ class ModelRouter {
                             state.models.push(spec.id);
                         }
 
+                        recordAttempt({
+                            outcome: "ok",
+                            status: res.status,
+                            tokens: out.usage.tokens,
+                            reasoning: out.usage.reasoning,
+                            thinkingFallback
+                        });
+
                         recovered = true;
                         return out;
                     }
 
+                    recordAttempt({
+                        outcome: "stream_error",
+                        status: typeof out.error?.code === "number" ? out.error.code : null,
+                        reason: this.redactLogText(out.error?.message ?? "stopped mid-answer"),
+                        thinkingFallback
+                    });
                     this._failMidStream(state, spec, i, stream, out.error);
                 }
 
@@ -431,7 +550,7 @@ class ModelRouter {
 
         for (; state.modelIdx < this.models.length; state.modelIdx++) {
             const spec = this.models[state.modelIdx],
-                res = await this._requestWithKeys(spec, body, state, options, stream, deadline);
+                res = await this._requestWithKeys(spec, body, state, options, stream, deadline, forcedTool);
 
             if (res === null) {
                 continue;
@@ -442,6 +561,13 @@ class ModelRouter {
             if (forcedTool !== null && !calls.some(call => call.name === forcedTool)) {
                 const reason = this.redactLogText(res.finishReason ?? "unknown"),
                     msg = `AI model ${spec.id} omitted required tool "${forcedTool}" (finish reason: ${reason}).`;
+
+                const lastTrace = Util.last(state.trace);
+
+                if (lastTrace?.kind === "model" && lastTrace.model === spec.id) {
+                    lastTrace.outcome = "omitted_tool";
+                    lastTrace.reason = reason;
+                }
 
                 getLogger().warn(msg);
                 missedRequired = true;

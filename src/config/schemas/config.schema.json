@@ -419,6 +419,9 @@
                 "followUpsEditAnswer": {
                     "type": "boolean"
                 },
+                "enableTrace": {
+                    "type": "boolean"
+                },
                 "allowLocalhostRequests": {
                     "type": "boolean"
                 }

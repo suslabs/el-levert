@@ -142,6 +142,7 @@
         "rateLimitWindow": 60,
         "followUpsAnyone": true,
         "followUpsEditAnswer": true,
+        "enableTrace": false,
         "allowLocalhostRequests": false
     }
 }

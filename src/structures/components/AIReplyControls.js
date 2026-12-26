@@ -1,12 +1,14 @@
-import ReplyView from "../views/ReplyView.js";
+import AttachmentComponent from "./AttachmentComponent.js";
 import ButtonComponent from "./ButtonComponent.js";
+import ContentComponent from "./ContentComponent.js";
 import ControlRowComponent from "./ControlRowComponent.js";
+import ReplyView from "../views/ReplyView.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import { fmt, configEmoji } from "../text/format.js";
+import { fmt, configEmoji, table } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
@@ -16,6 +18,7 @@ import HandlerError from "../../errors/HandlerError.js";
 
 class AIReplyControls {
     static followUpAction = "followup";
+    static traceAction = "trace";
 
     constructor(view, createReply = null) {
         this.view = view;
@@ -23,10 +26,19 @@ class AIReplyControls {
 
         this.followUps = [];
         this.conversation = null;
+        this.trace = [];
     }
 
     get hasFollowUps() {
         return !Util.empty(this.followUps);
+    }
+
+    get hasTrace() {
+        return Boolean(getConfig().ai.enableTrace) && !Util.empty(this.trace);
+    }
+
+    get hasActiveControls() {
+        return this.hasFollowUps || this.hasTrace;
     }
 
     setFollowUps(followUps, conversation) {
@@ -38,27 +50,118 @@ class AIReplyControls {
             : InteractionModes.authorOnly;
     }
 
-    renderFollowUpRow(followUps = this.followUps) {
-        if (Util.empty(followUps)) {
-            return [];
+    setTrace(trace) {
+        this.trace = Array.isArray(trace) ? trace : [];
+    }
+
+    renderRows(followUps = this.followUps, trace = this.trace) {
+        const rows = [];
+
+        if (!Util.empty(followUps)) {
+            const buttons = followUps.map((_, i) => {
+                const id = this.view.buildCustomId(AIReplyControls.followUpAction, { index: i });
+                return new ButtonComponent({ id, label: String(i + 1) });
+            });
+
+            rows.push(new ControlRowComponent(buttons));
         }
 
-        const buttons = followUps.map((_, i) => {
-            const id = this.view.buildCustomId(AIReplyControls.followUpAction, { index: i });
-            return new ButtonComponent({ id, label: String(i + 1) });
-        });
+        if (Boolean(getConfig().ai.enableTrace) && !Util.empty(trace)) {
+            const traceId = this.view.buildCustomId(AIReplyControls.traceAction);
+            rows.push(new ControlRowComponent([new ButtonComponent({ id: traceId, label: "Trace" })]));
+        }
 
-        return [new ControlRowComponent(buttons)];
+        return rows;
     }
 
     async handleInteraction(ctx) {
         const { componentId, interaction } = ctx.interactionContext;
 
-        if (interaction.isModalSubmit() || componentId.action !== AIReplyControls.followUpAction) {
+        if (interaction.isModalSubmit()) {
             return false;
         }
 
-        return await this._handleFollowUp(ctx, componentId.params.get("index"));
+        switch (componentId.action) {
+            case AIReplyControls.followUpAction:
+                return await this._handleFollowUp(ctx, componentId.params.get("index"));
+            case AIReplyControls.traceAction:
+                return await this._handleTrace(ctx);
+            default:
+                return false;
+        }
+    }
+
+    static _formatTrace(trace) {
+        const rows = trace.map(entry => {
+            if (entry.kind === "tool") {
+                return ["tool", entry.name, "-", entry.ok ? "ok" : "error", `${entry.elapsedMs}ms`, entry.error ?? "-"];
+            }
+
+            const detail = [
+                entry.status !== null ? `HTTP ${entry.status}` : null,
+                entry.forcedTool !== null ? `forced:${entry.forcedTool}` : null,
+                entry.thinkingFallback ? "no-think" : null,
+                entry.tokens > 0 ? `${entry.tokens} tok` : null,
+                entry.reason
+            ]
+                .filter(Boolean)
+                .join(", ");
+
+            return [
+                "model",
+                entry.model,
+                String(entry.key),
+                entry.outcome,
+                `${entry.elapsedMs}ms`,
+                Util.empty(detail) ? "-" : Util.trimString(detail, 80)
+            ];
+        });
+
+        return table(rows, {
+            header: [["Kind", "Target", "Key", "Outcome", "Time", "Detail"]],
+            style: "square",
+            horizontalRules: "none",
+            verticalRules: "inner",
+            sectionRules: true,
+            language: "txt"
+        });
+    }
+
+    async _handleTrace(ctx) {
+        const level = await getClient().permManager.maxLevel(ctx.interactionContext.user.id);
+
+        if (!getClient().permManager.allowed(level, "mod")) {
+            await ctx.reply(fmt`${configEmoji("warn")} Only moderators can view AI routing traces.`, {
+                ephemeral: true
+            });
+            return true;
+        }
+
+        if (Util.empty(this.trace)) {
+            await ctx.reply(fmt`${configEmoji("info")} No routing trace is available for this answer.`, {
+                ephemeral: true
+            });
+            return true;
+        }
+
+        const header = fmt`${configEmoji("info")} AI routing trace (${this.trace.length} event${Util.s(this.trace)}):`,
+            layout = AIReplyControls._formatTrace(this.trace);
+
+        const reply = ReplyView.withEmbed(header, { description: layout }),
+            inspected = getClient().replyDelivery.renderer.inspectEmbeds(reply);
+
+        if (!inspected.oversized) {
+            await ctx.reply(inspected.view, { ephemeral: true });
+            return true;
+        }
+
+        const fileReply = new ReplyView([
+            new ContentComponent(header),
+            AttachmentComponent.fromText(layout.render(false), "ai-trace.txt")
+        ]);
+
+        await ctx.reply(fileReply, { ephemeral: true });
+        return true;
     }
 
     async _handleFollowUp(ctx, arg) {
@@ -130,7 +233,7 @@ class AIReplyControls {
             await nextReply.answerFollowUp(onPublish);
         } finally {
             if (hidden && this._isCurrentSession(session)) {
-                const view = new ReplyView(this.renderFollowUpRow());
+                const view = new ReplyView(this.renderRows());
                 await this._editButtons(session, view);
             }
         }

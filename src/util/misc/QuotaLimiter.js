@@ -21,11 +21,15 @@ class QuotaLimiter extends BaseLimiter {
         super({ ...options, canExpire: item => !item.probing });
     }
 
-    getActive(key, now) {
-        const [id, time] = this._resolveArgs(key, now),
-            item = this._store.get(id, time) ?? null;
+    getState(key, now) {
+        const [id, time] = this._resolveArgs(key, now);
+        return this._store.get(id, time) ?? null;
+    }
 
-        if (item === null || item.until <= time) {
+    getActive(key, now) {
+        const item = this.getState(key, now);
+
+        if (item === null || item.until <= (typeof now === "number" ? now : Date.now())) {
             return null;
         }
 

@@ -305,4 +305,111 @@ describe("ModelRouter", () => {
             })
         ).rejects.toThrow("Answer cancelled");
     });
+
+    test("getStatus reports exact cooldown scopes, rejected keys, probing, and no-thinking models without secrets", async () => {
+        const http = {
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({
+                    status: 401,
+                    data: { error: { message: "bad key" } }
+                })
+                .mockResolvedValueOnce({
+                    status: 429,
+                    headers: { "retry-after": "30" },
+                    data: {
+                        error: {
+                            code: 429,
+                            message: "Rate limit exceeded: free-models-per-day",
+                            metadata: { limit_source: "openrouter_free_tier_per_day" }
+                        }
+                    }
+                })
+        };
+        const provider = new OpenRouterProvider(http, ["sk-secret-1", "sk-secret-2"], {
+            endpoint: "https://openrouter.test/api/v1"
+        });
+        const models = [ModelRouter.parseModel("openrouter:vendor/a:free", ["openrouter"], "openrouter")];
+        const router = new ModelRouter(http, new Map([["openrouter", provider]]), models, {
+            modelCooldown: second,
+            maxModelCooldown: 60 * second
+        });
+        const state = router.createState();
+
+        await expect(router.generate({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, state)).rejects.toThrow(
+            "All models are unavailable"
+        );
+
+        router.noThinkingModels.add("openrouter:vendor/a:free");
+
+        const status = router.getStatus();
+        expect(status).toHaveLength(2);
+        expect(status[0]).toMatchObject({
+            model: "openrouter:vendor/a:free",
+            key: 1,
+            state: "rejected",
+            rejectedStatus: 401,
+            thinkingDisabled: true
+        });
+        expect(status[1]).toMatchObject({
+            model: "openrouter:vendor/a:free",
+            key: 2,
+            state: "cooldown",
+            scope: "openrouter:free#1",
+            status: 429,
+            hits: 1,
+            thinkingDisabled: true
+        });
+        expect(status[1].remainingMs).toBeGreaterThan(0);
+        expect(JSON.stringify(status)).not.toContain("sk-secret");
+        expect(state.trace.map(entry => [entry.kind, entry.key, entry.outcome, entry.status])).toEqual([
+            ["model", 1, "http_error", 401],
+            ["model", 2, "http_error", 429]
+        ]);
+    });
+
+    test("records omitted forced tool in state.trace and caps trace length", async () => {
+        const response = (delta, finishReason) => ({
+            status: 200,
+            data: Readable.from([
+                Buffer.from(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: finishReason }] })}\n\n`)
+            ])
+        });
+        const http = {
+            request: vi
+                .fn()
+                .mockImplementationOnce(() => response({ content: "skipped" }, "stop"))
+                .mockImplementationOnce(() =>
+                    response(
+                        { tool_calls: [{ index: 0, id: "c1", function: { name: "search_images", arguments: "{}" } }] },
+                        "tool_calls"
+                    )
+                )
+        };
+        const provider = new OpenRouterProvider(http, ["sk-1"], { endpoint: "https://openrouter.test/api/v1" });
+        const models = ["vendor/first", "vendor/second"].map(model =>
+            ModelRouter.parseModel(model, ["openrouter"], "openrouter")
+        );
+        const router = new ModelRouter(http, new Map([["openrouter", provider]]), models);
+        const state = router.createState();
+
+        const toolBody = {
+            contents: [{ role: "user", parts: [{ text: "find image" }] }],
+            tools: [{ functionDeclarations: [{ name: "search_images" }] }],
+            toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["search_images"] } }
+        };
+
+        await router.stream(toolBody, state);
+        expect(state.trace.map(entry => [entry.model, entry.outcome])).toEqual([
+            ["vendor/first", "omitted_tool"],
+            ["vendor/second", "ok"]
+        ]);
+
+        for (let i = 0; i < ModelRouter.maxTraceEntries + 10; i++) {
+            ModelRouter.recordTrace(state, { kind: "tool", name: `t${i}`, elapsedMs: i, ok: true, error: null });
+        }
+
+        expect(state.trace).toHaveLength(ModelRouter.maxTraceEntries);
+        expect(state.trace.at(-1).name).toBe(`t${ModelRouter.maxTraceEntries + 9}`);
+    });
 });
