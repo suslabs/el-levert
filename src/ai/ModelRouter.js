@@ -12,11 +12,6 @@ import { httpStatusCodes, isServerErrorStatus, isSuccessStatus } from "../util/m
 
 import AIError from "../errors/AIError.js";
 
-function combineSignals(timeoutSignal, signal, stepSignal = null) {
-    const signals = [timeoutSignal, signal, stepSignal].filter(Boolean);
-    return Util.single(signals) ? Util.first(signals) : AbortSignal.any(signals);
-}
-
 class ModelRouter {
     static minTimeout = Util.durationMillis.second;
     static maxTraceEntries = 40;
@@ -265,27 +260,38 @@ class ModelRouter {
     }
 
     async _tryRequest(spec, keyIdx, body, state, options, stream, deadline) {
-        const controller = new AbortController(),
-            startTimer = () => {
-                const timeout = Util.getRemainingTime(deadline, this.requestTimeout, ModelRouter.minTimeout);
-                return timeout === -1 ? null : setTimeout(() => controller.abort(), timeout);
-            };
-
-        let timer = startTimer();
-
-        const onParts = options.onParts,
-            refreshOnParts = parts => {
-                if (timer !== null) {
-                    clearTimeout(timer);
-                }
-
-                timer = startTimer();
-
-                return FunctionUtil.call(onParts, parts);
-            };
+        const controller = new AbortController();
 
         const signal = options.signal ?? null,
             stepSignal = options.stepSignal ?? null;
+
+        const requestSignal = AbortSignal.any([controller.signal, signal, stepSignal].filter(Boolean));
+
+        const startTimer = () => {
+            const timeout = Util.getRemainingTime(deadline, this.requestTimeout, ModelRouter.minTimeout);
+            return timeout === -1 ? null : setTimeout(() => controller.abort(), timeout);
+        };
+
+        let timer = startTimer();
+
+        const clearTimer = () => {
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        };
+
+        const onParts = options.onParts;
+
+        const refreshOnParts = parts => {
+            clearTimer();
+
+            if (!requestSignal.aborted) {
+                timer = startTimer();
+            }
+
+            return FunctionUtil.call(onParts, parts);
+        };
 
         const toolStep = options.toolStep ?? false,
             thinkingLevel = state.noThinking.has(spec.id)
@@ -295,7 +301,7 @@ class ModelRouter {
         const requestOptions = {
             stream,
             thinkingLevel,
-            signal: combineSignals(controller.signal, signal, stepSignal),
+            signal: requestSignal,
             onParts: refreshOnParts
         };
 
@@ -312,9 +318,7 @@ class ModelRouter {
 
             throw err;
         } finally {
-            if (timer !== null) {
-                clearTimeout(timer);
-            }
+            clearTimer();
         }
     }
 
@@ -385,23 +389,24 @@ class ModelRouter {
                 continue;
             }
 
-            const attemptStart = Date.now(),
-                recordAttempt = fields =>
-                    ModelRouter.recordTrace(state, {
-                        kind: "model",
-                        model: spec.id,
-                        key: i + 1,
-                        stream,
-                        forcedTool,
-                        outcome: "error",
-                        status: null,
-                        reason: null,
-                        elapsedMs: Date.now() - attemptStart,
-                        tokens: 0,
-                        reasoning: 0,
-                        thinkingFallback: false,
-                        ...fields
-                    });
+            const attemptStart = Date.now();
+
+            const recordAttempt = fields =>
+                ModelRouter.recordTrace(state, {
+                    kind: "model",
+                    model: spec.id,
+                    key: i + 1,
+                    stream,
+                    forcedTool,
+                    outcome: "error",
+                    status: null,
+                    reason: null,
+                    elapsedMs: Date.now() - attemptStart,
+                    tokens: 0,
+                    reasoning: 0,
+                    thinkingFallback: false,
+                    ...fields
+                });
 
             let recovered = false;
 
