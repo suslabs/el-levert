@@ -274,4 +274,80 @@ describe("StreamOperatorRegistry", () => {
         await expect(StreamPipeline.parse("head 3 | tail -n 2 | upper").execute(input)).resolves.toBe("TWO\nTHREE");
         await expect(StreamPipeline.parse("head 3 | tail 0 | upper").execute(input)).resolves.toBe("");
     });
+
+    test("regex operators support grep/replace safely with RE2", async () => {
+        const lines = "Error: disk full\ninfo: ok\nWARN: slow\nerror: timeout";
+
+        expect(await StreamOperatorRegistry.execute("grep", lines, "-i error")).toBe(
+            "Error: disk full\nerror: timeout"
+        );
+        expect(await StreamOperatorRegistry.execute("grep", lines, "-iv error")).toBe("info: ok\nWARN: slow");
+        expect(await StreamOperatorRegistry.execute("grep", "a.b\naxb", "-F a.b")).toBe("a.b");
+        await expect(StreamOperatorRegistry.execute("grep", lines, "[invalid")).rejects.toThrow("Invalid grep pattern");
+
+        expect(await StreamOperatorRegistry.execute("replace", "foo 1 bar 2", "\\d+ X")).toBe("foo X bar X");
+        expect(await StreamOperatorRegistry.execute("replace", "foo 1 bar 2", '"\\d+" X')).toBe("foo X bar X");
+        expect(await StreamOperatorRegistry.execute("replace", "Foo foo", "/foo/baz/gi")).toBe("baz baz");
+        await expect(StreamOperatorRegistry.execute("replace", "abc", "/abc/def/z")).rejects.toThrow(
+            "Invalid replace flags"
+        );
+    });
+
+    test("line operators support slice, sort, uniq, reverse, and wc", async () => {
+        expect(await StreamOperatorRegistry.execute("slice", "a\nb\nc\nd", "1 3")).toBe("b\nc");
+        expect(await StreamOperatorRegistry.execute("slice", "a\nb\nc\nd", "-2")).toBe("c\nd");
+
+        expect(await StreamOperatorRegistry.execute("sort", "10\n2\n30", "-n")).toBe("2\n10\n30");
+        expect(await StreamOperatorRegistry.execute("sort", "b\nA\nc", "-ir")).toBe("c\nb\nA");
+
+        expect(await StreamOperatorRegistry.execute("uniq", "a\na\nb\nA\na", "-ci")).toBe("2 a\n1 b\n2 A");
+        expect(await StreamOperatorRegistry.execute("reverse", "1\n2\n3")).toBe("3\n2\n1");
+
+        expect(await StreamOperatorRegistry.execute("wc", "one two\nthree", "-l")).toBe("2");
+        expect(await StreamOperatorRegistry.execute("wc", "one two\nthree", "-w")).toBe("3");
+        expect(await StreamOperatorRegistry.execute("wc", "one two\nthree", "-c")).toBe("13");
+        expect(await StreamOperatorRegistry.execute("wc", "one two\nthree")).toBe("2 lines, 3 words, 13 chars");
+    });
+
+    test("data operators support safe json paths, keys, and Table formats", async () => {
+        const data = {
+            items: [
+                { id: 1, name: "Steel" },
+                { id: 2, name: "Iron" }
+            ],
+            meta: { ok: true }
+        };
+
+        expect(await StreamOperatorRegistry.execute("json", JSON.stringify(data), "$.items[1].name")).toBe("Iron");
+        expect(await StreamOperatorRegistry.execute("json", JSON.stringify(data), "items.0.id")).toBe("1");
+        expect(await StreamOperatorRegistry.execute("json", JSON.stringify(data), "missing.path")).toBe("");
+        await expect(StreamOperatorRegistry.execute("json", "{}", "__proto__.polluted")).rejects.toThrow(
+            "Forbidden JSON path segment"
+        );
+        await expect(StreamOperatorRegistry.execute("json", "{}", "constructor.name")).rejects.toThrow(
+            "Forbidden JSON path segment"
+        );
+
+        expect(await StreamOperatorRegistry.execute("keys", JSON.stringify(data))).toBe("items\nmeta");
+        await expect(StreamOperatorRegistry.execute("keys", "[1,2]")).rejects.toThrow("JSON object");
+
+        const itemsJson = JSON.stringify(data.items);
+        expect(await StreamOperatorRegistry.execute("table", itemsJson, "csv")).toBe("id,name\r\n1,Steel\r\n2,Iron");
+        expect(await StreamOperatorRegistry.execute("table", itemsJson, "md")).toContain("| id | name |");
+        expect(await StreamOperatorRegistry.execute("table", itemsJson, "json")).toContain('"Steel"');
+        expect(await StreamOperatorRegistry.execute("table", '[["a","b"],[1,2]]', "csv --no-header")).toBe(
+            "a,b\r\n1,2"
+        );
+        await expect(StreamOperatorRegistry.execute("table", itemsJson, "bogus")).rejects.toThrow(
+            "Unknown table format"
+        );
+    });
+
+    test("step 0 passes args as options instead of input when argsAsInput is false", async () => {
+        expect(StreamOperatorRegistry.getDescriptor("grep").argsAsInput).toBe(false);
+        expect(StreamOperatorRegistry.getDescriptor("echo").argsAsInput).toBe(true);
+
+        const out = await StreamPipeline.parse("grep -i ok").execute("");
+        expect(out).toBe("");
+    });
 });

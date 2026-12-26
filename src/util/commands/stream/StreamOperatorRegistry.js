@@ -10,23 +10,40 @@ class StreamOperatorRegistry {
     static register(operator, handler) {
         this._ensureInit();
 
-        let name, fn;
+        let descriptor;
 
         if (TypeTester.isObject(operator)) {
-            name = operator.name;
-            fn = operator.execute ?? operator.handler;
+            const fn = operator.execute ?? operator.handler;
+
+            descriptor = {
+                name: operator.name,
+                execute: fn,
+                argsAsInput: operator.argsAsInput ?? true,
+                usage: operator.usage ?? operator.name,
+                description: operator.description ?? ""
+            };
         } else {
-            name = operator;
-            fn = handler;
+            descriptor = {
+                name: operator,
+                execute: handler,
+                argsAsInput: true,
+                usage: operator,
+                description: ""
+            };
         }
 
-        if (!Util.nonemptyString(name)) {
-            throw new UtilError("Invalid operator name", name);
+        if (!Util.nonemptyString(descriptor.name)) {
+            throw new UtilError("Invalid operator name", descriptor.name);
         }
 
-        FunctionUtil.requireFunction(fn, UtilError, "Operator handler must be a function", fn);
+        FunctionUtil.requireFunction(
+            descriptor.execute,
+            UtilError,
+            "Operator handler must be a function",
+            descriptor.execute
+        );
 
-        this._operators.set(name.toLowerCase(), fn);
+        this._operators.set(descriptor.name.toLowerCase(), descriptor);
     }
 
     static load(operators) {
@@ -56,6 +73,10 @@ class StreamOperatorRegistry {
     }
 
     static get(name) {
+        return this.getDescriptor(name)?.execute ?? null;
+    }
+
+    static getDescriptor(name) {
         this._ensureInit();
 
         if (!Util.nonemptyString(name)) {
@@ -63,6 +84,12 @@ class StreamOperatorRegistry {
         }
 
         return this._operators.get(name.toLowerCase()) ?? null;
+    }
+
+    static getAll() {
+        this._ensureInit();
+
+        return Array.from(this._operators.values());
     }
 
     static getNames() {

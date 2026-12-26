@@ -1,3 +1,7 @@
+import RegexOperators from "./operators/regexOperators.js";
+import LineOperators from "./operators/lineOperators.js";
+import DataOperators from "./operators/dataOperators.js";
+
 import { getClient } from "../../../LevertClient.js";
 
 import Util from "../../Util.js";
@@ -193,36 +197,63 @@ function tail(input, args) {
 const StreamOperators = Object.freeze([
     {
         name: "echo",
-        execute: echo
+        execute: echo,
+        argsAsInput: true,
+        usage: "echo [text]",
+        description: "Output args or input ($)."
     },
     {
         name: "unembed",
-        execute: unembed
+        execute: unembed,
+        argsAsInput: true,
+        usage: "unembed [url]",
+        description: "Extract embed text."
     },
     {
         name: "unescape",
-        execute: unescape
+        execute: unescape,
+        argsAsInput: true,
+        usage: "unescape",
+        description: "Strip escape backslashes."
     },
     {
         name: "trim",
-        execute: trim
+        execute: trim,
+        argsAsInput: true,
+        usage: "trim",
+        description: "Trim whitespace."
     },
     {
         name: "lower",
-        execute: lower
+        execute: lower,
+        argsAsInput: true,
+        usage: "lower",
+        description: "Lowercase text."
     },
     {
         name: "upper",
-        execute: upper
+        execute: upper,
+        argsAsInput: true,
+        usage: "upper",
+        description: "Uppercase text."
     },
     {
         name: "head",
-        execute: head
+        execute: head,
+        argsAsInput: false,
+        usage: "head [n|-n count]",
+        description: "First n lines (default 10)."
     },
     {
         name: "tail",
-        execute: tail
-    }
+        execute: tail,
+        argsAsInput: false,
+        usage: "tail [n|-n count]",
+        description: "Last n lines (default 10)."
+    },
+    ...RegexOperators,
+    ...LineOperators,
+    ...DataOperators
 ]);
 
 export default StreamOperators;

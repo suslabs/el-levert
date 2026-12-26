@@ -1,4 +1,11 @@
+import StreamOperatorRegistry from "../../util/commands/stream/StreamOperatorRegistry.js";
 import StreamPipeline from "../../util/commands/stream/StreamPipeline.js";
+
+function formatOperatorHelp() {
+    return StreamOperatorRegistry.getAll()
+        .map(op => `- ${op.usage}: ${op.description}`)
+        .join("\n");
+}
 
 class TagStreamCommand {
     static info = {
@@ -11,14 +18,7 @@ class TagStreamCommand {
 Steps can be tag names or stream operators. Use $ in arguments to substitute piped input.
 
 Operators:
-- echo [text]: Outputs arguments or piped input ($ replaces input).
-- unembed [url]: Extracts text from Discord embeds in objects, message URLs, or referenced messages.
-- unescape: Removes markdown escape backslashes.
-- trim: Trims leading and trailing whitespace.
-- lower: Converts input to lowercase.
-- upper: Converts input to uppercase.
-- head [n|-n count]: Returns the first n lines of input (default: 10).
-- tail [n|-n count]: Returns the last n lines of input (default: 10).`,
+${formatOperatorHelp()}`,
         usage: "- <pipeline>: Chain of tag names and stream operators separated by '>' or '|'.",
         parser: {
             requireArgs: true

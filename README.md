@@ -440,6 +440,16 @@ Stream operators:
 - `upper`: Converts text to uppercase.
 - `head [count / -n count]`: Returns the first `n` lines of input (defaults to 10 lines).
 - `tail [count / -n count]`: Returns the last `n` lines of input (defaults to 10 lines).
+- `grep [-i] [-v] [-F] <pattern>`: Filters lines matching a safe RE2 regex (or literal substring with `-F`). `-i` ignores case, `-v` inverts.
+- `replace <pattern> <replacement> [flags]`: Replaces matches using safe RE2 regex (also accepts `/pattern/replacement/flags`).
+- `slice <start> [end]`: Returns a slice of lines (supports negative indices).
+- `sort [-r] [-n] [-i]`: Sorts lines (`-r` reverse, `-n` numeric, `-i` case-insensitive).
+- `uniq [-c] [-i]`: Deduplicates consecutive matching lines (`-c` prefixes counts, `-i` case-insensitive).
+- `reverse`: Reverses line order.
+- `wc [-l|-w|-c]`: Counts lines, words, and characters.
+- `json [path]`: Extracts a safe dot/bracket path from JSON input.
+- `keys`: Lists own keys of a JSON object, one per line.
+- `table [format] [--no-header]`: Renders a JSON array of objects or arrays via `Table` (`text`, `md`, `ansi`, `html`, `csv`, `tsv`, `json`).
 
 What users should know:
 
