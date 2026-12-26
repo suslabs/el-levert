@@ -42,7 +42,8 @@ const session = (steps, text = "", finishing = false) => ({
     phase: steps.at(-1)?.phase ?? AIPhases.thinking,
     steps,
     text,
-    finishing
+    finishing,
+    images: []
 });
 
 describe("AIReplyView", () => {
@@ -113,6 +114,41 @@ describe("AIReplyView", () => {
             [images[0], images[0]],
             [images[0], images[1]]
         ]);
+    });
+
+    test("suppresses duplicate attachment image lines in a preview and preserves examples", () => {
+        const code = ["```md", "![Example](attachment://pex.jpg)", "```"].join("\n"),
+            unknown = "![Another file](attachment://other.jpg)";
+
+        const progress = session([], ["PEX pipe.", "![PEX](attachment:pex.jpg)", code, unknown].join("\n"));
+        progress.images.push("attachment://pex.jpg");
+
+        const embed = embedOf(view.renderProgress(progress));
+
+        expect(embed.description).toContain(code);
+        expect(embed.description).toContain(unknown);
+        expect(embed.description).not.toContain("![PEX](attachment:pex.jpg)");
+    });
+
+    test("renders an attached image without a description when the answer only references that image", () => {
+        const payload = render(
+            view.renderResult({
+                answer: "![PEX](attachment://pex.jpg)",
+                sources: [],
+                followUps: [],
+                files: [{ name: "pex.jpg", content: Buffer.from([255, 216, 255]) }],
+                images: ["attachment://pex.jpg"],
+                models: ["m"],
+                tokens: 1,
+                reasoning: 0,
+                elapsed: 0
+            })
+        );
+        const [embed] = payload.embeds;
+
+        expect(embed.description).toBeUndefined();
+        expect(embed.image.url).toBe("attachment://pex.jpg");
+        expect(payload.files.map(file => file.name)).toEqual(["pex.jpg"]);
     });
 
     test("only shows the latest status lines", () => {

@@ -78,16 +78,18 @@ class AIReplyView extends LiveView {
     }
 
     renderProgress(session) {
+        const preview = AIAnswerParser.getPreview(session.text);
+
         return super.renderProgress({
             phase: session.phase,
             steps: session.steps,
-            text: AIAnswerParser.getPreview(session.text).trim(),
+            text: AIReplyView._stripEmbeddedImages(preview, session.images).trim(),
             finishing: session.finishing ? AIReplyView.finishingStatus : ""
         });
     }
 
     renderResult(result) {
-        const answer = result.answer.trim();
+        const answer = AIReplyView._stripEmbeddedImages(result.answer, result.images).trim();
 
         const embed = this.createEmbed(this.title)
             .setColor(AIReplyView.answerColor)
@@ -105,9 +107,12 @@ class AIReplyView extends LiveView {
         const sources = result.sources.map(source => rich(TextFormats.discord, source)),
             { extras, omittedSources } = AIReplyView._formatExtras(result.followUps, sources, tailLimit);
 
-        const preview = LiveView.fitText(answer, bodyLimit, extras);
+        const preview = LiveView.fitText(answer, bodyLimit, extras),
+            description = LiveView.joinSections(header, preview, extras);
 
-        embed.setDescription(LiveView.joinSections(header, preview, extras));
+        if (Util.nonemptyString(description)) {
+            embed.setDescription(description);
+        }
 
         const needsAttachment = preview !== answer || omittedSources,
             fullAnswer = omittedSources
@@ -138,6 +143,9 @@ class AIReplyView extends LiveView {
         return join(hint ? [header, hint] : [header], "\n").render(true);
     }
 
+    static _attachmentLineRegex =
+        /^ {0,3}(?:(`{3,}|~{3,})([^\r\n]*)|!\[[^\]\r\n]*\]\(attachment:(?:\/\/)?([^\s)]+)\)[ \t]*)\r?(?:\n|$)/gm;
+
     static _formatSelectedFollowUp(followUp) {
         const label = followUp?.label;
 
@@ -148,27 +156,51 @@ class AIReplyView extends LiveView {
         return fmt`${italic(AIReplyView.selectedFollowUpLabel)} ${label}`.render(true);
     }
 
-    static _addImages(embed, images) {
+    static _stripEmbeddedImages(text, images) {
         if (Util.empty(images)) {
-            return [embed];
+            return text;
         }
 
-        const [first, ...rest] = images,
-            hasExternalUrl = httpUrlRegex.test(first);
+        let openFence;
 
-        if (hasExternalUrl) {
-            embed.setURL(first);
+        return text.replace(AIReplyView._attachmentLineRegex, (line, fence, rest, name) => {
+            if (typeof fence !== "undefined") {
+                if (typeof openFence === "undefined") {
+                    openFence = fence;
+                } else if (fence.startsWith(openFence) && Util.empty(rest.trim())) {
+                    openFence = undefined;
+                }
+
+                return line;
+            }
+
+            if (typeof openFence !== "undefined" || !images.includes(`attachment://${name}`)) {
+                return line;
+            }
+
+            return "";
+        });
+    }
+
+    static _formatFooter(result) {
+        const usage = [`${Util.formatNumber(result.tokens)} tok`];
+
+        if (result.reasoning > 0) {
+            usage.push(`${Util.formatNumber(result.reasoning)} reasoning`);
         }
 
-        embed.setImage(first);
+        const seconds = Util.round(result.elapsed * Util.durationSeconds.milli, 1),
+            parts = [usage.join(", "), `${seconds}s`];
 
-        return [
-            embed,
-            ...rest.map(url => {
-                const extra = new EmbedBuilder().setImage(url);
-                return hasExternalUrl ? extra.setURL(first) : extra;
-            })
-        ];
+        if (!Util.empty(result.models)) {
+            parts.unshift(`Models: ${result.models.join(", ")}`);
+        }
+
+        if (result.expert) {
+            parts.push(AIReplyView.expertLabel);
+        }
+
+        return parts.join(" | ");
     }
 
     static _formatList(header, items, limit) {
@@ -213,36 +245,6 @@ class AIReplyView extends LiveView {
         };
     }
 
-    static _formatRetry(retryIn) {
-        if (retryIn <= 0) {
-            return "Try again in a minute.";
-        }
-
-        return fmt`Try again in ${bold(shortDuration(retryIn))}.`;
-    }
-
-    static _getUnavailableReason(status) {
-        if (status === httpStatusCodes.TOO_MANY_REQUESTS) {
-            return "The AI usage limits are used up for now.";
-        } else if (status === httpStatusCodes.PAYMENT_REQUIRED) {
-            return "The AI provider reports a billing or credit limit.";
-        } else if (isServerErrorStatus(status)) {
-            return "The AI models are overloaded right now.";
-        } else {
-            return "Every model is busy right now.";
-        }
-    }
-
-    static _getErrorHint(ref) {
-        if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
-            return "The bot's AI API key was rejected.";
-        } else if (typeof ref.retryIn === "number") {
-            return fmt`${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
-        } else {
-            return "";
-        }
-    }
-
     static _createFiles(files, fullAnswer, limit) {
         const attachments = files.map(({ content, name }) =>
             typeof content === "string"
@@ -269,25 +271,57 @@ class AIReplyView extends LiveView {
         return attachments;
     }
 
-    static _formatFooter(result) {
-        const usage = [`${Util.formatNumber(result.tokens)} tok`];
-
-        if (result.reasoning > 0) {
-            usage.push(`${Util.formatNumber(result.reasoning)} reasoning`);
+    static _addImages(embed, images) {
+        if (Util.empty(images)) {
+            return [embed];
         }
 
-        const seconds = Util.round(result.elapsed * Util.durationSeconds.milli, 1),
-            parts = [usage.join(", "), `${seconds}s`];
+        const [first, ...rest] = images,
+            hasExternalUrl = httpUrlRegex.test(first);
 
-        if (!Util.empty(result.models)) {
-            parts.unshift(`Models: ${result.models.join(", ")}`);
+        if (hasExternalUrl) {
+            embed.setURL(first);
         }
 
-        if (result.expert) {
-            parts.push(AIReplyView.expertLabel);
+        embed.setImage(first);
+
+        return [
+            embed,
+            ...rest.map(url => {
+                const extra = new EmbedBuilder().setImage(url);
+                return hasExternalUrl ? extra.setURL(first) : extra;
+            })
+        ];
+    }
+
+    static _getUnavailableReason(status) {
+        if (status === httpStatusCodes.TOO_MANY_REQUESTS) {
+            return "The AI usage limits are used up for now.";
+        } else if (status === httpStatusCodes.PAYMENT_REQUIRED) {
+            return "The AI provider reports a billing or credit limit.";
+        } else if (isServerErrorStatus(status)) {
+            return "The AI models are overloaded right now.";
+        } else {
+            return "Every model is busy right now.";
+        }
+    }
+
+    static _formatRetry(retryIn) {
+        if (retryIn <= 0) {
+            return "Try again in a minute.";
         }
 
-        return parts.join(" | ");
+        return fmt`Try again in ${bold(shortDuration(retryIn))}.`;
+    }
+
+    static _getErrorHint(ref) {
+        if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
+            return "The bot's AI API key was rejected.";
+        } else if (typeof ref.retryIn === "number") {
+            return fmt`${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
+        } else {
+            return "";
+        }
     }
 }
 

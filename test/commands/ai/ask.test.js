@@ -2741,8 +2741,12 @@ describe("a command", () => {
                 call("show_image", { url: `${server.url}/diagram_head_blocked.jpg` }),
                 call("attach_image", { url: `${server.url}/diagram_ok.png`, embed: true })
             ]),
-            answer(["Here are the diagrams."]),
-            extras([], [])
+            answer([
+                "Here are the diagrams.\n\n",
+                "![Reactor](attachment://diagram_head_blocked.jpg)\n",
+                "![Guide](attachment:diagram_ok.png)"
+            ]),
+            extras(["How does it cool?"], [`${server.url}/guide.html`])
         );
 
         const recorder = createRecorder();
@@ -2760,6 +2764,10 @@ describe("a command", () => {
             "attachment://diagram_ok.png"
         ]);
         expect(payload.embeds[0].url).toBeUndefined();
+        expect(payload.embeds[0].description).toContain("Here are the diagrams.");
+        expect(payload.embeds[0].description).toContain("Sources:");
+        expect(payload.embeds[0].description).toContain("How does it cool?");
+        expect(payload.embeds[0].description).not.toContain("![");
     });
 
     test("hides search_images when Tavily is unavailable and strips images from search_web results", async () => {
