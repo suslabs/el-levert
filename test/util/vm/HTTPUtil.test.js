@@ -155,4 +155,15 @@ describe("HTTPUtil", () => {
         expect(HTTPUtil.getUrlBasename("https://example.com/files/my%20image.png?size=large")).toBe("my image.png");
         expect(HTTPUtil.getUrlBasename("not-a-url")).toBe("");
     });
+
+    test("destroys configured HTTP and HTTPS agents via destroyAxiosClient", () => {
+        const httpAgent = { destroy: vi.fn() },
+            httpsAgent = { destroy: vi.fn() };
+
+        HTTPUtil.destroyAxiosClient({ defaults: { httpAgent, httpsAgent } });
+        HTTPUtil.destroyAxiosClient(null);
+
+        expect(httpAgent.destroy).toHaveBeenCalledOnce();
+        expect(httpsAgent.destroy).toHaveBeenCalledOnce();
+    });
 });

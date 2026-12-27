@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
@@ -29,4 +29,15 @@ test("loads global sources independently of the AI manager", async () => {
     expect(docs.search("overclocking", 1)).toHaveLength(1);
     expect(wiki.getLanguage()).toBe("en");
     expect(runtime.client.aiManager).toBeUndefined();
+
+    const manager = runtime.client.knowledgeManager,
+        httpAgent = { destroy: vi.fn() },
+        httpsAgent = { destroy: vi.fn() };
+
+    manager.http.defaults.httpAgent = httpAgent;
+    manager.http.defaults.httpsAgent = httpsAgent;
+
+    manager.unload();
+    expect(httpAgent.destroy).toHaveBeenCalledOnce();
+    expect(httpsAgent.destroy).toHaveBeenCalledOnce();
 });

@@ -44,7 +44,9 @@ function initFakeAxios(options, requestAuth = null) {
 }
 
 function resetFakeAxios() {
+    HTTPUtil.destroyAxiosClient(fakeAxios);
     fakeAxios = null;
+
     rateLimiter?.destroy();
     rateLimiter = null;
 }

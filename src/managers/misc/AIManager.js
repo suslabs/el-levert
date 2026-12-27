@@ -129,8 +129,11 @@ class AIManager extends Manager {
     async unload() {
         this.rateLimiter?.destroy();
         this.conversations?.destroy();
+
         this.router?.destroy();
         this.webSearcher?.destroy();
+
+        HTTPUtil.destroyAxiosClient(this.http);
         await this.browser?.close();
     }
 

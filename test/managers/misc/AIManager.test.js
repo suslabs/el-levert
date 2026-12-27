@@ -348,7 +348,15 @@ describe("AIManager", () => {
         await new Promise(resolve => setTimeout(resolve, 15));
         expect(manager.getConversation("expired-msg")).toBeNull();
 
+        const httpAgent = { destroy: vi.fn() },
+            httpsAgent = { destroy: vi.fn() };
+
+        manager.http.defaults.httpAgent = httpAgent;
+        manager.http.defaults.httpsAgent = httpsAgent;
+
         await manager.unload();
         expect(manager.getConversation("reply-1")).toBeNull();
+        expect(httpAgent.destroy).toHaveBeenCalledOnce();
+        expect(httpsAgent.destroy).toHaveBeenCalledOnce();
     });
 });

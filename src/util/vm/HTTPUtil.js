@@ -313,6 +313,11 @@ const HTTPUtil = Object.freeze({
         return client;
     },
 
+    destroyAxiosClient: client => {
+        client?.defaults.httpAgent?.destroy();
+        client?.defaults.httpsAgent?.destroy();
+    },
+
     getHost: url => {
         let parsed;
 

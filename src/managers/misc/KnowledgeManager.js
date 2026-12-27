@@ -20,9 +20,14 @@ class KnowledgeManager extends Manager {
 
         const http = HTTPUtil.createAxiosClient(this.options.http, KnowledgeSourceError);
         http.interceptors.request.use(reqConfig => HTTPUtil.applyRequestDefaults(reqConfig, AbortContext.get()));
+        this.http = http;
 
         this.sources = new KnowledgeSourceRegistry(http, timeout);
         await this.sources.load(definitions);
+    }
+
+    unload() {
+        HTTPUtil.destroyAxiosClient(this.http);
     }
 }
 
