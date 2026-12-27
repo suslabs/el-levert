@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { AxiosError, isAxiosError } from "axios";
 
 import Util from "../../util/Util.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import { httpStatusCodes, isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
@@ -13,6 +14,7 @@ class QuestbookHttpClient {
     }
 
     async get(url, responseType = "json", signal) {
+        signal = AbortContext.getSignal(signal);
         const request = { url, method: "get", responseType, timeout: this.timeout, signal };
 
         for (let i = 1; ; i++) {

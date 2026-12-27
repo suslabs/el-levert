@@ -2,12 +2,15 @@ import { describe, expect, test } from "vitest";
 
 import CommandOperation from "../../../src/structures/command/CommandOperation.js";
 
+import AbortContext from "../../../src/util/misc/AbortContext.js";
+
 describe("CommandOperation", () => {
     test("accepts cancellation once from the actor and aborts the same signal", () => {
         const operation = new CommandOperation("user");
         const signal = operation.signal;
 
         operation.run(() => {
+            expect(AbortContext.getSignal()).toBe(signal);
             expect(operation.requestCancellation("visitor")).toBe(false);
             expect(signal.aborted).toBe(false);
             expect(operation.requestCancellation("user")).toBe(true);

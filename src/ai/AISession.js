@@ -130,11 +130,16 @@ class AISession {
         }
 
         await this._setQuestion(question);
+        this._checkCancelled();
 
         this._stepController = new AbortController();
-        await this._reportProgress();
+
+        const onCancel = () => this._stepController?.abort(this.signal.reason);
+        this.signal?.addEventListener("abort", onCancel, { once: true });
 
         try {
+            await this._reportProgress();
+
             const triage = await this._triage();
 
             if (triage.privateInstructions) {
@@ -164,6 +169,7 @@ class AISession {
 
             return await this._respond();
         } finally {
+            this.signal?.removeEventListener("abort", onCancel);
             this._stepController = null;
         }
     }

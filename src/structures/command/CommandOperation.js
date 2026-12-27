@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import Util from "../../util/Util.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 
 import CommandError from "../../errors/CommandError.js";
 
@@ -31,7 +32,7 @@ class CommandOperation {
         this.active = true;
 
         return Util.maybeAsyncFinally(
-            () => cb(this),
+            () => AbortContext.run({ signal: this.signal }, () => cb(this)),
             () => this.finish()
         );
     }
