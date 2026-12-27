@@ -59,7 +59,7 @@ let ConversionUtil = {
     convert: (inVal, inUnit, outUnits) => {
         ConversionUtil._checkValue(inVal);
 
-        outUnits = ArrayUtil.guaranteeArray(outUnits).filter(Util.nonemptyString);
+        outUnits = ArrayUtil.compactStrings(outUnits);
 
         if (Util.empty(outUnits)) {
             throw new UtilError("No output units provided");

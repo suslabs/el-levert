@@ -11,9 +11,7 @@ class CommandTextLexer {
     static defaultSeparators = Object.freeze([" ", "\n"]);
 
     static normalizeSeparators(separators) {
-        return separators == null
-            ? [...this.defaultSeparators]
-            : ArrayUtil.guaranteeArray(separators).filter(Util.nonemptyString);
+        return separators == null ? [...this.defaultSeparators] : ArrayUtil.compactStrings(separators);
     }
 
     static findPrefix(str, idx, list) {

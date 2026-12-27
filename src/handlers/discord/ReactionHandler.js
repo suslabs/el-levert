@@ -18,10 +18,6 @@ function getEmoji(reactList) {
     return Util.single(reactList) ? Util.first(reactList) : Util.randomElement(reactList);
 }
 
-function toStringArray(value) {
-    return ArrayUtil.guaranteeArray(value, undefined, true).filter(Util.nonemptyString);
-}
-
 function getReactionEmoji(reaction) {
     if (reaction == null) {
         return null;
@@ -201,8 +197,8 @@ class ReactionHandler extends Handler {
         const reactMap = new Map();
 
         for (const elem of funnyWords) {
-            const words = toStringArray(elem.word ?? elem.words).map(word => normalizeText(word).trim()),
-                emojis = toStringArray(elem.emoji ?? elem.emojis);
+            const words = ArrayUtil.compactStrings(elem.word ?? elem.words).map(word => normalizeText(word).trim()),
+                emojis = ArrayUtil.compactStrings(elem.emoji ?? elem.emojis);
 
             if (Util.empty(words) || Util.empty(emojis)) {
                 continue;
@@ -229,8 +225,8 @@ class ReactionHandler extends Handler {
     _setParens() {
         const parens = getClient().reactions.parens;
 
-        const left = toStringArray(parens?.left),
-            right = toStringArray(parens?.right);
+        const left = ArrayUtil.compactStrings(parens?.left),
+            right = ArrayUtil.compactStrings(parens?.right);
 
         this.enableParens = !Util.empty(left) || !Util.empty(right);
         this.parens = { left, right };

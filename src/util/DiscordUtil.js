@@ -345,7 +345,7 @@ let DiscordUtil = {
         const onlyExpired = options.onlyExpired ?? true,
             now = options.now ?? Date.now();
 
-        const texts = ArrayUtil.guaranteeArray(input, null, true).filter(Util.nonemptyString);
+        const texts = ArrayUtil.compactStrings(input);
 
         return ArrayUtil.unique(
             texts

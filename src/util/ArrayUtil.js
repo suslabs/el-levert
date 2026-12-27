@@ -36,6 +36,7 @@ const ArrayUtil = Object.freeze({
     },
 
     compact: array => ArrayUtil.guaranteeArray(array, null, true).filter(Boolean),
+    compactStrings: array => ArrayUtil.guaranteeArray(array, null, true).filter(Util.nonemptyString),
 
     mapBatch: (array, shouldMap, mapBatch, fallback) => {
         if (Util.empty(array)) {

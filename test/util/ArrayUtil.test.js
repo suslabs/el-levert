@@ -10,6 +10,10 @@ describe("ArrayUtil", () => {
         expect(ArrayUtil.guaranteeArray("x")).toEqual(["x"]);
         expect(ArrayUtil.guaranteeArray(["x"], 3)).toEqual(["x", undefined, undefined]);
         expect(ArrayUtil.guaranteeArray(null, null, true)).toEqual([]);
+        expect(ArrayUtil.compact([0, "a", null, false, "b"])).toEqual(["a", "b"]);
+        expect(ArrayUtil.compactStrings(null)).toEqual([]);
+        expect(ArrayUtil.compactStrings("a")).toEqual(["a"]);
+        expect(ArrayUtil.compactStrings(["a", "", null, 1, "b"])).toEqual(["a", "b"]);
         const existingSet = new Set(["a", "b"]);
         expect(ArrayUtil.guaranteeSet(existingSet)).toBe(existingSet);
         expect(ArrayUtil.guaranteeSet(null)).toEqual(new Set());

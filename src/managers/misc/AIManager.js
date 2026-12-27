@@ -43,7 +43,7 @@ class AIManager extends Manager {
                 .filter(([name]) => name.endsWith(suffix))
                 .map(([name, value]) => [
                     name.slice(0, -suffix.length),
-                    ArrayUtil.unique(ArrayUtil.guaranteeArray(value, null, true).filter(Util.nonemptyString))
+                    ArrayUtil.unique(ArrayUtil.compactStrings(value))
                 ])
         );
     }
