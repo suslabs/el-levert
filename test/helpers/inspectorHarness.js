@@ -8,7 +8,8 @@ function createProtocolClient(url) {
     const contexts = [];
     const contextWaiters = [];
 
-    let id = 0;
+    let id = 0,
+        autoResume = false;
 
     socket.on("message", data => {
         const msg = JSON.parse(data.toString("utf-8"));
@@ -16,6 +17,8 @@ function createProtocolClient(url) {
         if (msg.id != null) {
             pending.get(msg.id)?.(msg);
             pending.delete(msg.id);
+        } else if (autoResume && msg.method === "Debugger.paused") {
+            socket.send(JSON.stringify({ id: ++id, method: "Debugger.resume" }));
         } else if (msg.method === "Runtime.executionContextCreated" && msg.params.context.name === "<isolated-vm>") {
             const ctxId = msg.params.context.id;
             const waiter = contextWaiters.shift();
@@ -38,6 +41,10 @@ function createProtocolClient(url) {
     return {
         open: () => once(socket, "open"),
         close: () => socket.close(),
+        enableDebugger: (resumeOnPause = false) => {
+            autoResume = resumeOnPause;
+            return send("Debugger.enable");
+        },
 
         async evaluate(expression) {
             await send("Runtime.enable");

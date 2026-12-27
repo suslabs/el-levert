@@ -1,51 +1,88 @@
 import { describe, expect, test, vi } from "vitest";
 
 import InspectorPacketParser from "../../../../src/vm/isolated-vm/inspector/InspectorPacketParser.js";
+import InspectorPacketDispatcher from "../../../../src/vm/isolated-vm/inspector/InspectorPacketDispatcher.js";
+import InspectorPacketState from "../../../../src/vm/isolated-vm/inspector/InspectorPacketState.js";
 
-function createParser() {
-    const session = {
-        clearActionTimeout: vi.fn(),
-        resetActionTimeout: vi.fn(),
-        startActionTimeout: vi.fn()
-    };
-
+function createContext() {
     return {
-        parser: new InspectorPacketParser(session),
-        session
+        session: {
+            clearActionTimeout: vi.fn(),
+            markDebuggerReady: vi.fn(),
+            resetActionTimeout: vi.fn(),
+            startActionTimeout: vi.fn()
+        },
+        state: new InspectorPacketState()
     };
 }
 
-describe("InspectorPacketParser", () => {
-    test("resets the action timeout only for execution control packets", () => {
-        const { parser, session } = createParser();
+describe("InspectorPacketParser and InspectorPacketDispatcher", () => {
+    test("parses valid JSON strings and buffers and rejects invalid payloads", () => {
+        expect(InspectorPacketParser.parse('{"id":1,"method":"Debugger.enable"}')).toEqual({
+            id: 1,
+            method: "Debugger.enable"
+        });
+        expect(InspectorPacketParser.parse(Buffer.from('{"method":"Debugger.resumed"}'))).toEqual({
+            method: "Debugger.resumed"
+        });
+        expect(InspectorPacketParser.parse("not-json")).toBeNull();
+        expect(InspectorPacketParser.parse("[]")).toBeNull();
+        expect(InspectorPacketParser.parse("null")).toBeNull();
+        expect(InspectorPacketParser.parse(123)).toBeNull();
+    });
 
-        expect(parser.parseIncoming('{"id":1,"method":"Debugger.stepOver"}')).toBe(true);
-        expect(parser.parseIncoming('{"id":2,"method":"Debugger.resume"}')).toBe(true);
-        expect(parser.parseIncoming('{"id":3,"method":"Debugger.enable"}')).toBe(true);
-        expect(parser.parseIncoming('{"id":4,"method":"Runtime.evaluate"}')).toBe(true);
+    test("resets the action timeout only for execution control packets", () => {
+        const { session, state } = createContext();
+
+        for (const raw of [
+            '{"id":1,"method":"Debugger.stepOver"}',
+            '{"id":2,"method":"Debugger.resume"}',
+            '{"id":3,"method":"Debugger.enable"}',
+            '{"id":4,"method":"Runtime.evaluate"}'
+        ]) {
+            InspectorPacketDispatcher.dispatchIncoming(InspectorPacketParser.parse(raw), session, state);
+        }
 
         expect(session.resetActionTimeout).toHaveBeenCalledTimes(2);
     });
 
     test("arms and clears the action timeout from backend pause notifications", () => {
-        const { parser, session } = createParser();
+        const { session, state } = createContext();
 
-        expect(parser.parseOutgoing('{"method":"Debugger.paused","params":{}}')).toBe(true);
-        expect(parser.parseOutgoing(Buffer.from('{"method":"Debugger.resumed"}'))).toBe(true);
+        InspectorPacketDispatcher.dispatchOutgoing(
+            InspectorPacketParser.parse('{"method":"Debugger.paused","params":{}}'),
+            session,
+            state
+        );
+        InspectorPacketDispatcher.dispatchOutgoing(
+            InspectorPacketParser.parse(Buffer.from('{"method":"Debugger.resumed"}')),
+            session,
+            state
+        );
 
         expect(session.startActionTimeout).toHaveBeenCalledOnce();
         expect(session.clearActionTimeout).toHaveBeenCalledOnce();
     });
 
-    test("rejects malformed packets but tolerates responses and unknown methods", () => {
-        const { parser, session } = createParser();
+    test("tracks Debugger.enable and marks ready only on a matching non-error response", () => {
+        const { session, state } = createContext();
 
-        expect(parser.parseIncoming("not-json")).toBe(false);
-        expect(parser.parseIncoming('{"id":1,"result":{}}')).toBe(true);
-        expect(parser.parseOutgoing('{"method":"Debugger.scriptParsed","params":{}}')).toBe(true);
+        InspectorPacketDispatcher.dispatchIncoming({ id: 1, method: "Runtime.enable" }, session, state);
+        InspectorPacketDispatcher.dispatchOutgoing({ id: 1, result: {} }, session, state);
+        expect(session.markDebuggerReady).not.toHaveBeenCalled();
 
-        expect(session.resetActionTimeout).not.toHaveBeenCalled();
-        expect(session.startActionTimeout).not.toHaveBeenCalled();
-        expect(session.clearActionTimeout).not.toHaveBeenCalled();
+        InspectorPacketDispatcher.dispatchIncoming({ id: 2, method: "Debugger.enable" }, session, state);
+        InspectorPacketDispatcher.dispatchOutgoing({ id: 2, error: { message: "failed" } }, session, state);
+        expect(session.markDebuggerReady).not.toHaveBeenCalled();
+
+        InspectorPacketDispatcher.dispatchIncoming({ id: 3, method: "Debugger.enable" }, session, state);
+        InspectorPacketDispatcher.dispatchOutgoing({ id: 3, result: { debuggerId: "abc" } }, session, state);
+        InspectorPacketDispatcher.dispatchOutgoing({ id: 3, result: { debuggerId: "abc" } }, session, state);
+        expect(session.markDebuggerReady).toHaveBeenCalledOnce();
+
+        InspectorPacketDispatcher.dispatchIncoming({ id: 4, method: "Debugger.enable" }, session, state);
+        state.reset();
+        InspectorPacketDispatcher.dispatchOutgoing({ id: 4, result: {} }, session, state);
+        expect(session.markDebuggerReady).toHaveBeenCalledOnce();
     });
 });

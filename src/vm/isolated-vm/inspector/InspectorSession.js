@@ -3,6 +3,8 @@ import { URL, URLSearchParams } from "node:url";
 import WebSocket from "ws";
 
 import InspectorPacketParser from "./InspectorPacketParser.js";
+import InspectorPacketDispatcher from "./InspectorPacketDispatcher.js";
+import InspectorPacketState from "./InspectorPacketState.js";
 
 import InspectorModes from "./InspectorModes.js";
 
@@ -65,7 +67,7 @@ class InspectorSession {
         this._resolveAttach = null;
         this._rejectAttach = null;
 
-        this.packetParser = new InspectorPacketParser(this);
+        this._packetState = new InspectorPacketState();
     }
 
     get inspectorConnected() {
@@ -173,32 +175,30 @@ class InspectorSession {
         }
 
         this._ticketState = InspectorSession.ticketStates.consumed;
-        this._clearTicketTimer();
-        this._ticketExpiresAt = null;
-
-        this._attached = true;
-        this._settleAttach(true);
-
         return true;
     }
 
-    revokeTicket(reason) {
-        if (this.mode !== InspectorModes.user) {
+    markDebuggerReady() {
+        if (this._attached || this.mode !== InspectorModes.user) {
             return;
         }
 
-        if (
-            this._ticketState === InspectorSession.ticketStates.consumed ||
-            this._ticketState === InspectorSession.ticketStates.revoked
-        ) {
-            return;
-        }
-
-        this._ticketState = InspectorSession.ticketStates.revoked;
+        this._attached = true;
         this._clearTicketTimer();
         this._ticketExpiresAt = null;
+        this._settleAttach(true);
+    }
 
-        this._settleAttach(false, reason ?? new VMError("Inspector session was revoked"));
+    revokeTicket(reason) {
+        if (this.mode !== InspectorModes.user || this._ticketState === InspectorSession.ticketStates.revoked) {
+            return;
+        }
+
+        if (this._ticketState !== InspectorSession.ticketStates.consumed) {
+            this._ticketState = InspectorSession.ticketStates.revoked;
+        }
+
+        this._cancelAttach(reason ?? new VMError("Inspector session was revoked"));
     }
 
     async waitForAttach(signal = null) {
@@ -220,10 +220,14 @@ class InspectorSession {
             return;
         }
 
-        if (!this.packetParser.parseOutgoing(msg)) {
+        const packet = InspectorPacketParser.parse(msg);
+
+        if (packet === null) {
             this._closeSocket();
             return;
         }
+
+        InspectorPacketDispatcher.dispatchOutgoing(packet, this, this._packetState);
 
         this.logPackets && getLogger().debug(`Sending: ${msg}`);
         this._inspectorSocket.send(msg);
@@ -282,10 +286,14 @@ class InspectorSession {
             msg = msg.toString("utf-8");
             this.logPackets && getLogger().debug(`Recieved: ${msg}`);
 
-            if (!this.packetParser.parseIncoming(msg)) {
+            const packet = InspectorPacketParser.parse(msg);
+
+            if (packet === null) {
                 socket.close();
                 return;
             }
+
+            InspectorPacketDispatcher.dispatchIncoming(packet, this, this._packetState);
 
             try {
                 this._getContext()?.inspector.sendMessage(msg);
@@ -358,8 +366,29 @@ class InspectorSession {
         this._ticketTimeout = null;
     }
 
+    _cancelAttach(reason) {
+        this._clearTicketTimer();
+        this._ticketExpiresAt = null;
+        this._packetState.reset();
+
+        if (!this._attached && this._attachError === null) {
+            this._settleAttach(false, reason);
+        }
+    }
+
     _expireTicket() {
-        this.revokeTicket(new VMError("Inspector wasn't connected in time"));
+        if (this._attached) {
+            return;
+        }
+
+        const reason = new VMError("Inspector wasn't connected in time");
+
+        if (this._ticketState === InspectorSession.ticketStates.consumed) {
+            this._cancelAttach(reason);
+            this._closeSocket();
+        } else {
+            this.revokeTicket(reason);
+        }
     }
 
     _getContext() {
@@ -440,7 +469,12 @@ class InspectorSession {
 
     _onSocketClosed() {
         this._inspectorSocket = null;
+        this._packetState.reset();
         this._disconnectInspector(this._getContext());
+
+        if (this.mode === InspectorModes.user && !this._attached) {
+            this._cancelAttach(new VMError("Inspector disconnected before debugger became ready"));
+        }
     }
 }
 

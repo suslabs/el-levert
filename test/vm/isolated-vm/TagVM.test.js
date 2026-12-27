@@ -659,6 +659,7 @@ describe("TagVM inspector sessions", () => {
             clients.push(clientA, clientB);
 
             await Promise.all([clientA.open(), clientB.open()]);
+            await Promise.all([clientA.enableDebugger(true), clientB.enableDebugger(true)]);
             await expect(clientA.evaluate("msg.content")).resolves.toBe("first");
             await expect(clientB.evaluate("msg.content")).resolves.toBe("second");
 
@@ -773,6 +774,7 @@ describe("TagVM inspector sessions", () => {
             const info = await run.ready;
             client = createProtocolClient(info.websocketUrl);
             await client.open();
+            await client.enableDebugger();
 
             const closed = new Promise(resolve => {
                 setTimeout(resolve, 40);
@@ -929,6 +931,64 @@ describe("TagVM inspector sessions", () => {
         expect(onInspectorReady).not.toHaveBeenCalled();
         expect(vm._inspectorServer._sessions.size).toBe(0);
         expect(vm._inspectorServer._sessionUsers.size).toBe(0);
+    }, 20000);
+
+    test("pauses short scripts on line-1 debugger even when Debugger.enable follows a delayed handshake", async () => {
+        await setup(InspectorModes.user);
+
+        const { WebSocket } = await import("ws"),
+            msg = createDiscordMessage("short", { author: createDiscordUser({ id: "short-user" }) });
+
+        let readyInfo;
+        const readyPromise = new Promise(resolve => {
+            readyInfo = resolve;
+        });
+
+        const runPromise = vm.runScript(
+            "1 + 1;",
+            { msg },
+            {
+                enableInspector: true,
+                onInspectorReady: info => readyInfo(info)
+            }
+        );
+
+        let socket;
+
+        try {
+            const info = await Promise.race([readyPromise, runPromise]);
+            socket = new WebSocket(info.websocketUrl);
+
+            await new Promise((resolve, reject) => {
+                socket.once("open", resolve);
+                socket.once("error", reject);
+            });
+
+            // Simulate a client that performs an extra request before sending Debugger.enable.
+            await new Promise(resolve => setTimeout(resolve, 60));
+
+            let pauseResolve;
+            const pausedPromise = new Promise(resolve => {
+                pauseResolve = resolve;
+            });
+
+            socket.on("message", raw => {
+                const packet = JSON.parse(raw.toString("utf8"));
+
+                if (packet.method === "Debugger.paused") {
+                    pauseResolve(packet);
+                }
+            });
+
+            socket.send(JSON.stringify({ id: 1, method: "Debugger.enable" }));
+            await pausedPromise;
+
+            socket.send(JSON.stringify({ id: 2, method: "Debugger.resume" }));
+            await expect(runPromise).resolves.toBe("2");
+        } finally {
+            socket?.close();
+            await Promise.allSettled([runPromise]);
+        }
     }, 20000);
 });
 

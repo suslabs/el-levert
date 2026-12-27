@@ -457,4 +457,110 @@ describe("InspectorServer", () => {
             server.stop();
         }
     });
+
+    test("waits for Debugger.enable response after upgrade and handles early disconnect or timeout", async () => {
+        const { default: InspectorServer } =
+                await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
+            { WebSocket } = await import("ws"),
+            port = await getOpenPort(),
+            server = new InspectorServer("127.0.0.1", port, {
+                mode: InspectorModes.user
+            });
+
+        server.start();
+        await waitForServer(`http://127.0.0.1:${port}`);
+
+        try {
+            const readySession = server.createUserSession({ userId: "ready-user" }),
+                readyContext = await createInspectorContext("ready", readySession.sendReply);
+
+            let ws;
+
+            try {
+                readySession.pushContext(readyContext);
+                readySession.openTicket(5000);
+
+                let settled = false;
+                const waitPromise = readySession.waitForAttach().then(() => {
+                    settled = true;
+                });
+
+                ws = new WebSocket(`ws://127.0.0.1:${port}/${readySession.uuid}`);
+                await new Promise((resolve, reject) => {
+                    ws.once("open", resolve);
+                    ws.once("error", reject);
+                });
+
+                expect((await fetch(`http://127.0.0.1:${port}/${readySession.uuid}/json/list`)).status).toBe(404);
+                await new Promise(resolve => setTimeout(resolve, 40));
+                expect(settled).toBe(false);
+
+                const enabled = new Promise(resolve => {
+                    ws.on("message", raw => {
+                        const packet = JSON.parse(raw.toString("utf8"));
+
+                        if (packet.id === 1) {
+                            resolve(packet);
+                        }
+                    });
+                });
+
+                ws.send(JSON.stringify({ id: 1, method: "Debugger.enable" }));
+                await enabled;
+                await waitPromise;
+                expect(settled).toBe(true);
+            } finally {
+                ws?.close();
+                readySession.popContext(readyContext);
+                readyContext.dispose();
+            }
+
+            const dropSession = server.createUserSession({ userId: "drop-user" }),
+                dropContext = await createInspectorContext("drop", dropSession.sendReply);
+
+            try {
+                dropSession.pushContext(dropContext);
+                dropSession.openTicket(5000);
+
+                const dropWait = dropSession.waitForAttach(),
+                    dropWs = new WebSocket(`ws://127.0.0.1:${port}/${dropSession.uuid}`);
+
+                await new Promise((resolve, reject) => {
+                    dropWs.once("open", resolve);
+                    dropWs.once("error", reject);
+                });
+
+                dropWs.close();
+                await expect(dropWait).rejects.toThrow("Inspector disconnected before debugger became ready");
+            } finally {
+                dropSession.popContext(dropContext);
+                dropContext.dispose();
+            }
+
+            const timeoutSession = server.createUserSession({ userId: "timeout-user" }),
+                timeoutContext = await createInspectorContext("timeout", timeoutSession.sendReply);
+
+            try {
+                timeoutSession.pushContext(timeoutContext);
+                timeoutSession.openTicket(80);
+
+                const timeoutWait = timeoutSession.waitForAttach(),
+                    timeoutWs = new WebSocket(`ws://127.0.0.1:${port}/${timeoutSession.uuid}`);
+
+                await new Promise((resolve, reject) => {
+                    timeoutWs.once("open", resolve);
+                    timeoutWs.once("error", reject);
+                });
+
+                const closed = new Promise(resolve => timeoutWs.once("close", resolve));
+                await expect(timeoutWait).rejects.toThrow("Inspector wasn't connected in time");
+                await closed;
+            } finally {
+                timeoutSession.popContext(timeoutContext);
+                timeoutContext.dispose();
+            }
+        } finally {
+            server.stop();
+        }
+    });
 });
