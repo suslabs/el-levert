@@ -228,6 +228,8 @@ describe("InspectorServer", () => {
 
             expect(listA[0].id).toBe(sessionA.uuid);
             expect(listB[0].id).toBe(sessionB.uuid);
+            expect(listA[0]).not.toHaveProperty("devtoolsFrontendUrl");
+            expect(listA[0]).not.toHaveProperty("devtoolsFrontendUrlCompat");
 
             expect(JSON.stringify(listA)).not.toContain(sessionB.uuid);
             expect(JSON.stringify(listB)).not.toContain(sessionA.uuid);
@@ -389,6 +391,7 @@ describe("InspectorServer", () => {
             const stale = server.createUserSession({ userId: "user-1" });
             stale.openTicket(50);
             expect(server.getSessionInfo(stale).connectTimeout).toBe(50);
+            expect(server.getSessionInfo(stale)).not.toHaveProperty("devtoolsUrl");
 
             const waitPromise = stale.waitForAttach();
             await expect(waitPromise).rejects.toThrow("Inspector wasn't connected in time");

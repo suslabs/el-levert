@@ -27,7 +27,7 @@ function makeClick(message, customId, user = ctx.author) {
 
 function createAttachInfo(uuid = "secret-ticket-uuid", connectTimeout = null) {
     return {
-        devtoolsUrl: `devtools://devtools/bundled/inspector.html?experiments=true&v8only=true&ws=127.0.0.1:8080/${uuid}`,
+        devtoolsUrl: null,
         connectTimeout,
         launchConfig: {
             request: "attach",
@@ -133,9 +133,10 @@ describe("InspectorLaunchView", () => {
             ]);
 
             const attachContent = startClick.calls[1][1].content;
-            expect(attachContent).toContain(
-                "**DevTools**: `devtools://devtools/bundled/inspector.html?experiments=true&v8only=true&ws=127.0.0.1:8080/secret-ticket-uuid`"
-            );
+            expect(attachContent).not.toContain("DevTools");
+            expect(attachContent).not.toContain("devtools://");
+            expect(attachContent).toContain("**Target List**: `http://127.0.0.1:8080/secret-ticket-uuid/json/list`");
+            expect(attachContent).toContain("**WebSocket**: `ws://127.0.0.1:8080/secret-ticket-uuid`");
             expect(attachContent).toContain("**UUID**: `secret-ticket-uuid`");
             expect(attachContent.startsWith("**Inspector session created.** You have **3 minutes** to connect.")).toBe(
                 true

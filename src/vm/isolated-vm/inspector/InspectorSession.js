@@ -88,8 +88,7 @@ class InspectorSession {
 
     getAttachInfo(host) {
         const websocketUrl = this._getWebSocketUrl(host),
-            listUrl = this._getHttpUrl(host, this.listPath),
-            devtoolsUrl = this._getDevtoolsUrl(host, true);
+            listUrl = this._getHttpUrl(host, this.listPath);
 
         const launchConfig = {
             type: "node",
@@ -99,21 +98,24 @@ class InspectorSession {
             skipFiles: ["<node_internals>/**"]
         };
 
-        return {
-            devtoolsUrl,
+        const info = {
             connectTimeout: this._ticketTimeout,
             listUrl,
             launchConfig,
             uuid: this.uuid,
             websocketUrl
         };
+
+        if (this.mode !== InspectorModes.user) {
+            info.devtoolsUrl = this._getDevtoolsUrl(host, true);
+        }
+
+        return info;
     }
 
     getTargetInfo(host) {
-        return {
+        const info = {
             description: this.description,
-            devtoolsFrontendUrl: this._getDevtoolsUrl(host),
-            devtoolsFrontendUrlCompat: this._getDevtoolsUrl(host, true),
             faviconUrl: InspectorSession.faviconUrl,
             id: this.uuid,
             title: this.title,
@@ -121,6 +123,13 @@ class InspectorSession {
             url: this.url,
             webSocketDebuggerUrl: this._getWebSocketUrl(host)
         };
+
+        if (this.mode !== InspectorModes.user) {
+            info.devtoolsFrontendUrl = this._getDevtoolsUrl(host);
+            info.devtoolsFrontendUrlCompat = this._getDevtoolsUrl(host, true);
+        }
+
+        return info;
     }
 
     getVersionInfo() {
