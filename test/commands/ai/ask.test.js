@@ -482,9 +482,14 @@ describe("a command", () => {
 
         expect(click.reply.payloads).toEqual([]);
 
-        const thinking = recorder.msg.payloads.at(-2);
+        const thinking = recorder.msg.payloads.find(
+            payload =>
+                buttonsOf(payload)
+                    .map(button => button.label)
+                    .join(",") === "Answer now,Cancel"
+        );
 
-        expect(buttonsOf(thinking).map(button => button.label)).toEqual(["Answer now", "Cancel"]);
+        expect(thinking).toBeDefined();
         expect(thinking.attachments).toEqual([]);
         expect(embedOf(recorder.msg.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
         expect(runtime.client.interactionHandler.getSession(sessionId)).not.toBeNull();
@@ -505,7 +510,8 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
         expect(embedOf(click.reply.payloads.at(-1)).description).toBe("*Follow-up selected:* Tell me more?\n\nMore.");
-        expect(click.reply.payloads.map(payload => payload.content)).toEqual([`<@${clickerId}>`, `<@${clickerId}>`]);
+        expect(click.reply.payloads.length).toBeGreaterThanOrEqual(2);
+        expect(click.reply.payloads.every(payload => payload.content === `<@${clickerId}>`)).toBe(true);
         expect(Util.first(click.reply.payloads).allowedMentions.users).toEqual([clickerId]);
 
         expect(recorder.msg.payloads).toHaveLength(initialEdits);
@@ -1850,9 +1856,9 @@ describe("a command", () => {
             for (let i = 0; i < 2; i++) {
                 const click = createClick(button.custom_id, clicker, recorder.msg);
                 const running = interactionHandler.execute(click.interaction);
-                await vi.waitFor(() => expect(click.reply.payloads).toHaveLength(1));
+                await vi.waitFor(() => expect(click.reply.payloads.length).toBeGreaterThanOrEqual(1));
 
-                const [, cancel] = buttonsOf(click.reply.payloads[0]);
+                const cancel = buttonsOf(click.reply.payloads[0]).find(entry => entry.label === "Cancel");
                 await commandHandler.userTracker.sweepItems(Date.now() + Util.durationMillis.day);
                 expect(commandHandler.userTracker.hasUser(clickerId)).toBe(true);
                 expect(commandHandler.userTracker.hasUser(askerId)).toBe(false);

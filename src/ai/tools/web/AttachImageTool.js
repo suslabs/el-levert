@@ -28,7 +28,7 @@ class AttachImageTool extends WebTool {
     }
 
     async execute(args, session) {
-        const image = await this.fetchImage(args.url, session, {
+        const image = await this.fetchImage(args.url, {
             maxContentLength: AttachImageTool.maxSize
         });
 

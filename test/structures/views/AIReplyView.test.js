@@ -358,7 +358,12 @@ describe("AIReplyView", () => {
 
         operation.run(() => {
             const initial = render(activeView.renderInitial()),
-                buttons = initial.components[0].toJSON().components;
+                initialButtons = initial.components[0].toJSON().components;
+
+            expect(initialButtons.map(button => button.label)).toEqual(["Cancel"]);
+
+            const interruptible = render(activeView.renderProgress({ ...session([], ""), canAnswerNow: true })),
+                buttons = interruptible.components[0].toJSON().components;
 
             expect(buttons.map(button => button.label)).toEqual(["Answer now", "Cancel"]);
             expect(buttons[0]).toMatchObject({
@@ -370,7 +375,12 @@ describe("AIReplyView", () => {
                 custom_id: `cancel:stop:now-1?scope=${operation.id}`
             });
 
-            const wrapping = render(activeView.renderProgress({ ...session([], ""), answerNowRequested: true }));
+            const finalPass = render(activeView.renderProgress({ ...session([], ""), canAnswerNow: false }));
+            expect(finalPass.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
+
+            const wrapping = render(
+                activeView.renderProgress({ ...session([], ""), canAnswerNow: true, answerNowRequested: true })
+            );
             expect(wrapping.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
             expect(wrapping.embeds[0].description).toContain("*Wrapping up with what I found...*");
 

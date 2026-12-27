@@ -38,12 +38,20 @@ class ReplyUpdater {
         return msg;
     }
 
-    update(source) {
+    update(source, options) {
         if (this.closed) {
             return;
         }
 
+        options = ObjectUtil.guaranteeObject(options);
+
         this.pending = source;
+
+        if (options.immediate === true) {
+            clearTimeout(this.timer);
+            this._flush();
+            return;
+        }
 
         if (this.timer !== null) {
             return;

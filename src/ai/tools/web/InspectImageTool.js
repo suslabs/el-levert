@@ -30,7 +30,7 @@ class InspectImageTool extends WebTool {
     }
 
     async execute(args, session) {
-        const { url, mimeType, data } = await this.fetchImage(args.url, session);
+        const { url, mimeType, data } = await this.fetchImage(args.url);
 
         const question = Util.nonemptyString(args.question) ? ` Focus on: ${args.question}` : "";
 

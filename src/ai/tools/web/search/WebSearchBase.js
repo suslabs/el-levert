@@ -50,11 +50,11 @@ class WebSearchBase extends WebTool {
         const query = this.requireString(args, "query"),
             limit = this.getLimit(args);
 
-        return await this.runSearch(getClient().aiManager.webSearcher, query, limit, session.toolTimeout());
+        return await this.runSearch(getClient().aiManager.webSearcher, query, limit);
     }
 
-    async runSearch(webSearcher, query, limit, timeout) {
-        return await webSearcher.search(query, limit, timeout);
+    async runSearch(webSearcher, query, limit, options) {
+        return await webSearcher.search(query, limit, options);
     }
 }
 

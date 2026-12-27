@@ -72,7 +72,6 @@ class HttpRequestTool extends WebTool {
             headers,
             responseType: "text",
             transformResponse: data => data,
-            timeout: session.toolTimeout(),
             validateStatus: () => true
         });
 

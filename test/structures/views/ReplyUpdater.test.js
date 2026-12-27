@@ -172,4 +172,21 @@ describe("ReplyUpdater", () => {
         expect(staleSecond).not.toHaveBeenCalled();
         expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "stale-1"], ["edit", "done"]]);
     });
+
+    test("immediate updates cancel a queued timer and flush right away", async () => {
+        const ctx = createContext(),
+            updater = new ReplyUpdater(ctx, { minInterval: 1500 });
+
+        await updater.start(() => ctx.reply("start"));
+
+        updater.update("delayed");
+        updater.update("now", { immediate: true });
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "now"]]);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(ctx.sent).toEqual([["defer"], ["reply", "start"], ["edit", "now"]]);
+    });
 });

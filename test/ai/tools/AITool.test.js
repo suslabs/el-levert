@@ -58,6 +58,7 @@ import AIEfforts from "../../../src/structures/ai/AIEfforts.js";
 import AIPhases from "../../../src/structures/ai/AIPhases.js";
 
 import ToolParams from "../../../src/util/ai/ToolParams.js";
+import AbortContext from "../../../src/util/misc/AbortContext.js";
 import Util from "../../../src/util/Util.js";
 
 import AIError from "../../../src/errors/AIError.js";
@@ -388,11 +389,15 @@ describe("WebSearchBase hierarchy", () => {
         await expect(searchImages.execute({ query: "" }, session)).resolves.toEqual({ error: "query is required" });
 
         const webOut = await searchWeb.execute({ query: "gregtech", limit: 99 }, session);
-        expect(mockClient.aiManager.webSearcher.search).toHaveBeenCalledWith("gregtech", WebSearchBase.maxLimit, 5000);
+        expect(mockClient.aiManager.webSearcher.search).toHaveBeenCalledWith(
+            "gregtech",
+            WebSearchBase.maxLimit,
+            undefined
+        );
         expect(Util.empty(webOut.images)).toBe(true);
 
         const imgOut = await searchImages.execute({ query: "gregtech", limit: 0 }, session);
-        expect(mockClient.aiManager.webSearcher.searchImages).toHaveBeenCalledWith("gregtech", 1, 5000);
+        expect(mockClient.aiManager.webSearcher.searchImages).toHaveBeenCalledWith("gregtech", 1, undefined);
         expect(imgOut.images).toEqual(["https://example.com/a.png"]);
 
         const lookup = await searchWeb.preLookup("Ada Lovelace", session);
@@ -405,5 +410,58 @@ describe("WebSearchBase hierarchy", () => {
         expect(searchImages.enabled).toBe(false);
         expect(searchImages.isAvailable(session)).toBe(false);
         expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining("web image search backend"));
+    });
+
+    test("propagates timeout and stepSignal automatically via AbortContext for execute and preLookup", async () => {
+        class MissingPreLookup extends createToolClass() {
+            static lookupSpec = { order: 1 };
+        }
+        expect(() => new MissingPreLookup()).toThrow("Lookup tool must have a preLookup function");
+
+        const runSpy = vi.fn(),
+            lookupSpy = vi.fn();
+
+        class AbortableTool extends createToolClass() {
+            execute(args) {
+                return runSpy(args.extra, AbortContext.get());
+            }
+
+            preLookup(value) {
+                return lookupSpy(value, AbortContext.get());
+            }
+        }
+
+        const tool = new AbortableTool(),
+            controller = new AbortController(),
+            session = createSession({ stepSignal: controller.signal });
+
+        runSpy.mockReturnValue(new Promise(() => {}));
+        const pendingRun = tool.execute({ extra: 1 }, session);
+        expect(runSpy).toHaveBeenCalledWith(1, { timeout: 5000, signal: controller.signal });
+
+        controller.abort();
+        await expect(pendingRun).resolves.toEqual({ error: AITool.abortedMessage });
+        expect(mockLogger.error).not.toHaveBeenCalled();
+
+        runSpy.mockClear();
+        await expect(tool.execute({ extra: 2 }, session)).resolves.toEqual({ error: AITool.abortedMessage });
+        expect(runSpy).not.toHaveBeenCalled();
+
+        await expect(tool.preLookup("iron", session)).resolves.toBeNull();
+        expect(lookupSpy).not.toHaveBeenCalled();
+
+        const liveController = new AbortController(),
+            liveSession = createSession({ stepSignal: liveController.signal });
+
+        lookupSpy.mockImplementation(
+            () =>
+                new Promise((_, reject) => {
+                    setTimeout(() => reject(new Error("late failure")), 10);
+                })
+        );
+
+        const pendingLate = tool.preLookup("copper", liveSession);
+        liveController.abort();
+        await expect(pendingLate).resolves.toBeNull();
     });
 });

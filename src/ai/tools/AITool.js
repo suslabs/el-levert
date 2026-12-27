@@ -6,6 +6,7 @@ import { getClient, getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import AIUtil from "../../util/ai/AIUtil.js";
@@ -28,6 +29,8 @@ class AITool {
     ]);
     static maxStatusArgLength = 60;
     static maxCalls = Infinity;
+
+    static abortedMessage = "Skipped because the user asked for an answer now.";
 
     static quick = false;
     static resultFields = null;
@@ -55,9 +58,21 @@ class AITool {
         FunctionUtil.requireFunction(this.execute, AIError, "Child class must have an execute function");
         FunctionUtil.requireFunction(this.getStatus, AIError, "Child class must have a getStatus function");
 
+        if (this.constructor.triageSpec != null) {
+            FunctionUtil.requireFunction(this.preLookup, AIError, "Triage tool must have a preLookup function");
+        } else if (this.constructor.lookupSpec != null) {
+            FunctionUtil.requireFunction(this.preLookup, AIError, "Lookup tool must have a preLookup function");
+        }
+
         this.enabled = true;
 
-        FunctionUtil.wrapMethods(this, ["load", "isAvailable", "execute"]);
+        const wrapped = ["load", "isAvailable", "execute"];
+
+        if (typeof this.preLookup === "function") {
+            wrapped.push("preLookup");
+        }
+
+        FunctionUtil.wrapMethods(this, wrapped);
     }
 
     get name() {
@@ -138,6 +153,16 @@ class AITool {
         return Util.nonemptyString(res[field]) ? [res[field]] : [];
     }
 
+    static async _raceStep(cb, session) {
+        const timeout = session.toolTimeout(),
+            signal = session.stepSignal;
+
+        const run = Promise.resolve(AbortContext.run({ timeout, signal }, cb));
+        run.catch(() => {});
+
+        return await Util.raceSignal(run, signal);
+    }
+
     _limitOutput(out) {
         const text = JSON.stringify(out ?? null),
             maxOutput = getClient().aiManager.maxToolOutput;
@@ -180,7 +205,31 @@ class AITool {
         return FunctionUtil.applyOr(this._childIsAvailable, this, [session], true);
     }
 
+    async _preLookup(value, session) {
+        const signal = session.stepSignal;
+
+        if (signal?.aborted) {
+            return null;
+        }
+
+        try {
+            return await AITool._raceStep(() => this._childPreLookup(value, session), session);
+        } catch (err) {
+            if (signal?.aborted) {
+                return null;
+            }
+
+            throw err;
+        }
+    }
+
     async _execute(args, session) {
+        const signal = session.stepSignal;
+
+        if (signal?.aborted) {
+            return { error: AITool.abortedMessage };
+        }
+
         const aiManager = getClient().aiManager;
 
         if (getLogger().isDebugEnabled()) {
@@ -192,8 +241,13 @@ class AITool {
         let out;
 
         try {
-            out = await this._childExecute(args, session);
+            out = await AITool._raceStep(() => this._childExecute(args, session), session);
         } catch (err) {
+            if (signal?.aborted) {
+                getLogger().debug(`AI tool "${this.name}" skipped after ${AIUtil.formatElapsed(startTime)}.`);
+                return { error: AITool.abortedMessage };
+            }
+
             if (!AITool.expectedErrors.has(err.name)) {
                 getLogger().error(
                     `AI tool "${this.name}" failed (${LoggerUtil.formatErrorSummary(err, aiManager.redactLogText)}).`

@@ -2,6 +2,7 @@ import { isUtf8 } from "node:buffer";
 
 import AIAnswerParser from "./AIAnswerParser.js";
 import AIPromptGuard from "./AIPromptGuard.js";
+import AITool from "./tools/AITool.js";
 import AIToolPolicy from "./AIToolPolicy.js";
 import ModelRouter from "./ModelRouter.js";
 import AISourceLedger from "../structures/ai/AISourceLedger.js";
@@ -85,6 +86,14 @@ class AISession {
         return this._answerNow;
     }
 
+    get stepSignal() {
+        return this._stepController?.signal;
+    }
+
+    get canAnswerNow() {
+        return !this.finishing && !this._answerNow && !this.signal?.aborted && this._stepController !== null;
+    }
+
     get model() {
         return getClient().aiManager.router.getModel(this.state);
     }
@@ -103,12 +112,12 @@ class AISession {
     }
 
     answerNow() {
-        if (this.finishing || this._answerNow || this.signal?.aborted) {
+        if (!this.canAnswerNow) {
             return false;
         }
 
         this._answerNow = true;
-        this._stepController?.abort();
+        this._stepController.abort();
 
         return true;
     }
@@ -122,29 +131,41 @@ class AISession {
 
         await this._setQuestion(question);
 
-        const triage = await this._triage();
+        this._stepController = new AbortController();
+        await this._reportProgress();
 
-        if (triage.privateInstructions) {
-            return await this._refuseDisclosure();
-        }
+        try {
+            const triage = await this._triage();
 
-        this.toolPolicy = triage.toolPolicy;
-        this.effort = this.toolPolicy.isExplicit || triage.requiresResearch ? AIEfforts.research : triage.effort;
-        this._checkCancelled();
-
-        if (!this._answerNow) {
-            const reply = await this._runPreLookups(triage);
-
-            if (reply !== null) {
-                this._streamText = reply;
-                return await this._finish(null);
+            if (triage.privateInstructions) {
+                return await this._refuseDisclosure();
             }
+
+            this.toolPolicy = triage.toolPolicy;
+            this.effort = this.toolPolicy.isExplicit || triage.requiresResearch ? AIEfforts.research : triage.effort;
+            this._checkCancelled();
+
+            if (!this._answerNow) {
+                const reply = await this._runPreLookups(triage);
+
+                if (reply !== null) {
+                    this._streamText = reply;
+                    return await this._finish(null);
+                }
+            }
+
+            const prompt = aiManager.prompt.build(
+                this.request,
+                this.modpack,
+                aiManager.tools.getNames(this),
+                this.effort
+            );
+            this.systemInstruction = { parts: [{ text: prompt }] };
+
+            return await this._respond();
+        } finally {
+            this._stepController = null;
         }
-
-        const prompt = aiManager.prompt.build(this.request, this.modpack, aiManager.tools.getNames(this), this.effort);
-        this.systemInstruction = { parts: [{ text: prompt }] };
-
-        return await this._respond();
     }
 
     async generateText(body, options) {
@@ -155,7 +176,7 @@ class AISession {
         const out = await aiManager.router.generate(body, this.state, {
             timeLeft: this.timeLeft,
             signal: this.signal,
-            stepSignal: options.stepSignal ?? null
+            stepSignal: options.stepSignal ?? this.stepSignal
         });
 
         const text = AIUtil.getText(out.parts).trim();
@@ -270,10 +291,8 @@ class AISession {
 
         const startTime = Date.now();
 
-        this._stepController = new AbortController();
-
         try {
-            const triage = await aiManager.triage.classify(this, this.contents, this._stepController.signal),
+            const triage = await aiManager.triage.classify(this, this.contents, this.stepSignal),
                 lookup = triage.lookup === null ? "" : `, looking up "${aiManager.redactLogText(triage.lookup)}"`;
 
             getLogger().debug(`AI question sorted as ${triage.effort}${lookup} in ${AIUtil.formatElapsed(startTime)}.`);
@@ -300,8 +319,6 @@ class AISession {
                 privateInstructions,
                 toolPolicy: this.toolPolicy
             };
-        } finally {
-            this._stepController = null;
         }
     }
 
@@ -314,6 +331,10 @@ class AISession {
 
                 const out = await tool.preLookup(value, this);
                 this._checkCancelled();
+
+                if (this._answerNow) {
+                    return null;
+                }
 
                 if (out?.reply != null) {
                     return out.reply;
@@ -343,9 +364,13 @@ class AISession {
             return;
         }
 
-        const outputs = await Promise.all(lookupTools.map(tool => tool.preLookup(subject, this))),
-            results = Object.assign({ subject }, ...outputs);
+        const outputs = await Promise.all(lookupTools.map(tool => tool.preLookup(subject, this)));
 
+        if (this._answerNow) {
+            return;
+        }
+
+        const results = Object.assign({ subject }, ...outputs);
         Util.last(this.contents).parts.push({
             text: aiManager.prompt.buildPreLookupNote(AISession.lookupNote, results)
         });
@@ -394,11 +419,12 @@ class AISession {
             const toolNote = this.toolPolicy.describe(names, pending, final),
                 body = this._buildRequest(tools, toolNote, final, forcedTool);
 
-            let res;
-
-            if (!final) {
-                this._stepController = new AbortController();
+            if (final) {
+                this._stepController = null;
+                await this._reportProgress();
             }
+
+            let res;
 
             try {
                 res = await this._stream(body, final);
@@ -423,8 +449,6 @@ class AISession {
                 await this._resetText();
 
                 continue;
-            } finally {
-                this._stepController = null;
             }
 
             const modelCalls = res.calls;
@@ -449,6 +473,13 @@ class AISession {
 
                 const turn = { role: "model", parts: res.parts, providerContext: res.providerContext };
                 this.contents.push(turn, { role: "user", parts: responses });
+
+                if (this._answerNow) {
+                    answerOnly = true;
+                    forcedTool = null;
+
+                    continue;
+                }
             } else if (canAnswer) {
                 return await this._finish(res.finishReason);
             }
@@ -505,13 +536,8 @@ class AISession {
     }
 
     async _stream(body, final) {
-        const aiManager = getClient().aiManager;
-
-        let stepSignal = null;
-
-        if (!final && this._stepController !== null) {
-            stepSignal = this._stepController.signal;
-        }
+        const aiManager = getClient().aiManager,
+            stepSignal = final ? null : this.stepSignal;
 
         return await aiManager.router.stream(body, this.state, {
             timeLeft: this.timeLeft,
@@ -573,6 +599,10 @@ class AISession {
             });
 
             return { error: `The user's tool restrictions prohibit "${call.name}".` };
+        }
+
+        if (this._answerNow) {
+            return { error: AITool.abortedMessage };
         }
 
         const startTime = Date.now(),

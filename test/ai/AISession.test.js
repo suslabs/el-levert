@@ -444,7 +444,7 @@ describe("AISession private prompt protection", () => {
             }
         });
 
-        expect(previews).toEqual([AIPromptGuard.refusal]);
+        expect(previews.filter(Boolean)).toEqual([AIPromptGuard.refusal]);
         expect(result).toMatchObject({ answer: AIPromptGuard.refusal, files: [], followUps: [] });
     });
 
@@ -594,5 +594,107 @@ describe("AISession private prompt protection", () => {
         expect(result.answer).toBe("Immediate answer.");
         expect(requests).toHaveLength(2);
         expect(requests[1].tools).toBeUndefined();
+    });
+
+    test("answerNow aborts an in-flight tool call via stepSignal, keeps turns balanced, and hides itself on final pass", async () => {
+        let activeSession = null;
+        let streamCalls = 0;
+        let seenToolSignal = null;
+        const progressStates = [];
+
+        runtime = await createCommandRuntime({
+            loadHandlers: false,
+            config: { enableAI: true, logLevel: "debug" },
+            auth: { geminiKey: "test-key" },
+            modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
+        });
+
+        const manager = runtime.client.aiManager;
+        const errSpy = vi.spyOn(runtime.client.logger, "error");
+        const requests = [];
+
+        manager.http.defaults.adapter = config => {
+            if (config.url.includes("example.com")) {
+                seenToolSignal = config.signal;
+                return new Promise((resolve, reject) => {
+                    config.signal.addEventListener(
+                        "abort",
+                        () => {
+                            const err = new Error("canceled");
+                            err.name = "CanceledError";
+                            reject(err);
+                        },
+                        { once: true }
+                    );
+                    queueMicrotask(() => activeSession.answerNow());
+                });
+            }
+
+            const body = JSON.parse(config.data);
+            requests.push(body);
+
+            if (config.responseType === "json") {
+                return Promise.resolve({
+                    status: 200,
+                    headers: {},
+                    data: candidate([text(JSON.stringify({ effort: "research", lookup: "" }))])
+                });
+            }
+
+            streamCalls++;
+
+            if (streamCalls === 1) {
+                return Promise.resolve({
+                    status: 200,
+                    headers: { "content-type": "text/event-stream" },
+                    data: Readable.from([
+                        Buffer.from(
+                            `data: ${JSON.stringify(
+                                candidate([
+                                    {
+                                        functionCall: {
+                                            name: "http_request",
+                                            args: { url: "https://example.com/slow" }
+                                        }
+                                    }
+                                ])
+                            )}\n\n`
+                        )
+                    ])
+                });
+            }
+
+            return Promise.resolve({
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+                data: Readable.from([
+                    Buffer.from(`data: ${JSON.stringify(candidate([text("Answer after abort.")]))}\n\n`)
+                ])
+            });
+        };
+
+        const request = new AIRequest({
+            author: { id: "reader", username: "Reader" },
+            channel: { id: "test-channel" },
+            guild: { id: "guild-1" }
+        });
+
+        const result = await manager.ask("Fetch slow API.", request, {
+            onSession: session => {
+                activeSession = session;
+            },
+            onProgress: session => {
+                progressStates.push({ canAnswerNow: session.canAnswerNow, requested: session.answerNowRequested });
+            }
+        });
+
+        expect(result.answer).toBe("Answer after abort.");
+        expect(seenToolSignal?.aborted).toBe(true);
+        expect(errSpy).not.toHaveBeenCalled();
+        expect(requests[2].tools).toBeUndefined();
+        expect(requests[2].contents.at(-1).parts[0].functionResponse.response.error).toContain("answer now");
+        expect(progressStates[0]).toEqual({ canAnswerNow: true, requested: false });
+        expect(progressStates.at(-1).canAnswerNow).toBe(false);
+        expect(activeSession.answerNow()).toBe(false);
     });
 });

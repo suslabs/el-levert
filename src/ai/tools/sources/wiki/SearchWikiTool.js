@@ -55,7 +55,7 @@ class SearchWikiTool extends SourceTool {
         const language = source.getLanguage(args.language),
             limit = this.getLimit(args);
 
-        const results = await source.search(query, { language, limit, timeout: session.toolTimeout() });
+        const results = await source.search(query, { language, limit });
         return { query, language, results };
     }
 

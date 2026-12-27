@@ -177,7 +177,7 @@ class LiveReply {
         }
     }
 
-    update(source) {
+    update(source, options) {
         let render;
 
         if (typeof source === "function") {
@@ -188,7 +188,7 @@ class LiveReply {
             render = () => this.view.renderProgress(source);
         }
 
-        this.updater.update(() => ReplyView.clear(render()));
+        this.updater.update(() => ReplyView.clear(render()), options);
     }
 
     finish(data, ctx = this.ctx) {

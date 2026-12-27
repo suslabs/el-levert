@@ -21,8 +21,8 @@ class SearchImagesTool extends WebSearchBase {
         return webSearcher.imageAvailable;
     }
 
-    async runSearch(webSearcher, query, limit, timeout) {
-        return await webSearcher.searchImages(query, limit, timeout);
+    async runSearch(webSearcher, query, limit, options) {
+        return await webSearcher.searchImages(query, limit, options);
     }
 }
 

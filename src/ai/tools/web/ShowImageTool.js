@@ -27,7 +27,7 @@ class ShowImageTool extends WebTool {
     }
 
     async execute(args, session) {
-        const image = await this.fetchImage(args.url, session, {
+        const image = await this.fetchImage(args.url, {
             headOnly: args.attach !== true,
             maxContentLength: WebTool.maxImageSize
         });

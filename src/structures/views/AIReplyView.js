@@ -71,12 +71,17 @@ class AIReplyView extends LiveView {
         this.controls = new AIReplyControls(this, options.createReply ?? null);
 
         this._onAnswerNow = options.onAnswerNow ?? null;
+        this._canAnswerNow = false;
         this._answerNowRequested = false;
         this._finishing = false;
     }
 
     get hasFollowUps() {
         return this.controls.hasFollowUps;
+    }
+
+    get canAnswerNow() {
+        return this._canAnswerNow;
     }
 
     setNode(node) {
@@ -116,6 +121,7 @@ class AIReplyView extends LiveView {
     }
 
     renderInitial() {
+        this._canAnswerNow = false;
         this._answerNowRequested = false;
         this._finishing = false;
         this.showingCancelled = false;
@@ -125,6 +131,7 @@ class AIReplyView extends LiveView {
 
     renderProgress(session) {
         this._finishing = session.finishing === true;
+        this._canAnswerNow = session.canAnswerNow === true;
 
         if (session.answerNowRequested) {
             this._answerNowRequested = true;
@@ -155,7 +162,7 @@ class AIReplyView extends LiveView {
             return [];
         }
 
-        if (this._onAnswerNow === null || this._answerNowRequested || this._finishing) {
+        if (this._onAnswerNow === null || !this._canAnswerNow || this._answerNowRequested || this._finishing) {
             return [cancelRow];
         }
 

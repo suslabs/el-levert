@@ -33,7 +33,7 @@ class FetchWebPageTool extends WebTool {
 
     async execute(args, session) {
         const url = await this.resolveUrl(args.url),
-            page = await getClient().aiManager.pageReader.read(url, session.toolTimeout());
+            page = await getClient().aiManager.pageReader.read(url);
 
         const out = { source: url, title: page.title, ...AIUtil.pageText(page.text, args) };
 

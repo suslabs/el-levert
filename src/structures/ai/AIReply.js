@@ -86,7 +86,7 @@ class AIReply {
             return false;
         }
 
-        this.live.update(session);
+        this.live.update(session, { immediate: true });
         return true;
     }
 
@@ -115,7 +115,10 @@ class AIReply {
                         onSession: session => {
                             this._session = session;
                         },
-                        onProgress: session => live.update(session)
+                        onProgress: session => {
+                            const immediate = session.canAnswerNow !== this.view.canAnswerNow;
+                            live.update(session, { immediate });
+                        }
                     });
 
                     if (!live.signal?.aborted) {

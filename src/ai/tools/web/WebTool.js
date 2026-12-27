@@ -7,6 +7,7 @@ import { getClient } from "../../../LevertClient.js";
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import DiscordUtil from "../../../util/DiscordUtil.js";
+import AbortContext from "../../../util/misc/AbortContext.js";
 import { isSuccessStatus } from "../../../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 
@@ -72,20 +73,20 @@ class WebTool extends AITool {
         }
     }
 
-    async fetchImage(value, session, options) {
+    async fetchImage(value, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const headOnly = options.headOnly ?? false,
             maxContentLength = options.maxContentLength ?? WebTool.maxImageSize;
 
         const url = await this.resolveUrl(value),
-            timeout = session.toolTimeout();
+            reqOptions = { maxContentLength };
 
         let method = headOnly ? "head" : "get",
-            res = await this._requestImage(url, method, timeout, maxContentLength);
+            res = await this._requestImage(url, method, reqOptions);
 
         if (headOnly && HTTPUtil.shouldFallbackToGet(res)) {
-            const getRes = await this._requestImage(url, "get", timeout, maxContentLength);
+            const getRes = await this._requestImage(url, "get", reqOptions);
 
             if (getRes !== null && isSuccessStatus(getRes.status)) {
                 method = "get";
@@ -150,12 +151,15 @@ class WebTool extends AITool {
         return WebTool.imageExtensions[subtype] ?? subtype;
     }
 
-    async _requestImage(url, method, timeout, maxContentLength) {
+    async _requestImage(url, method, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const maxContentLength = options.maxContentLength;
+
         const req = {
             url,
             method,
             headers: WebTool.imageHeaders,
-            timeout,
             validateStatus: () => true
         };
 
@@ -170,7 +174,7 @@ class WebTool extends AITool {
         try {
             return await getClient().aiManager.http.request(req);
         } catch (err) {
-            if (method === "head") {
+            if (method === "head" && !AbortContext.getSignal()?.aborted) {
                 return null;
             }
 

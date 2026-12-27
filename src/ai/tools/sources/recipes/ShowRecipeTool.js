@@ -40,9 +40,7 @@ class ShowRecipeTool extends RecipeTool {
         const recipes = this.getSource(session),
             mode = session.modpack.getMode(session.resolveExpert(args.expert));
 
-        const card = await recipes.renderCard(itemId, args.idx, mode, {
-            timeout: session.toolTimeout()
-        });
+        const card = await recipes.renderCard(itemId, args.idx, mode);
 
         session.showImage(card);
 
