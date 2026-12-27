@@ -4,6 +4,7 @@ import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import BrowserProxy from "./BrowserProxy.js";
 
 import Util from "../../util/Util.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 import AIError from "../../errors/AIError.js";
@@ -21,30 +22,46 @@ class StealthBrowser {
         this._closed = false;
     }
 
-    async withPage(callback, timeout) {
+    async withPage(callback, options) {
+        const { timeout, signal } = AbortContext.resolve(options);
+        signal?.throwIfAborted();
+
         const deadline = Util.createDeadline(timeout);
 
         try {
             const remaining = Util.getRemainingTime(deadline, -1, 1),
                 browser = await this._getBrowser(remaining === -1 ? 0 : remaining);
 
+            signal?.throwIfAborted();
+
             if (Util.getRemainingTime(deadline) === 0) {
                 throw new AIError("Timed out launching the browser");
             }
 
-            const context = await browser.createBrowserContext({ downloadBehavior: { policy: "deny" } });
+            const context = await browser.createBrowserContext({ downloadBehavior: { policy: "deny" } }),
+                onAbort = () => {
+                    if (browser.connected) {
+                        void context.close().catch(() => {});
+                    }
+                };
+
+            signal?.addEventListener("abort", onAbort, { once: true });
 
             try {
+                signal?.throwIfAborted();
+
                 const page = await context.newPage();
                 await StealthBrowser._preparePage(page);
                 return await callback(page, deadline);
             } finally {
+                signal?.removeEventListener("abort", onAbort);
+
                 if (browser.connected) {
-                    await context.close();
+                    await context.close().catch(() => {});
                 }
             }
         } catch (err) {
-            if (err instanceof AIError) {
+            if (signal?.aborted || err instanceof AIError) {
                 throw err;
             }
 

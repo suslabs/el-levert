@@ -1,5 +1,6 @@
 import SearchBackend from "./SearchBackend.js";
 
+import ObjectUtil from "../../util/ObjectUtil.js";
 import HTMLUtil from "../../util/misc/HTMLUtil.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
@@ -16,13 +17,16 @@ class DuckDuckGoSearch extends SearchBackend {
     static blockedStatus = httpStatusCodes.ACCEPTED;
     static blockedMarker = "anomaly-modal";
 
-    async search(query, limit, timeout) {
+    async search(query, limit, options) {
+        const { timeout, signal } = ObjectUtil.guaranteeObject(options);
+
         const res = await this.request({
             url: DuckDuckGoSearch.url,
             params: { q: query },
             headers: { "user-agent": DuckDuckGoSearch.userAgent, accept: "text/html" },
             responseType: "text",
-            timeout
+            timeout,
+            signal
         });
 
         const page = String(res.data);

@@ -222,6 +222,7 @@ class ModelRouter {
                 ...request,
                 method: "post",
                 responseType: stream ? "stream" : "json",
+                timeout: -1,
                 signal: options.signal,
                 validateStatus: () => true
             });

@@ -75,7 +75,9 @@ class SearchBackend {
         return ArrayUtil.unique(urls);
     }
 
-    async postSearch(url, headers, data, timeout) {
+    async postSearch(url, headers, data, options) {
+        const { timeout, signal } = ObjectUtil.guaranteeObject(options);
+
         const res = await this.request({
             url,
             method: "post",
@@ -83,7 +85,8 @@ class SearchBackend {
             data,
             responseType: "json",
             maxRedirects: 0,
-            timeout
+            timeout,
+            signal
         });
 
         return {

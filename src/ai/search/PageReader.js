@@ -1,4 +1,5 @@
 import Util from "../../util/Util.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import HTMLUtil from "../../util/misc/HTMLUtil.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import { isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
@@ -58,18 +59,21 @@ class PageReader {
         this.browser = browser;
     }
 
-    async read(url, timeout) {
+    async read(url, options) {
         if (HTTPUtil.getHost(url) === null) {
             throw new AIError("Only absolute http(s) URLs are supported");
         }
 
-        const deadline = Util.createDeadline(timeout);
+        const callOptions = AbortContext.resolve(options);
+        callOptions.signal?.throwIfAborted();
+
+        const deadline = Util.createDeadline(callOptions.timeout);
 
         const res = await this.http.request({
             url,
             headers: { accept: PageReader.accept },
             responseType: "text",
-            timeout,
+            ...callOptions,
             validateStatus: () => true
         });
 
@@ -82,17 +86,19 @@ class PageReader {
             return original;
         }
 
+        callOptions.signal?.throwIfAborted();
+
         const remaining = Util.getRemainingTime(deadline);
 
         if (this.browser !== null && remaining !== 0) {
             try {
-                const rendered = await this._render(url, remaining);
+                const rendered = await this._render(url, { timeout: remaining, signal: callOptions.signal });
 
                 if (original === null || rendered.text.length > original.text.length) {
                     return rendered;
                 }
             } catch (err) {
-                if (original === null || !(err instanceof AIError)) {
+                if (callOptions.signal?.aborted || original === null || !(err instanceof AIError)) {
                     throw err;
                 }
             }
@@ -163,8 +169,10 @@ class PageReader {
         return rendered;
     }
 
-    async _render(url, timeout) {
-        return await this.browser.withPage(async (page, deadline = Util.createDeadline(timeout)) => {
+    async _render(url, options) {
+        const callOptions = AbortContext.resolve(options);
+
+        return await this.browser.withPage(async (page, deadline = Util.createDeadline(callOptions.timeout)) => {
             const remaining = Util.getRemainingTime(deadline);
 
             if (remaining === 0) {
@@ -186,7 +194,7 @@ class PageReader {
 
             const wait = Util.getRemainingTime(deadline, PageReader.renderWait, 1);
             return await PageReader._readRendered(page, wait);
-        }, timeout);
+        }, callOptions);
     }
 }
 

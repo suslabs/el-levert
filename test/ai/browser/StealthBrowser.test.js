@@ -28,7 +28,7 @@ function createFakeBrowser(delayMs = 0) {
     };
     const context = {
         newPage: vi.fn().mockResolvedValue(page),
-        close: vi.fn()
+        close: vi.fn().mockResolvedValue(undefined)
     };
     const browser = {
         connected: true,
@@ -63,12 +63,15 @@ describe("StealthBrowser", () => {
         const { page, context } = createFakeBrowser(400);
         const stealth = new StealthBrowser(true);
 
-        const out = await stealth.withPage((receivedPage, deadline) => {
-            expect(receivedPage).toBe(page);
-            expect(deadline).toBe(11500);
-            expect(Util.getRemainingTime(deadline)).toBe(1100);
-            return "rendered";
-        }, 1500);
+        const out = await stealth.withPage(
+            (receivedPage, deadline) => {
+                expect(receivedPage).toBe(page);
+                expect(deadline).toBe(11500);
+                expect(Util.getRemainingTime(deadline)).toBe(1100);
+                return "rendered";
+            },
+            { timeout: 1500 }
+        );
 
         expect(out).toBe("rendered");
         expect(mockLaunch).toHaveBeenCalledWith(expect.objectContaining({ timeout: 1500 }));
@@ -80,7 +83,9 @@ describe("StealthBrowser", () => {
         const { context } = createFakeBrowser(1500);
         const stealth = new StealthBrowser(true);
 
-        await expect(stealth.withPage(() => "never", 1500)).rejects.toThrow("Timed out launching the browser");
+        await expect(stealth.withPage(() => "never", { timeout: 1500 })).rejects.toThrow(
+            "Timed out launching the browser"
+        );
         expect(context.newPage).not.toHaveBeenCalled();
         await stealth.close();
     });
@@ -89,12 +94,34 @@ describe("StealthBrowser", () => {
         createFakeBrowser(0);
         const stealth = new StealthBrowser(true);
 
-        await stealth.withPage((_, deadline) => {
-            expect(deadline).toBeNull();
-            return true;
-        }, -1);
+        await stealth.withPage(
+            (_, deadline) => {
+                expect(deadline).toBeNull();
+                return true;
+            },
+            { timeout: -1 }
+        );
 
         expect(mockLaunch).toHaveBeenCalledWith(expect.objectContaining({ timeout: 0 }));
+        await stealth.close();
+    });
+
+    test("closes the browser context and rethrows when aborted mid-callback", async () => {
+        const { context } = createFakeBrowser(0);
+        const stealth = new StealthBrowser(true);
+        const controller = new AbortController();
+
+        await expect(
+            stealth.withPage(
+                () => {
+                    controller.abort(new DOMException("aborted", "AbortError"));
+                    controller.signal.throwIfAborted();
+                },
+                { timeout: 1500, signal: controller.signal }
+            )
+        ).rejects.toThrow("aborted");
+
+        expect(context.close).toHaveBeenCalled();
         await stealth.close();
     });
 });

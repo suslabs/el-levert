@@ -10,6 +10,7 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import QuotaLimiter from "../../util/misc/QuotaLimiter.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
 
@@ -60,12 +61,12 @@ class WebSearcher {
         return this.backends.some(backend => backend.constructor.supportsImages);
     }
 
-    async search(query, limit, timeout) {
-        return await this._runSearch(query, limit, timeout, false);
+    async search(query, limit, options) {
+        return await this._runSearch(query, limit, options, false);
     }
 
-    async searchImages(query, limit, timeout) {
-        return await this._runSearch(query, limit, timeout, true);
+    async searchImages(query, limit, options) {
+        return await this._runSearch(query, limit, options, true);
     }
 
     destroy() {
@@ -112,7 +113,9 @@ class WebSearcher {
         }
     }
 
-    async _runSearch(query, limit, timeout, includeImages) {
+    async _runSearch(query, limit, options, includeImages) {
+        const { timeout, signal } = AbortContext.resolve(options);
+
         const entries = this._entries.filter(
             entry =>
                 this.backends.includes(entry.backend) && (!includeImages || entry.backend.constructor.supportsImages)
@@ -126,15 +129,22 @@ class WebSearcher {
             );
         }
 
+        signal?.throwIfAborted();
+
         const deadline = Util.createDeadline(timeout);
 
         const { results, backendImages } = await this._searchBackends(entries, query, limit, deadline, {
-                images: includeImages
+                images: includeImages,
+                signal
             }),
             remaining = Util.getRemainingTime(deadline);
 
+        signal?.throwIfAborted();
+
         const pages = await Promise.all(
-            results.map((result, i) => this._readResult(result, i, remaining, includeImages))
+            results.map((result, i) =>
+                this._readResult(result, i, { timeout: remaining, images: includeImages, signal })
+            )
         );
 
         const out = {
@@ -163,9 +173,13 @@ class WebSearcher {
             throw new AIError("All web search backends are temporarily blocked or rate-limited; try again later");
         }
 
+        const signal = AbortContext.getSignal(options.signal);
+
         let lastError = null;
 
         for (const [i, entry] of candidates.entries()) {
+            signal?.throwIfAborted();
+
             const remaining = Util.getRemainingTime(deadline);
 
             if (remaining === 0 && lastError !== null) {
@@ -176,7 +190,7 @@ class WebSearcher {
                 release = this.quotas.acquire(entry.id);
 
             try {
-                const { results, images } = await entry.backend.search(query, limit, timeout, options);
+                const { results, images } = await entry.backend.search(query, limit, { ...options, timeout });
 
                 release(true);
 
@@ -187,6 +201,11 @@ class WebSearcher {
                 getLogger().warn(`Web search on ${entry.backend.name} returned no results.`);
                 lastError ??= new AIError(`Web search on ${entry.backend.name} returned no results`);
             } catch (err) {
+                if (signal?.aborted) {
+                    release(true);
+                    throw err;
+                }
+
                 release(false);
 
                 const { status, retryDelay } = WebSearcher._getFailureInfo(err);
@@ -207,13 +226,23 @@ class WebSearcher {
         throw lastError;
     }
 
-    async _readResult(result, i, timeout, includeImages) {
-        if (i >= WebSearcher.readCount || timeout === 0 || this.pageReader == null) {
+    async _readResult(result, i, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const includeImages = options.images ?? false,
+            callOptions = AbortContext.resolve(options);
+
+        if (
+            i >= WebSearcher.readCount ||
+            callOptions.timeout === 0 ||
+            this.pageReader == null ||
+            callOptions.signal?.aborted
+        ) {
             return { result, images: [] };
         }
 
         try {
-            const page = await this.pageReader.read(result.url, timeout),
+            const page = await this.pageReader.read(result.url, callOptions),
                 nextResult = includeImages
                     ? result
                     : { ...result, content: Util.trimString(page.text, WebSearcher.readLength) };
@@ -223,7 +252,7 @@ class WebSearcher {
                 images: includeImages ? (page.images ?? []) : []
             };
         } catch (err) {
-            if (!WebSearcher._canFallBack(err)) {
+            if (callOptions.signal?.aborted || !WebSearcher._canFallBack(err)) {
                 throw err;
             }
 

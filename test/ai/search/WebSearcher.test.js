@@ -26,7 +26,7 @@ describe("WebSearcher", () => {
         const reader = { read: vi.fn().mockResolvedValue({ text: "Page text" }) };
         const searcher = new WebSearcher(http, null, reader, { keenable: ["test-keen"], tavily: ["test-tavily"] });
 
-        await expect(searcher.search("test", 4, 1000)).resolves.toMatchObject({
+        await expect(searcher.search("test", 4, { timeout: 1000 })).resolves.toMatchObject({
             results: [{ title: "Page", snippet: "Tavily snippet", content: "Page text" }]
         });
         expect(http.request).toHaveBeenNthCalledWith(
@@ -55,7 +55,7 @@ describe("WebSearcher", () => {
             .join("");
         const reader = { read: url => Promise.resolve({ text: `Content ${url}` }) };
         const searcher = new WebSearcher(createHttp([{ status: 200, data: html }]), null, reader);
-        const result = await searcher.search("test", 4, 1000);
+        const result = await searcher.search("test", 4, { timeout: 1000 });
         expect(result.results).toHaveLength(4);
         expect(result.results[0].content).toBe("Content https://example.com/1");
         expect(result.results[2].content).toBe("Content https://example.com/3");
@@ -81,7 +81,7 @@ describe("WebSearcher", () => {
         const http = { request: vi.fn() };
         const searcher = new WebSearcher(http, browser, reader);
 
-        await expect(searcher.search("test query", 5, 1000)).resolves.toMatchObject({
+        await expect(searcher.search("test query", 5, { timeout: 1000 })).resolves.toMatchObject({
             results: [
                 { title: "Example", url: "https://example.com/", snippet: "A result", content: "Example page text" }
             ]
@@ -100,14 +100,16 @@ describe("WebSearcher", () => {
             read: vi.fn().mockRejectedValue(new AIError("Page failed"))
         };
         const searcher = new WebSearcher(createHttp([{ status: 200, data: html }]), browser, reader);
-        const result = await searcher.search("test", 5, 1000);
+        const result = await searcher.search("test", 5, { timeout: 1000 });
         expect(result.results[0]).toMatchObject({ title: "Example", readError: "Page failed" });
     });
 
     test("reports a DuckDuckGo bot check and skips cooled-down backends until cooldown resets", async () => {
         const searcher = new WebSearcher(createHttp([{ status: 202, data: "" }]), null, null);
-        await expect(searcher.search("test", 5, 1000)).rejects.toThrow("bot check");
-        await expect(searcher.search("test", 5, 1000)).rejects.toThrow("temporarily blocked or rate-limited");
+        await expect(searcher.search("test", 5, { timeout: 1000 })).rejects.toThrow("bot check");
+        await expect(searcher.search("test", 5, { timeout: 1000 })).rejects.toThrow(
+            "temporarily blocked or rate-limited"
+        );
         searcher.destroy();
     });
 
@@ -149,7 +151,7 @@ describe("WebSearcher", () => {
             tavily: ["tavily-key"]
         });
 
-        await expect(searcher.search("test", 5, 1000)).resolves.toMatchObject({
+        await expect(searcher.search("test", 5, { timeout: 1000 })).resolves.toMatchObject({
             results: [{ title: "Valid", url: "https://example.org/ok", snippet: "Snippet", content: "Fallback text" }]
         });
         searcher.destroy();
@@ -185,7 +187,7 @@ describe("WebSearcher", () => {
 
         expect(searcher.imageAvailable).toBe(true);
 
-        const imageResult = await searcher.searchImages("ebf diagram", 3, 1000);
+        const imageResult = await searcher.searchImages("ebf diagram", 3, { timeout: 1000 });
         expect(imageResult).toMatchObject({
             query: "ebf diagram",
             images: ["https://example.com/top.png", "https://example.com/shared.png", "https://example.com/page.jpg"],
@@ -201,7 +203,7 @@ describe("WebSearcher", () => {
             })
         );
 
-        const textResult = await searcher.search("ebf guide", 3, 1000);
+        const textResult = await searcher.search("ebf guide", 3, { timeout: 1000 });
         expect(textResult.images).toBeUndefined();
         expect(textResult.results[0].images).toBeUndefined();
         expect(http.request).toHaveBeenNthCalledWith(
@@ -217,7 +219,9 @@ describe("WebSearcher", () => {
         const keenableOnly = new WebSearcher(createHttp([]), null, null, { keenable: ["keen-key"] });
         expect(keenableOnly.available).toBe(true);
         expect(keenableOnly.imageAvailable).toBe(false);
-        await expect(keenableOnly.searchImages("reactor", 3, 1000)).rejects.toThrow("no image search backend");
+        await expect(keenableOnly.searchImages("reactor", 3, { timeout: 1000 })).rejects.toThrow(
+            "no image search backend"
+        );
         keenableOnly.destroy();
 
         const http = {
@@ -231,8 +235,8 @@ describe("WebSearcher", () => {
         };
         const both = new WebSearcher(http, null, null, { keenable: ["keen-key"], tavily: ["tavily-key"] });
 
-        await expect(both.searchImages("reactor", 3, 1000)).rejects.toThrow("HTTP 429");
-        await expect(both.search("reactor", 3, 1000)).resolves.toMatchObject({
+        await expect(both.searchImages("reactor", 3, { timeout: 1000 })).rejects.toThrow("HTTP 429");
+        await expect(both.search("reactor", 3, { timeout: 1000 })).resolves.toMatchObject({
             results: [{ title: "Keen", snippet: "Text" }]
         });
         expect(http.request).toHaveBeenCalledTimes(2);
@@ -276,7 +280,7 @@ describe("WebSearcher", () => {
 
         const searcher = new WebSearcher(http, null, reader, { keenable: ["keen"], tavily: ["tavily"] });
 
-        const capped = await searcher.searchImages("diagrams", 3, 1000);
+        const capped = await searcher.searchImages("diagrams", 3, { timeout: 1000 });
         expect(capped.results).toHaveLength(2);
         expect(capped.results[0]).toEqual({
             title: "Good",
@@ -287,7 +291,7 @@ describe("WebSearcher", () => {
         expect(capped.images[0]).toBe("https://cdn.example.com/1.png");
         expect(capped.images).not.toContain("ftp://invalid.example.com/bad.png");
 
-        const imageOnly = await searcher.searchImages("pure image", 3, 1000);
+        const imageOnly = await searcher.searchImages("pure image", 3, { timeout: 1000 });
         expect(imageOnly).toEqual({
             query: "pure image",
             results: [],
@@ -296,7 +300,29 @@ describe("WebSearcher", () => {
 
         searcher.backends = [];
         expect(searcher.imageAvailable).toBe(false);
-        await expect(searcher.searchImages("pure image", 3, 1000)).rejects.toThrow("no image search backend");
+        await expect(searcher.searchImages("pure image", 3, { timeout: 1000 })).rejects.toThrow(
+            "no image search backend"
+        );
+        searcher.destroy();
+    });
+
+    test("stops immediately on abort signal without falling back or cooling down backends", async () => {
+        const controller = new AbortController();
+        const abortErr = Object.assign(new Error("aborted"), { name: "AbortError" });
+        const request = vi.fn().mockImplementation(config => {
+            expect(config.signal).toBe(controller.signal);
+            controller.abort();
+            return Promise.reject(abortErr);
+        });
+        const reader = { read: vi.fn() };
+        const searcher = new WebSearcher({ request }, null, reader, { keenable: ["keen"], tavily: ["tavily"] });
+
+        await expect(searcher.search("slow query", 3, { timeout: 1000, signal: controller.signal })).rejects.toThrow(
+            "aborted"
+        );
+        expect(request).toHaveBeenCalledOnce();
+        expect(reader.read).not.toHaveBeenCalled();
+        expect(searcher.quotas.getActive("keenable:0")).toBeNull();
         searcher.destroy();
     });
 });

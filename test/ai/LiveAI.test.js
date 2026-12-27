@@ -122,11 +122,9 @@ describe("Live AI integration checks", () => {
             expect(manager.tools.tools.get("search_images").enabled).toBe(false);
             expect(manager.tools.get("search_images", session)).toBeNull();
 
-            const searchOut = await manager.webSearcher.search(
-                "Node.js JavaScript runtime official website",
-                3,
-                aiConfig.requestTimeout
-            );
+            const searchOut = await manager.webSearcher.search("Node.js JavaScript runtime official website", 3, {
+                timeout: aiConfig.requestTimeout
+            });
 
             expect(Util.empty(searchOut.results)).toBe(false);
             expect(typeof searchOut.images).toBe("undefined");
@@ -137,9 +135,9 @@ describe("Live AI integration checks", () => {
                 expect(typeof item.images).toBe("undefined");
             }
 
-            await expect(manager.webSearcher.searchImages("Node.js logo", 3, aiConfig.requestTimeout)).rejects.toThrow(
-                "no image search backend"
-            );
+            await expect(
+                manager.webSearcher.searchImages("Node.js logo", 3, { timeout: aiConfig.requestTimeout })
+            ).rejects.toThrow("no image search backend");
 
             const readItem = searchOut.results.find(item => Util.nonemptyString(item.content));
 

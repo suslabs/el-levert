@@ -12,14 +12,14 @@ class TavilySearch extends SearchBackend {
         this._key = key;
     }
 
-    async search(query, limit, timeout, options) {
+    async search(query, limit, options) {
         const includeImages = options?.images === true;
 
         const { results, images } = await this.postSearch(
             TavilySearch.url,
             { authorization: `Bearer ${this._key}` },
             { query, max_results: limit, search_depth: "basic", include_images: includeImages },
-            timeout
+            options
         );
 
         return this.formatResponse(

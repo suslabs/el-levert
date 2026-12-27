@@ -11,12 +11,12 @@ class KeenableSearch extends SearchBackend {
         this._key = key;
     }
 
-    async search(query, limit, timeout) {
+    async search(query, limit, options) {
         const res = await this.postSearch(
             KeenableSearch.url,
             { "x-api-key": this._key },
             { query, max_results: limit, snippet_max_length: KeenableSearch.maxSnippetLength },
-            timeout
+            options
         );
 
         return this.formatResponse(

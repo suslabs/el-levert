@@ -42,7 +42,8 @@ class WikiClient {
         const language = options.language ?? this.language,
             limit = options.limit ?? WikiClient.defaultLimit;
 
-        const timeout = options.timeout ?? 0;
+        const timeout = options.timeout,
+            signal = options.signal;
 
         const data = await this._query(
             language,
@@ -54,7 +55,7 @@ class WikiClient {
                 srsearch: query,
                 srlimit: limit
             },
-            timeout
+            { timeout, signal }
         );
 
         const results = [...(data.prefixsearch ?? []), ...(data.search ?? [])];
@@ -72,7 +73,8 @@ class WikiClient {
         options = ObjectUtil.guaranteeObject(options);
 
         const language = options.language ?? this.language,
-            timeout = options.timeout ?? 0;
+            timeout = options.timeout,
+            signal = options.signal;
 
         const data = await this._query(
             language,
@@ -82,7 +84,7 @@ class WikiClient {
                 redirects: 1,
                 titles: title
             },
-            timeout
+            { timeout, signal }
         );
 
         const page = Util.first(Object.values(data.pages ?? {}));
@@ -108,13 +110,16 @@ class WikiClient {
         return this._getUrl(language, WikiClient.articlePath, encodeURIComponent(title.replaceAll(" ", "_")));
     }
 
-    async _query(language, params, timeout) {
+    async _query(language, params, options) {
+        const { timeout, signal } = ObjectUtil.guaranteeObject(options);
+
         const res = await this.http.request({
             url: this._getUrl(language, WikiClient.apiPath),
             params: { action: "query", format: "json", ...params },
             headers: { "user-agent": this.userAgent },
             responseType: "json",
-            timeout
+            timeout,
+            signal
         });
 
         return res.data.query ?? {};

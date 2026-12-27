@@ -3,6 +3,7 @@ import KnowledgeSourceRegistry from "../../sources/KnowledgeSourceRegistry.js";
 import Sources from "../../sources/Sources.js";
 
 import Util from "../../util/Util.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 import KnowledgeSourceError from "../../errors/KnowledgeSourceError.js";
@@ -18,6 +19,7 @@ class KnowledgeManager extends Manager {
             timeout = this.options.timeout ?? KnowledgeManager.requestTimeout;
 
         const http = HTTPUtil.createAxiosClient(this.options.http, KnowledgeSourceError);
+        http.interceptors.request.use(reqConfig => HTTPUtil.applyRequestDefaults(reqConfig, AbortContext.get()));
 
         this.sources = new KnowledgeSourceRegistry(http, timeout);
         await this.sources.load(definitions);

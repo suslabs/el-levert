@@ -18,6 +18,7 @@ import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 import TimedStore from "../../util/misc/TimedStore.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
@@ -71,6 +72,7 @@ class AIManager extends Manager {
             },
             AIError
         );
+        http.interceptors.request.use(reqConfig => HTTPUtil.applyRequestDefaults(reqConfig, AbortContext.get()));
 
         const parsedModels = AIManager._parseModels(aiConfig.models),
             providers = this._createProviders(aiConfig, http, parsedModels);
