@@ -54,6 +54,14 @@
         "websocketPort": {
             "type": "number"
         },
+        "apiRateLimit": {
+            "type": "integer",
+            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+        },
+        "apiRateLimitWindow": {
+            "type": "integer",
+            "minimum": 1
+        },
         "outCharLimit": {
             "type": "number"
         },
@@ -171,7 +179,26 @@
                 }
             },
             "required": ["enable", "enableUser", "connectTimeout", "userConnectTimeout", "userActionTimeout", "port"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "enable": { "const": true },
+                            "enableUser": { "const": true }
+                        },
+                        "required": ["enable", "enableUser"]
+                    },
+                    "then": {
+                        "properties": {
+                            "userConnectTimeout": {
+                                "type": "integer",
+                                "minimum": 1
+                            }
+                        }
+                    }
+                }
+            ]
         },
         "perm": {
             "type": "object",
@@ -468,6 +495,8 @@
         "enableWebsocket",
         "serverHost",
         "websocketPort",
+        "apiRateLimit",
+        "apiRateLimitWindow",
         "outCharLimit",
         "outLineLimit",
         "embedCharLimit",

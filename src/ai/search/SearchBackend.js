@@ -14,9 +14,7 @@ class SearchBackend {
     static maxSnippetLength = 300;
 
     constructor(http, browser) {
-        const compName = this.constructor.$name;
-
-        if (!Util.nonemptyString(compName)) {
+        if (!Util.nonemptyString(this.name)) {
             throw new AIError("Search backend must have a name");
         }
 
@@ -27,7 +25,7 @@ class SearchBackend {
     }
 
     get name() {
-        return this.constructor.$name;
+        return ObjectUtil.resolveName(this.constructor);
     }
 
     formatResult(title, url, snippet) {

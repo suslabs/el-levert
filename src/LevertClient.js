@@ -333,7 +333,7 @@ class LevertClient extends DiscordClient {
         unloadingStarted();
 
         return Util.maybeAsyncThen(
-            () => ObjectUtil.wipeObject(this[groupInfo.collectionName], unloadComponent),
+            () => ObjectUtil.wipeObject(this[groupInfo.collectionName], unloadComponent, { reverse: true }),
             unloadingFinished
         );
     }
@@ -606,6 +606,7 @@ class LevertClient extends DiscordClient {
             reminderManager: this.config.enableReminders,
             cliCommandManager: this.config.enableCliCommands,
             websocketCommandManager: this.config.enableWebsocket,
+            serverManager: this.config.enableWebsocket || (this.config.enableEval && this.config.vmInspector.enable),
             gatewayManager: {
                 enabled: this.config.enableWebsocket,
                 args: [true, this.config.serverHost, this.config.websocketPort]
@@ -860,10 +861,9 @@ class LevertClient extends DiscordClient {
         this._unloadEvents();
 
         this._unloadHandlers();
-        await this._unloadManagers();
-
         this._unloadVMs();
 
+        await this._unloadManagers();
         await this.logout(kill);
         this._setStopped();
 

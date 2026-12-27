@@ -38,6 +38,16 @@ const DefaultConfig = Object.freeze({
         round: true,
         mult: Util.durationMillis.second
     },
+    apiRateLimit: {
+        limit: true,
+        round: true
+    },
+    apiRateLimitWindow: {
+        base: 1,
+        min: Util.durationMillis.second,
+        round: true,
+        mult: Util.durationMillis.second
+    },
 
     minResponseTime: {
         limit: true,

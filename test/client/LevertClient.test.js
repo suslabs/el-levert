@@ -133,10 +133,10 @@ describe("LevertClient", () => {
 
         const stopped = client._stopBot();
         try {
-            expect(order).toEqual(["handlers", "managers"]);
+            expect(order).toEqual(["handlers", "VMs", "managers"]);
             managers.release();
 
-            await vi.waitFor(() => expect(order).toEqual(["handlers", "managers", "VMs", "logout"]));
+            await vi.waitFor(() => expect(order).toEqual(["handlers", "VMs", "managers", "logout"]));
             expect(client.started).toBe(true);
         } finally {
             managers.release();
@@ -159,5 +159,27 @@ describe("LevertClient", () => {
 
         client._unloadHandlers();
         expect(resetSpy).toHaveBeenCalledOnce();
+    });
+
+    test("unloads components in reverse priority order", () => {
+        const order = [],
+            groupInfo = {
+                collectionName: "managers",
+                orderedName: "managerList",
+                loaded: true
+            };
+
+        const client = Object.assign(Object.create(LevertClient.prototype), {
+            components: new Map([["manager", groupInfo]]),
+            managers: {
+                serverManager: { unload: () => order.push("serverManager") },
+                gatewayManager: { unload: () => order.push("gatewayManager") }
+            },
+            managerList: []
+        });
+
+        client.unloadComponents("managers", { showLogMessages: false });
+        expect(order).toEqual(["gatewayManager", "serverManager"]);
+        expect(client.components.has("manager")).toBe(false);
     });
 });

@@ -8,9 +8,7 @@ import HandlerError from "../errors/HandlerError.js";
 
 class Handler {
     constructor(enabled = true, options) {
-        const compName = this.constructor.$name;
-
-        if (!Util.nonemptyString(compName)) {
+        if (!Util.nonemptyString(this.name)) {
             throw new HandlerError("Handler must have a name");
         }
 
@@ -31,6 +29,10 @@ class Handler {
         this.globalTimeLimit = Util.normalizeLimit(globalTimeLimit);
 
         FunctionUtil.wrapMethods(this, ["load", "unload", "execute", "delete", "resubmit"]);
+    }
+
+    get name() {
+        return ObjectUtil.resolveName(this.constructor);
     }
 
     _execute(...args) {

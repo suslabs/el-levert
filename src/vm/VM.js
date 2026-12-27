@@ -8,9 +8,7 @@ class VM {
     static VMname = "vm";
 
     constructor(enabled, options) {
-        const compName = this.constructor.$name;
-
-        if (!Util.nonemptyString(compName)) {
+        if (!Util.nonemptyString(this.name)) {
             throw new VMError("VM must have a name");
         }
 
@@ -22,6 +20,10 @@ class VM {
         this.options = options;
 
         FunctionUtil.wrapMethods(this, ["load", "unload", "runScript"]);
+    }
+
+    get name() {
+        return ObjectUtil.resolveName(this.constructor);
     }
 
     _load(...args) {

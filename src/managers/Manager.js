@@ -6,9 +6,7 @@ import ManagerError from "../errors/ManagerError.js";
 
 class Manager {
     constructor(enabled = true, options) {
-        const compName = this.constructor.$name;
-
-        if (!Util.nonemptyString(compName)) {
+        if (!Util.nonemptyString(this.name)) {
             throw new ManagerError("Manager must have a name");
         }
 
@@ -20,6 +18,10 @@ class Manager {
         this.options = options;
 
         FunctionUtil.wrapMethods(this, ["load", "unload"]);
+    }
+
+    get name() {
+        return ObjectUtil.resolveName(this.constructor);
     }
 
     _load(...args) {

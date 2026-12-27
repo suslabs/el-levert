@@ -154,7 +154,7 @@ class TextFormatter {
                 this._registerFormat(name, Ref, trusted);
             }
         } else if (typeof formats === "function") {
-            const name = Object.hasOwn(formats, "$name") ? formats.$name : null;
+            const name = ObjectUtil.resolveName(formats, true);
             this._registerFormat(name, formats, trusted);
         } else {
             throw new UtilError("Invalid text output format declaration");

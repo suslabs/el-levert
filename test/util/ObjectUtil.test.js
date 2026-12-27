@@ -189,6 +189,36 @@ describe("ObjectUtil", () => {
         const all = { a: 1, b: 2 };
         expect(ObjectUtil.wipeObject(all)).toBe(2);
         expect(all).toEqual({});
+
+        const order = [],
+            reversed = { first: 1, second: 2, third: 3 };
+        expect(ObjectUtil.wipeObject(reversed, key => order.push(key), { reverse: true })).toBe(3);
+        expect(order).toEqual(["third", "second", "first"]);
+        expect(reversed).toEqual({});
+    });
+
+    test("resolves component names from strings, classes, and instances", () => {
+        class Base {
+            static $name = "base";
+        }
+
+        class Unnamed extends Base {}
+
+        class Named extends Base {
+            static $name = "named";
+
+            get name() {
+                return this.constructor.$name;
+            }
+        }
+
+        expect(ObjectUtil.resolveName("direct")).toBe("direct");
+        expect(ObjectUtil.resolveName(Named)).toBe("named");
+        expect(ObjectUtil.resolveName(new Named())).toBe("named");
+        expect(ObjectUtil.resolveName(Unnamed)).toBe("base");
+        expect(ObjectUtil.resolveName(Unnamed, true)).toBe("");
+        expect(ObjectUtil.resolveName(Object.create(null))).toBe("");
+        expect(ObjectUtil.resolveName(null)).toBe("");
     });
 
     test("parses JSON values with cloned fallbacks", () => {

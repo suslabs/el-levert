@@ -325,13 +325,15 @@ const ArrayUtil = Object.freeze({
         }
     },
 
-    wipeArray: (array, callback) => {
+    wipeArray: (array, callback, options) => {
         const length = array.length;
 
         if (typeof callback !== "function") {
             array.length = 0;
             return length;
         }
+
+        const reverse = Boolean(options?.reverse);
 
         let loopPromise = false;
 
@@ -341,11 +343,15 @@ const ArrayUtil = Object.freeze({
 
         const keep = [],
             wipeAndPush = () => {
+                if (reverse) {
+                    keep.reverse();
+                }
+
                 array.length = 0;
                 array.push(...keep);
             };
 
-        let item, ret;
+        let item, idx, ret;
 
         const deleteItem = () => {
             if (ret ?? true) {
@@ -356,8 +362,9 @@ const ArrayUtil = Object.freeze({
         };
 
         for (; i < length; i++) {
-            item = array[i];
-            ret = callback(item, i);
+            idx = reverse ? length - 1 - i : i;
+            item = array[idx];
+            ret = callback(item, idx);
 
             if (TypeTester.isPromise(ret)) {
                 loopPromise = true;
@@ -372,9 +379,10 @@ const ArrayUtil = Object.freeze({
         if (loopPromise) {
             return (async () => {
                 for (; j < length; j++) {
-                    item = array[j];
+                    idx = reverse ? length - 1 - j : j;
+                    item = array[idx];
 
-                    ret = await (j === i ? ret : callback(item, j));
+                    ret = await (j === i ? ret : callback(item, idx));
                     deleteItem();
                 }
 

@@ -30,6 +30,8 @@ describe("ConfigLoader", () => {
             embedLineLimit: -1,
             commandRateLimit: 45,
             commandRateLimitWindow: 30,
+            apiRateLimit: 120,
+            apiRateLimitWindow: 60,
             minResponseTime: 5500,
             globalTimeLimit: 2200,
             vmInspector: {
@@ -60,6 +62,8 @@ describe("ConfigLoader", () => {
         expect(config.embedLineLimit).toBe(0);
         expect(config.commandRateLimit).toBe(45);
         expect(config.commandRateLimitWindow).toBe(30000);
+        expect(config.apiRateLimit).toBe(120);
+        expect(config.apiRateLimitWindow).toBe(60000);
         expect(config.minResponseTime).toBe(10000);
         expect(config.globalTimeLimit).toBe(2200000);
         expect(config.vmInspector.connectTimeout).toBe(2000000);
@@ -124,6 +128,8 @@ describe("ConfigLoader", () => {
             maxFileSize: 0,
             commandRateLimit: -1,
             commandRateLimitWindow: 0,
+            apiRateLimit: -1,
+            apiRateLimitWindow: 0,
             minResponseTime: 0,
             globalTimeLimit: -1,
             commandWaitTime: 0,
@@ -156,6 +162,8 @@ describe("ConfigLoader", () => {
         expect(disabled.maxFileSize).toBe(-1);
         expect(disabled.commandRateLimit).toBe(-1);
         expect(disabled.commandRateLimitWindow).toBe(-1);
+        expect(disabled.apiRateLimit).toBe(-1);
+        expect(disabled.apiRateLimitWindow).toBe(1000);
         expect(disabled.minResponseTime).toBe(-1);
         expect(disabled.globalTimeLimit).toBe(-1);
         expect(disabled.commandWaitTime).toBe(-1);
@@ -250,6 +258,33 @@ describe("ConfigLoader", () => {
 
         const cases = [
             data => (data.debugLogRetentionDays = 0),
+            data => delete data.apiRateLimit,
+            data => delete data.apiRateLimitWindow,
+            data => (data.apiRateLimit = 0),
+            data => (data.apiRateLimit = -2),
+            data => (data.apiRateLimit = 1.5),
+            data => (data.apiRateLimitWindow = 0),
+            data => (data.apiRateLimitWindow = -1),
+            data => (data.apiRateLimitWindow = 1.5),
+            data => {
+                data.apiRateLimit = -1;
+                data.apiRateLimitWindow = 0;
+            },
+            data => {
+                data.vmInspector.enable = true;
+                data.vmInspector.enableUser = true;
+                data.vmInspector.userConnectTimeout = 0;
+            },
+            data => {
+                data.vmInspector.enable = true;
+                data.vmInspector.enableUser = true;
+                data.vmInspector.userConnectTimeout = -1;
+            },
+            data => {
+                data.vmInspector.enable = true;
+                data.vmInspector.enableUser = true;
+                data.vmInspector.userConnectTimeout = 1.5;
+            },
             data => (data.maxTagSize.text = 0),
             data => (data.maxTagSize.script = -2),
             data => (data.maxTagSize.binary = 0),
@@ -293,7 +328,17 @@ describe("ConfigLoader", () => {
         unlimited.ai.maxModelCooldown = -1;
         unlimited.ai.maxRequests = -1;
         unlimited.ai.rateLimitWindow = -1;
+        unlimited.apiRateLimit = -1;
+        unlimited.vmInspector.enable = true;
+        unlimited.vmInspector.enableUser = false;
+        unlimited.vmInspector.userConnectTimeout = 0;
 
         expect(validate(unlimited)).toBe(true);
+
+        const userInspector = structuredClone(config);
+        userInspector.vmInspector.enable = true;
+        userInspector.vmInspector.enableUser = true;
+        userInspector.vmInspector.userConnectTimeout = 1;
+        expect(validate(userInspector)).toBe(true);
     });
 });

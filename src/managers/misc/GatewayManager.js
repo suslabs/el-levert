@@ -14,7 +14,7 @@ import {
 } from "../../structures/gateway/packets/index.js";
 import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 
-import { getLogger } from "../../LevertClient.js";
+import { getClient, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -44,7 +44,7 @@ class GatewayManager extends Manager {
             rateLimitWindow = this.options.rateLimitWindow ?? this.constructor.rateLimitWindow;
 
         this.rateLimiter = new RateLimiter(packetLimit, rateLimitWindow);
-        this.gatewayServer = new GatewayServer(this.host, this.port, options);
+        this.gatewayServer = null;
         this.sessions = new Map();
 
         this._connectionCounter = 1;
@@ -71,26 +71,32 @@ class GatewayManager extends Manager {
     }
 
     get sockets() {
-        return this.gatewayServer.sockets;
+        return this.gatewayServer?.sockets ?? null;
     }
 
     load() {
-        if (this.gatewayServer.websocketServer !== null || !this._active) {
+        if (this.gatewayServer !== null || !this._active) {
             return;
         }
 
+        this.gatewayServer = getClient().serverManager.create(GatewayServer, [this.host, this.port, this.options]);
         this._setupServerEvents();
         this.gatewayServer.start();
     }
 
     unload() {
+        if (this.gatewayServer === null) {
+            return;
+        }
+
         this._removeServerEvents();
 
         for (const socket of this.sockets) {
             this._clearSocketTimers(socket);
         }
 
-        this.gatewayServer.stop();
+        getClient().serverManager.destroy(this.gatewayServer);
+        this.gatewayServer = null;
 
         this.sessions.clear();
         this.rateLimiter.clear();

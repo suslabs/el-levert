@@ -24,7 +24,7 @@ class BaseDiscordTransport extends Transport {
 
         super(options);
 
-        const compName = this.constructor.$name;
+        const compName = ObjectUtil.resolveName(this.constructor);
 
         if (!Util.nonemptyString(compName)) {
             throw new LoggerError("Discord transport must have a default name");

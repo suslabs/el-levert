@@ -1,4 +1,11 @@
+import { EventEmitter } from "node:events";
+
 import { afterEach, describe, expect, test, vi } from "vitest";
+
+const mockServerManager = {
+    create: vi.fn(),
+    destroy: vi.fn()
+};
 
 const mockLogger = {
     info: vi.fn(),
@@ -7,9 +14,11 @@ const mockLogger = {
 };
 
 vi.mock("../../../src/LevertClient.js", () => ({
+    getClient: () => ({ serverManager: mockServerManager }),
     getLogger: () => mockLogger
 }));
 
+import GatewayServer from "../../../src/gateway/GatewayServer.js";
 import GatewayManager from "../../../src/managers/misc/GatewayManager.js";
 
 afterEach(() => {
@@ -18,20 +27,28 @@ afterEach(() => {
 });
 
 describe("GatewayManager lifecycle", () => {
-    test("removes gateway server listeners and clears socket timers on unload", () => {
+    test("creates, binds, and destroys its gateway server through ServerManager", () => {
         vi.useFakeTimers();
 
-        const manager = new GatewayManager(true, "127.0.0.1", 0),
-            startSpy = vi.spyOn(manager.gatewayServer, "start").mockImplementation(() => {}),
-            stopSpy = vi.spyOn(manager.gatewayServer, "stop").mockImplementation(() => {});
+        const server = Object.assign(new EventEmitter(), {
+            name: "gateway",
+            sockets: new Set(),
+            start: vi.fn(),
+            stop: vi.fn()
+        });
+
+        mockServerManager.create.mockReturnValue(server);
+
+        const manager = new GatewayManager(true, "127.0.0.1", 0);
 
         manager.active = true;
-        expect(startSpy).toHaveBeenCalledOnce();
-        expect(manager.gatewayServer.listenerCount("connection")).toBe(1);
-        expect(manager.gatewayServer.listenerCount("message")).toBe(1);
-        expect(manager.gatewayServer.listenerCount("close")).toBe(1);
-        expect(manager.gatewayServer.listenerCount("error")).toBe(1);
-        expect(manager.gatewayServer.listenerCount("server_error")).toBe(1);
+        expect(mockServerManager.create).toHaveBeenCalledWith(GatewayServer, ["127.0.0.1", 0, manager.options]);
+        expect(server.start).toHaveBeenCalledOnce();
+        expect(server.listenerCount("connection")).toBe(1);
+        expect(server.listenerCount("message")).toBe(1);
+        expect(server.listenerCount("close")).toBe(1);
+        expect(server.listenerCount("error")).toBe(1);
+        expect(server.listenerCount("server_error")).toBe(1);
 
         const socket = {
             readyState: 1,
@@ -40,31 +57,31 @@ describe("GatewayManager lifecycle", () => {
             close: vi.fn()
         };
 
-        manager.gatewayServer.sockets.add(socket);
-        manager.gatewayServer.emit("connection", socket, { socket: { remoteAddress: "127.0.0.1" } });
+        server.sockets.add(socket);
+        server.emit("connection", socket, { socket: { remoteAddress: "127.0.0.1" } });
         expect(socket.identifyTimeout).toBeDefined();
 
         manager.active = false;
-        expect(stopSpy).toHaveBeenCalledOnce();
+        expect(mockServerManager.destroy).toHaveBeenCalledWith(server);
+        expect(manager.gatewayServer).toBeNull();
         expect(socket.identifyTimeout).toBeNull();
-        expect(manager.gatewayServer.listenerCount("connection")).toBe(0);
-        expect(manager.gatewayServer.listenerCount("message")).toBe(0);
-        expect(manager.gatewayServer.listenerCount("close")).toBe(0);
-        expect(manager.gatewayServer.listenerCount("error")).toBe(0);
-        expect(manager.gatewayServer.listenerCount("server_error")).toBe(0);
+        expect(server.listenerCount("connection")).toBe(0);
+        expect(server.listenerCount("message")).toBe(0);
+        expect(server.listenerCount("close")).toBe(0);
+        expect(server.listenerCount("error")).toBe(0);
+        expect(server.listenerCount("server_error")).toBe(0);
 
         manager.active = true;
-        expect(manager.gatewayServer.listenerCount("connection")).toBe(1);
-        expect(manager.gatewayServer.listenerCount("server_error")).toBe(1);
+        expect(server.listenerCount("connection")).toBe(1);
+        expect(server.listenerCount("server_error")).toBe(1);
 
         manager.active = false;
     });
 
-    test("terminates stuck websocket clients after GatewayServer closeTimeout", async () => {
+    test("terminates stuck websocket clients after GatewayServer closeTimeout", () => {
         vi.useFakeTimers();
 
-        const { default: GatewayServer } = await import("../../../src/gateway/GatewayServer.js"),
-            server = new GatewayServer("127.0.0.1", 0);
+        const server = new GatewayServer("127.0.0.1", 0);
 
         const socket = {
             readyState: 1,
@@ -74,6 +91,7 @@ describe("GatewayManager lifecycle", () => {
             terminate: vi.fn()
         };
 
+        server._running = true;
         server.websocketServer = { close: vi.fn() };
         server.sockets.add(socket);
 

@@ -131,6 +131,26 @@ describe("ArrayUtil", () => {
         const wipeAsync = [1, 2, 3];
         await expect(ArrayUtil.wipeArray(wipeAsync, async value => value === 1)).resolves.toBe(1);
         expect(wipeAsync).toEqual([2, 3]);
+
+        const wipeOrder = [],
+            wipeReversed = [1, 2, 3, 4];
+        expect(
+            ArrayUtil.wipeArray(
+                wipeReversed,
+                (value, idx) => {
+                    wipeOrder.push([value, idx]);
+                    return value % 2 === 1;
+                },
+                { reverse: true }
+            )
+        ).toBe(2);
+        expect(wipeOrder).toEqual([
+            [4, 3],
+            [3, 2],
+            [2, 1],
+            [1, 0]
+        ]);
+        expect(wipeReversed).toEqual([2, 4]);
     });
 
     test("converts buffers and views zero-copy where possible", () => {

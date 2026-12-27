@@ -47,9 +47,7 @@ class AIProvider {
     }
 
     constructor(http, keys, options) {
-        const compName = this.constructor.$name;
-
-        if (!Util.nonemptyString(compName)) {
+        if (!Util.nonemptyString(this.name)) {
             throw new AIError("AI provider must have a name");
         }
 
@@ -71,7 +69,7 @@ class AIProvider {
     }
 
     get name() {
-        return this.constructor.$name;
+        return ObjectUtil.resolveName(this.constructor);
     }
 
     getThinkingLevel(toolStep) {

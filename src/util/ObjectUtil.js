@@ -211,7 +211,33 @@ const ObjectUtil = Object.freeze({
         }
     },
 
-    wipeObject: (obj, callback) => {
+    resolveName: (target, own = false) => {
+        const readClassName = cls => {
+            if (typeof cls !== "function") {
+                return "";
+            }
+
+            if (own && !Object.hasOwn(cls, "$name")) {
+                return "";
+            }
+
+            return cls.$name ?? "";
+        };
+
+        if (typeof target === "string") {
+            return target;
+        } else if (typeof target === "function") {
+            return readClassName(target);
+        } else if (target == null) {
+            return "";
+        } else if (target.name != null) {
+            return target.name;
+        } else {
+            return readClassName(target.constructor);
+        }
+    },
+
+    wipeObject: (obj, callback, options) => {
         if (typeof callback !== "function") {
             const keys = Object.keys(obj);
             keys.forEach(key => delete obj[key]);
@@ -219,8 +245,14 @@ const ObjectUtil = Object.freeze({
             return keys.length;
         }
 
+        options = ObjectUtil.guaranteeObject(options);
+
         const entries = Object.entries(obj),
             length = entries.length;
+
+        if (options.reverse) {
+            entries.reverse();
+        }
 
         let loopPromise = false;
 

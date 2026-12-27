@@ -1,56 +1,34 @@
-import { EventEmitter } from "node:events";
+import { WebSocket } from "ws";
 
-import { WebSocket, WebSocketServer } from "ws";
+import HTTPWebSocketServer from "../server/HTTPWebSocketServer.js";
 
 import { getLogger } from "../LevertClient.js";
 
 import Util from "../util/Util.js";
-import ObjectUtil from "../util/ObjectUtil.js";
+import { httpStatusCodes } from "../util/misc/HttpStatusCodes.js";
 
-class GatewayServer extends EventEmitter {
+class GatewayServer extends HTTPWebSocketServer {
+    static $name = "gateway";
+
     static defaultHost = "127.0.0.1";
     static defaultPort = 8081;
 
     static closeTimeout = 5 * Util.durationMillis.second;
 
     constructor(host, port, options) {
-        super();
+        super(host, port, options);
 
-        options = ObjectUtil.guaranteeObject(options);
-
-        this.host = host ?? GatewayServer.defaultHost;
-        this.port = port ?? GatewayServer.defaultPort;
-        this.options = options;
-
-        this.websocketServer = null;
         this.sockets = new Set();
 
         this._handleConnection = this._handleConnection.bind(this);
     }
 
-    start() {
-        if (this.websocketServer !== null) {
-            return;
-        }
-
+    onStart() {
         getLogger().info(`Starting WebSocket server on ${this.host}:${this.port}...`);
-
-        this.websocketServer = new WebSocketServer({
-            host: this.host,
-            port: this.port
-        });
-
         this.websocketServer.on("connection", this._handleConnection);
-        this.websocketServer.on("error", err => {
-            this.emit("server_error", err);
-        });
     }
 
-    stop() {
-        if (this.websocketServer === null) {
-            return;
-        }
-
+    onStop() {
         getLogger().info("Stopping WebSocket server...");
 
         for (const socket of this.sockets) {
@@ -59,7 +37,7 @@ class GatewayServer extends EventEmitter {
 
             if (socket.readyState !== WebSocket.CLOSED) {
                 const timer = setTimeout(() => socket.terminate(), GatewayServer.closeTimeout);
-                timer.unref?.();
+                timer.unref();
 
                 socket.once("close", () => clearTimeout(timer));
                 socket.close();
@@ -67,9 +45,12 @@ class GatewayServer extends EventEmitter {
         }
 
         this.sockets.clear();
+    }
 
-        this.websocketServer.close();
-        this.websocketServer = null;
+    handleRequest(req, res) {
+        HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.UPGRADE_REQUIRED, {
+            headers: { Upgrade: "websocket" }
+        });
     }
 
     _handleConnection(socket, req) {

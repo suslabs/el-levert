@@ -14,6 +14,7 @@ describe("managers index", () => {
             "modpackManager",
             "permManager",
             "reminderManager",
+            "serverManager",
             "tagManager",
             "websocketCommandManager"
         ]);

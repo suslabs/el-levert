@@ -5,6 +5,7 @@ export { default as TagManager } from "./database/TagManager.js";
 export { default as PermissionManager } from "./database/PermissionManager.js";
 export { default as ReminderManager } from "./database/ReminderManager.js";
 export { default as GatewayManager } from "./misc/GatewayManager.js";
+export { default as ServerManager } from "./misc/ServerManager.js";
 export { default as InputManager } from "./misc/InputManager.js";
 export { default as KnowledgeManager } from "./misc/KnowledgeManager.js";
 export { default as ModpackManager } from "./misc/ModpackManager.js";

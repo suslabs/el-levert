@@ -34,6 +34,8 @@ function buildDefaultConfig(tempDir, overrides = {}) {
         enableWebsocket: false,
         serverHost: "127.0.0.1",
         websocketPort: 0,
+        apiRateLimit: 120,
+        apiRateLimitWindow: 60 * Util.durationMillis.second,
         enableGlobalHandler: false,
         logToDiscord: false,
         logFile: path.join(tempDir, "test.log"),
@@ -239,6 +241,7 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
             reminderManager: config.enableReminders,
             cliCommandManager: config.enableCliCommands,
             websocketCommandManager: config.enableWebsocket,
+            serverManager: config.enableWebsocket || (config.enableEval && config.vmInspector.enable),
             gatewayManager: {
                 enabled: config.enableWebsocket,
                 args: [true, config.serverHost, config.websocketPort]
