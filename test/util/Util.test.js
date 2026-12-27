@@ -190,18 +190,31 @@ describe("Util", () => {
         await expect(
             Util.runWithTimeout(() => new Promise(resolve => setTimeout(() => resolve("late"), 20)), "Too slow", 1)
         ).rejects.toThrow("Too slow");
-        await expect(Util.waitForCondition(() => true, null, 20, 1)).resolves.toBeUndefined();
-        await expect(Util.waitForCondition(() => false, "Nope", 5, 1)).rejects.toThrow("Nope");
+        await expect(Util.waitForCondition(() => true, null, { timeout: 20, interval: 1 })).resolves.toBeUndefined();
+        await expect(Util.waitForCondition(() => false, "Nope", { timeout: 5, interval: 1 })).rejects.toThrow("Nope");
         await expect(
             Util.waitForCondition(
                 () => {
                     throw new Error("boom");
                 },
                 null,
-                5,
-                1
+                { timeout: 5, interval: 1 }
             )
         ).rejects.toThrow("boom");
+
+        const aborter = new AbortController(),
+            reason = new DOMException("stopped", "AbortError"),
+            pending = Util.waitForCondition(() => false, "Nope", {
+                timeout: 1000,
+                interval: 10,
+                signal: aborter.signal
+            });
+
+        aborter.abort(reason);
+        await expect(pending).rejects.toBe(reason);
+        await expect(
+            Util.waitForCondition(() => false, "Nope", { timeout: 1000, interval: 10, signal: aborter.signal })
+        ).rejects.toBe(reason);
     });
 
     test("chains callback results and handles only failures from the initial callback", async () => {

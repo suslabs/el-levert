@@ -284,7 +284,9 @@ class DiscordClient {
 
         try {
             await this.client.login(token);
-            await Util.waitForCondition(() => this.loggedIn, new ClientError("Login took too long"), this.timeout);
+            await Util.waitForCondition(() => this.loggedIn, new ClientError("Login took too long"), {
+                timeout: this.timeout
+            });
 
             return true;
         } catch (err) {

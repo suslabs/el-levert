@@ -131,4 +131,19 @@ describe("IsolateInspector branch coverage", () => {
         disposeError.dispose();
         expect(disposeError._channel).toBeNull();
     });
+
+    test("aborts waitForConnection promptly when given an abort signal", async () => {
+        const inspector = new IsolateInspector(true, {
+                sendReply: vi.fn(),
+                connectTimeout: 30000
+            }),
+            controller = new AbortController(),
+            reason = new DOMException("stopped", "AbortError");
+
+        const pending = inspector.waitForConnection(controller.signal);
+        controller.abort(reason);
+
+        await expect(pending).rejects.toBe(reason);
+        await expect(inspector.waitForConnection(controller.signal)).rejects.toBe(reason);
+    });
 });

@@ -167,28 +167,55 @@ let Util = {
         }
     },
 
-    waitForCondition: (cb, timeoutError, timeout = 0, interval = 100) => {
-        let _timeout = null,
-            _interval = null;
+    waitForCondition: (cb, timeoutError, options) => {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const timeout = options.timeout ?? 0,
+            interval = options.interval ?? 100,
+            signal = options.signal ?? null;
+
+        const getAbortError = () => signal.reason ?? new UtilError("Operation aborted");
+
+        if (signal?.aborted) {
+            return Promise.reject(getAbortError());
+        }
 
         if (timeout > 0) {
             if (typeof timeoutError === "string") {
-                timeoutError = new Error(timeoutError);
+                timeoutError = new UtilError(timeoutError);
             } else if (!(timeoutError instanceof Error)) {
                 timeoutError = new UtilError("Condition timed out");
             }
         }
 
-        const clearTimers = () => {
+        let _timeout = null,
+            _interval = null;
+
+        let onAbort = null;
+
+        const cleanup = () => {
             clearTimeout(_timeout);
             clearInterval(_interval);
             _timeout = _interval = null;
+
+            if (onAbort !== null) {
+                signal.removeEventListener("abort", onAbort);
+                onAbort = null;
+            }
         };
 
         return new Promise((resolve, reject) => {
+            if (signal !== null) {
+                onAbort = () => {
+                    cleanup();
+                    reject(getAbortError());
+                };
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+
             if (timeout > 0) {
                 _timeout = setTimeout(() => {
-                    clearTimers();
+                    cleanup();
                     reject(timeoutError);
                 }, timeout);
             }
@@ -199,14 +226,14 @@ let Util = {
                 try {
                     val = Boolean(cb());
                 } catch (err) {
-                    clearTimers();
+                    cleanup();
                     reject(err);
 
                     return;
                 }
 
                 if (val) {
-                    clearTimers();
+                    cleanup();
                     resolve();
                 }
             }, interval);

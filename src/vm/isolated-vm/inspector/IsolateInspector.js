@@ -50,18 +50,17 @@ class IsolateInspector {
         getLogger().debug("Created channel.");
     }
 
-    async waitForConnection() {
+    async waitForConnection(signal = null) {
         if (!this.enabled) {
             return;
         }
 
         getLogger().info("Waiting for inspector connection...");
 
-        await Util.waitForCondition(
-            () => this.connected,
-            new VMError("Inspector wasn't connected in time"),
-            this.connectTimeout
-        );
+        await Util.waitForCondition(() => this.connected, new VMError("Inspector wasn't connected in time"), {
+            timeout: this.connectTimeout,
+            signal
+        });
     }
 
     getDebuggerCode(code) {

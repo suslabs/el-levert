@@ -153,7 +153,7 @@ class EvalContext {
                 await this.vmObjects.set("code", code);
             }
 
-            await this.inspector.waitForConnection();
+            await this.inspector.waitForConnection(this.abortSignal);
 
             return await script
                 .run(this.context, config)
