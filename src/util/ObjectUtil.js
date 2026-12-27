@@ -221,7 +221,15 @@ const ObjectUtil = Object.freeze({
                 return "";
             }
 
-            return cls.$name ?? "";
+            const name = cls.$name;
+
+            if (name == null) {
+                return "";
+            } else if (typeof name !== "string") {
+                throw new TypeError("Name must be a string");
+            }
+
+            return name;
         };
 
         if (typeof target === "string") {
@@ -231,6 +239,10 @@ const ObjectUtil = Object.freeze({
         } else if (target == null) {
             return "";
         } else if (target.name != null) {
+            if (typeof target.name !== "string") {
+                throw new TypeError("Name must be a string");
+            }
+
             return target.name;
         } else {
             return readClassName(target.constructor);

@@ -126,6 +126,40 @@ const HTTPUtil = Object.freeze({
         return version === 0 ? false : blocklist.check(ip, `ipv${version}`);
     },
 
+    ipv4MappedPrefix: "::ffff:",
+
+    normalizePeerIP: addr => {
+        if (!Util.nonemptyString(addr)) {
+            return "unknown";
+        }
+
+        const lower = addr.toLowerCase();
+
+        if (lower.startsWith(HTTPUtil.ipv4MappedPrefix)) {
+            const tail = lower.slice(HTTPUtil.ipv4MappedPrefix.length);
+
+            if (net.isIPv4(tail)) {
+                return tail;
+            }
+        }
+
+        return lower;
+    },
+
+    formatAdvertisedHost: (host, port) => {
+        const unbracketed = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+
+        if (unbracketed === "0.0.0.0") {
+            host = "127.0.0.1";
+        } else if (net.isIPv6(unbracketed) && new URL(`http://[${unbracketed}]/`).hostname === "[::]") {
+            host = "[::1]";
+        } else if (net.isIPv6(unbracketed)) {
+            host = `[${unbracketed}]`;
+        }
+
+        return port == null ? host : `${host}:${port}`;
+    },
+
     createSecureAgent: (_class, blocklist) => {
         const agent = new _class(),
             originalCreateConnection = agent.createConnection;

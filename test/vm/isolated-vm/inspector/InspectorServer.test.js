@@ -366,11 +366,17 @@ describe("InspectorServer", () => {
 
         const ipv4Server = new InspectorServer("0.0.0.0", 9123, { mode: InspectorModes.user }),
             ipv6Server = new InspectorServer("::", 9124, { mode: InspectorModes.user }),
-            ipv6LongServer = new InspectorServer("::0", 9125, { mode: InspectorModes.user });
+            ipv6LongServer = new InspectorServer("::0", 9125, { mode: InspectorModes.user }),
+            ipv6BracketedServer = new InspectorServer("[::]", 9126, { mode: InspectorModes.user }),
+            ipv6ExpandedServer = new InspectorServer("0000:0000:0000:0000:0000:0000:0000:0000", 9127, {
+                mode: InspectorModes.user
+            });
 
         expect(ipv4Server._getAdvertisedHost()).toBe("127.0.0.1:9123");
         expect(ipv6Server._getAdvertisedHost()).toBe("[::1]:9124");
         expect(ipv6LongServer._getAdvertisedHost()).toBe("[::1]:9125");
+        expect(ipv6BracketedServer._getAdvertisedHost()).toBe("[::1]:9126");
+        expect(ipv6ExpandedServer._getAdvertisedHost()).toBe("[::1]:9127");
 
         const port = await getOpenPort(),
             server = new InspectorServer("127.0.0.1", port, {

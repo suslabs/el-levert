@@ -6,6 +6,7 @@ import { getLogger } from "../LevertClient.js";
 
 import Util from "../util/Util.js";
 import { httpStatusCodes } from "../util/misc/HttpStatusCodes.js";
+import HTTPUtil from "../util/vm/HTTPUtil.js";
 
 class GatewayServer extends HTTPWebSocketServer {
     static $name = "gateway";
@@ -24,8 +25,12 @@ class GatewayServer extends HTTPWebSocketServer {
     }
 
     onStart() {
-        getLogger().info(`Starting WebSocket server on ${this.host}:${this.port}...`);
         this.websocketServer.on("connection", this._handleConnection);
+    }
+
+    onListening() {
+        const address = HTTPUtil.formatAdvertisedHost(this.host, this.httpServer.address().port);
+        getLogger().info(`WebSocket server listening on ${address}.`);
     }
 
     onStop() {

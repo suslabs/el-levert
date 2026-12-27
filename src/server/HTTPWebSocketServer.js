@@ -40,25 +40,19 @@ class HTTPWebSocketServer extends Server {
         this.httpServer.on("error", this._onServerError);
         this.websocketServer.on("error", this._onServerError);
 
-        FunctionUtil.apply(this.onStart, this);
-
-        this.httpServer.listen(this.port, this.host);
+        try {
+            FunctionUtil.apply(this.onStart, this);
+            this.httpServer.once("listening", () => FunctionUtil.apply(this.onListening, this));
+            this.httpServer.listen(this.port, this.host);
+        } catch (err) {
+            this._cleanupServers();
+            throw err;
+        }
     }
 
     stop() {
         FunctionUtil.apply(this.onStop, this);
-
-        this.websocketServer?.close();
-        this.httpServer?.close();
-
-        for (const socket of this._httpSockets) {
-            socket.destroy();
-        }
-
-        this._httpSockets.clear();
-
-        this.websocketServer = null;
-        this.httpServer = null;
+        this._cleanupServers();
     }
 
     handleUpgrade(req, socket, head) {
@@ -129,6 +123,23 @@ class HTTPWebSocketServer extends Server {
         socket.once("close", () => clearTimeout(timer));
         socket.once("error", () => socket.destroy());
         socket.end(payload);
+    }
+
+    _cleanupServers() {
+        this.websocketServer?.close();
+
+        if (this.httpServer?.listening) {
+            this.httpServer.close();
+        }
+
+        for (const socket of this._httpSockets) {
+            socket.destroy();
+        }
+
+        this._httpSockets.clear();
+
+        this.websocketServer = null;
+        this.httpServer = null;
     }
 
     _handleRequest(req, res) {

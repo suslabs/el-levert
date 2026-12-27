@@ -86,13 +86,14 @@ describe("ServerManager and HTTPWebSocketServer", () => {
 
     test("normalizes IPv4-mapped IPv6 addresses to canonical IPv4 and manages create/register lifecycle", async () => {
         const { default: ServerManager } = await import("../../src/managers/misc/ServerManager.js"),
-            { default: Server } = await import("../../src/server/Server.js");
+            { default: Server } = await import("../../src/server/Server.js"),
+            { default: HTTPUtil } = await import("../../src/util/vm/HTTPUtil.js");
 
-        expect(ServerManager.normalizePeerIP("127.0.0.1")).toBe("127.0.0.1");
-        expect(ServerManager.normalizePeerIP("::ffff:127.0.0.1")).toBe("127.0.0.1");
-        expect(ServerManager.normalizePeerIP("::FFFF:192.0.2.10")).toBe("192.0.2.10");
-        expect(ServerManager.normalizePeerIP("::1")).toBe("::1");
-        expect(ServerManager.normalizePeerIP(undefined)).toBe("unknown");
+        expect(HTTPUtil.normalizePeerIP("127.0.0.1")).toBe("127.0.0.1");
+        expect(HTTPUtil.normalizePeerIP("::ffff:127.0.0.1")).toBe("127.0.0.1");
+        expect(HTTPUtil.normalizePeerIP("::FFFF:192.0.2.10")).toBe("192.0.2.10");
+        expect(HTTPUtil.normalizePeerIP("::1")).toBe("::1");
+        expect(HTTPUtil.normalizePeerIP(undefined)).toBe("unknown");
 
         class FakeServer extends Server {
             static $name = "fake";
@@ -146,6 +147,22 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             expect(manager.destroy(server)).toBe(server);
             expect(server.ingress).toBeNull();
             expect(manager.get("fake")).toBeNull();
+
+            class FailingStartServer extends Server {
+                static $name = "failingStart";
+
+                start() {
+                    throw new Error("boom");
+                }
+
+                stop() {}
+            }
+
+            const failing = new FailingStartServer("127.0.0.1", 0);
+            expect(() => manager.register(failing, { start: true })).toThrow("boom");
+            expect(failing.running).toBe(false);
+            expect(failing.ingress).toBeNull();
+            expect(manager.get("failingStart")).toBeNull();
 
             manager.unload();
             expect(existing.running).toBe(false);

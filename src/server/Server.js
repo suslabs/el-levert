@@ -47,10 +47,14 @@ class Server extends EventEmitter {
             return;
         }
 
-        const result = this._childStart();
         this._running = true;
 
-        return result;
+        try {
+            return this._childStart();
+        } catch (err) {
+            this._running = false;
+            throw err;
+        }
     }
 
     _stop() {

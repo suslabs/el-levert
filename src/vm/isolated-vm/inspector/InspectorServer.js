@@ -11,6 +11,7 @@ import { getConfig, getLogger } from "../../../LevertClient.js";
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import { httpStatusCodes } from "../../../util/misc/HttpStatusCodes.js";
+import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 
 import VMError from "../../../errors/VMError.js";
 
@@ -21,13 +22,11 @@ class InspectorServer extends HTTPWebSocketServer {
     static defaultPort = 8080;
 
     constructor(host, port, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
         super(host, port, options);
 
-        this.mode = options.mode ?? InspectorModes.console;
-        this.logPackets = options.logPackets ?? false;
-        this.userInspectorActionTimeout = options.userInspectorActionTimeout ?? 0;
+        this.mode = this.options.mode ?? InspectorModes.console;
+        this.logPackets = this.options.logPackets ?? false;
+        this.userInspectorActionTimeout = this.options.userInspectorActionTimeout ?? 0;
 
         this._sessionUsers = new Map();
         this._sessions = new Map();
@@ -49,12 +48,16 @@ class InspectorServer extends HTTPWebSocketServer {
             this._consoleSession = this._createSession({
                 mode: InspectorModes.console
             });
-
-            getLogger().info(`## Inspector:\n${this.inspectorUrl}`);
         }
 
         this.websocketServer.on("connection", this._socketListener);
         this.websocketServer.on("close", this._socketClosed);
+    }
+
+    onListening() {
+        if (this.mode === InspectorModes.console) {
+            getLogger().info(`## Inspector:\n${this.inspectorUrl}`);
+        }
     }
 
     onStop() {
@@ -183,7 +186,6 @@ class InspectorServer extends HTTPWebSocketServer {
     }
 
     static _reqBaseURL = "http://inspector.invalid";
-    static _wildcardIPv6Hosts = new Set(["::", "::0", "0:0:0:0:0:0:0:0"]);
 
     _createSession(options) {
         options = ObjectUtil.guaranteeObject(options);
@@ -201,20 +203,7 @@ class InspectorServer extends HTTPWebSocketServer {
 
     _getAdvertisedHost() {
         const port = this.httpServer?.address()?.port ?? this.port;
-
-        let host = this.host;
-
-        if (host === "0.0.0.0") {
-            host = "127.0.0.1";
-        } else if (InspectorServer._wildcardIPv6Hosts.has(host)) {
-            host = "::1";
-        }
-
-        if (host.includes(":") && !host.startsWith("[")) {
-            host = `[${host}]`;
-        }
-
-        return `${host}:${port}`;
+        return HTTPUtil.formatAdvertisedHost(this.host, port);
     }
 
     _parseReqURL(req) {

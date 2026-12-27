@@ -1,5 +1,3 @@
-import net from "node:net";
-
 import Manager from "../Manager.js";
 import Server from "../../server/Server.js";
 
@@ -9,32 +7,13 @@ import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
+import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 import ManagerError from "../../errors/ManagerError.js";
 
 class ServerManager extends Manager {
     static $name = "serverManager";
     static loadPriority = 0;
-
-    static ipv4MappedPrefix = "::ffff:";
-
-    static normalizePeerIP(addr) {
-        if (!Util.nonemptyString(addr)) {
-            return "unknown";
-        }
-
-        const lower = addr.toLowerCase();
-
-        if (lower.startsWith(ServerManager.ipv4MappedPrefix)) {
-            const tail = lower.slice(ServerManager.ipv4MappedPrefix.length);
-
-            if (net.isIPv4(tail)) {
-                return tail;
-            }
-        }
-
-        return lower;
-    }
 
     constructor(enabled = true, options) {
         super(enabled, options);
@@ -82,7 +61,12 @@ class ServerManager extends Manager {
         options = ObjectUtil.guaranteeObject(options);
 
         if (options.start) {
-            server.start();
+            try {
+                server.start();
+            } catch (err) {
+                this._detach(name, server);
+                throw err;
+            }
         }
 
         return server;
@@ -124,11 +108,10 @@ class ServerManager extends Manager {
             return null;
         }
 
-        server.stop();
-        this.servers.delete(name);
-
-        if (server.ingress === this) {
-            server.ingress = null;
+        try {
+            server.stop();
+        } finally {
+            this._detach(name, server);
         }
 
         return server;
@@ -141,7 +124,7 @@ class ServerManager extends Manager {
     }
 
     evaluate(req) {
-        const ip = ServerManager.normalizePeerIP(req.socket.remoteAddress);
+        const ip = HTTPUtil.normalizePeerIP(req.socket.remoteAddress);
 
         if (this.rateLimiter.check(ip)) {
             return { allowed: true, retryAfter: 0 };
@@ -151,6 +134,14 @@ class ServerManager extends Manager {
             retryAfter = Math.max(1, Math.ceil(resetMs / Util.durationMillis.second));
 
         return { allowed: false, retryAfter };
+    }
+
+    _detach(name, server) {
+        this.servers.delete(name);
+
+        if (server.ingress === this) {
+            server.ingress = null;
+        }
     }
 }
 

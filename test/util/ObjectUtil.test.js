@@ -219,6 +219,13 @@ describe("ObjectUtil", () => {
         expect(ObjectUtil.resolveName(Unnamed, true)).toBe("");
         expect(ObjectUtil.resolveName(Object.create(null))).toBe("");
         expect(ObjectUtil.resolveName(null)).toBe("");
+
+        class BadName {
+            static $name = 123;
+        }
+
+        expect(() => ObjectUtil.resolveName(BadName)).toThrow(TypeError);
+        expect(() => ObjectUtil.resolveName({ name: 123 })).toThrow(TypeError);
     });
 
     test("parses JSON values with cloned fallbacks", () => {
