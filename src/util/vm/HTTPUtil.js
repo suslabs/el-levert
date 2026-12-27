@@ -446,6 +446,20 @@ const HTTPUtil = Object.freeze({
         return `${url}${sep}${query}`;
     },
 
+    applyRequestDefaults: (reqConfig, defaults) => {
+        if (defaults == null) {
+            return reqConfig;
+        }
+
+        reqConfig.signal ??= defaults.signal ?? undefined;
+
+        if (reqConfig.timeout == null || reqConfig.timeout === 0) {
+            reqConfig.timeout = defaults.timeout;
+        }
+
+        return reqConfig;
+    },
+
     parseRetryAfter: (value, now = Date.now()) => {
         if (value == null) {
             return null;
