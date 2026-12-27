@@ -115,7 +115,8 @@ Important groups of settings:
 - CLI interface: `enableCliCommands`, `cliCmdPrefix`
 - Eval modes and execution: `enableEval`, `enableVM2`, `enableOtherLangs`
 - VM HTTP settings: `vmHttp` (`maxUploadSize`, `maxDownloadSize`, `maxRequests`, `rateLimitWindow`, `allowLocalhostRequests`, `allowFilesystemRequests`)
-- Inspector and debugging: `vmInspector` (`enable`, `enableUser`, `connectTimeout`, `userConnectTimeout`, `userActionTimeout`, `port`)
+- HTTP/WebSocket ingress limits: `apiRateLimit` (requests per IP, `-1` to disable; required), `apiRateLimitWindow` (window in seconds, integer `>= 1`; required)
+- Inspector and debugging: `vmInspector` (`enable`, `enableUser`, `connectTimeout`, `userConnectTimeout` — integer `>= 1` seconds when `enable` and `enableUser` are enabled, shipped default `180`, `userActionTimeout`, `port`)
 - Tags and quotas: `maxTagNameLength`, `tagNameRegex`, `maxTagSize` (per-tag limits in kb for `text`, `script`, and `binary`), `maxQuota` (total storage quota in kb), `maxTagCount`
 - Reply and output limits: `outCharLimit`, `outLineLimit`, `embedCharLimit`, `embedLineLimit`
 - Major features: `enablePreviews`, `enableSed`, `enablePermissions`, `enableReminders`
@@ -505,7 +506,7 @@ Path input:
 
 Debugging:
 
-- `%eval debug (script)` starts a debug session when user-facing inspector support is enabled on the bot.
+- `%eval --debug (script)` starts a debug session when user-facing inspector support is enabled on the bot.
 
 ### 7. perm / p
 
@@ -915,7 +916,7 @@ Example:
 Inspector behavior:
 
 - When inspector support is enabled without user-facing sessions, the bot exposes one console-driven inspector session at a time.
-- When user-facing sessions are enabled, users can start isolated sessions with `%eval debug (script)` and `%t debug (tag_name) [tag_args]`.
+- When user-facing sessions are enabled, users can start isolated sessions with `%eval --debug (script)` and `%t debug (tag_name) [tag_args]`.
 - In user-inspector mode, the bot reply includes the DevTools and VS Code connection details.
 
 #### Signed VM HTTP requests

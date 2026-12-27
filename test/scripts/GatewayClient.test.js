@@ -1,3 +1,5 @@
+import { once } from "node:events";
+
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { WebSocket } from "ws";
 
@@ -5,8 +7,7 @@ import { createRuntime, cleanupRuntime } from "../helpers/runtimeHarness.js";
 
 import GatewayClient from "../../scripts/GatewayClient.js";
 
-const port = Math.floor(20000 + Math.random() * 10000),
-    url = `ws://127.0.0.1:${port}`;
+let port, url;
 
 describe("Gateway protocol and GatewayClient", () => {
     let runtime;
@@ -19,15 +20,22 @@ describe("Gateway protocol and GatewayClient", () => {
             config: {
                 enableWebsocket: true,
                 serverHost: "127.0.0.1",
-                websocketPort: port
+                websocketPort: 0
             }
         });
 
         runtime.client.gatewayManager.handleMessage = runtime.client.websocketCommandHandler.execute;
         runtime.client.gatewayManager.active = true;
 
-        await new Promise(resolve => setTimeout(resolve, 500));
-    });
+        const httpServer = runtime.client.gatewayManager.gatewayServer.httpServer;
+
+        if (!httpServer.listening) {
+            await once(httpServer, "listening");
+        }
+
+        port = httpServer.address().port;
+        url = `ws://127.0.0.1:${port}`;
+    }, 20000);
 
     afterAll(async () => {
         await cleanupRuntime(runtime);

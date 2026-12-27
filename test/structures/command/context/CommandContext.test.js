@@ -294,4 +294,26 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(editView.parts[1].render()).toEqual({ content: "Timed out again" });
         expect(editOptions).toEqual({});
     });
+
+    test("disableTimeout disables the active operation and timeout hook", () => {
+        const ctx = new CommandContext({}),
+            operation = new CommandOperation("author"),
+            clearHook = vi.fn();
+
+        ctx.setDisableTimeoutHook(clearHook);
+        ctx.runOperation(operation, () => {
+            expect(ctx.disableTimeout()).toBe(ctx);
+            expect(operation.timeoutDisabled).toBe(true);
+            expect(ctx.timeoutDisabled).toBe(true);
+            expect(clearHook).toHaveBeenCalledOnce();
+        });
+
+        const standalone = new CommandContext({}),
+            standaloneHook = vi.fn();
+
+        standalone.setDisableTimeoutHook(standaloneHook);
+        expect(standalone.disableTimeout()).toBe(standalone);
+        expect(standalone.timeoutDisabled).toBe(true);
+        expect(standaloneHook).toHaveBeenCalledOnce();
+    });
 });

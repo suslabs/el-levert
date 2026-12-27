@@ -84,8 +84,6 @@ class InspectorSession {
     }
 
     getAttachInfo(host) {
-        host = this._normalizeHost(host);
-
         const websocketUrl = this._getWebSocketUrl(host),
             listUrl = this._getHttpUrl(host, this.listPath),
             devtoolsUrl = this._getDevtoolsUrl(host, true);
@@ -108,8 +106,6 @@ class InspectorSession {
     }
 
     getTargetInfo(host) {
-        host = this._normalizeHost(host);
-
         return {
             description: this.description,
             devtoolsFrontendUrl: this._getDevtoolsUrl(host),
@@ -384,10 +380,6 @@ class InspectorSession {
 
         url.search = search;
         return url.toString();
-    }
-
-    _normalizeHost(host) {
-        return Util.nonemptyString(host) ? host : `127.0.0.1:${this.server?.port ?? 80}`;
     }
 
     _connectInspector(context) {
