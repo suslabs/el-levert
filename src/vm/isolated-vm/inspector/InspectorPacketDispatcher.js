@@ -7,7 +7,7 @@ class InspectorPacketDispatcher {
 
     static dispatchOutgoing(packet, session, state) {
         if (typeof packet.id === "number") {
-            state.takeResponse(packet.id)?.handleResponse(session, packet, state);
+            state.take(packet.id)?.handleResponse(session, packet, state);
         }
 
         this._getHandler(packet, outgoingHandlers)?.handleOutgoing(session, packet, state);

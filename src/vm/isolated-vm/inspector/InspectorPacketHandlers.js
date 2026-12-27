@@ -25,7 +25,9 @@ class InspectorDebuggerEnablePacketHandler extends InspectorPacketHandler {
     static method = "Debugger.enable";
 
     handleIncoming(_session, packet, state) {
-        state.trackResponse(packet.id, this);
+        if (typeof packet.id === "number") {
+            state.set(packet.id, this);
+        }
     }
 
     handleResponse(session, packet) {

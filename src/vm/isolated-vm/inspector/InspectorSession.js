@@ -4,7 +4,6 @@ import WebSocket from "ws";
 
 import InspectorPacketParser from "./InspectorPacketParser.js";
 import InspectorPacketDispatcher from "./InspectorPacketDispatcher.js";
-import InspectorPacketState from "./InspectorPacketState.js";
 
 import InspectorModes from "./InspectorModes.js";
 
@@ -14,6 +13,7 @@ import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 import { getCloseReason } from "../../../util/misc/WebsocketCloseCodes.js";
+import PendingStore from "../../../util/misc/PendingStore.js";
 
 import VMError from "../../../errors/VMError.js";
 
@@ -67,7 +67,7 @@ class InspectorSession {
         this._resolveAttach = null;
         this._rejectAttach = null;
 
-        this._packetState = new InspectorPacketState();
+        this._packetState = new PendingStore();
     }
 
     get inspectorConnected() {
@@ -369,7 +369,7 @@ class InspectorSession {
     _cancelAttach(reason) {
         this._clearTicketTimer();
         this._ticketExpiresAt = null;
-        this._packetState.reset();
+        this._packetState.clear();
 
         if (!this._attached && this._attachError === null) {
             this._settleAttach(false, reason);
@@ -469,7 +469,7 @@ class InspectorSession {
 
     _onSocketClosed() {
         this._inspectorSocket = null;
-        this._packetState.reset();
+        this._packetState.clear();
         this._disconnectInspector(this._getContext());
 
         if (this.mode === InspectorModes.user && !this._attached) {

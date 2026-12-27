@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import InspectorPacketParser from "../../../../src/vm/isolated-vm/inspector/InspectorPacketParser.js";
 import InspectorPacketDispatcher from "../../../../src/vm/isolated-vm/inspector/InspectorPacketDispatcher.js";
-import InspectorPacketState from "../../../../src/vm/isolated-vm/inspector/InspectorPacketState.js";
+
+import PendingStore from "../../../../src/util/misc/PendingStore.js";
 
 function createContext() {
     return {
@@ -12,7 +13,7 @@ function createContext() {
             resetActionTimeout: vi.fn(),
             startActionTimeout: vi.fn()
         },
-        state: new InspectorPacketState()
+        state: new PendingStore()
     };
 }
 
@@ -81,7 +82,7 @@ describe("InspectorPacketParser and InspectorPacketDispatcher", () => {
         expect(session.markDebuggerReady).toHaveBeenCalledOnce();
 
         InspectorPacketDispatcher.dispatchIncoming({ id: 4, method: "Debugger.enable" }, session, state);
-        state.reset();
+        state.clear();
         InspectorPacketDispatcher.dispatchOutgoing({ id: 4, result: {} }, session, state);
         expect(session.markDebuggerReady).toHaveBeenCalledOnce();
     });

@@ -10,6 +10,7 @@ import IdentifyPacket from "../src/structures/gateway/packets/IdentifyPacket.js"
 import ResumePacket from "../src/structures/gateway/packets/ResumePacket.js";
 
 import Util from "../src/util/Util.js";
+import PendingStore from "../src/util/misc/PendingStore.js";
 
 import ClientError from "../src/errors/ClientError.js";
 
@@ -56,8 +57,10 @@ class GatewayClient extends EventEmitter {
         this.pongTimeout = options.pongTimeout ?? this.constructor.pongTimeout;
 
         this.ws = null;
+
         this.requestId = 1;
-        this.pendingRequests = new Map();
+        this.pendingRequests = new PendingStore();
+
         this.destroyed = false;
         this.connected = false;
 
@@ -291,11 +294,9 @@ class GatewayClient extends EventEmitter {
             return;
         }
 
-        const pending = this.pendingRequests.get(envelope.id);
+        const pending = this.pendingRequests.take(envelope.id);
 
-        if (typeof pending !== "undefined") {
-            this.pendingRequests.delete(envelope.id);
-
+        if (pending !== null) {
             if (envelope.status === "error") {
                 pending.reject(new ClientError(envelope.data));
             } else {
@@ -364,10 +365,7 @@ class GatewayClient extends EventEmitter {
             ? "WebSocket rate limit exceeded."
             : "Connection closed before response received.";
 
-        for (const [id, pending] of this.pendingRequests.entries()) {
-            pending.reject(new ClientError(errorMsg));
-            this.pendingRequests.delete(id);
-        }
+        this.pendingRequests.clear(pending => pending.reject(new ClientError(errorMsg)));
 
         if (reconnect) {
             this._scheduleReconnect(isRateLimited);
