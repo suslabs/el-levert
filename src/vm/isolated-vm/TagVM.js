@@ -17,6 +17,7 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 
 import LoggerUtil from "../../util/LoggerUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 
 import VMUtil from "../../util/vm/VMUtil.js";
 import { transpileScript } from "../../util/vm/transpileScript.js";
@@ -61,6 +62,9 @@ class TagVM extends VM {
 
         parent?.abortSignal.throwIfAborted();
 
+        const signal = AbortContext.getSignal(options.signal);
+        signal?.throwIfAborted();
+
         code = transpileScript(code, options);
 
         if (logContent) {
@@ -79,12 +83,10 @@ class TagVM extends VM {
             memLimit: this.memLimit,
             timeLimit: this.timeLimit,
             logContent,
-            requestUserId: commandContext?.author?.id
+            requestUserId: commandContext?.author?.id,
+            parent,
+            signal
         };
-
-        if (parent !== null) {
-            contextOptions.parent = parent;
-        }
 
         const context = this._createContext(contextOptions, inspectorOptions);
 
@@ -92,7 +94,8 @@ class TagVM extends VM {
 
         const [out, outErr] = await this._executeContext(context, code, values, options);
 
-        TagVM._logFinished(inspectorOptions.enable);
+        TagVM._logFinished(inspectorOptions.enable, context.aborted);
+        context.throwIfAborted();
 
         const [data, dataType] = outErr ? this._handleScriptError(outErr, logContent) : this._handleScriptOutput(out);
 
@@ -127,16 +130,17 @@ class TagVM extends VM {
         getLogger().isDebugEnabled() && getLogger().debug(`Running script:${LoggerUtil.formatLog(code)}`);
     }
 
-    static _logFinished(info) {
+    static _logFinished(info, aborted = false) {
         if (!info && !getLogger().isDebugEnabled()) {
             Benchmark.stopTiming("vm_script", null);
             return;
         }
 
         const elapsed = Benchmark.stopTiming("vm_script", false),
-            level = info ? "info" : "debug";
+            level = info ? "info" : "debug",
+            status = aborted ? "was aborted after" : "took";
 
-        getLogger().log(level, `Script execution took ${Util.formatNumber(elapsed)} ms.`);
+        getLogger().log(level, `Script execution ${status} ${Util.formatNumber(elapsed)} ms.`);
     }
 
     static _logOutput(out, dataType) {
@@ -210,7 +214,7 @@ class TagVM extends VM {
     }
 
     _disposeContext(context, ownedSession) {
-        if (context.abortSignal.aborted) {
+        if (context.disposed) {
             return;
         }
 

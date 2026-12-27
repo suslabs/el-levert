@@ -97,6 +97,10 @@ const FakeHTTP = Object.freeze({
                 throw err;
             }
 
+            if (context?.abortSignal?.aborted) {
+                throw new VMError(VMErrors.timeout.out);
+            }
+
             const axiosError = TypeTester.className(err) === "AxiosError" || err.response != null,
                 msg = axiosError ? "Axios request error:" : "Script request error:";
 

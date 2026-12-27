@@ -65,7 +65,22 @@ class EvalContext {
 
         this._aborter = new AbortController();
         this.abortSignal = this._aborter.signal;
+
         this._disposed = false;
+        this._aborted = false;
+
+        this.cancelSignal = options.signal ?? null;
+        this._onCancel = null;
+
+        this._attachCancel();
+    }
+
+    get aborted() {
+        return this._aborted;
+    }
+
+    get disposed() {
+        return this._disposed;
     }
 
     get rootContext() {
@@ -83,6 +98,7 @@ class EvalContext {
     }
 
     async getIsolate(values) {
+        this.abortSignal.throwIfAborted();
         values = ObjectUtil.guaranteeObject(values);
 
         if (typeof this.isolate === "undefined") {
@@ -157,12 +173,35 @@ class EvalContext {
         }
     }
 
+    abort(reason) {
+        if (this._disposed || this._aborted) {
+            return;
+        }
+
+        this._aborted = true;
+        this._detachCancel();
+        this._aborter.abort(reason);
+
+        for (const child of this.children) {
+            child.abort(reason);
+        }
+
+        this._disposeIsolate();
+    }
+
+    throwIfAborted() {
+        if (this._aborted) {
+            this.abortSignal.throwIfAborted();
+        }
+    }
+
     dispose() {
         if (this._disposed) {
             return;
         }
 
         this._disposed = true;
+        this._detachCancel();
         this._aborter.abort();
 
         FakeHTTP.resetContext(this);
@@ -290,6 +329,29 @@ class EvalContext {
         }
 
         return script;
+    }
+
+    _attachCancel() {
+        if (this.cancelSignal === null) {
+            return;
+        }
+
+        if (this.cancelSignal.aborted) {
+            this.abort(this.cancelSignal.reason);
+            return;
+        }
+
+        this._onCancel = () => this.abort(this.cancelSignal.reason);
+        this.cancelSignal.addEventListener("abort", this._onCancel, { once: true });
+    }
+
+    _detachCancel() {
+        if (this._onCancel === null) {
+            return;
+        }
+
+        this.cancelSignal.removeEventListener("abort", this._onCancel);
+        this._onCancel = null;
     }
 
     _disposeChildren() {

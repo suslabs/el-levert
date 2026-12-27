@@ -808,4 +808,48 @@ describe("TagVM unlimited timeLimit", () => {
             VMErrors.timeout.out
         );
     });
+
+    test("aborts running scripts via options.signal through EvalContext and disposes context state", async () => {
+        const msg = createDiscordMessage("hello"),
+            reason = new DOMException("answer now", "AbortError"),
+            delayAborter = new AbortController(),
+            loopAborter = new AbortController();
+
+        const delayRun = vm.runScript(
+            "(async () => { await util.delay(60000); })()",
+            { msg },
+            { signal: delayAborter.signal }
+        );
+        setTimeout(() => delayAborter.abort(reason), 25);
+
+        await expect(delayRun).rejects.toBe(reason);
+
+        const loopRun = vm.runScript("while (true) {}", { msg }, { signal: loopAborter.signal });
+        setTimeout(() => loopAborter.abort(reason), 25);
+
+        await expect(loopRun).rejects.toBe(reason);
+        await expect(vm.runScript("1 + 1", { msg })).resolves.toBe("2");
+    });
+
+    test("propagates direct EvalContext.abort to child contexts without marking them disposed", async () => {
+        const { default: EvalContext } = await import("../../../src/vm/isolated-vm/context/EvalContext.js"),
+            reason = new DOMException("stopped", "AbortError"),
+            parent = new EvalContext({ memLimit: 64, timeLimit: 5000 }),
+            child = new EvalContext({ memLimit: 64, timeLimit: 5000, parent });
+
+        parent.abort(reason);
+
+        expect(parent.aborted).toBe(true);
+        expect(parent.disposed).toBe(false);
+        expect(parent.abortSignal.reason).toBe(reason);
+
+        expect(child.aborted).toBe(true);
+        expect(child.disposed).toBe(false);
+        expect(child.abortSignal.reason).toBe(reason);
+
+        parent.dispose();
+
+        expect(parent.disposed).toBe(true);
+        expect(child.disposed).toBe(true);
+    });
 });
