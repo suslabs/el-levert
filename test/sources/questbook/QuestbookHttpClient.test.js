@@ -19,4 +19,18 @@ describe("QuestbookHttpClient", () => {
         await expect(pending).rejects.toMatchObject({ name: "AbortError" });
         expect(http.request).toHaveBeenCalledOnce();
     });
+
+    test("retries cleanly when no signal or AbortContext is active", async () => {
+        const err = new AxiosError("temporary error", "ECONNRESET"),
+            http = {
+                request: vi
+                    .fn()
+                    .mockRejectedValueOnce(err)
+                    .mockResolvedValueOnce({ data: { ok: true } })
+            },
+            client = new QuestbookHttpClient(http, 5000);
+
+        await expect(client.get("https://example.com/q")).resolves.toEqual({ ok: true });
+        expect(http.request).toHaveBeenCalledTimes(2);
+    });
 });

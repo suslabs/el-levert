@@ -35,7 +35,11 @@ class QuestbookHttpClient {
                 const backoff = QuestbookHttpClient._firstDelay * 2 ** (i - 1),
                     wait = Math.max(backoff, retryAfter ?? 0) + Util.random(0, backoff / 2);
 
-                await delay(Math.min(wait, QuestbookHttpClient._maxDelay), undefined, { signal });
+                await delay(
+                    Math.min(wait, QuestbookHttpClient._maxDelay),
+                    undefined,
+                    signal === null ? undefined : { signal }
+                );
             }
         }
     }
