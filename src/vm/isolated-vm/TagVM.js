@@ -8,7 +8,7 @@ import InspectorServer from "./inspector/InspectorServer.js";
 
 import InspectorModes from "./inspector/InspectorModes.js";
 
-import { getConfig, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -118,8 +118,10 @@ class TagVM extends VM {
         resetFakeAxios();
         delete this._requestAuth;
 
-        this._inspectorServer?.close();
-        delete this._inspectorServer;
+        if (typeof this._inspectorServer !== "undefined") {
+            getClient().serverManager.destroy(this._inspectorServer);
+            delete this._inspectorServer;
+        }
     }
 
     getDisabledMessage() {
@@ -175,10 +177,11 @@ class TagVM extends VM {
             userInspectorActionTimeout: getConfig().vmInspector.userActionTimeout
         };
 
-        const server = new InspectorServer(this.enableInspector, serverHost, inspectorPort, options);
-        server.setup();
-
-        this._inspectorServer = server;
+        this._inspectorServer = getClient().serverManager.create(
+            InspectorServer,
+            [serverHost, inspectorPort, options],
+            { start: true }
+        );
     }
 
     _createContext(options, inspectorOptions) {
@@ -221,14 +224,14 @@ class TagVM extends VM {
         const root = context.rootContext,
             stack = this._contextStack.get(root);
 
-        const popped = this._popContext(context, stack);
+        this._popContext(context, stack);
 
         if (context === root) {
             this._contextStack.delete(root);
         }
 
-        if (ownedSession !== null && !popped) {
-            this._inspectorServer.onSessionEmpty(ownedSession);
+        if (ownedSession !== null) {
+            this._inspectorServer?.onSessionEmpty(ownedSession);
         }
 
         context.dispose();
@@ -293,22 +296,37 @@ class TagVM extends VM {
         const ownedSession =
             session?.mode === InspectorModes.user && session !== context.parent?.inspectorSession ? session : null;
 
+        const onAbort = ownedSession === null ? null : () => ownedSession.close(context.abortSignal.reason);
+
+        if (onAbort !== null) {
+            context.abortSignal.addEventListener("abort", onAbort, { once: true });
+        }
+
         try {
             await context.getIsolate(values);
             context.abortSignal.throwIfAborted();
             this._pushContext(context);
 
-            const onInspectorReady = options.onInspectorReady;
+            if (ownedSession !== null) {
+                ownedSession.openTicket(context.inspectorOptions.connectTimeout);
 
-            if (ownedSession !== null && typeof onInspectorReady === "function") {
-                const attachInfo = this._inspectorServer.getSessionInfo(ownedSession);
-                await onInspectorReady(attachInfo);
+                const onInspectorReady = options.onInspectorReady;
+
+                if (typeof onInspectorReady === "function") {
+                    const attachInfo = this._inspectorServer.getSessionInfo(ownedSession);
+                    await onInspectorReady(attachInfo);
+                    context.abortSignal.throwIfAborted();
+                }
             }
 
             return await context.runScript(code);
         } catch (err) {
             return [undefined, err];
         } finally {
+            if (onAbort !== null) {
+                context.abortSignal.removeEventListener("abort", onAbort);
+            }
+
             this._disposeContext(context, ownedSession);
         }
     }

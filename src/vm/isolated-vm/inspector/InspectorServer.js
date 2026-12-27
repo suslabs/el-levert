@@ -1,10 +1,8 @@
 import crypto from "node:crypto";
-import http from "node:http";
 import { URL } from "node:url";
 
-import { WebSocketServer } from "ws";
-
 import InspectorSession from "./InspectorSession.js";
+import HTTPWebSocketServer from "../../../server/HTTPWebSocketServer.js";
 
 import InspectorModes from "./InspectorModes.js";
 
@@ -12,34 +10,28 @@ import { getConfig, getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import HTTPUtil from "../../../util/vm/HTTPUtil.js";
-import { getHttpStatusText, httpStatusCodes } from "../../../util/misc/HttpStatusCodes.js";
+import { httpStatusCodes } from "../../../util/misc/HttpStatusCodes.js";
 
 import VMError from "../../../errors/VMError.js";
 
-class InspectorServer {
+class InspectorServer extends HTTPWebSocketServer {
+    static $name = "inspector";
+
     static defaultHost = "127.0.0.1";
     static defaultPort = 8080;
 
-    constructor(enabled, host, port, options) {
-        this.enabled = enabled;
-        this.host = host ?? InspectorServer.defaultHost;
-        this.port = port ?? InspectorServer.defaultPort;
-
+    constructor(host, port, options) {
         options = ObjectUtil.guaranteeObject(options);
-        this.options = options;
+
+        super(host, port, options);
 
         this.mode = options.mode ?? InspectorModes.console;
         this.logPackets = options.logPackets ?? false;
         this.userInspectorActionTimeout = options.userInspectorActionTimeout ?? 0;
 
-        this.running = false;
-
         this._sessionUsers = new Map();
         this._sessions = new Map();
         this._consoleSession = null;
-
-        this._httpSockets = new Set();
     }
 
     get inspectorConnected() {
@@ -47,22 +39,11 @@ class InspectorServer {
     }
 
     get inspectorUrl() {
-        return this._consoleSession?.getAttachInfo(`${this.host}:${this.port}`).devtoolsUrl ?? "";
+        return this._consoleSession?.getAttachInfo(this._getAdvertisedHost()).devtoolsUrl ?? "";
     }
 
-    setup() {
-        if (!this.enabled) {
-            return;
-        }
-
+    onStart() {
         getLogger().info("Setting up inspector server...");
-
-        this.httpServer = http.createServer(this._httpReqHandler);
-        this.websocketServer = new WebSocketServer({
-            noServer: true
-        });
-
-        this._bindEvents();
 
         if (this.mode === InspectorModes.console) {
             this._consoleSession = this._createSession({
@@ -72,15 +53,11 @@ class InspectorServer {
             getLogger().info(`## Inspector:\n${this.inspectorUrl}`);
         }
 
-        this.httpServer.listen(this.port, this.host);
-        this.running = true;
+        this.websocketServer.on("connection", this._socketListener);
+        this.websocketServer.on("close", this._socketClosed);
     }
 
-    close() {
-        if (!this.enabled) {
-            return;
-        }
-
+    onStop() {
         for (const session of this._sessions.values()) {
             session.close();
         }
@@ -89,20 +66,64 @@ class InspectorServer {
         this._sessionUsers.clear();
         this._consoleSession = null;
 
-        this.websocketServer?.close();
-        this.httpServer?.close();
+        getLogger().info("Closed inspector server.");
+    }
 
-        for (const socket of this._httpSockets) {
-            socket.destroy();
+    handleRequest(req, res) {
+        const url = this._parseReqURL(req);
+
+        if (url === null) {
+            HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.BAD_REQUEST);
+            return;
         }
 
-        this._httpSockets.clear();
+        const session = this._getSessionForHTTP(url.pathname);
 
-        delete this.websocketServer;
-        delete this.httpServer;
+        if (session === null || !session.isTicketEligible()) {
+            HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
+            return;
+        }
 
-        this.running = false;
-        getLogger().info("Closed inspector server.");
+        const host = this._getAdvertisedHost(),
+            versionPath = this._getSessionPath(session, "version"),
+            listPath = this._getSessionPath(session, "list");
+
+        switch (url.pathname) {
+            case versionPath:
+                this._writeJSON(res, httpStatusCodes.OK, session.getVersionInfo());
+                break;
+            case listPath:
+                this._writeJSON(res, httpStatusCodes.OK, [session.getTargetInfo(host)]);
+                break;
+            default:
+                HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
+                break;
+        }
+    }
+
+    handleUpgrade(req, socket, head) {
+        const url = this._parseReqURL(req);
+
+        if (url === null) {
+            HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.BAD_REQUEST);
+            return;
+        }
+
+        const session = this._getSessionForWS(url.pathname);
+
+        if (session === null || !session.isTicketEligible()) {
+            HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.NOT_FOUND);
+            return;
+        }
+
+        this.upgrade(req, socket, head, ws => {
+            if (!session.consumeTicket()) {
+                ws.close();
+                return;
+            }
+
+            this.websocketServer.emit("connection", ws, req, session);
+        });
     }
 
     createUserSession(options) {
@@ -139,7 +160,7 @@ class InspectorServer {
         return this._consoleSession;
     }
 
-    getSessionInfo(session, host = `${this.host}:${this.port}`) {
+    getSessionInfo(session, host = this._getAdvertisedHost()) {
         return session?.getAttachInfo(host) ?? null;
     }
 
@@ -155,8 +176,14 @@ class InspectorServer {
         }
 
         this._sessions.delete(session.uuid);
-        this._sessionUsers.delete(session.userId);
+
+        if (this._sessionUsers.get(session.userId) === session.uuid) {
+            this._sessionUsers.delete(session.userId);
+        }
     }
+
+    static _reqBaseURL = "http://inspector.invalid";
+    static _wildcardIPv6Hosts = new Set(["::", "::0", "0:0:0:0:0:0:0:0"]);
 
     _createSession(options) {
         options = ObjectUtil.guaranteeObject(options);
@@ -172,18 +199,34 @@ class InspectorServer {
         return session;
     }
 
-    _bindEvents() {
-        this.httpServer.on("connection", this._httpConnectionHandler);
-        this.httpServer.on("upgrade", this._httpUpgradeHandler);
-        this.websocketServer.on("connection", this._socketListener);
-        this.websocketServer.on("close", this._socketClosed);
+    _getAdvertisedHost() {
+        const port = this.httpServer?.address()?.port ?? this.port;
+
+        let host = this.host;
+
+        if (host === "0.0.0.0") {
+            host = "127.0.0.1";
+        } else if (InspectorServer._wildcardIPv6Hosts.has(host)) {
+            host = "::1";
+        }
+
+        if (host.includes(":") && !host.startsWith("[")) {
+            host = `[${host}]`;
+        }
+
+        return `${host}:${port}`;
     }
 
-    _getReqUrl(req) {
-        const host = req.headers.host ?? `${this.host}:${this.port}`;
+    _parseReqURL(req) {
+        const rawURL = req.url;
+
+        if (!Util.nonemptyString(rawURL) || !rawURL.startsWith("/") || rawURL.startsWith("//")) {
+            return null;
+        }
 
         try {
-            return new URL(HTTPUtil.joinUrl("http://", host, req.url));
+            const url = new URL(rawURL, InspectorServer._reqBaseURL);
+            return url.origin === InspectorServer._reqBaseURL ? url : null;
         } catch {
             return null;
         }
@@ -200,7 +243,7 @@ class InspectorServer {
         }
     }
 
-    _getSessionForHttp(pathname) {
+    _getSessionForHTTP(pathname) {
         if (this.mode === InspectorModes.console) {
             const versionPath = this._getSessionPath(this._consoleSession, "version"),
                 listPath = this._getSessionPath(this._consoleSession, "list");
@@ -218,7 +261,7 @@ class InspectorServer {
         return this._sessions.get(uuid) ?? null;
     }
 
-    _getSessionForWs(pathname) {
+    _getSessionForWS(pathname) {
         if (!Util.nonemptyString(pathname)) {
             return null;
         }
@@ -233,83 +276,14 @@ class InspectorServer {
         return this._sessions.get(uuid) ?? null;
     }
 
-    _writeJson(res, statusCode, data) {
+    _writeJSON(res, statusCode, data) {
         res.writeHead(statusCode, {
+            "Cache-Control": "no-store",
             "Content-Type": "application/json"
         });
 
         res.end(JSON.stringify(data));
     }
-
-    _write404(res) {
-        res.writeHead(httpStatusCodes.NOT_FOUND, {
-            "Content-Type": "text/plain"
-        });
-
-        res.end(`${httpStatusCodes.NOT_FOUND} ${getHttpStatusText(httpStatusCodes.NOT_FOUND)}`);
-    }
-
-    _httpConnectionHandler = socket => {
-        this._httpSockets.add(socket);
-        socket.once("close", () => this._httpSockets.delete(socket));
-    };
-
-    _httpReqHandler = (req, res) => {
-        const url = this._getReqUrl(req);
-
-        if (url === null) {
-            this._write404(res);
-            return;
-        }
-
-        const session = this._getSessionForHttp(url.pathname);
-
-        if (session === null) {
-            this._write404(res);
-            return;
-        }
-
-        const host = req.headers.host ?? `${this.host}:${this.port}`,
-            versionPath = this._getSessionPath(session, "version"),
-            listPath = this._getSessionPath(session, "list");
-
-        switch (url.pathname) {
-            case versionPath:
-                this._writeJson(res, httpStatusCodes.OK, session.getVersionInfo());
-                break;
-            case listPath:
-                this._writeJson(res, httpStatusCodes.OK, [session.getTargetInfo(host)]);
-                break;
-            default:
-                this._write404(res);
-                break;
-        }
-    };
-
-    _destroyUpgrade404(socket) {
-        socket.write(`HTTP/1.1 ${httpStatusCodes.NOT_FOUND} ${getHttpStatusText(httpStatusCodes.NOT_FOUND)}\r\n\r\n`);
-        socket.destroy();
-    }
-
-    _httpUpgradeHandler = (req, socket, head) => {
-        const url = this._getReqUrl(req);
-
-        if (url === null) {
-            this._destroyUpgrade404(socket);
-            return;
-        }
-
-        const session = this._getSessionForWs(url.pathname);
-
-        if (session === null) {
-            this._destroyUpgrade404(socket);
-            return;
-        }
-
-        this.websocketServer.handleUpgrade(req, socket, head, ws => {
-            this.websocketServer.emit("connection", ws, req, session);
-        });
-    };
 
     _socketListener = (socket, _req, session) => {
         session.attachSocket(socket);

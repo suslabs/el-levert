@@ -668,8 +668,7 @@ describe("TagVM inspector sessions", () => {
             expect(vm._contextStack.get(rootB)).toEqual([rootB]);
 
             const res = await fetch(infoB.listUrl);
-            const targets = await res.json();
-            expect(targets.map(target => target.id)).toEqual([infoB.uuid]);
+            expect(res.status).toBe(404);
 
             second.release();
             await expect(second.result).resolves.toBe("second");
@@ -761,6 +760,145 @@ describe("TagVM inspector sessions", () => {
             client?.close();
             await Promise.allSettled([first, second]);
         }
+    }, 20000);
+
+    test("proceeds into nested tags after first debugger disconnects without rearming wait", async () => {
+        await setup(InspectorModes.user);
+        await addTag(runtime, "nested-after-close", "msg.content", "user-1", { type: "ivm" });
+
+        const run = startInspectedRun(vm, "once", "util.executeTagSafe('nested-after-close')");
+        let client;
+
+        try {
+            const info = await run.ready;
+            client = createProtocolClient(info.websocketUrl);
+            await client.open();
+
+            const closed = new Promise(resolve => {
+                setTimeout(resolve, 40);
+            });
+            client.close();
+            await closed;
+
+            run.release();
+            await expect(run.result).resolves.toBe("once");
+        } finally {
+            run.release();
+            client?.close();
+            await Promise.allSettled([run.result]);
+        }
+    }, 20000);
+
+    test("aborts a nested user inspector paused on debugger without reattaching parent or leaking state", async () => {
+        await setup(InspectorModes.user);
+        await addTag(runtime, "paused-child", "debugger; 'done'", "user-1", { type: "ivm" });
+
+        const { WebSocket } = await import("ws"),
+            aborter = new AbortController(),
+            reason = new DOMException("terminated", "AbortError"),
+            msg = createDiscordMessage("outer", { author: createDiscordUser({ id: "pause-user" }) });
+
+        let readyInfo, releaseReady, pauseResolve;
+
+        const readyPromise = new Promise(resolve => {
+                readyInfo = resolve;
+            }),
+            allowContinue = new Promise(resolve => {
+                releaseReady = resolve;
+            }),
+            pausedPromise = new Promise(resolve => {
+                pauseResolve = resolve;
+            });
+
+        const runPromise = vm.runScript(
+            "util.executeTagSafe('paused-child')",
+            { msg },
+            {
+                enableInspector: true,
+                signal: aborter.signal,
+                onInspectorReady(info) {
+                    readyInfo(info);
+                    return allowContinue;
+                }
+            }
+        );
+
+        let socket;
+
+        try {
+            const info = await Promise.race([readyPromise, runPromise]);
+            const session = vm._inspectorServer._sessions.get(info.uuid),
+                root = session._getContext(),
+                rootConnectSpy = vi.spyOn(root.inspector, "onConnection");
+
+            socket = new WebSocket(info.websocketUrl);
+            await new Promise((resolve, reject) => {
+                socket.once("open", resolve);
+                socket.once("error", reject);
+            });
+
+            socket.on("message", raw => {
+                const packet = JSON.parse(raw.toString("utf8"));
+
+                if (packet.method === "Debugger.paused") {
+                    pauseResolve(packet);
+                }
+            });
+
+            socket.send(JSON.stringify({ id: 1, method: "Debugger.enable" }));
+            releaseReady();
+
+            await pausedPromise;
+            const connectsBeforeAbort = rootConnectSpy.mock.calls.length;
+
+            aborter.abort(reason);
+            await expect(runPromise).rejects.toBe(reason);
+
+            expect(rootConnectSpy).toHaveBeenCalledTimes(connectsBeforeAbort);
+            expect(vm._inspectorServer._sessions.size).toBe(0);
+            expect(vm._inspectorServer._sessionUsers.size).toBe(0);
+            expect(vm._contextStack.has(root)).toBe(false);
+            expect(session._ticketTimer).toBeNull();
+            expect(session._actionTimeoutId).toBeNull();
+
+            await expect(vm.runScript("2 + 2", { msg })).resolves.toBe("4");
+        } finally {
+            releaseReady?.();
+            socket?.close();
+            await Promise.allSettled([runPromise]);
+        }
+    }, 20000);
+
+    test("revokes ticket and cleans up slot when aborted during waitForAttach", async () => {
+        await setup(InspectorModes.user);
+
+        const aborter = new AbortController(),
+            reason = new DOMException("cancelled while waiting", "AbortError"),
+            msg = createDiscordMessage("wait", { author: createDiscordUser({ id: "wait-user" }) });
+
+        let readyInfo;
+
+        const readyPromise = new Promise(resolve => {
+            readyInfo = resolve;
+        });
+
+        const runPromise = vm.runScript(
+            "1 + 1",
+            { msg },
+            {
+                enableInspector: true,
+                signal: aborter.signal,
+                onInspectorReady: info => readyInfo(info)
+            }
+        );
+
+        const info = await Promise.race([readyPromise, runPromise]);
+        aborter.abort(reason);
+
+        await expect(runPromise).rejects.toBe(reason);
+        expect((await fetch(info.listUrl)).status).toBe(404);
+        expect(vm._inspectorServer._sessions.size).toBe(0);
+        expect(vm._inspectorServer._sessionUsers.size).toBe(0);
     }, 20000);
 });
 

@@ -13,6 +13,8 @@ import ObjectUtil from "../../../util/ObjectUtil.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 import { getCloseReason } from "../../../util/misc/WebsocketCloseCodes.js";
 
+import VMError from "../../../errors/VMError.js";
+
 class InspectorSession {
     static inspectorUrl = "devtools://devtools/bundled/js_app.html";
     static inspectorCompatUrl = "devtools://devtools/bundled/inspector.html";
@@ -22,6 +24,13 @@ class InspectorSession {
     };
 
     static faviconUrl = "https://nodejs.org/static/images/favicons/favicon.ico";
+
+    static ticketStates = Object.freeze({
+        pending: "pending",
+        open: "open",
+        consumed: "consumed",
+        revoked: "revoked"
+    });
 
     constructor(server, options) {
         options = ObjectUtil.guaranteeObject(options);
@@ -44,6 +53,16 @@ class InspectorSession {
 
         this._inspectorSocket = null;
         this._actionTimeoutId = null;
+
+        this._ticketState = this.mode === InspectorModes.user ? InspectorSession.ticketStates.pending : null;
+        this._ticketExpiresAt = null;
+        this._ticketTimer = null;
+
+        this._attached = false;
+        this._attachError = null;
+        this._attachPromise = null;
+        this._resolveAttach = null;
+        this._rejectAttach = null;
 
         this.packetParser = new InspectorPacketParser(this);
     }
@@ -109,6 +128,92 @@ class InspectorSession {
             Browser: `node.js/${process.version}`,
             "Protocol-Version": "1.1"
         };
+    }
+
+    openTicket(timeout) {
+        if (this.mode !== InspectorModes.user || this._ticketState !== InspectorSession.ticketStates.pending) {
+            return false;
+        }
+
+        this._ticketState = InspectorSession.ticketStates.open;
+        timeout = Util.normalizeLimit(timeout);
+
+        if (timeout > 0) {
+            this._ticketExpiresAt = Util.createDeadline(timeout);
+            this._ticketTimer = setTimeout(() => this._expireTicket(), timeout);
+            this._ticketTimer.unref();
+        }
+
+        return true;
+    }
+
+    isTicketEligible(now = Date.now()) {
+        if (this.mode !== InspectorModes.user) {
+            return true;
+        }
+
+        if (this._ticketState !== InspectorSession.ticketStates.open) {
+            return false;
+        }
+
+        if (this._ticketExpiresAt !== null && now >= this._ticketExpiresAt) {
+            this._expireTicket();
+            return false;
+        }
+
+        return true;
+    }
+
+    consumeTicket(now = Date.now()) {
+        if (this.mode !== InspectorModes.user) {
+            return true;
+        }
+
+        if (!this.isTicketEligible(now)) {
+            return false;
+        }
+
+        this._ticketState = InspectorSession.ticketStates.consumed;
+        this._clearTicketTimer();
+        this._ticketExpiresAt = null;
+
+        this._attached = true;
+        this._settleAttach(true);
+
+        return true;
+    }
+
+    revokeTicket(reason) {
+        if (this.mode !== InspectorModes.user) {
+            return;
+        }
+
+        if (
+            this._ticketState === InspectorSession.ticketStates.consumed ||
+            this._ticketState === InspectorSession.ticketStates.revoked
+        ) {
+            return;
+        }
+
+        this._ticketState = InspectorSession.ticketStates.revoked;
+        this._clearTicketTimer();
+        this._ticketExpiresAt = null;
+
+        this._settleAttach(false, reason ?? new VMError("Inspector session was revoked"));
+    }
+
+    async waitForAttach(signal = null) {
+        signal?.throwIfAborted();
+
+        if (this._attached || this.mode !== InspectorModes.user) {
+            return;
+        }
+
+        if (this._attachError !== null) {
+            throw this._attachError;
+        }
+
+        await Util.raceSignal(this._getAttachPromise(), signal);
     }
 
     sendReply = msg => {
@@ -199,6 +304,7 @@ class InspectorSession {
 
         this.clearActionTimeout();
         this._actionTimeoutId = setTimeout(() => this._onActionTimeout(), this.actionTimeout);
+        this._actionTimeoutId.unref();
     }
 
     resetActionTimeout() {
@@ -212,10 +318,47 @@ class InspectorSession {
         }
     }
 
-    close() {
+    close(reason) {
+        this.revokeTicket(reason);
+
         this._disconnectInspector(this._getContext());
         this._closeSocket();
         this._inspectorContexts.length = 0;
+    }
+
+    _getAttachPromise() {
+        if (this._attachPromise === null) {
+            this._attachPromise = new Promise((resolve, reject) => {
+                this._resolveAttach = resolve;
+                this._rejectAttach = reject;
+            });
+        }
+
+        return this._attachPromise;
+    }
+
+    _settleAttach(ok, err = null) {
+        if (ok) {
+            this._resolveAttach?.();
+        } else {
+            this._attachError = err;
+            this._rejectAttach?.(err);
+        }
+
+        this._attachPromise = null;
+        this._resolveAttach = null;
+        this._rejectAttach = null;
+    }
+
+    _clearTicketTimer() {
+        if (this._ticketTimer !== null) {
+            clearTimeout(this._ticketTimer);
+            this._ticketTimer = null;
+        }
+    }
+
+    _expireTicket() {
+        this.revokeTicket(new VMError("Inspector wasn't connected in time"));
     }
 
     _getContext() {

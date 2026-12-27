@@ -166,8 +166,11 @@ class EvalContext {
                     return [undefined, err];
                 });
         } finally {
-            if (compileNow) {
-                script.release();
+            if (compileNow && !this._disposed && !this.isolate?.isDisposed) {
+                try {
+                    script.release();
+                } catch {}
+
                 this.vmObjects.delete("code", false);
             }
         }
@@ -186,6 +189,8 @@ class EvalContext {
             child.abort(reason);
         }
 
+        // Dispose any inspector channel (even if never connected) before disposing the isolate to avoid a native isolated-vm abort.
+        this.inspector?.dispose();
         this._disposeIsolate();
     }
 
@@ -304,6 +309,7 @@ class EvalContext {
         this.isolate = new Isolate(config);
 
         await this._setupContext(values);
+        this.abortSignal.throwIfAborted();
         this.inspector.create(this.isolate);
     }
 

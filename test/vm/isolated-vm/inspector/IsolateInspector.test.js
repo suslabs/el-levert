@@ -146,4 +146,21 @@ describe("IsolateInspector branch coverage", () => {
         await expect(pending).rejects.toBe(reason);
         await expect(inspector.waitForConnection(controller.signal)).rejects.toBe(reason);
     });
+
+    test("delegates user mode waitForConnection to session.waitForAttach without polling", async () => {
+        const waitForAttach = vi.fn(async () => {}),
+            controller = new AbortController();
+
+        const inspector = new IsolateInspector(true, {
+            sendReply: vi.fn(),
+            inspectorSession: {
+                mode: "user",
+                waitForAttach
+            }
+        });
+
+        await inspector.waitForConnection(controller.signal);
+        expect(waitForAttach).toHaveBeenCalledOnce();
+        expect(waitForAttach).toHaveBeenCalledWith(controller.signal);
+    });
 });

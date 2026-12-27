@@ -22,6 +22,20 @@ vi.mock("../../../../src/LevertClient.js", () => ({
     getLogger: () => mocked.logger
 }));
 
+function rawRequest(port, rawPayload) {
+    return new Promise((resolve, reject) => {
+        const socket = net.connect(port, "127.0.0.1", () => {
+            socket.write(rawPayload);
+        });
+
+        let raw = "";
+        socket.on("data", chunk => (raw += String(chunk)));
+        socket.on("end", () => resolve(raw));
+        socket.on("close", () => resolve(raw));
+        socket.on("error", reject);
+    });
+}
+
 async function getOpenPort() {
     return await new Promise((resolve, reject) => {
         const server = net.createServer();
@@ -102,12 +116,12 @@ describe("InspectorServer", () => {
         const { default: InspectorServer } =
                 await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
             port = await getOpenPort(),
-            server = new InspectorServer(true, "127.0.0.1", port, {
+            server = new InspectorServer("127.0.0.1", port, {
                 mode: InspectorModes.console
             }),
             baseUrl = `http://127.0.0.1:${port}`;
 
-        server.setup();
+        server.start();
         await waitForServer(`${baseUrl}/json/version`);
 
         const session = server.getConsoleSession(),
@@ -120,6 +134,9 @@ describe("InspectorServer", () => {
                 listRes = await fetch(`${baseUrl}/json/list`),
                 version = await versionRes.json(),
                 list = await listRes.json();
+
+            expect(versionRes.headers.get("cache-control")).toBe("no-store");
+            expect(listRes.headers.get("cache-control")).toBe("no-store");
 
             expect(version).toMatchObject({
                 Browser: `node.js/${process.version}`,
@@ -158,7 +175,7 @@ describe("InspectorServer", () => {
         } finally {
             session.popContext(inspectorContext);
             inspectorContext.dispose();
-            server.close();
+            server.stop();
         }
     });
 
@@ -166,12 +183,12 @@ describe("InspectorServer", () => {
         const { default: InspectorServer } =
                 await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
             port = await getOpenPort(),
-            server = new InspectorServer(true, "127.0.0.1", port, {
+            server = new InspectorServer("127.0.0.1", port, {
                 mode: InspectorModes.user
             }),
             baseUrl = `http://127.0.0.1:${port}`;
 
-        server.setup();
+        server.start();
         await waitForServer(baseUrl);
 
         const sessionA = server.createUserSession({
@@ -189,6 +206,12 @@ describe("InspectorServer", () => {
             sessionA.pushContext(contextA);
             sessionB.pushContext(contextB);
 
+            expect((await fetch(`${baseUrl}/${sessionA.uuid}/json/list`)).status).toBe(404);
+            expect((await fetch(`${baseUrl}/${sessionA.uuid}/json/version`)).status).toBe(404);
+
+            sessionA.openTicket(5000);
+            sessionB.openTicket(5000);
+
             const rootRes = await fetch(`${baseUrl}/json/list`);
             expect(rootRes.status).toBe(404);
 
@@ -196,6 +219,9 @@ describe("InspectorServer", () => {
                 listBRes = await fetch(`${baseUrl}/${sessionB.uuid}/json/list`),
                 listA = await listARes.json(),
                 listB = await listBRes.json();
+
+            expect(listARes.headers.get("cache-control")).toBe("no-store");
+            expect(listBRes.headers.get("cache-control")).toBe("no-store");
 
             expect(listA).toHaveLength(1);
             expect(listB).toHaveLength(1);
@@ -206,11 +232,48 @@ describe("InspectorServer", () => {
             expect(JSON.stringify(listA)).not.toContain(sessionB.uuid);
             expect(JSON.stringify(listB)).not.toContain(sessionA.uuid);
 
+            const spoofedRaw = await rawRequest(
+                port,
+                `GET /${sessionA.uuid}/json/list HTTP/1.1\r\nHost: evil.test:9999\r\nConnection: close\r\n\r\n`
+            );
+            expect(spoofedRaw).toContain(`ws://127.0.0.1:${port}/${sessionA.uuid}`);
+            expect(spoofedRaw).not.toContain("evil.test");
+
+            const badHttp = await rawRequest(
+                port,
+                `GET //evil.test/${sessionA.uuid}/json/list HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`
+            );
+            expect(badHttp).toContain("400 Bad Request");
+            const absHttp = await rawRequest(
+                port,
+                `GET http://evil.test/${sessionA.uuid}/json/list HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`
+            );
+            expect(absHttp).toContain("400 Bad Request");
+            const badUpgrade = await rawRequest(
+                port,
+                `GET //evil.test/${sessionA.uuid} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`
+            );
+            expect(badUpgrade).toContain("400 Bad Request");
+
+            const failedHandshake = await rawRequest(
+                port,
+                `GET /${sessionA.uuid} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\r\n`
+            );
+            expect(failedHandshake).toContain("400 Bad Request");
+            expect(sessionA.isTicketEligible()).toBe(true);
+
             const client = createProtocolClient(listA[0].webSocketDebuggerUrl);
 
             try {
                 await client.open();
                 expect(await client.evaluate("globalThis.__inspectorLabel")).toBe("alpha");
+
+                expect((await fetch(`${baseUrl}/${sessionA.uuid}/json/list`)).status).toBe(404);
+                const replayUpgrade = await rawRequest(
+                    port,
+                    `GET /${sessionA.uuid} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`
+                );
+                expect(replayUpgrade).toContain("404 Not Found");
             } finally {
                 client.close();
             }
@@ -231,7 +294,7 @@ describe("InspectorServer", () => {
             contextA.dispose();
             contextB.dispose();
 
-            server.close();
+            server.stop();
         }
     });
 
@@ -239,11 +302,11 @@ describe("InspectorServer", () => {
         const { default: InspectorServer } =
                 await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
             port = await getOpenPort(),
-            server = new InspectorServer(true, "127.0.0.1", port, {
+            server = new InspectorServer("127.0.0.1", port, {
                 mode: InspectorModes.user
             });
 
-        server.setup();
+        server.start();
 
         try {
             server.createUserSession({
@@ -269,7 +332,7 @@ describe("InspectorServer", () => {
 
             expect(badReqRes).toContain("404 Not Found");
         } finally {
-            server.close();
+            server.stop();
         }
     });
 
@@ -277,11 +340,11 @@ describe("InspectorServer", () => {
         const { default: InspectorServer } =
                 await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
             port = await getOpenPort(),
-            server = new InspectorServer(true, "127.0.0.1", port, {
+            server = new InspectorServer("127.0.0.1", port, {
                 mode: InspectorModes.console
             });
 
-        server.setup();
+        server.start();
         await waitForServer(`http://127.0.0.1:${port}/json/version`);
 
         const before = server._httpSockets.size,
@@ -291,9 +354,100 @@ describe("InspectorServer", () => {
         await vi.waitFor(() => expect(server._httpSockets.size).toBe(before + 1));
 
         const closed = new Promise(resolve => socket.once("close", resolve));
-        server.close();
+        server.stop();
 
         await closed;
         expect(server._httpSockets.size).toBe(0);
+    });
+
+    test("handles wildcard advertised hosts, ticket expiry, and exact uuid slot cleanup", async () => {
+        const { default: InspectorServer } =
+            await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js");
+
+        const ipv4Server = new InspectorServer("0.0.0.0", 9123, { mode: InspectorModes.user }),
+            ipv6Server = new InspectorServer("::", 9124, { mode: InspectorModes.user }),
+            ipv6LongServer = new InspectorServer("::0", 9125, { mode: InspectorModes.user });
+
+        expect(ipv4Server._getAdvertisedHost()).toBe("127.0.0.1:9123");
+        expect(ipv6Server._getAdvertisedHost()).toBe("[::1]:9124");
+        expect(ipv6LongServer._getAdvertisedHost()).toBe("[::1]:9125");
+
+        const port = await getOpenPort(),
+            server = new InspectorServer("127.0.0.1", port, {
+                mode: InspectorModes.user
+            });
+
+        server.start();
+
+        try {
+            const stale = server.createUserSession({ userId: "user-1" });
+            stale.openTicket(50);
+
+            const waitPromise = stale.waitForAttach();
+            await expect(waitPromise).rejects.toThrow("Inspector wasn't connected in time");
+            expect(stale.isTicketEligible()).toBe(false);
+
+            const replacement = server._createSession({ mode: InspectorModes.user, userId: "user-1" });
+            server._sessionUsers.set("user-1", replacement.uuid);
+
+            server.onSessionEmpty(stale);
+            expect(server._sessionUsers.get("user-1")).toBe(replacement.uuid);
+
+            server.onSessionEmpty(replacement);
+            expect(server._sessionUsers.has("user-1")).toBe(false);
+        } finally {
+            server.stop();
+        }
+    });
+
+    test("allows only one winner when two WebSocket upgrades race for the same user ticket", async () => {
+        const { default: InspectorServer } =
+                await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
+            { WebSocket } = await import("ws"),
+            port = await getOpenPort(),
+            server = new InspectorServer("127.0.0.1", port, {
+                mode: InspectorModes.user
+            });
+
+        server.start();
+        await waitForServer(`http://127.0.0.1:${port}`);
+
+        const session = server.createUserSession({ userId: "racer" }),
+            context = await createInspectorContext("racer", session.sendReply);
+
+        try {
+            session.pushContext(context);
+            session.openTicket(5000);
+
+            const url = `ws://127.0.0.1:${port}/${session.uuid}`,
+                wsA = new WebSocket(url),
+                wsB = new WebSocket(url);
+
+            const settle = ws =>
+                new Promise(resolve => {
+                    let opened = false;
+                    ws.once("open", () => {
+                        opened = true;
+                        ws.once("close", () => resolve("closed-after-open"));
+                        setTimeout(() => resolve("stayed-open"), 80);
+                    });
+                    ws.once("unexpected-response", (_req, res) => resolve(`http-${res.statusCode}`));
+                    ws.once("error", () => {
+                        if (!opened) {
+                            resolve("error");
+                        }
+                    });
+                });
+
+            const outcomes = await Promise.all([settle(wsA), settle(wsB)]);
+            expect(outcomes.filter(outcome => outcome === "stayed-open")).toHaveLength(1);
+
+            wsA.close();
+            wsB.close();
+        } finally {
+            session.popContext(context);
+            context.dispose();
+            server.stop();
+        }
     });
 });

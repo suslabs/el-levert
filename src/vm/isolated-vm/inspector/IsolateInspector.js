@@ -1,3 +1,5 @@
+import InspectorModes from "./InspectorModes.js";
+
 import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
@@ -19,6 +21,7 @@ class IsolateInspector {
             : options.sendReply;
 
         this.connectTimeout = options.connectTimeout ?? Util.durationMillis.minute;
+        this.inspectorSession = options.inspectorSession ?? null;
 
         this.connected = false;
 
@@ -56,6 +59,11 @@ class IsolateInspector {
         }
 
         getLogger().info("Waiting for inspector connection...");
+
+        if (this.inspectorSession?.mode === InspectorModes.user) {
+            await this.inspectorSession.waitForAttach(signal);
+            return;
+        }
 
         await Util.waitForCondition(() => this.connected, new VMError("Inspector wasn't connected in time"), {
             timeout: this.connectTimeout,
