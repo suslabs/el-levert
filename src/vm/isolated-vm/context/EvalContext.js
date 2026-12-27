@@ -121,7 +121,12 @@ class EvalContext {
 
     async compileScript(code) {
         this._checkIsolate();
-        return await this._compileScript(code, true);
+        this.abortSignal.throwIfAborted();
+
+        const script = await this._compileScript(code, true);
+        await this.vmObjects.set("code", code);
+
+        return script;
     }
 
     async runScript(code) {

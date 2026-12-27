@@ -837,15 +837,23 @@ describe("TagVM inspector sessions", () => {
                 socket.once("error", reject);
             });
 
+            let enabledResolve;
+            const enabledPromise = new Promise(resolve => {
+                enabledResolve = resolve;
+            });
+
             socket.on("message", raw => {
                 const packet = JSON.parse(raw.toString("utf8"));
 
-                if (packet.method === "Debugger.paused") {
+                if (packet.id === 1) {
+                    enabledResolve();
+                } else if (packet.method === "Debugger.paused") {
                     pauseResolve(packet);
                 }
             });
 
             socket.send(JSON.stringify({ id: 1, method: "Debugger.enable" }));
+            await enabledPromise;
             releaseReady();
 
             await pausedPromise;
@@ -897,6 +905,28 @@ describe("TagVM inspector sessions", () => {
 
         await expect(runPromise).rejects.toBe(reason);
         expect((await fetch(info.listUrl)).status).toBe(404);
+        expect(vm._inspectorServer._sessions.size).toBe(0);
+        expect(vm._inspectorServer._sessionUsers.size).toBe(0);
+    }, 20000);
+
+    test("fails compile errors before opening a ticket or invoking onInspectorReady", async () => {
+        await setup(InspectorModes.user);
+
+        const onInspectorReady = vi.fn(),
+            msg = createDiscordMessage("compile-fail", { author: createDiscordUser({ id: "compile-user" }) });
+
+        await expect(
+            vm.runScript(
+                "debugger;\nreturn 1 + 1;",
+                { msg },
+                {
+                    enableInspector: true,
+                    onInspectorReady
+                }
+            )
+        ).rejects.toThrow("Illegal return statement");
+
+        expect(onInspectorReady).not.toHaveBeenCalled();
         expect(vm._inspectorServer._sessions.size).toBe(0);
         expect(vm._inspectorServer._sessionUsers.size).toBe(0);
     }, 20000);

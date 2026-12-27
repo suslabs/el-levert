@@ -1,19 +1,22 @@
-import { fmt, codeBlock } from "../../structures/text/format.js";
+import { bold, code, codeBlock, keyValues, paragraphs } from "../../structures/text/format.js";
 
 function getInspectorAttachOutput(info) {
     if (info == null) {
         return "";
     }
 
-    const launchConfig = codeBlock(JSON.stringify(info.launchConfig, null, 4), "json");
+    const details = keyValues(
+        [
+            ["DevTools", code(info.devtoolsUrl)],
+            ["Target List", code(info.listUrl)],
+            ["WebSocket", code(info.websocketUrl)],
+            ["UUID", code(info.uuid)],
+            ["VS Code launch.json", codeBlock(JSON.stringify(info.launchConfig, null, 4), "json")]
+        ],
+        { boldLabels: true }
+    );
 
-    return fmt`Inspector session created.
-DevTools: ${info.devtoolsUrl}
-Target List: ${info.listUrl}
-WebSocket: ${info.websocketUrl}
-UUID: ${info.uuid}
-VS Code launch.json:
-${launchConfig}`;
+    return paragraphs([bold("Inspector session created."), details]);
 }
 
 export default getInspectorAttachOutput;

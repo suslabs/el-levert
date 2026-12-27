@@ -304,7 +304,9 @@ class TagVM extends VM {
 
         try {
             await context.getIsolate(values);
+            await context.compileScript(code);
             context.abortSignal.throwIfAborted();
+
             this._pushContext(context);
 
             if (ownedSession !== null) {
@@ -319,7 +321,7 @@ class TagVM extends VM {
                 }
             }
 
-            return await context.runScript(code);
+            return await context.runScript();
         } catch (err) {
             return [undefined, err];
         } finally {

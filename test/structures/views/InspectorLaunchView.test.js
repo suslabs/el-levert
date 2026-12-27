@@ -104,6 +104,8 @@ describe("InspectorLaunchView", () => {
 
         const startId = getButton(promptMsg, "start");
         expect(startId).toContain("inspector:start:");
+        expect(promptMsg.content).toContain("Click **Start** to launch");
+        expect(promptMsg.content).not.toContain("\\*");
 
         const strangerClick = makeClick(promptMsg, startId, createDiscordUser({ id: "stranger" }));
         await expect(handler.execute(strangerClick)).resolves.toBe(true);
@@ -128,6 +130,14 @@ describe("InspectorLaunchView", () => {
                 ["deferReply", { ephemeral: true }],
                 ["editReply", expect.objectContaining({ content: expect.stringContaining("secret-ticket-uuid") })]
             ]);
+
+            const attachContent = startClick.calls[1][1].content;
+            expect(attachContent).toContain(
+                "**DevTools**: `devtools://devtools/bundled/inspector.html?experiments=true&v8only=true&ws=127.0.0.1:8080/secret-ticket-uuid`"
+            );
+            expect(attachContent).toContain("**UUID**: `secret-ticket-uuid`");
+            expect(attachContent).toContain("**VS Code launch.json**:\n```json");
+            expect(attachContent).not.toContain("\\");
 
             now = start + 180000;
             await runtime.client.commandHandler.userTracker.sweepItems(now);

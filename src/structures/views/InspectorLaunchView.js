@@ -11,7 +11,7 @@ import InteractionModes from "../interaction/InteractionModes.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
-import { fmt, configEmoji } from "../text/format.js";
+import { fmt, bold, configEmoji } from "../text/format.js";
 
 import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -75,7 +75,7 @@ class InspectorLaunchView extends InteractiveView {
     }
 
     _renderIdle() {
-        const prompt = fmt`${configEmoji("info")} Ready to start ${this.label}. Click **Start** to launch the inspector session.`;
+        const prompt = fmt`${configEmoji("info")} Ready to start ${this.label}. Click ${bold("Start")} to launch the inspector session.`;
 
         const button = new ButtonComponent({
             id: this.buildCustomId(InspectorLaunchView.startAction),
