@@ -1,14 +1,17 @@
 import { EventEmitter } from "node:events";
 
-import { WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 
 import { getLogger } from "../LevertClient.js";
 
+import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 
 class GatewayServer extends EventEmitter {
     static defaultHost = "127.0.0.1";
     static defaultPort = 8081;
+
+    static closeTimeout = 5 * Util.durationMillis.second;
 
     constructor(host, port, options) {
         super();
@@ -53,7 +56,14 @@ class GatewayServer extends EventEmitter {
         for (const socket of this.sockets) {
             socket.removeAllListeners("close");
             socket.removeAllListeners("error");
-            socket.close();
+
+            if (socket.readyState !== WebSocket.CLOSED) {
+                const timer = setTimeout(() => socket.terminate(), GatewayServer.closeTimeout);
+                timer.unref?.();
+
+                socket.once("close", () => clearTimeout(timer));
+                socket.close();
+            }
         }
 
         this.sockets.clear();

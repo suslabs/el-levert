@@ -272,4 +272,28 @@ describe("InspectorServer", () => {
             server.close();
         }
     });
+
+    test("destroys tracked HTTP keep-alive sockets on close", async () => {
+        const { default: InspectorServer } =
+                await import("../../../../src/vm/isolated-vm/inspector/InspectorServer.js"),
+            port = await getOpenPort(),
+            server = new InspectorServer(true, "127.0.0.1", port, {
+                mode: InspectorModes.console
+            });
+
+        server.setup();
+        await waitForServer(`http://127.0.0.1:${port}/json/version`);
+
+        const before = server._httpSockets.size,
+            socket = net.connect(port, "127.0.0.1");
+
+        await new Promise(resolve => socket.once("connect", resolve));
+        await vi.waitFor(() => expect(server._httpSockets.size).toBe(before + 1));
+
+        const closed = new Promise(resolve => socket.once("close", resolve));
+        server.close();
+
+        await closed;
+        expect(server._httpSockets.size).toBe(0);
+    });
 });

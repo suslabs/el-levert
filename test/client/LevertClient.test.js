@@ -146,4 +146,18 @@ describe("LevertClient", () => {
         await expect(stopped).resolves.toBe(0);
         expect(client.started).toBe(false);
     });
+
+    test("resets the shared MessageHandler rate limiter when unloading handlers", async () => {
+        const { default: MessageHandler } = await import("../../src/handlers/discord/MessageHandler.js"),
+            resetSpy = vi.spyOn(MessageHandler, "resetRateLimiter");
+
+        const client = Object.assign(Object.create(LevertClient.prototype), {
+            unloadComponents: vi.fn(),
+            _unloadMessageDispatcher: vi.fn(),
+            _unloadInteractionDispatcher: vi.fn()
+        });
+
+        client._unloadHandlers();
+        expect(resetSpy).toHaveBeenCalledOnce();
+    });
 });

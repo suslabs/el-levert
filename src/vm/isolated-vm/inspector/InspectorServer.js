@@ -38,6 +38,8 @@ class InspectorServer {
         this._sessionUsers = new Map();
         this._sessions = new Map();
         this._consoleSession = null;
+
+        this._httpSockets = new Set();
     }
 
     get inspectorConnected() {
@@ -89,6 +91,12 @@ class InspectorServer {
 
         this.websocketServer?.close();
         this.httpServer?.close();
+
+        for (const socket of this._httpSockets) {
+            socket.destroy();
+        }
+
+        this._httpSockets.clear();
 
         delete this.websocketServer;
         delete this.httpServer;
@@ -165,6 +173,7 @@ class InspectorServer {
     }
 
     _bindEvents() {
+        this.httpServer.on("connection", this._httpConnectionHandler);
         this.httpServer.on("upgrade", this._httpUpgradeHandler);
         this.websocketServer.on("connection", this._socketListener);
         this.websocketServer.on("close", this._socketClosed);
@@ -239,6 +248,11 @@ class InspectorServer {
 
         res.end(`${httpStatusCodes.NOT_FOUND} ${getHttpStatusText(httpStatusCodes.NOT_FOUND)}`);
     }
+
+    _httpConnectionHandler = socket => {
+        this._httpSockets.add(socket);
+        socket.once("close", () => this._httpSockets.delete(socket));
+    };
 
     _httpReqHandler = (req, res) => {
         const url = this._getReqUrl(req);

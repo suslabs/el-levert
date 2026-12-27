@@ -59,4 +59,30 @@ describe("GatewayManager lifecycle", () => {
 
         manager.active = false;
     });
+
+    test("terminates stuck websocket clients after GatewayServer closeTimeout", async () => {
+        vi.useFakeTimers();
+
+        const { default: GatewayServer } = await import("../../../src/gateway/GatewayServer.js"),
+            server = new GatewayServer("127.0.0.1", 0);
+
+        const socket = {
+            readyState: 1,
+            removeAllListeners: vi.fn(),
+            once: vi.fn(),
+            close: vi.fn(),
+            terminate: vi.fn()
+        };
+
+        server.websocketServer = { close: vi.fn() };
+        server.sockets.add(socket);
+
+        server.stop();
+
+        expect(socket.close).toHaveBeenCalledOnce();
+        expect(socket.terminate).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(GatewayServer.closeTimeout);
+        expect(socket.terminate).toHaveBeenCalledOnce();
+    });
 });

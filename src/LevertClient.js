@@ -11,6 +11,7 @@ import getDefaultDiscordConfig from "./logger/discord/DefaultDiscordConfig.js";
 
 import Managers from "./managers/index.js";
 import Handlers from "./handlers/index.js";
+import MessageHandler from "./handlers/discord/MessageHandler.js";
 import VMs from "./vm/index.js";
 
 import wrapEvent from "./client/wrapEvent.js";
@@ -580,6 +581,8 @@ class LevertClient extends DiscordClient {
 
         this._unloadMessageDispatcher();
         this._unloadInteractionDispatcher();
+
+        MessageHandler.resetRateLimiter();
     }
 
     async _loadManagers() {

@@ -8,6 +8,7 @@ import PackModes from "../../structures/PackModes.js";
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import AbortContext from "../../util/misc/AbortContext.js";
 
 import ModpackError from "../../errors/ModpackError.js";
 
@@ -36,12 +37,17 @@ class BetterQuestingFolderSource {
     }
 
     async fetch(http, timeout) {
+        const parentSignal = AbortContext.getSignal();
+        parentSignal?.throwIfAborted();
+
         const client = new QuestbookHttpClient(http, timeout),
             paths = await this._listFiles(client);
 
-        const aborter = new AbortController();
+        const aborter = new AbortController(),
+            onAbort = () => aborter.abort(parentSignal.reason);
 
         setMaxListeners(2 * BetterQuestingFolderSource.batchSize + 1, aborter.signal);
+        parentSignal?.addEventListener("abort", onAbort, { once: true });
 
         try {
             const [lang, lines, quests] = await Promise.all([
@@ -62,6 +68,8 @@ class BetterQuestingFolderSource {
         } catch (err) {
             aborter.abort();
             throw err;
+        } finally {
+            parentSignal?.removeEventListener("abort", onAbort);
         }
     }
 
