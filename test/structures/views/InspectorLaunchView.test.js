@@ -25,9 +25,10 @@ function makeClick(message, customId, user = ctx.author) {
     });
 }
 
-function createAttachInfo(uuid = "secret-ticket-uuid") {
+function createAttachInfo(uuid = "secret-ticket-uuid", connectTimeout = null) {
     return {
         devtoolsUrl: `devtools://devtools/bundled/inspector.html?experiments=true&v8only=true&ws=127.0.0.1:8080/${uuid}`,
+        connectTimeout,
         launchConfig: {
             request: "attach",
             type: "node",
@@ -54,7 +55,7 @@ beforeEach(async () => {
 
     ({ default: InspectorLaunchView } = await import("../../../src/structures/views/InspectorLaunchView.js"));
     ({ default: ReplyResult } = await import("../../../src/structures/command/ReplyResult.js"));
-});
+}, 20000);
 
 afterEach(async () => {
     vi.useRealTimers();
@@ -82,7 +83,7 @@ describe("InspectorLaunchView", () => {
             label: "eval session",
             run: async ({ signal, onInspectorReady }) => {
                 capturedSignal = signal;
-                await onInspectorReady(createAttachInfo());
+                await onInspectorReady(createAttachInfo(undefined, 180000));
                 runStarted();
 
                 await new Promise((resolve, reject) => {
@@ -136,6 +137,9 @@ describe("InspectorLaunchView", () => {
                 "**DevTools**: `devtools://devtools/bundled/inspector.html?experiments=true&v8only=true&ws=127.0.0.1:8080/secret-ticket-uuid`"
             );
             expect(attachContent).toContain("**UUID**: `secret-ticket-uuid`");
+            expect(attachContent.startsWith("**Inspector session created.** You have **3 minutes** to connect.")).toBe(
+                true
+            );
             expect(attachContent).toContain("**VS Code launch.json**:\n```json");
             expect(attachContent).not.toContain("\\");
 
@@ -296,6 +300,40 @@ describe("InspectorLaunchView", () => {
         expect(startClick.calls.at(-1)).toEqual([
             "editReply",
             expect.objectContaining({ content: expect.stringContaining("before an attach link was issued") })
+        ]);
+        expect(view.session).toBeNull();
+    });
+
+    test("updates both the public prompt and ephemeral reply when the ticket expires", async () => {
+        const edits = [];
+        const view = new InspectorLaunchView({
+            label: "eval session",
+            run: async ({ onInspectorReady }) => {
+                await onInspectorReady(createAttachInfo("expiring-ticket", 180000));
+                throw new Error("Inspector wasn't connected in time");
+            }
+        });
+
+        const promptMsg = await view.send(ctx);
+        const origEdit = promptMsg.edit.bind(promptMsg);
+        promptMsg.edit = vi.fn(async data => {
+            edits.push(data);
+            return await origEdit(data);
+        });
+
+        const startClick = makeClick(promptMsg, getButton(promptMsg, "start"));
+        await expect(handler.execute(startClick)).resolves.toBe(true);
+
+        expect(edits).toHaveLength(2);
+        expect(edits[1]).toMatchObject({
+            components: [],
+            embeds: [
+                expect.objectContaining({ description: expect.stringContaining("Inspector wasn't connected in time") })
+            ]
+        });
+        expect(startClick.calls.at(-1)).toEqual([
+            "editReply",
+            expect.objectContaining({ content: expect.stringContaining("Attach link revoked") })
         ]);
         expect(view.session).toBeNull();
     });

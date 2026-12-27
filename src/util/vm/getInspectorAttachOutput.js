@@ -1,9 +1,14 @@
-import { bold, code, codeBlock, keyValues, paragraphs } from "../../structures/text/format.js";
+import { fmt, bold, code, codeBlock, duration, keyValues, paragraphs } from "../../structures/text/format.js";
 
 function getInspectorAttachOutput(info) {
     if (info == null) {
         return "";
     }
+
+    const header =
+        info.connectTimeout > 0
+            ? fmt`${bold("Inspector session created.")} You have ${bold(duration(info.connectTimeout))} to connect.`
+            : bold("Inspector session created.");
 
     const details = keyValues(
         [
@@ -16,7 +21,7 @@ function getInspectorAttachOutput(info) {
         { boldLabels: true }
     );
 
-    return paragraphs([bold("Inspector session created."), details]);
+    return paragraphs([header, details]);
 }
 
 export default getInspectorAttachOutput;

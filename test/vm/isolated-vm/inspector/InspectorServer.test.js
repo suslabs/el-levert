@@ -388,6 +388,7 @@ describe("InspectorServer", () => {
         try {
             const stale = server.createUserSession({ userId: "user-1" });
             stale.openTicket(50);
+            expect(server.getSessionInfo(stale).connectTimeout).toBe(50);
 
             const waitPromise = stale.waitForAttach();
             await expect(waitPromise).rejects.toThrow("Inspector wasn't connected in time");

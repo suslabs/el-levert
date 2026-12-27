@@ -55,6 +55,7 @@ class InspectorSession {
         this._actionTimeoutId = null;
 
         this._ticketState = this.mode === InspectorModes.user ? InspectorSession.ticketStates.pending : null;
+        this._ticketTimeout = null;
         this._ticketExpiresAt = null;
         this._ticketTimer = null;
 
@@ -98,6 +99,7 @@ class InspectorSession {
 
         return {
             devtoolsUrl,
+            connectTimeout: this._ticketTimeout,
             listUrl,
             launchConfig,
             uuid: this.uuid,
@@ -135,6 +137,7 @@ class InspectorSession {
         timeout = Util.normalizeLimit(timeout);
 
         if (timeout > 0) {
+            this._ticketTimeout = timeout;
             this._ticketExpiresAt = Util.createDeadline(timeout);
             this._ticketTimer = setTimeout(() => this._expireTicket(), timeout);
             this._ticketTimer.unref();
@@ -351,6 +354,8 @@ class InspectorSession {
             clearTimeout(this._ticketTimer);
             this._ticketTimer = null;
         }
+
+        this._ticketTimeout = null;
     }
 
     _expireTicket() {
