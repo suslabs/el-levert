@@ -16,6 +16,7 @@ export { default as ExecuteJavascriptTool } from "./misc/ExecuteJavascriptTool.j
 export { default as UnitConvertTool } from "./misc/UnitConvertTool.js";
 export { default as OverclockTool } from "./misc/OverclockTool.js";
 export { default as AttachFileTool } from "./misc/AttachFileTool.js";
+export { default as ScheduleReminderTool } from "./misc/ScheduleReminderTool.js";
 export { default as FindUsersTool } from "./discord/FindUsersTool.js";
 export { default as BotProfileTool } from "./discord/BotProfileTool.js";
 export { default as AskingUserTool } from "./discord/AskingUserTool.js";

@@ -5,6 +5,7 @@ import { getClient } from "../../LevertClient.js";
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
+import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 
 class ReminderEditCommand {
     static info = {
@@ -92,7 +93,9 @@ class ReminderEditCommand {
             return fmt`${configEmoji("info")} ${message}`;
         }
 
-        const reply = this.parentCmd.formatReminderReply(reminder, reminder.getPendingTime(intent.now), { number });
+        const reply = ReminderCommandUtil.formatReminderReply(reminder, reminder.getPendingTime(intent.now), {
+            number
+        });
         await this.parentCmd.finishAction(ctx, reply);
 
         return reply;

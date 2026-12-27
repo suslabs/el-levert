@@ -228,6 +228,79 @@ class ReminderManager extends DBManager {
         return snoozed;
     }
 
+    async skip(user, target) {
+        await this._flushPending(user);
+
+        const result = await this.remind_db.transactionImmediate(async tx => {
+            const now = Date.now(),
+                isDelivery = target !== null && typeof target.reminder !== "undefined";
+
+            let row;
+
+            if (isDelivery) {
+                const delivered = target.reminder;
+
+                if (delivered.user !== user || !Number.isSafeInteger(delivered.id) || delivered.id <= 0) {
+                    throw new ReminderError("Reminder doesn't exist");
+                }
+
+                row = await tx.fetchById(delivered.id);
+
+                if (row === null || !ReminderManager._matchesDelivery(row, delivered)) {
+                    throw new ReminderError("Reminder changed");
+                }
+            } else {
+                row = await this._selectOne(tx, user, target, now);
+            }
+
+            if (!row.isRecurring) {
+                throw new ReminderError("Only recurring reminders can be skipped");
+            }
+
+            let skipAt, idx;
+
+            if (isDelivery) {
+                const pending = row.getPendingTime(now);
+
+                if (pending > target.at) {
+                    skipAt = pending;
+                    idx = row.getDueIndex(pending);
+                } else {
+                    const deliveredIdx = row.getDueIndex(target.at);
+                    idx = deliveredIdx === null ? null : deliveredIdx + 1;
+                    skipAt = idx === null ? null : row.getOccurrence(idx);
+                }
+
+                if (skipAt === null) {
+                    throw new ReminderError("No upcoming occurrence to skip");
+                }
+            } else {
+                skipAt = row.getPendingTime(now);
+                idx = row.getDueIndex(skipAt);
+            }
+
+            const nextAt = await this._advance(tx, row, idx, { actor: user, reason: ReminderReasons.skip }),
+                updated = nextAt === null ? row : row.clone({ nextAt });
+
+            return {
+                reminder: updated,
+                skippedAt: skipAt,
+                nextAt,
+                ended: nextAt === null,
+                delivery: isDelivery ? target : null
+            };
+        });
+
+        const { delivery, ...skipped } = result;
+
+        if (delivery !== null) {
+            await this._consumeDelivery(user, delivery, false);
+        }
+
+        getLogger().info(`Skipped reminder occurrence for user: ${user} at: ${skipped.skippedAt}.`);
+        return skipped;
+    }
+
     async remove(user, targets) {
         await this._flushPending(user);
 
@@ -413,6 +486,15 @@ class ReminderManager extends DBManager {
         }
     }
 
+    static _matchesDelivery(row, reminder) {
+        return (
+            row !== null &&
+            row.user === reminder.user &&
+            row.start === reminder.start &&
+            row.interval === reminder.interval
+        );
+    }
+
     async _select(tx, user, targets, now) {
         if (Util.empty(targets)) {
             return [];
@@ -483,12 +565,7 @@ class ReminderManager extends DBManager {
         const { reminder, at } = delivery,
             row = await tx.fetchById(reminder.id);
 
-        if (
-            row === null ||
-            row.user !== reminder.user ||
-            row.start !== reminder.start ||
-            row.interval !== reminder.interval
-        ) {
+        if (!ReminderManager._matchesDelivery(row, reminder)) {
             return null;
         }
 
@@ -572,12 +649,7 @@ class ReminderManager extends DBManager {
         await this.remind_db.transactionImmediate(async tx => {
             const current = await tx.fetchById(reminder.id);
 
-            if (
-                current === null ||
-                current.user !== reminder.user ||
-                current.start !== reminder.start ||
-                current.interval !== reminder.interval
-            ) {
+            if (!ReminderManager._matchesDelivery(current, reminder)) {
                 return;
             }
 

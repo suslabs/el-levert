@@ -15,6 +15,7 @@ import { fmt, configEmoji, table } from "../text/format.js";
 
 import Util from "../../util/Util.js";
 import FunctionUtil from "../../util/misc/FunctionUtil.js";
+import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
@@ -26,6 +27,7 @@ class AIReplyControls {
     static askAction = "ask";
     static askModalAction = "ask-modal";
     static askField = "question";
+    static reminderAction = "reminder";
     static traceAction = "trace";
 
     constructor(view, createReply = null) {
@@ -37,6 +39,7 @@ class AIReplyControls {
         this.followUps = [];
         this.conversation = null;
         this.trace = [];
+        this.reminders = [];
     }
 
     get hasFollowUps() {
@@ -47,12 +50,22 @@ class AIReplyControls {
         return Boolean(getConfig().ai.enableTrace) && !Util.empty(this.trace);
     }
 
+    get hasReminders() {
+        return !Util.empty(this.reminders);
+    }
+
     get canEditInPlace() {
         return Boolean(getConfig().ai.followUpsEditAnswer) && this.view.session !== null;
     }
 
     get hasActiveControls() {
-        return this.hasFollowUps || this.hasTrace || this.createReply !== null || this.history.canGoBack;
+        return (
+            this.hasFollowUps ||
+            this.hasTrace ||
+            this.hasReminders ||
+            this.createReply !== null ||
+            this.history.canGoBack
+        );
     }
 
     setFollowUps(followUps, conversation) {
@@ -74,6 +87,7 @@ class AIReplyControls {
         this.followUps = node.result.followUps;
         this.conversation = node.conversation;
         this.trace = Array.isArray(node.result.trace) ? node.result.trace : [];
+        this.reminders = Array.isArray(node.result.reminders) ? node.result.reminders : [];
 
         this.view.setNode(node);
 
@@ -117,7 +131,7 @@ class AIReplyControls {
         return [new ControlRowComponent([backButton])];
     }
 
-    renderRows(followUps = this.followUps, trace = this.trace) {
+    renderRows(followUps = this.followUps, trace = this.trace, reminders = this.reminders) {
         const rows = [];
 
         if (!Util.empty(followUps)) {
@@ -174,9 +188,31 @@ class AIReplyControls {
             rows.push(new ControlRowComponent(navButtons));
         }
 
+        const extraButtons = [];
+
+        if (Array.isArray(reminders) && !Util.empty(reminders)) {
+            for (let i = 0; i < reminders.length; i++) {
+                const proposal = reminders[i],
+                    baseLabel = Util.single(reminders) ? "Set reminder" : `Set reminder ${i + 1}`;
+
+                extraButtons.push(
+                    new ButtonComponent({
+                        id: this.view.buildCustomId(AIReplyControls.reminderAction, { index: i }),
+                        label: proposal.created ? "Reminder set" : baseLabel,
+                        style: proposal.created ? ButtonStyle.Secondary : ButtonStyle.Success,
+                        disabled: proposal.created === true
+                    })
+                );
+            }
+        }
+
         if (Boolean(getConfig().ai.enableTrace) && !Util.empty(trace)) {
             const traceId = this.view.buildCustomId(AIReplyControls.traceAction);
-            rows.push(new ControlRowComponent([new ButtonComponent({ id: traceId, label: "Trace" })]));
+            extraButtons.push(new ButtonComponent({ id: traceId, label: "Trace" }));
+        }
+
+        if (!Util.empty(extraButtons)) {
+            rows.push(new ControlRowComponent(extraButtons));
         }
 
         return rows;
@@ -202,6 +238,8 @@ class AIReplyControls {
             case AIReplyControls.forwardAction:
             case AIReplyControls.siblingAction:
                 return await this._handleNavigation(ctx, action);
+            case AIReplyControls.reminderAction:
+                return await this._handleReminder(ctx, componentId.params.get("index"));
             case AIReplyControls.traceAction:
                 return await this._handleTrace(ctx);
             default:
@@ -242,6 +280,58 @@ class AIReplyControls {
             verticalRules: "inner",
             sectionRules: true,
             language: "txt"
+        });
+    }
+
+    async _handleReminder(ctx, arg) {
+        if (!(await this._requireOwner(ctx))) {
+            return true;
+        }
+
+        const idx = Util.parseInt(arg),
+            proposal = this.reminders[idx];
+
+        if (typeof proposal === "undefined") {
+            return false;
+        } else if (proposal.created === true) {
+            await ctx.reply(fmt`${configEmoji("info")} This reminder has already been set.`, { ephemeral: true });
+            return true;
+        }
+
+        const interactionContext = ctx.interactionContext,
+            { session, user } = interactionContext;
+
+        return await ctx.runInteractionCommand(async () => {
+            if (session.hasPendingAction || session.operation !== null) {
+                await ctx.reply(fmt`${configEmoji("info")} Another action is already running.`, { ephemeral: true });
+                return true;
+            }
+
+            return await interactionContext.runAction(async () => {
+                let reminder;
+
+                try {
+                    reminder = await getClient().reminderManager.add(user.id, proposal.intent, proposal.message);
+                } catch (err) {
+                    if (err.name !== "ReminderError") {
+                        throw err;
+                    }
+
+                    await ctx.reply(fmt`${configEmoji("warn")} ${err.message}`, { ephemeral: true, followUp: true });
+                    return true;
+                }
+
+                proposal.created = true;
+
+                if (this.history.active !== null) {
+                    await this.view.update(ctx, this.view.renderResult(this.history.active.result));
+                }
+
+                const reply = ReminderCommandUtil.formatReminderReply(reminder, reminder.nextAt);
+                await ctx.reply(reply, { ephemeral: true, followUp: true });
+
+                return true;
+            });
         });
     }
 

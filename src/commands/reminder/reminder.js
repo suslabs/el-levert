@@ -8,7 +8,6 @@ import { fmt, bold, code, configEmoji, paragraphs } from "../../structures/text/
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
 import ReminderSchedule from "../../util/date/ReminderSchedule.js";
 
 import ReminderError from "../../errors/ReminderError.js";
@@ -19,7 +18,7 @@ function listKey(user, deleted) {
 
 class ReminderCommand {
     static listTimeout = 5 * Util.durationMillis.minute;
-    static minInterval = Util.durationMillis.minute;
+    static minInterval = ReminderSchedule.minInterval;
 
     static everyArg = { name: "every", kind: "option", aliases: ["interval", "repeat", "recurring"], shorthand: "e" };
     static indexArg = { name: "index", kind: "positional", type: "integer", required: true, valid: { min: 1 } };
@@ -31,7 +30,7 @@ class ReminderCommand {
         args: "<subcommand> [args]",
         description: "Manage personal reminders. Set timed notifications to be delivered to you in Discord.",
         usage: "Choose a subcommand below. Use a DM to keep your list private. When auditing is enabled, administrators can see changes including deleted reminders.",
-        subcommands: ["add", "edit", "list", "info", "remove", "remove_all", "snooze", "restore", "audit"]
+        subcommands: ["add", "edit", "list", "info", "remove", "remove_all", "snooze", "skip", "restore", "audit"]
     };
 
     load() {
@@ -176,20 +175,6 @@ class ReminderCommand {
         }
 
         return { intent };
-    }
-
-    formatReminderReply(reminder, at, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const disabled = getClient().reminderManager.pollingDisabled,
-            source = options.fromReply ? " from replied message" : "",
-            added = disabled ? "Reminder saved for" : `You will be reminded${source} on`,
-            header = options.number == null ? added : fmt`Updated reminder ${bold(options.number)}:`;
-
-        const end = reminder.hasMessage ? "" : ".",
-            status = disabled ? "\nScheduled delivery is disabled." : "";
-
-        return fmt`${configEmoji("info")} ${header} ${reminder.format(at)}${end}${status}`;
     }
 
     formatRecovery(count) {

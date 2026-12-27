@@ -25,6 +25,7 @@ class AISession {
     static minCallTime = 2 * Util.durationMillis.second;
 
     static maxImages = 4;
+    static maxReminders = 3;
 
     static toolMode = "AUTO";
 
@@ -68,6 +69,7 @@ class AISession {
         this.contents = [];
         this.files = new Map();
         this.images = [];
+        this.reminders = [];
 
         this.steps = [];
         this.finishing = false;
@@ -224,6 +226,14 @@ class AISession {
         }
 
         this.images.push(url);
+    }
+
+    proposeReminder(proposal) {
+        if (this.reminders.length >= AISession.maxReminders) {
+            throw new AIError(`Maximum of ${AISession.maxReminders} reminder proposals per answer reached.`);
+        }
+
+        this.reminders.push({ ...proposal, created: false });
     }
 
     async _setQuestion(question) {
@@ -627,7 +637,8 @@ class AISession {
             tokens: this.state.tokens,
             reasoning: this.state.reasoning,
             elapsed: Date.now() - this.startTime,
-            trace: [...this.state.trace]
+            trace: [...this.state.trace],
+            reminders: [...this.reminders]
         };
     }
 

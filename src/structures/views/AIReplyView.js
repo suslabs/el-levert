@@ -218,9 +218,8 @@ class AIReplyView extends LiveView {
             this.renderer.getLimits().upload
         );
 
-        const rows = this.controls.renderRows(result.followUps, result.trace);
-
-        const embeds = AIReplyView._addImages(embed, result.images);
+        const rows = this.controls.renderRows(result.followUps, result.trace, result.reminders),
+            embeds = AIReplyView._addImages(embed, result.images);
 
         return this.createPayload(embeds, [...attachments, ...rows]);
     }

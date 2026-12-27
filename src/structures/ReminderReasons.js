@@ -6,6 +6,7 @@ const ReminderReasons = createEnum({
     remove: "remove",
     removeAll: "remove_all",
     snooze: "snooze",
+    skip: "skip",
     restore: "restore",
     delivered: "delivered",
     unavailable: "recipient_unavailable",

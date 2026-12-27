@@ -23,7 +23,8 @@ class AITool {
         "KnowledgeSourceError",
         "ModpackError",
         "OCError",
-        "AxiosError"
+        "AxiosError",
+        "ReminderError"
     ]);
     static maxStatusArgLength = 60;
     static maxCalls = Infinity;

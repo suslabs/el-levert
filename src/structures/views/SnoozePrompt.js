@@ -20,6 +20,7 @@ import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 class SnoozePrompt extends InteractiveView {
     static customIdPrefix = "snooze";
     static customAction = "custom";
+    static skipAction = "skip";
     static modalAction = "modal";
     static durationField = "duration";
 
@@ -57,6 +58,15 @@ class SnoozePrompt extends InteractiveView {
         if (action === SnoozePrompt.customAction && !isModal) {
             await ctx.showModal(this._createModal());
             return true;
+        }
+
+        if (action === SnoozePrompt.skipAction && !isModal) {
+            return await ctx.runInteractionCommand(() =>
+                interactionContext.runAction(
+                    () => this._skip(ctx),
+                    () => ctx.deferReply({ ephemeral: true })
+                )
+            );
         }
 
         let duration;
@@ -97,6 +107,16 @@ class SnoozePrompt extends InteractiveView {
             })
         );
 
+        if (this.reminder.isRecurring) {
+            buttons.push(
+                new ButtonComponent({
+                    id: this.buildCustomId(SnoozePrompt.skipAction),
+                    label: "Skip next",
+                    style: ButtonStyle.Secondary
+                })
+            );
+        }
+
         return new ControlRowComponent(buttons);
     }
 
@@ -128,6 +148,35 @@ class SnoozePrompt extends InteractiveView {
         await this.destroy(true);
 
         await ctx.reply(ReminderCommandUtil.formatSnoozeReply(result), { ephemeral: true });
+
+        return true;
+    }
+
+    async _skip(ctx) {
+        const user = ctx.interactionContext.user,
+            delivery = {
+                reminder: this.reminder,
+                at: this.at,
+                messageId: this.session.message.id,
+                sessionId: this.session.id
+            };
+
+        let result;
+
+        try {
+            result = await getClient().reminderManager.skip(user.id, delivery);
+        } catch (err) {
+            if (err.name !== "ReminderError") {
+                throw err;
+            }
+
+            await ctx.reply(fmt`${configEmoji("warn")} ${err.message}.`, { ephemeral: true });
+            return true;
+        }
+
+        await this.destroy(true);
+
+        await ctx.reply(ReminderCommandUtil.formatSkipReply(result), { ephemeral: true });
 
         return true;
     }

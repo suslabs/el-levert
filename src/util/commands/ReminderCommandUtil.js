@@ -5,6 +5,7 @@ import { getClient } from "../../LevertClient.js";
 import { fmt, bold, configEmoji, list, paragraphs, timestamp } from "../../structures/text/format.js";
 
 import Util from "../Util.js";
+import ObjectUtil from "../ObjectUtil.js";
 import ReminderSchedule from "../date/ReminderSchedule.js";
 
 const ReminderCommandUtil = Object.freeze({
@@ -104,6 +105,35 @@ const ReminderCommandUtil = Object.freeze({
         }
 
         return ReplyView.withEmbed(header, { description: paragraphs(sections) });
+    },
+
+    formatReminderReply(reminder, at, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const disabled = getClient().reminderManager.pollingDisabled,
+            source = options.fromReply ? " from replied message" : "",
+            added = disabled ? "Reminder saved for" : `You will be reminded${source} on`,
+            header = options.number == null ? added : fmt`Updated reminder ${bold(options.number)}:`;
+
+        const end = reminder.hasMessage ? "" : ".",
+            status = disabled ? "\nScheduled delivery is disabled." : "";
+
+        return fmt`${configEmoji("info")} ${header} ${reminder.format(at)}${end}${status}`;
+    },
+
+    formatSkipReply(result) {
+        const { reminder, skippedAt, nextAt, ended } = result;
+
+        const skipped = timestamp(skippedAt),
+            status = getClient().reminderManager.pollingDisabled ? " Scheduled delivery is disabled." : "",
+            message = reminder.hasMessage ? fmt`\n${bold(reminder.msg)}` : "";
+
+        if (ended) {
+            return fmt`${configEmoji("info")} Skipped occurrence on ${skipped}. That was the last occurrence, so the reminder ended.${status}${message}`;
+        }
+
+        const next = reminder.getTimestamp(nextAt);
+        return fmt`${configEmoji("info")} Skipped occurrence on ${skipped}. Next occurrence: ${next}.${status}${message}`;
     },
 
     formatSnoozeReply(result) {

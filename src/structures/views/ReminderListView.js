@@ -297,11 +297,13 @@ class ReminderListView extends ListDetail {
         let buttons;
 
         if (!this.deleted) {
-            buttons = [
-                button("snooze", "Snooze"),
-                button("edit", "Reschedule", ButtonStyle.Primary),
-                button("remove", "Delete", ButtonStyle.Danger)
-            ];
+            buttons = [button("snooze", "Snooze"), button("edit", "Reschedule", ButtonStyle.Primary)];
+
+            if (item.reminder.isRecurring) {
+                buttons.push(button("skip", "Skip next"));
+            }
+
+            buttons.push(button("remove", "Delete", ButtonStyle.Danger));
         } else {
             const status = ReminderSchedule.recovery(item.reminder, Date.now()).status;
 
@@ -371,6 +373,7 @@ class ReminderListView extends ListDetail {
 
                 args = `snooze ${number} ${value}`;
                 break;
+            case "skip":
             case "remove":
             case "restore":
                 args = `${action} ${number}`;

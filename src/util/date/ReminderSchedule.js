@@ -6,6 +6,8 @@ import IntervalUtil from "./IntervalUtil.js";
 import ReminderError from "../../errors/ReminderError.js";
 
 const ReminderSchedule = Object.freeze({
+    minInterval: Util.durationMillis.minute,
+
     recoveryStatus: {
         available: "Available",
         needsTime: "Needs a new time",

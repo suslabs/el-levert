@@ -7,6 +7,7 @@ import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
+import ReminderCommandUtil from "../../util/commands/ReminderCommandUtil.js";
 import { graphemes } from "../../util/misc/stringWidth.js";
 
 const quotes = [...CommandTextLexer.quotes, "`"];
@@ -118,7 +119,7 @@ class ReminderAddCommand {
             }
         }
 
-        return this.parentCmd.formatReminderReply(reminder, reminder.nextAt, { fromReply });
+        return ReminderCommandUtil.formatReminderReply(reminder, reminder.nextAt, { fromReply });
     }
 }
 
