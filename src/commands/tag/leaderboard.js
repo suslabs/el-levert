@@ -52,7 +52,6 @@ function formatUserTags(tags, startIndex = 0) {
 class TagLeaderboardCommand {
     static defaultLimit = TagManager.defaultLeaderboardLimit;
     static maxLimit = TagManager.defaultUserLeaderboardLimit;
-    static dumpLimit = 1000;
 
     static info = {
         name: "leaderboard",

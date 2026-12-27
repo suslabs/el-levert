@@ -47,7 +47,6 @@ async function getDetail(revisionId) {
 class PermAuditCommand {
     static defaultLimit = PermissionRevisionManager.defaultListLimit;
     static maxLimit = 20;
-    static dumpLimit = 1000;
 
     static info = {
         name: "audit",

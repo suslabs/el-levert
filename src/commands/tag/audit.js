@@ -39,7 +39,6 @@ async function getDetail(revisionId, tagName) {
 class TagAuditCommand {
     static defaultLimit = TagRevisionManager.defaultListLimit;
     static maxLimit = 20;
-    static dumpLimit = 1000;
 
     static info = {
         name: "audit",

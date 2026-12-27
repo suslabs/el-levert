@@ -107,7 +107,7 @@ class TagListCommand {
 
         const { items, totalCount } = await getClient().tagManager.list(listOptions, paginationOpts);
 
-        if (totalCount < 1) {
+        if (totalCount === 0) {
             return formatEmpty();
         }
 
@@ -118,7 +118,7 @@ class TagListCommand {
             initialData: {
                 items,
                 totalCount,
-                page: paginationOpts.page
+                page: paginationOpts.page ?? 1
             },
 
             fetch: async ({ page, limit, offset }) =>
