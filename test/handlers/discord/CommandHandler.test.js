@@ -526,6 +526,8 @@ describe("CommandHandler", () => {
             onStarted();
             await new Promise(resolve => setTimeout(resolve, 2));
             options.commandContext.disableTimeout();
+            await handler.userTracker.sweepItems(Date.now() + 3 * handler.globalTimeLimit);
+            expect(handler.userTracker.hasUser(msg.author.id)).toBe(true);
             await new Promise(resolve => setTimeout(resolve, 20));
 
             return "debugged";
@@ -538,6 +540,7 @@ describe("CommandHandler", () => {
             await Promise.race([started, execution]);
             await vi.runAllTimersAsync();
             expect(await execution).toBe(true);
+            expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
         } finally {
             vi.useRealTimers();
         }

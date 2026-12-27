@@ -156,6 +156,29 @@ describe("HTTPUtil", () => {
         expect(HTTPUtil.getUrlBasename("not-a-url")).toBe("");
     });
 
+    test("normalizes peer IPs and formats advertised hosts", () => {
+        expect(HTTPUtil.normalizePeerIP("127.0.0.1")).toBe("127.0.0.1");
+        expect(HTTPUtil.normalizePeerIP("::ffff:127.0.0.1")).toBe("127.0.0.1");
+        expect(HTTPUtil.normalizePeerIP("::FFFF:192.0.2.10")).toBe("192.0.2.10");
+        expect(HTTPUtil.normalizePeerIP("::1")).toBe("::1");
+        expect(HTTPUtil.normalizePeerIP("")).toBe("unknown");
+        expect(HTTPUtil.normalizePeerIP(undefined)).toBe("unknown");
+
+        expect(HTTPUtil.formatAdvertisedHost("0.0.0.0", 8080)).toBe("127.0.0.1:8080");
+        expect(HTTPUtil.formatAdvertisedHost("0.0.0.0")).toBe("127.0.0.1");
+        expect(HTTPUtil.formatAdvertisedHost("::", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("::0", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("[::]", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("[::0]", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("0000:0000:0000:0000:0000:0000:0000:0000", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("::1", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("[::1]", 8080)).toBe("[::1]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("fe80::1%eth0", 8080)).toBe("[fe80::1%eth0]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("[fe80::1%eth0]", 8080)).toBe("[fe80::1%eth0]:8080");
+        expect(HTTPUtil.formatAdvertisedHost("127.0.0.1", 9000)).toBe("127.0.0.1:9000");
+        expect(HTTPUtil.formatAdvertisedHost("example.com")).toBe("example.com");
+    });
+
     test("destroys configured HTTP and HTTPS agents via destroyAxiosClient", () => {
         const httpAgent = { destroy: vi.fn() },
             httpsAgent = { destroy: vi.fn() };

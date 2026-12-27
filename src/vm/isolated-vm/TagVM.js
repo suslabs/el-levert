@@ -231,7 +231,7 @@ class TagVM extends VM {
         }
 
         if (ownedSession !== null) {
-            this._inspectorServer?.onSessionEmpty(ownedSession);
+            this._inspectorServer.onSessionEmpty(ownedSession);
         }
 
         context.dispose();

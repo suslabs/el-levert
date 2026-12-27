@@ -145,6 +145,7 @@ class InspectorLaunchView extends InteractiveView {
                 "Could not update inspector launch message before start:",
                 InspectorLaunchView._getErrorDetails(err)
             );
+
             await this._replyStartFailure(ctx);
 
             return false;
@@ -180,6 +181,7 @@ class InspectorLaunchView extends InteractiveView {
         const signal = operation.signal;
 
         let attachState = "none";
+
         let failed = false;
 
         let out = null,

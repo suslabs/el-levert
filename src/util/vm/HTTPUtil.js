@@ -151,10 +151,9 @@ const HTTPUtil = Object.freeze({
 
         if (unbracketed === "0.0.0.0") {
             host = "127.0.0.1";
-        } else if (net.isIPv6(unbracketed) && new URL(`http://[${unbracketed}]/`).hostname === "[::]") {
-            host = "[::1]";
         } else if (net.isIPv6(unbracketed)) {
-            host = `[${unbracketed}]`;
+            const isWildcard = !unbracketed.includes("%") && new URL(`http://[${unbracketed}]/`).hostname === "[::]";
+            host = isWildcard ? "[::1]" : `[${unbracketed}]`;
         }
 
         return port == null ? host : `${host}:${port}`;

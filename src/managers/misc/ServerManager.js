@@ -78,10 +78,10 @@ class ServerManager extends Manager {
     }
 
     start(target) {
-        const name = ObjectUtil.resolveName(target),
-            server = this.servers.get(name);
+        const server = this.get(target);
 
-        if (typeof server === "undefined") {
+        if (server === null) {
+            const name = ObjectUtil.resolveName(target);
             throw new ManagerError(`Server "${name}" is not registered`, { name });
         }
 
@@ -101,17 +101,16 @@ class ServerManager extends Manager {
     }
 
     destroy(target) {
-        const name = ObjectUtil.resolveName(target),
-            server = this.servers.get(name);
+        const server = this.get(target);
 
-        if (typeof server === "undefined") {
+        if (server === null) {
             return null;
         }
 
         try {
             server.stop();
         } finally {
-            this._detach(name, server);
+            this._detach(server.name, server);
         }
 
         return server;

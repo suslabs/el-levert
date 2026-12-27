@@ -163,7 +163,7 @@ describe("InspectorLaunchView", () => {
 
     test("handles busy owner, deferReply failure retry, and deleted prompt before VM start", async () => {
         const runSpy = vi.fn(async () => "ok");
-        const view = new InspectorLaunchView({ label: "debug eval", run: runSpy });
+        const view = new InspectorLaunchView({ label: "eval session", run: runSpy });
         const promptMsg = await view.send(ctx);
         const startId = getButton(promptMsg, "start");
 
@@ -208,7 +208,7 @@ describe("InspectorLaunchView", () => {
         let capturedSignal;
 
         const failAttachView = new InspectorLaunchView({
-            label: "debug eval",
+            label: "eval session",
             run: async ({ signal, onInspectorReady }) => {
                 capturedSignal = signal;
                 await onInspectorReady(createAttachInfo("super-secret-ticket"));

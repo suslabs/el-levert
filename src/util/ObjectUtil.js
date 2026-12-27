@@ -238,15 +238,19 @@ const ObjectUtil = Object.freeze({
             return readClassName(target);
         } else if (target == null) {
             return "";
-        } else if (target.name != null) {
-            if (typeof target.name !== "string") {
+        }
+
+        const name = target.name;
+
+        if (name != null) {
+            if (typeof name !== "string") {
                 throw new TypeError("Name must be a string");
             }
 
-            return target.name;
-        } else {
-            return readClassName(target.constructor);
+            return name;
         }
+
+        return readClassName(target.constructor);
     },
 
     wipeObject: (obj, callback, options) => {

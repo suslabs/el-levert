@@ -7,7 +7,6 @@ import { WebSocket } from "ws";
 import "../../setupGlobals.js";
 
 import Util from "../../src/util/Util.js";
-import { httpStatusCodes } from "../../src/util/misc/HttpStatusCodes.js";
 
 import { cleanupRuntime, createRuntime } from "../helpers/runtimeHarness.js";
 
@@ -84,16 +83,9 @@ describe("ServerManager and HTTPWebSocketServer", () => {
         expect(() => new MissingRequest()).toThrow("handleRequest");
     });
 
-    test("normalizes IPv4-mapped IPv6 addresses to canonical IPv4 and manages create/register lifecycle", async () => {
+    test("manages create/register/start/stop/destroy lifecycle and shared IPv4-mapped buckets", async () => {
         const { default: ServerManager } = await import("../../src/managers/misc/ServerManager.js"),
-            { default: Server } = await import("../../src/server/Server.js"),
-            { default: HTTPUtil } = await import("../../src/util/vm/HTTPUtil.js");
-
-        expect(HTTPUtil.normalizePeerIP("127.0.0.1")).toBe("127.0.0.1");
-        expect(HTTPUtil.normalizePeerIP("::ffff:127.0.0.1")).toBe("127.0.0.1");
-        expect(HTTPUtil.normalizePeerIP("::FFFF:192.0.2.10")).toBe("192.0.2.10");
-        expect(HTTPUtil.normalizePeerIP("::1")).toBe("::1");
-        expect(HTTPUtil.normalizePeerIP(undefined)).toBe("unknown");
+            { default: Server } = await import("../../src/server/Server.js");
 
         class FakeServer extends Server {
             static $name = "fake";
@@ -143,6 +135,9 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             expect(manager.stop(FakeServer)).toBe(true);
             expect(server.running).toBe(false);
             expect(() => manager.start("missing")).toThrow("not registered");
+            expect(manager.start(FakeServer)).toBe(server);
+            expect(server.running).toBe(true);
+            expect(manager.destroy("missing")).toBeNull();
 
             expect(manager.destroy(server)).toBe(server);
             expect(server.ingress).toBeNull();
@@ -173,7 +168,7 @@ describe("ServerManager and HTTPWebSocketServer", () => {
         }
     }, 15000);
 
-    test("shares ServerManager across registered servers and returns 426/429 with Retry-After", async () => {
+    test("shares ServerManager across GatewayServer and InspectorServer and returns 426/400/404/429", async () => {
         runtime = await createRuntime({
             loadManagers: true,
             loadVMs: false,
@@ -181,26 +176,14 @@ describe("ServerManager and HTTPWebSocketServer", () => {
                 enableWebsocket: true,
                 serverHost: "127.0.0.1",
                 websocketPort: 0,
-                apiRateLimit: 3,
+                apiRateLimit: 5,
                 apiRateLimitWindow: 2 * Util.durationMillis.second
             }
         });
 
-        const { default: HTTPWebSocketServer } = await import("../../src/server/HTTPWebSocketServer.js"),
-            { default: GatewayServer } = await import("../../src/gateway/GatewayServer.js");
-
-        class TestHTTPServer extends HTTPWebSocketServer {
-            static $name = "secondary";
-
-            handleRequest(req, res) {
-                res.writeHead(httpStatusCodes.OK, { "Content-Type": "text/plain" });
-                res.end("ok");
-            }
-
-            handleUpgrade(req, socket) {
-                HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.NOT_FOUND);
-            }
-        }
+        const { default: GatewayServer } = await import("../../src/gateway/GatewayServer.js"),
+            { default: InspectorServer } = await import("../../src/vm/isolated-vm/inspector/InspectorServer.js"),
+            { default: InspectorModes } = await import("../../src/vm/isolated-vm/inspector/InspectorModes.js");
 
         const serverManager = runtime.client.serverManager,
             gatewayManager = runtime.client.gatewayManager;
@@ -208,13 +191,16 @@ describe("ServerManager and HTTPWebSocketServer", () => {
         gatewayManager.active = true;
 
         const gateway = gatewayManager.gatewayServer,
-            secondary = serverManager.create(TestHTTPServer, ["127.0.0.1", 0], { start: true });
+            inspector = serverManager.create(InspectorServer, ["127.0.0.1", 0, { mode: InspectorModes.user }], {
+                start: true
+            });
 
         try {
-            await Promise.all([waitListening(gateway.httpServer), waitListening(secondary.httpServer)]);
+            await Promise.all([waitListening(gateway.httpServer), waitListening(inspector.httpServer)]);
 
             const gwPort = getPort(gateway),
-                secondaryPort = getPort(secondary);
+                inspectorPort = getPort(inspector),
+                session = inspector.createUserSession({ userId: "ingress-user" });
 
             const upgradeReq = await httpGet(gwPort, "/");
             expect(upgradeReq.status).toBe(426);
@@ -227,16 +213,27 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             });
             ws.close();
 
-            const secondaryOk = await httpGet(secondaryPort, "/");
-            expect(secondaryOk.status).toBe(200);
+            const inactiveRes = await httpGet(inspectorPort, `/${session.uuid}/json/list`);
+            expect(inactiveRes.status).toBe(404);
+
+            const badReq = await rawRequest(
+                inspectorPort,
+                `GET //evil.test/${session.uuid}/json/list HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`
+            );
+            expect(badReq).toContain("400 Bad Request");
+
+            session.openTicket(5000);
+            const activeRes = await httpGet(inspectorPort, `/${session.uuid}/json/list`);
+            expect(activeRes.status).toBe(200);
+            expect(activeRes.headers["cache-control"]).toBe("no-store");
 
             const gwHttp429 = await httpGet(gwPort, "/");
             expect(gwHttp429.status).toBe(429);
             expect(Number(gwHttp429.headers["retry-after"])).toBeGreaterThanOrEqual(1);
 
-            const secondaryHttp429 = await httpGet(secondaryPort, "/");
-            expect(secondaryHttp429.status).toBe(429);
-            expect(Number(secondaryHttp429.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+            const inspectorHttp429 = await httpGet(inspectorPort, `/${session.uuid}/json/list`);
+            expect(inspectorHttp429.status).toBe(429);
+            expect(Number(inspectorHttp429.headers["retry-after"])).toBeGreaterThanOrEqual(1);
 
             const gwUpgrade429 = await rawRequest(
                 gwPort,
@@ -245,16 +242,16 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             expect(gwUpgrade429).toContain("429 Too Many Requests");
             expect(gwUpgrade429).toMatch(/Retry-After:\s*[1-9]\d*/i);
 
-            const secondaryUpgrade429 = await rawRequest(
-                secondaryPort,
-                "GET /abc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            const inspectorUpgrade429 = await rawRequest(
+                inspectorPort,
+                `GET /${session.uuid} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`
             );
-            expect(secondaryUpgrade429).toContain("429 Too Many Requests");
-            expect(secondaryUpgrade429).toMatch(/Retry-After:\s*[1-9]\d*/i);
+            expect(inspectorUpgrade429).toContain("429 Too Many Requests");
+            expect(inspectorUpgrade429).toMatch(/Retry-After:\s*[1-9]\d*/i);
 
             serverManager.unload();
             expect(gateway.running).toBe(false);
-            expect(secondary.running).toBe(false);
+            expect(inspector.running).toBe(false);
 
             serverManager.load();
             const restarted = serverManager.create(GatewayServer, ["127.0.0.1", 0], { start: true });
@@ -263,7 +260,7 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             const afterReload = await httpGet(getPort(restarted), "/");
             expect(afterReload.status).toBe(426);
         } finally {
-            serverManager.destroy("secondary");
+            serverManager.destroy("inspector");
             gatewayManager.active = false;
         }
     });
