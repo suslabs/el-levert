@@ -102,16 +102,24 @@ let Util = {
         return new Promise(resolve => setTimeout(resolve, ms));
     },
 
+    _normalizeTimeoutError: (timeoutError, defaultMsg) => {
+        if (typeof timeoutError === "string") {
+            return new UtilError(timeoutError);
+        } else if (timeoutError instanceof Error) {
+            return timeoutError;
+        }
+
+        return new UtilError(defaultMsg);
+    },
+
+    _getAbortError: signal => signal.reason ?? new UtilError("Operation aborted"),
+
     runWithTimeout: (callback, timeoutError, timeout = 10 * Util.durationMillis.second, options) => {
         if (typeof callback !== "function") {
             throw new UtilError("Callback function required");
         }
 
-        if (typeof timeoutError === "string") {
-            timeoutError = new Error(timeoutError);
-        } else if (!(timeoutError instanceof Error)) {
-            timeoutError = new UtilError("Operation timed out");
-        }
+        timeoutError = Util._normalizeTimeoutError(timeoutError, "Operation timed out");
 
         timeout = Util.clamp(timeout, 0);
         options = ObjectUtil.guaranteeObject(options);
@@ -150,13 +158,13 @@ let Util = {
         }
 
         if (signal.aborted) {
-            throw signal.reason ?? new UtilError("Operation aborted");
+            throw Util._getAbortError(signal);
         }
 
         let onAbort;
 
         const abortPromise = new Promise((_, reject) => {
-            onAbort = () => reject(signal.reason ?? new UtilError("Operation aborted"));
+            onAbort = () => reject(Util._getAbortError(signal));
             signal.addEventListener("abort", onAbort, { once: true });
         });
 
@@ -174,18 +182,12 @@ let Util = {
             interval = options.interval ?? 100,
             signal = options.signal ?? null;
 
-        const getAbortError = () => signal.reason ?? new UtilError("Operation aborted");
-
         if (signal?.aborted) {
-            return Promise.reject(getAbortError());
+            return Promise.reject(Util._getAbortError(signal));
         }
 
         if (timeout > 0) {
-            if (typeof timeoutError === "string") {
-                timeoutError = new UtilError(timeoutError);
-            } else if (!(timeoutError instanceof Error)) {
-                timeoutError = new UtilError("Condition timed out");
-            }
+            timeoutError = Util._normalizeTimeoutError(timeoutError, "Condition timed out");
         }
 
         let _timeout = null,
@@ -208,7 +210,7 @@ let Util = {
             if (signal !== null) {
                 onAbort = () => {
                     cleanup();
-                    reject(getAbortError());
+                    reject(Util._getAbortError(signal));
                 };
                 signal.addEventListener("abort", onAbort, { once: true });
             }

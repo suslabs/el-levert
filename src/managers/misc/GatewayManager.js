@@ -54,6 +54,7 @@ class GatewayManager extends Manager {
         this._handleMessage = this._handleMessage.bind(this);
         this._handleClose = this._handleClose.bind(this);
         this._handleError = this._handleError.bind(this);
+        this._handleServerError = this._handleServerError.bind(this);
     }
 
     get active() {
@@ -83,7 +84,14 @@ class GatewayManager extends Manager {
     }
 
     unload() {
+        this._removeServerEvents();
+
+        for (const socket of this.sockets) {
+            this._clearSocketTimers(socket);
+        }
+
         this.gatewayServer.stop();
+
         this.sessions.clear();
         this.rateLimiter.clear();
     }
@@ -158,12 +166,12 @@ class GatewayManager extends Manager {
     }
 
     _clearSocketTimers(socket) {
-        if (typeof socket.identifyTimeout !== "undefined" && socket.identifyTimeout !== null) {
+        if (socket.identifyTimeout != null) {
             clearTimeout(socket.identifyTimeout);
             socket.identifyTimeout = null;
         }
 
-        if (typeof socket.heartbeatTimeout !== "undefined" && socket.heartbeatTimeout !== null) {
+        if (socket.heartbeatTimeout != null) {
             clearTimeout(socket.heartbeatTimeout);
             socket.heartbeatTimeout = null;
         }
@@ -318,14 +326,24 @@ class GatewayManager extends Manager {
         getLogger().error(`WebSocket client (ID: ${this._getClientId(socket)}) error:`, err);
     }
 
+    _handleServerError(err) {
+        getLogger().error("WebSocket server error:", err);
+    }
+
     _setupServerEvents() {
         this.gatewayServer.on("connection", this._handleConnection);
         this.gatewayServer.on("message", this._handleMessage);
         this.gatewayServer.on("close", this._handleClose);
         this.gatewayServer.on("error", this._handleError);
-        this.gatewayServer.on("server_error", err => {
-            getLogger().error("WebSocket server error:", err);
-        });
+        this.gatewayServer.on("server_error", this._handleServerError);
+    }
+
+    _removeServerEvents() {
+        this.gatewayServer.removeListener("connection", this._handleConnection);
+        this.gatewayServer.removeListener("message", this._handleMessage);
+        this.gatewayServer.removeListener("close", this._handleClose);
+        this.gatewayServer.removeListener("error", this._handleError);
+        this.gatewayServer.removeListener("server_error", this._handleServerError);
     }
 }
 

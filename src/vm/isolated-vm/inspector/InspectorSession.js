@@ -4,6 +4,8 @@ import WebSocket from "ws";
 
 import InspectorPacketParser from "./InspectorPacketParser.js";
 
+import InspectorModes from "./InspectorModes.js";
+
 import { getConfig, getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
@@ -55,11 +57,11 @@ class InspectorSession {
     }
 
     get listPath() {
-        return this.mode === "user" ? `/${this.uuid}/json/list` : "/json/list";
+        return this.mode === InspectorModes.user ? `/${this.uuid}/json/list` : "/json/list";
     }
 
     get versionPath() {
-        return this.mode === "user" ? `/${this.uuid}/json/version` : "/json/version";
+        return this.mode === InspectorModes.user ? `/${this.uuid}/json/version` : "/json/version";
     }
 
     getAttachInfo(host) {
@@ -191,7 +193,7 @@ class InspectorSession {
     }
 
     startActionTimeout() {
-        if (this.mode !== "user" || this.actionTimeout === -1) {
+        if (this.mode !== InspectorModes.user || this.actionTimeout === -1) {
             return;
         }
 

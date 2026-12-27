@@ -189,7 +189,7 @@ describe("Util", () => {
         await expect(Util.runWithTimeout(() => "sync", null, 0)).resolves.toBe("sync");
         await expect(
             Util.runWithTimeout(() => new Promise(resolve => setTimeout(() => resolve("late"), 20)), "Too slow", 1)
-        ).rejects.toThrow("Too slow");
+        ).rejects.toMatchObject({ name: "UtilError", message: "Too slow" });
         await expect(Util.waitForCondition(() => true, null, { timeout: 20, interval: 1 })).resolves.toBeUndefined();
         await expect(Util.waitForCondition(() => false, "Nope", { timeout: 5, interval: 1 })).rejects.toThrow("Nope");
         await expect(
