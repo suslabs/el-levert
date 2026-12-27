@@ -13,6 +13,8 @@ class CommandOperation {
         this._aborter = new AbortController();
 
         this.active = false;
+        this.timeoutDisabled = false;
+
         this._acceptsCancellation = true;
     }
 
@@ -61,6 +63,10 @@ class CommandOperation {
         }
 
         return true;
+    }
+
+    disableTimeout() {
+        this.timeoutDisabled = true;
     }
 
     closeCancellation() {

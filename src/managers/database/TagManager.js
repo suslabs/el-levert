@@ -285,39 +285,46 @@ class TagManager extends DBManager {
         return targetTag;
     }
 
-    async execute(tag, args, values, options) {
+    async resolveExecutionTag(tag) {
         tag = Tag.from(tag, true);
-
-        values = ObjectUtil.guaranteeObject(values);
-        options = ObjectUtil.guaranteeObject(options);
-
         tag = await this.fetchAlias(tag);
 
         if (tag.isBinary) {
             throw new TagError("Tag is a binary tag", tag.name);
         }
 
-        const usageName = tag._usageName ?? tag.name;
+        if (tag.isFake) {
+            return { tag, type: "fake" };
+        }
+
+        const type = tag.getScriptType();
+
+        if (type !== TagTypes.defaults.type && !TagTypes.types.validScript.has(type)) {
+            throw new TagError("Invalid tag type", type);
+        }
+
+        return { tag, type };
+    }
+
+    async execute(tag, args, values, options) {
+        values = ObjectUtil.guaranteeObject(values);
+        options = ObjectUtil.guaranteeObject(options);
+
+        const { tag: resolvedTag, type } = await this.resolveExecutionTag(tag),
+            usageName = resolvedTag._usageName ?? resolvedTag.name;
 
         if (!FakeTagRegistry.has(usageName)) {
             await this._incrementUsage(usageName);
         }
 
-        if (tag.isFake) {
-            return await FakeTagRegistry.execute(tag, args, values, options);
+        switch (type) {
+            case "fake":
+                return await FakeTagRegistry.execute(resolvedTag, args, values, options);
+            case TagTypes.defaults.type:
+                return resolvedTag.body;
+            default:
+                return await this._runScriptTag(resolvedTag, type, args, values, options);
         }
-
-        const type = tag.getScriptType();
-
-        if (type === TagTypes.defaults.type) {
-            return tag.body;
-        }
-
-        if (!TagTypes.types.validScript.has(type)) {
-            throw new TagError("Invalid tag type", type);
-        }
-
-        return await this._runScriptTag(tag, type, args, values, options);
     }
 
     async add(name, body, owner, meta, validate, options) {

@@ -55,13 +55,17 @@ class CommandHandler extends MessageHandler {
         const disableTimeout = options.disableTimeout ?? false,
             onBusy = options.onBusy;
 
-        const operation = new CommandOperation(userId),
-            reservation = {
-                id: userId,
-                operation,
-                timeout: disableTimeout ? -1 : undefined,
-                destroy: () => operation.finish()
-            };
+        const operation = new CommandOperation(userId);
+
+        if (disableTimeout) {
+            operation.disableTimeout();
+        }
+
+        const reservation = {
+            id: userId,
+            operation,
+            destroy: () => operation.finish()
+        };
 
         const replyBusy =
             typeof onBusy === "function"
@@ -78,7 +82,9 @@ class CommandHandler extends MessageHandler {
         super.load();
 
         const userSweepInterval = this.globalTimeLimit === -1 ? 0 : 2 * this.globalTimeLimit;
-        this.userTracker = new UserTracker(userSweepInterval);
+        this.userTracker = new UserTracker(userSweepInterval, {
+            canExpire: reservation => !reservation.operation.timeoutDisabled
+        });
     }
 
     unload() {

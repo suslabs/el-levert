@@ -13,10 +13,12 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
+    getButton,
     executeCommand,
     renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
+import { createDiscordInteraction } from "../../helpers/discordStubs.js";
 
 function createFetchGate() {
     let enter, release;
@@ -315,7 +317,7 @@ describe("Merged Branch Coverage", () => {
             ).resolves.toEqual({ data: "script.js", options: { useConfigLimits: true } });
         });
 
-        test("uses the explicit debug prefix in user inspector mode and edits the attach reply", async () => {
+        test("opens InspectorLaunchView for eval --debug and runs on Start with ephemeral attach reply", async () => {
             await cleanupRuntime(runtime);
             runtime = await createCommandRuntime({
                 loadVMs: false,
@@ -329,7 +331,8 @@ describe("Merged Branch Coverage", () => {
 
             runtime.client.tagVM = {
                 enableUserInspector: true,
-                runScript: async (_body, _values, options) => {
+                runScript: vi.fn(async (_body, _values, options) => {
+                    expect(options.signal).toBeInstanceOf(AbortSignal);
                     await options.onInspectorReady({
                         devtoolsUrl: "devtools://debug",
                         launchConfig: {
@@ -343,34 +346,77 @@ describe("Merged Branch Coverage", () => {
                     });
 
                     return "debug-result";
-                }
+                })
             };
 
             const command = getCommand(runtime, "eval");
-            const editSpy = vi.fn(async data => ({
-                content: typeof data === "string" ? data : data.content,
-                delete: async () => undefined,
-                edit: editSpy,
-                id: "reply-1"
-            }));
-            const msg = createCommandMessage("%eval debug ```js\n1 + 1\n```", {
-                reply: vi.fn(async data => ({
-                    content: typeof data === "string" ? data : data.content,
+            const edits = [];
+            let replyMsg;
+            const editSpy = vi.fn(async data => {
+                edits.push(data);
+                replyMsg = {
+                    content: typeof data === "string" ? data : (data.content ?? ""),
+                    embeds: data?.embeds ?? [],
+                    components: data?.components ?? [],
                     delete: async () => undefined,
                     edit: editSpy,
                     id: "reply-1"
-                }))
+                };
+                return replyMsg;
+            });
+            const msg = createCommandMessage("%eval --debug ```js\n1 + 1\n```", {
+                reply: vi.fn(async data => {
+                    replyMsg = {
+                        content: typeof data === "string" ? data : (data.content ?? ""),
+                        embeds: data?.embeds ?? [],
+                        components: data?.components ?? [],
+                        delete: async () => undefined,
+                        edit: editSpy,
+                        id: "reply-1"
+                    };
+                    return replyMsg;
+                })
             });
             const handler = runtime.client.commandHandler;
 
-            await expect(executeCommand(command, "debug ```js\n1 + 1\n```", { handler, msg })).resolves.toBeUndefined();
+            await expect(
+                executeCommand(command, "--debug ```js\n1 + 1\n```", { handler, msg })
+            ).resolves.toBeUndefined();
 
             expect(msg.reply).toHaveBeenCalledTimes(1);
-            expect(msg.reply.mock.calls[0][0].content ?? msg.reply.mock.calls[0][0]).toContain(
-                "ws://127.0.0.1:8080/uuid"
+            expect(runtime.client.tagVM.runScript).not.toHaveBeenCalled();
+
+            const startId = getButton(replyMsg, "start");
+            const startClick = Object.assign(
+                createDiscordInteraction(startId, { user: msg.author, message: replyMsg }),
+                {
+                    client: runtime.client.client,
+                    id: "100000000000000041",
+                    channelId: msg.channel.id,
+                    channel: msg.channel,
+                    guildId: msg.guildId,
+                    guild: msg.guild,
+                    member: null
+                }
             );
-            expect(editSpy).toHaveBeenCalledWith({
-                content: "debug-result"
+
+            await expect(runtime.client.interactionHandler.execute(startClick)).resolves.toBe(true);
+
+            expect(runtime.client.tagVM.runScript).toHaveBeenCalledOnce();
+            expect(startClick.calls).toEqual([
+                ["deferReply", { ephemeral: true }],
+                [
+                    "editReply",
+                    expect.objectContaining({ content: expect.stringContaining("ws://127.0.0.1:8080/uuid") })
+                ],
+                ["editReply", expect.objectContaining({ content: expect.stringContaining("Attach link revoked") })]
+            ]);
+            expect(edits[0].components).toHaveLength(1);
+            expect(edits[1]).toMatchObject({
+                content: "debug-result",
+                embeds: [],
+                attachments: [],
+                components: []
             });
         });
 

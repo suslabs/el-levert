@@ -134,6 +134,11 @@ class CommandContext extends TextCommandContext {
         return FunctionUtil.applyOr(this.handler?.getReply, this.handler, [this.msg], null);
     }
 
+    disableTimeout() {
+        this.operation?.disableTimeout();
+        return super.disableTimeout();
+    }
+
     abortProcessing() {
         this._processingAborter.abort();
         return this;

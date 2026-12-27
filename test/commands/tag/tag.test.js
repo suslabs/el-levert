@@ -4,12 +4,14 @@ import {
     createCommandMessage,
     createCommandRuntime,
     getCommand,
+    getButton,
     addAdmin,
     addTag,
     executeCommand,
     renderCommandContent,
     renderCommandReply
 } from "../../helpers/commandHarness.js";
+import { createDiscordInteraction } from "../../helpers/discordStubs.js";
 import Tag from "../../../src/structures/tag/Tag.js";
 import ClientError from "../../../src/errors/ClientError.js";
 import TagError from "../../../src/errors/TagError.js";
@@ -422,7 +424,7 @@ describe("Merged Branch Coverage", () => {
             });
         });
 
-        test("uses the explicit debug prefix in user inspector mode and edits the attach reply", async () => {
+        test("opens InspectorLaunchView for ivm tag debug and rejects non-ivm tags without bumping usage", async () => {
             await cleanupRuntime(runtime);
             runtime = await createCommandRuntime({
                 loadVMs: false,
@@ -434,63 +436,126 @@ describe("Merged Branch Coverage", () => {
             });
 
             command = getCommand(runtime, "tag");
-            await addTag(runtime, "alpha", "body");
+            const textTag = await addTag(runtime, "texttag", "hello", "user-1", { type: "text" });
+            await addTag(runtime, "bintag", new Uint8Array([1, 2, 3]), "user-1", { type: "binary" });
+            await addTag(runtime, "vm2tag", "1 + 1", "user-1", { type: "vm2" });
+            const ivmTag = await addTag(runtime, "ivmtag", "1 + 1", "user-1", { type: "ivm" });
+            await runtime.client.tagManager.alias(null, textTag, "", { name: "textalias", owner: "user-1" });
+            await runtime.client.tagManager.alias(null, ivmTag, "arg1", { name: "ivmalias", owner: "user-1" });
 
             runtime.client.tagVM = {
                 enableUserInspector: true
             };
 
-            const editSpy = vi.fn(async data => ({
-                content: typeof data === "string" ? data : data.content,
-                delete: async () => undefined,
-                edit: editSpy,
-                id: "reply-1"
-            }));
-            const msg = createCommandMessage("%tag debug alpha", {
+            const executeSpy = vi.spyOn(runtime.client.tagManager, "execute");
+
+            for (const [target, expected] of [
+                ["texttag", "text tag"],
+                ["textalias", "text tag"],
+                ["bintag", "binary tag"],
+                ["vm2tag", "vm2 tag"],
+                ["stream", "command tag"]
+            ]) {
+                const res = await renderCommandContent(runtime, command, `debug ${target}`, { msg });
+                expect(res).toContain(expected);
+            }
+
+            expect(executeSpy).not.toHaveBeenCalled();
+            expect(await runtime.client.tagManager.fetchUsage("texttag")).toBe(0);
+            expect(await runtime.client.tagManager.fetchUsage("bintag")).toBe(0);
+            expect(await runtime.client.tagManager.fetchUsage("vm2tag")).toBe(0);
+
+            const edits = [];
+            let replyMsg;
+            const editSpy = vi.fn(async data => {
+                edits.push(data);
+                replyMsg = {
+                    content: typeof data === "string" ? data : (data.content ?? ""),
+                    embeds: data?.embeds ?? [],
+                    components: data?.components ?? [],
+                    delete: async () => undefined,
+                    edit: editSpy,
+                    id: "reply-1"
+                };
+                return replyMsg;
+            });
+            const debugMsg = createCommandMessage("%tag debug ivmalias", {
                 author: {
                     id: "user-1",
                     username: "alex"
                 },
-                reply: vi.fn(async data => ({
-                    content: typeof data === "string" ? data : data.content,
-                    delete: async () => undefined,
-                    edit: editSpy,
-                    id: "reply-1"
-                }))
+                reply: vi.fn(async data => {
+                    replyMsg = {
+                        content: typeof data === "string" ? data : (data.content ?? ""),
+                        embeds: data?.embeds ?? [],
+                        components: data?.components ?? [],
+                        delete: async () => undefined,
+                        edit: editSpy,
+                        id: "reply-1"
+                    };
+                    return replyMsg;
+                })
             });
             const handler = runtime.client.commandHandler;
 
-            vi.spyOn(runtime.client.tagManager, "execute").mockImplementationOnce(
-                async (_tag, _args, _values, options) => {
-                    await options.onInspectorReady({
-                        devtoolsUrl: "devtools://debug",
-                        launchConfig: {
-                            request: "attach",
-                            type: "node",
-                            websocketAddress: "ws://127.0.0.1:8080/uuid"
-                        },
-                        listUrl: "http://127.0.0.1:8080/uuid/json/list",
-                        uuid: "uuid",
-                        websocketUrl: "ws://127.0.0.1:8080/uuid"
-                    });
+            executeSpy.mockImplementationOnce(async (tag, _args, _values, options) => {
+                await options.onInspectorReady({
+                    devtoolsUrl: "devtools://debug",
+                    launchConfig: {
+                        request: "attach",
+                        type: "node",
+                        websocketAddress: "ws://127.0.0.1:8080/uuid"
+                    },
+                    listUrl: "http://127.0.0.1:8080/uuid/json/list",
+                    uuid: "uuid",
+                    websocketUrl: "ws://127.0.0.1:8080/uuid"
+                });
 
-                    return "debug-tag-result";
+                return "debug-tag-result";
+            });
+
+            await expect(
+                executeCommand(command, "debug ivmalias", { handler, msg: debugMsg })
+            ).resolves.toBeUndefined();
+            expect(executeSpy).not.toHaveBeenCalled();
+            expect(await runtime.client.tagManager.fetchUsage("ivmalias")).toBe(0);
+
+            const startId = getButton(replyMsg, "start");
+            const startClick = Object.assign(
+                createDiscordInteraction(startId, { user: debugMsg.author, message: replyMsg }),
+                {
+                    client: runtime.client.client,
+                    id: "100000000000000042",
+                    channelId: debugMsg.channel.id,
+                    channel: debugMsg.channel,
+                    guildId: debugMsg.guildId,
+                    guild: debugMsg.guild,
+                    member: null
                 }
             );
 
-            await expect(
-                executeCommand(command, "debug alpha", {
-                    handler,
-                    msg
-                })
-            ).resolves.toBeUndefined();
+            await expect(runtime.client.interactionHandler.execute(startClick)).resolves.toBe(true);
 
-            expect(msg.reply).toHaveBeenCalledTimes(1);
-            expect(msg.reply.mock.calls[0][0].content ?? msg.reply.mock.calls[0][0]).toContain(
-                "ws://127.0.0.1:8080/uuid"
-            );
-            expect(editSpy).toHaveBeenCalledWith({
-                content: "debug-tag-result"
+            expect(executeSpy).toHaveBeenCalledOnce();
+            const [calledTag, , , calledOpts] = executeSpy.mock.calls[0];
+            expect(calledTag.name).toBe("ivmalias");
+            expect(calledTag._usageName).toBe("ivmalias");
+            expect(calledOpts.signal).toBeInstanceOf(AbortSignal);
+
+            expect(startClick.calls).toEqual([
+                ["deferReply", { ephemeral: true }],
+                [
+                    "editReply",
+                    expect.objectContaining({ content: expect.stringContaining("ws://127.0.0.1:8080/uuid") })
+                ],
+                ["editReply", expect.objectContaining({ content: expect.stringContaining("Attach link revoked") })]
+            ]);
+            expect(edits[0].components).toHaveLength(1);
+            expect(edits[1]).toMatchObject({
+                content: "debug-tag-result",
+                embeds: [],
+                attachments: [],
+                components: []
             });
         });
 

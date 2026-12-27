@@ -3,6 +3,7 @@ import PositionalCommandReader from "../../parsers/command/reader/PositionalComm
 
 import Tag from "../../structures/tag/Tag.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
+import InspectorLaunchView from "../../structures/views/InspectorLaunchView.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { TagTypes } from "../../structures/tag/TagTypes.js";
@@ -16,7 +17,6 @@ import TypeTester from "../../util/TypeTester.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
-import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
 
 const dummyMsg = {
     attachments: new Map()
@@ -30,6 +30,24 @@ function formatTagType(tag) {
     } else {
         return "tag";
     }
+}
+
+function formatNonDebuggableTag(tag, type) {
+    let label;
+
+    switch (type) {
+        case "fake":
+            label = "command tag";
+            break;
+        case TagTypes.defaults.type:
+            label = "text tag";
+            break;
+        default:
+            label = `${type} tag`;
+            break;
+    }
+
+    return fmt`${configEmoji("warn")} Can't debug ${bold(tag.name)}: only ${code("ivm")} script tags support the inspector (got ${code(label)}).`;
 }
 
 async function getPreview(out, msg) {
@@ -328,6 +346,46 @@ class TagCommand {
             return out;
         }
 
+        if (debug) {
+            let target, type;
+
+            try {
+                ({ tag: target, type } = await getClient().tagManager.resolveExecutionTag(tag));
+            } catch (err) {
+                return this.formatError(err, tag);
+            }
+
+            if (type !== "ivm") {
+                return formatNonDebuggableTag(target, type);
+            }
+
+            const view = new InspectorLaunchView({
+                label: fmt`tag ${bold(target.name)}`,
+                run: ({ ctx: runCtx, signal, onInspectorReady }) =>
+                    getClient().tagManager.execute(
+                        target,
+                        t_args,
+                        {
+                            msg: ctx.msg,
+                            replyMsg: ctx.replyMsg
+                        },
+                        {
+                            commandContext: runCtx,
+                            enableInspector: true,
+                            inspectorSourceUrl: `file:///tags/${target.name}.js`,
+                            inspectorTitle: `tag inspector [${target.name}]`,
+                            signal,
+                            onInspectorReady
+                        }
+                    ),
+                formatResult: out => this.formatReply(out, ctx.msg),
+                formatError: err => this.formatError(err, target)
+            });
+
+            await view.send(ctx);
+            return;
+        }
+
         if (tag.isAlias) {
             try {
                 tag = await getClient().tagManager.fetchAlias(tag);
@@ -336,8 +394,7 @@ class TagCommand {
             }
         }
 
-        let errored = false,
-            out;
+        let out;
 
         try {
             out = await getClient().tagManager.execute(
@@ -348,29 +405,14 @@ class TagCommand {
                     replyMsg: ctx.replyMsg
                 },
                 {
-                    commandContext: ctx,
-                    enableInspector: debug,
-                    inspectorSourceUrl: `file:///tags/${tag.name}.js`,
-                    inspectorTitle: `tag inspector [${tag.name}]`,
-                    onInspectorReady: debug ? async info => await ctx.reply(getInspectorAttachOutput(info)) : undefined
+                    commandContext: ctx
                 }
             );
         } catch (err) {
-            errored = true;
-            out = this.formatError(err, tag);
+            return this.formatError(err, tag);
         }
 
-        if (errored && !debug) {
-            return out;
-        }
-
-        const replyOut = await this.formatReply(out, ctx.msg);
-
-        if (!debug) {
-            return replyOut;
-        }
-
-        await ctx.edit(replyOut.data, replyOut.options);
+        return await this.formatReply(out, ctx.msg);
     }
 
     formatNames(names) {

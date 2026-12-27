@@ -1,5 +1,6 @@
 import { ScriptCommandType } from "../../parsers/command/type/index.js";
 import ReplyResult from "../../structures/command/ReplyResult.js";
+import InspectorLaunchView from "../../structures/views/InspectorLaunchView.js";
 
 import { VMLanguages } from "../../structures/vm/VMLanguages.js";
 
@@ -13,7 +14,6 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 import VMLanguage from "../../util/vm/VMLanguage.js";
-import getInspectorAttachOutput from "../../util/vm/getInspectorAttachOutput.js";
 
 const langNames = {
     js: "By default"
@@ -27,6 +27,14 @@ const altLangNames = {
 
 function formatPathError(err) {
     return fmt`${configEmoji(err.level)} ${err.message}.`;
+}
+
+function formatEvalError(err) {
+    const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
+
+    return DiscordUtil.formatErrorEmbed(header, err, {
+        charLimit: getConfig().errorCharLimit
+    });
 }
 
 class EvalCommand {
@@ -233,33 +241,36 @@ class EvalCommand {
             return parsed.err;
         }
 
+        if (debug) {
+            const view = new InspectorLaunchView({
+                label: "eval session",
+                run: ({ ctx: runCtx, signal, onInspectorReady }) =>
+                    getClient().tagVM.runScript(
+                        body,
+                        {
+                            msg: ctx.msg,
+                            replyMsg: ctx.replyMsg
+                        },
+                        {
+                            commandContext: runCtx,
+                            language: parsed.language,
+                            enableInspector: true,
+                            inspectorSourceUrl: "file:///eval.js",
+                            inspectorTitle: `eval inspector [${ctx.msg.author.id}]`,
+                            signal,
+                            onInspectorReady
+                        }
+                    ),
+                formatError: formatEvalError
+            });
+
+            await view.send(ctx);
+            return;
+        }
+
         let out = null;
 
         try {
-            if (debug) {
-                out = await getClient().tagVM.runScript(
-                    body,
-                    {
-                        msg: ctx.msg,
-                        replyMsg: ctx.replyMsg
-                    },
-                    {
-                        commandContext: ctx,
-                        language: parsed.language,
-                        enableInspector: true,
-                        inspectorSourceUrl: "file:///eval.js",
-                        inspectorTitle: `eval inspector [${ctx.msg.author.id}]`,
-                        onInspectorReady: async info => await ctx.reply(getInspectorAttachOutput(info))
-                    }
-                );
-
-                await ctx.edit(out, {
-                    useConfigLimits: true
-                });
-
-                return;
-            }
-
             out = await getClient().tagVM.runScript(
                 body,
                 {
@@ -269,17 +280,7 @@ class EvalCommand {
                 { commandContext: ctx, language: parsed.language }
             );
         } catch (err) {
-            const header = fmt`${configEmoji("error")} Encountered exception while executing script:`,
-                errorOut = DiscordUtil.formatErrorEmbed(header, err, {
-                    charLimit: getConfig().errorCharLimit
-                });
-
-            if (debug) {
-                await ctx.edit(errorOut);
-                return;
-            }
-
-            return errorOut;
+            return formatEvalError(err);
         }
 
         return new ReplyResult(out, { useConfigLimits: true });

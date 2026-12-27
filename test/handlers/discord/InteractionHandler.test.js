@@ -334,4 +334,52 @@ describe("InteractionHandler", () => {
         expect(handler.getSession(session.id)).toBeNull();
         expect(session.active).toBe(false);
     });
+
+    test("keeps the user slot past global timeout when disableTimeout is called dynamically", async () => {
+        const start = Date.now();
+        let now = start;
+        vi.spyOn(Date, "now").mockImplementation(() => now);
+
+        const { commandHandler } = runtime.client;
+        const globalLimit = commandHandler.globalTimeLimit;
+        let release, activeOp;
+
+        const gate = new Promise(resolve => {
+            release = resolve;
+        });
+
+        const view = {
+            handleInteraction(actionCtx) {
+                return actionCtx.runInteractionCommand(async () => {
+                    activeOp = actionCtx.operation;
+                    actionCtx.disableTimeout();
+                    await gate;
+                    return true;
+                });
+            }
+        };
+
+        const session = new ComponentSession(ctx, { view, timeout: 100 });
+        handler.registerSession(session);
+
+        const click = createDiscordInteraction(ComponentSession.createCustomId("test", "go", session.id), {
+                user: ctx.author
+            }),
+            running = handler.execute(click);
+
+        try {
+            await vi.waitFor(() => expect(activeOp).toBeDefined());
+
+            now = start + globalLimit * 3 + 1000;
+            await commandHandler.userTracker.sweepItems(now);
+
+            expect(commandHandler.userTracker.getUser(ctx.author.id)?.operation).toBe(activeOp);
+            expect(activeOp.active).toBe(true);
+        } finally {
+            release();
+            await running;
+        }
+
+        expect(commandHandler.userTracker.hasUser(ctx.author.id)).toBe(false);
+    });
 });
