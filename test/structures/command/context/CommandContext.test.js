@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import CommandOperation from "../../../../src/structures/command/CommandOperation.js";
 import BaseCommandContext from "../../../../src/structures/command/context/BaseCommandContext.js";
 import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
-import ReplyView from "../../../../src/structures/views/ReplyView.js";
 import InteractionContext from "../../../../src/structures/interaction/InteractionContext.js";
 
 describe("BaseCommandContext vs CommandContext separation", () => {
@@ -274,7 +273,7 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(await freshCtx.sendProcessingReply("Aborted")).toBeNull();
     });
 
-    test("routes sendTimeoutReply through reply or cleared edit based on replied state", async () => {
+    test("passes the timeout response to the reply or edit pipeline based on replied state", async () => {
         const message = { id: "msg-1" };
         const handler = {
             contextReply: vi.fn(async () => "replied"),
@@ -287,12 +286,7 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(handler.editFromContext).not.toHaveBeenCalled();
 
         await expect(ctx.sendTimeoutReply("Timed out again")).resolves.toBe("edited");
-        const [editCtx, editView, editOptions] = handler.editFromContext.mock.calls[0];
-        expect(editCtx).toBe(ctx);
-        expect(editView).toBeInstanceOf(ReplyView);
-        expect(editView.parts[0].render()).toEqual({ content: "", embeds: [], attachments: [], components: [] });
-        expect(editView.parts[1].render()).toEqual({ content: "Timed out again" });
-        expect(editOptions).toEqual({});
+        expect(handler.editFromContext).toHaveBeenCalledExactlyOnceWith(ctx, "Timed out again", {});
     });
 
     test("disableTimeout disables the active operation and timeout hook", () => {

@@ -7,6 +7,14 @@ version: 3.0.0
 
 # Workflow
 
+## Mandatory for every edit — edit the full affected context
+
+**Piecewise source edits are prohibited. Treat every change, including a one-line correction, as a full edit of the code it touches. The changed lines never define the review boundary.**
+
+Read the complete enclosing function or method, the related class section, and the callers and consumers that establish its contract. Apply every applicable rule to that whole context, including lines that predate the change. Correct surrounding violations in the same edit. Reconsider ownership, generality, variants, state, failures and cleanup together with declaration groups, spacing, names, expressions, imports and member order. Preserve supported behavior beyond the immediate example.
+
+Read the complete resulting flow again before moving on. A clean diff or passing lint cannot establish that the surrounding code follows the rules. Keep sound code intact and avoid unrelated churn. This requirement governs source edits, including tests, and applies equally to first drafts, refactors and follow-up corrections.
+
 ## Mandatory before planning, editing or advancing
 
 Apply every rule below to each changed flow, including tests and later corrections. Before each work package, record the actual caller, owner, comparable implementation, reusable APIs and failure case in the plan or progress file. Inspect their code. After each patch read the resulting flow and compare it with that evidence, the plan and all applicable rules. Prioritize maintainability, correctness, clear control flow and style in that order; all are required. Correct violations before proceeding. Never rely on memory, a prior checklist or lint alone.

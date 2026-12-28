@@ -86,10 +86,7 @@ class LiveReply {
         let keepSession = false;
 
         try {
-            const buildInitial = () => {
-                const initial = this.view.renderInitial();
-                return this.updater.replace ? ReplyView.clear(initial) : initial;
-            };
+            const buildInitial = () => this.view.renderInitial();
 
             const publish = () => {
                 if (reuseSession) {
@@ -188,15 +185,13 @@ class LiveReply {
             render = () => this.view.renderProgress(source);
         }
 
-        this.updater.update(() => ReplyView.clear(render()), options);
+        this.updater.update(render, options);
     }
 
     finish(data, ctx = this.ctx) {
         this.ctx.operation?.closeCancellation();
 
-        const payload = ReplyView.clear(data);
-        this._finalReply ??= this.updater.finish(payload, ctx);
-
+        this._finalReply ??= this.updater.finish(data, ctx);
         return this._finalReply;
     }
 

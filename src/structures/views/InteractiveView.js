@@ -105,7 +105,7 @@ class InteractiveView extends ReplyView {
     }
 
     async update(ctx, data, ...controls) {
-        const view = ReplyView.clear(data, ...controls);
+        const view = ReplyView.compose(data, ...controls);
         return await ctx.update(view, { fetchMessage: true, session: this.session });
     }
 

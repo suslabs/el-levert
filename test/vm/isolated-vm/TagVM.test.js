@@ -507,6 +507,19 @@ describe("TagVM", () => {
         expect(httpTimeoutErr.stack).toContain("(<evaluated script>)");
     });
 
+    test("passes text files through the real reply path without encoding the payload", async () => {
+        const { default: TextAttachment } = await import("../../../src/client/reply/TextAttachment.js");
+        const text = vm._processReply(JSON.stringify({ file: { data: "π😀", name: "reply.txt" } }));
+        expect(text.file).toBeUndefined();
+
+        const sent = await runtime.client.replyDelivery.sendTo({ send: payload => payload }, text);
+        const [file] = sent.files;
+        expect(file.name).toBe("reply.txt");
+        expect(file.attachment).toBeInstanceOf(TextAttachment);
+        expect(file.attachment).toBe(text.files[0].attachment);
+        expect(file.attachment.toString()).toBe("π😀");
+    });
+
     test("processes reply payloads and mapped VM error branches directly", () => {
         expect(
             vm._processReply(

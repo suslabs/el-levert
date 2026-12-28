@@ -160,10 +160,9 @@ class ReminderListView extends ListDetail {
 
         try {
             const controls = this.standalone ? [] : [this._backRow()],
-                data = ReplyView.clear(body, ...controls),
-                payload = await getClient().replyDelivery.renderer.prepare(data, { session });
+                data = ReplyView.compose(body, ...controls);
 
-            await session.edit(payload);
+            await session.edit(data, { session });
 
             if (this.standalone) {
                 this.closeSession();
@@ -232,11 +231,7 @@ class ReminderListView extends ListDetail {
                 ...options?.sessionOptions,
                 onDestroy: async session => {
                     if (session.message !== null) {
-                        const payload = await getClient().replyDelivery.renderer.prepare({
-                            content: this._expiredText(),
-                            components: []
-                        });
-                        await session.edit(payload);
+                        await session.edit({ content: this._expiredText(), components: [] }, { clear: false });
                     }
                 }
             }

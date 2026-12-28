@@ -1,31 +1,26 @@
 import ReplyComponent from "./ReplyComponent.js";
-
-import ArrayUtil from "../../util/ArrayUtil.js";
+import DiscordUpload from "../../client/reply/DiscordUpload.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
 class AttachmentComponent extends ReplyComponent {
     static fromText(text, name, description) {
-        return new AttachmentComponent(Buffer.from(text), name, description);
+        const source = DiscordUpload.resolveData(text);
+        return new AttachmentComponent(source, name, description);
     }
 
     constructor(source, name, description) {
         super();
 
-        if (source instanceof URL) {
-            source = source.href;
-        } else if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
-            source = ArrayUtil.toBuffer(source);
-        }
+        source = DiscordUpload.resolveSource(source);
 
-        const isLink = typeof source === "string" && /^https?:\/\//i.test(source) && URL.canParse(source);
+        const isLink = DiscordUpload.isLink(source) && URL.canParse(source);
 
-        if (!Buffer.isBuffer(source) && !isLink) {
-            throw new HandlerError("An attachment requires binary data or an HTTP link");
+        if (!DiscordUpload.isReady(source) && !isLink) {
+            throw new HandlerError("An attachment requires text, binary data or an HTTP link");
         }
 
         this.source = source;
-
         this.name = name;
         this.description = description;
     }

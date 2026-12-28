@@ -229,10 +229,8 @@ describe("LiveView", () => {
             author: { name: "Runner - Step..." },
             description: "⏳ *Step...*"
         });
-        expect(render(custom.renderCancelled())).toMatchObject({
-            content: "Aborted!",
-            embeds: [],
-            components: []
+        expect(render(custom.renderCancelled())).toEqual({
+            content: "Aborted!"
         });
         expect(embedOf(render(custom.renderError("boom")))).toMatchObject({
             description: "**Oops**: boom"

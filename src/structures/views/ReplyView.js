@@ -3,9 +3,18 @@ import EmbedComponent from "../components/EmbedComponent.js";
 import ReplyComponent from "../components/ReplyComponent.js";
 import RawReplyComponent from "../components/RawReplyComponent.js";
 
+import ObjectUtil from "../../util/ObjectUtil.js";
+
 import HandlerError from "../../errors/HandlerError.js";
 
 class ReplyView {
+    static emptyFields = Object.freeze({
+        content: "",
+        embeds: [],
+        attachments: [],
+        components: []
+    });
+
     static withEmbed(content, embed) {
         return new ReplyView([new ContentComponent(content), new EmbedComponent(embed)]);
     }
@@ -16,10 +25,15 @@ class ReplyView {
     }
 
     static clear(data, ...parts) {
-        const clear = new RawReplyComponent({ content: "", embeds: [], attachments: [], components: [] }),
+        const clear = new RawReplyComponent(ReplyView._clearFields()),
             view = ReplyView.compose(data, ...parts);
 
         return new ReplyView([clear, ...view.parts]);
+    }
+
+    static applyClear(payload, options) {
+        options = ObjectUtil.guaranteeObject(options);
+        return options.clear ? ReplyView._clearFields(payload) : payload;
     }
 
     constructor(parts = []) {
@@ -28,6 +42,10 @@ class ReplyView {
         }
 
         this.parts = parts;
+    }
+
+    static _clearFields(payload) {
+        return ObjectUtil.setValuesWithDefaults({}, payload, ReplyView.emptyFields, false);
     }
 }
 

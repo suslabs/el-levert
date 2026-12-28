@@ -1,6 +1,6 @@
 import Handler from "../Handler.js";
 import ReplyTracker from "./tracker/ReplyTracker.js";
-import RateLimiter from "../../util/misc/RateLimiter.js";
+import DiscordReplyRenderer from "../../client/reply/DiscordReplyRenderer.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
@@ -8,16 +8,14 @@ import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 import FormattedText from "../../structures/text/FormattedText.js";
 
 import Util from "../../util/Util.js";
-import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
+import RateLimiter from "../../util/misc/RateLimiter.js";
 
-import HandlerError from "../../errors/HandlerError.js";
-
-function hasReplies(replies) {
-    return Array.isArray(replies) ? !Util.empty(replies) : replies != null;
+function indexOut(out, i) {
+    return i === null || i === 0 ? out : fmt`${out} ${i}`;
 }
 
 class MessageHandler extends Handler {
@@ -44,16 +42,16 @@ class MessageHandler extends Handler {
 
     handlesMessages = true;
 
-    get rateLimiter() {
-        return this.constructor.rateLimiter;
-    }
-
     constructor(enabled, hasReplyTracker = true, options) {
         super(enabled, options);
 
         this.hasReplyTracker = hasReplyTracker;
 
         this.delivery = getClient().replyDelivery;
+    }
+
+    get rateLimiter() {
+        return this.constructor.rateLimiter;
     }
 
     async checkRateLimit(msg) {
@@ -70,7 +68,7 @@ class MessageHandler extends Handler {
 
         const warning = fmt`${configEmoji("clock")} You are sending commands too fast. Please slow down! (${bold(waitStr)})`;
 
-        await this.reply(msg, warning);
+        await this.editReply(msg, warning, { replyOnMissing: true });
         return true;
     }
 
@@ -90,74 +88,41 @@ class MessageHandler extends Handler {
 
     async reply(msg, data, options) {
         options = ObjectUtil.guaranteeObject(options);
-
-        const signal = options.signal ?? null;
-
-        let msgReply = null;
-
-        if (Array.isArray(data)) {
-            msgReply = [];
-
-            for (const [i, item] of data.entries()) {
-                if (signal?.aborted) {
-                    break;
-                }
-
-                const replyFunc = this._getReplyFunc(msg, i),
-                    reply = await this._reply(replyFunc, item, i, options);
-
-                if (reply != null) {
-                    msgReply.push(reply);
-                }
-            }
-        } else {
-            const replyFunc = this._getReplyFunc(msg);
-            msgReply = await this._reply(replyFunc, data, null, options);
-        }
-
-        if (this.hasReplyTracker && hasReplies(msgReply)) {
-            this.replyTracker.addReply(msg, msgReply);
-        }
-
-        return msgReply;
+        return await this._reply(msg, data, (item, i) => this._sendReply(msg, item, i, options), options);
     }
 
-    async replyWithError(msg, err, type, out) {
-        let msgReply = null;
+    async replyWithError(msg, err, type, out, options) {
+        options = ObjectUtil.guaranteeObject(options);
 
         if (Array.isArray(err)) {
-            msgReply = Array(err.length);
-
             type = ArrayUtil.guaranteeArray(type, err.length);
             out = ArrayUtil.guaranteeArray(out, err.length);
-
-            for (const [i, msgOut] of err.entries()) {
-                const replyFunc = this._getReplyFunc(msg, i);
-                msgReply[i] = await this._replyWithExecError(msgOut, replyFunc, type[i], out[i]);
-            }
-
-            msgReply = msgReply.filter(Boolean);
         } else {
             type = ArrayUtil.guaranteeFirst(type);
             out = ArrayUtil.guaranteeFirst(out);
-
-            const replyFunc = this._getReplyFunc(msg);
-            msgReply = await this._replyWithExecError(err, replyFunc, type, out);
         }
 
-        if (this.hasReplyTracker && hasReplies(msgReply)) {
-            this.replyTracker.addReply(msg, msgReply);
-        }
+        return await this._reply(
+            msg,
+            err,
+            (item, i) => {
+                const send = this._getReplyTarget(msg, i);
 
-        return msgReply;
+                const report = i === null ? { type, out } : { type: type[i], out: out[i] };
+                return this._replyWithExecError(item, send, report, options);
+            },
+            options
+        );
     }
 
     async contextReply(context, ...args) {
-        return await this._contextReply(context, this.reply, this.editReply, ...args);
+        const reply = context.processingReplySent ? this.editReply : this.reply;
+        return await reply.call(this, context.msg, ...args);
     }
 
     async contextReplyWithError(context, ...args) {
-        return await this._contextReply(context, this.replyWithError, this.editReplyWithError, ...args);
+        const reply = context.processingReplySent ? this.editReplyWithError : this.replyWithError;
+        return await reply.call(this, context.msg, ...args);
     }
 
     async editReply(msg, data, options, i = 0) {
@@ -169,36 +134,35 @@ class MessageHandler extends Handler {
             return await this.reply(msg, data, options);
         }
 
-        const editOptions = {
-            ...options,
-            defaultContent: ""
-        };
+        data = ArrayUtil.guaranteeArray(data);
 
-        if (Array.isArray(data)) {
-            const [first, ...rest] = data,
-                edited = await this._editReply(msg, existing, first, i, editOptions);
-
-            if (!Util.empty(rest)) {
-                await this.reply(msg, rest, options);
-            }
-
-            return edited;
+        if (Util.empty(data)) {
+            return null;
         }
 
-        return await this._editReply(msg, existing, data, i, editOptions);
+        const target = { msg, i, existing },
+            edited = await this._editReply(target, Util.first(data), null, options);
+
+        if (edited !== null && Util.multiple(data)) {
+            await this.reply(msg, data.slice(1), options);
+        }
+
+        return edited;
     }
 
-    async editReplyWithError(msg, err, type, out, i = 0, options) {
+    async editReplyWithError(msg, err, type, out, options, i = 0) {
         options = ObjectUtil.guaranteeObject(options);
 
         const existing = this.getReply(msg, i);
 
         if (existing === null) {
-            return await this.replyWithError(msg, err, type, out);
+            return await this.replyWithError(msg, err, type, out, options);
         }
 
-        const errorOut = this._getErrorOutput(err, out);
-        return await this._editReply(msg, existing, errorOut, i, options, type, out);
+        const target = { msg, i, existing },
+            data = MessageHandler._getErrorOutput(err, out);
+
+        return await this._editReply(target, data, { type, out }, options);
     }
 
     async editFromContext(context, ...args) {
@@ -231,50 +195,9 @@ class MessageHandler extends Handler {
         this.constructor._rateLimiter?.clear();
     }
 
-    static _emptyMessage = "Cannot send an empty message";
-
-    static _isEmptyPayload(data) {
-        if (TypeTester.isObject(data)) {
-            return Util.empty(data.content) && Object.keys(data).every(key => key === "content");
-        }
-
-        return Util.empty(data);
-    }
-
     static _rateLimiter = null;
 
-    static _attachAbortCleanup(promise, signal) {
-        promise
-            .then(res => {
-                if (signal.aborted && res != null) {
-                    for (const msg of ArrayUtil.guaranteeArray(res)) {
-                        msg.delete().catch(_ => {});
-                    }
-                }
-            })
-            .catch(_ => {});
-    }
-
-    static async _dispatchWithSignal(res, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const deleteOnAbort = options.deleteOnAbort ?? false,
-            signal = options.signal ?? null;
-
-        const promise = Promise.resolve(res);
-
-        if (deleteOnAbort && signal !== null) {
-            MessageHandler._attachAbortCleanup(promise, signal);
-        }
-
-        return await Util.raceSignal(promise, signal);
-    }
-
-    _sendTyping(msg) {
-        msg.channel.sendTyping().catch(_ => {});
-    }
-
-    _getErrorOutput(err, out) {
+    static _getErrorOutput(err, out) {
         const errMsg = Util.getErrorMessage(err);
 
         return {
@@ -283,103 +206,137 @@ class MessageHandler extends Handler {
         };
     }
 
-    _getReplyFunc(msg, i) {
-        return !Number.isInteger(i) || i <= 0 ? msg.reply.bind(msg) : msg.channel.send.bind(msg.channel);
+    _sendTyping(msg) {
+        msg.channel.sendTyping().catch(_ => {});
     }
 
-    async _replyWithEmptyMsg(replyFunc) {
-        return await replyFunc(fmt(true)`${configEmoji("error")} ${MessageHandler._emptyMessage}.`);
-    }
+    async _reply(msg, data, cb, options) {
+        let result;
 
-    async _replyWithExecError(err1, replyFunc, type, out) {
-        const action = FormattedText.materialize(out, false);
-        getLogger().error(`${Util.capitalize(action)} failed:`, err1);
+        if (Array.isArray(data)) {
+            result = [];
 
-        try {
-            const data = this._getErrorOutput(err1, out),
-                payload = await this.delivery.renderer.prepare(data);
-
-            return await replyFunc(payload);
-        } catch (err2) {
-            getLogger().error(`Reporting ${type} error failed:`, err2);
-            return null;
-        }
-    }
-
-    async _runReplyFunc(replyFunc, data, i, type, out, handleEmptyMessage, options) {
-        const signal = options.signal ?? null,
-            session = options.session ?? null;
-
-        if (signal?.aborted) {
-            return null;
-        }
-
-        const n = i != null ? ` ${i}` : "";
-        out += n;
-
-        const handleError = err => this._replyWithExecError(err, replyFunc, type, out);
-
-        try {
-            const res = Util.maybeAsyncThen(
-                () => this.delivery.renderer.prepare(data, options),
-                payload => {
-                    if (MessageHandler._isEmptyPayload(payload)) {
-                        if (options.throwOnFailure) {
-                            throw new HandlerError("Empty reply payload");
-                        }
-
-                        return handleEmptyMessage(handleError);
-                    }
-
-                    return this.delivery.dispatch(replyFunc, payload, options);
+            for (const [i, item] of data.entries()) {
+                if (options.signal?.aborted) {
+                    break;
                 }
-            );
 
-            return await MessageHandler._dispatchWithSignal(res, options);
-        } catch (err) {
-            if (signal?.aborted) {
+                const reply = await cb(item, i);
+
+                if (reply !== null) {
+                    result.push(reply);
+                }
+            }
+
+            if (Util.empty(result)) {
+                return result;
+            }
+        } else {
+            result = await cb(data, null);
+
+            if (result === null) {
                 return null;
-            } else if (session !== null || options.throwOnFailure) {
+            }
+        }
+
+        if (this.hasReplyTracker) {
+            this.replyTracker.addReply(msg, result);
+        }
+
+        return result;
+    }
+
+    _getReplyTarget(msg, i) {
+        if (i === null || i === 0) {
+            return this.delivery.replyToMessage.bind(this.delivery, msg);
+        } else {
+            return this.delivery.sendTo.bind(this.delivery, msg.channel);
+        }
+    }
+
+    async _replyWithExecError(err, send, report, options) {
+        if (options.signal?.aborted) {
+            return null;
+        }
+
+        const { type, out } = report,
+            action = FormattedText.materialize(out, false);
+
+        getLogger().error(`${Util.capitalize(action)} failed:`, err);
+
+        try {
+            const data = MessageHandler._getErrorOutput(err, out),
+                reportOptions = { ...options, throwOnFailure: true };
+
+            return await send(data, reportOptions);
+        } catch (reportErr) {
+            if (options.signal?.aborted) {
+                return null;
+            }
+
+            getLogger().error(`Reporting ${type} error failed:`, reportErr);
+
+            return null;
+        }
+    }
+
+    async _sendReply(msg, data, i, options) {
+        const send = this._getReplyTarget(msg, i);
+
+        try {
+            return await send(data, options);
+        } catch (err) {
+            if (options.signal?.aborted) {
+                return null;
+            } else if (DiscordReplyRenderer.shouldThrow(options)) {
                 throw err;
             }
 
-            if (isErrorCode("emptyMessage", err)) {
-                return await handleEmptyMessage(handleError);
-            }
-
-            return await handleError(err);
+            const out = indexOut("sending reply", i);
+            return await this._replyWithExecError(err, send, { type: "reply", out }, options);
         }
     }
 
-    async _reply(replyFunc, data, i, options) {
-        return await this._runReplyFunc(
-            replyFunc,
-            data,
-            i,
-            "reply",
-            "sending reply",
-            async handleError => await this._replyWithEmptyMsg(replyFunc).catch(err => handleError(err)),
-            options
-        );
-    }
+    async _editReply(target, data, report, options) {
+        report ??= { type: "edit", out: "editing reply" };
 
-    async _editReply(msg, existing, data, i = 0, options, type = "edit", out = "editing reply") {
-        const editFunc = existing.edit.bind(existing),
-            edited = await this._runReplyFunc(editFunc, data, i, type, out, () => editFunc(" "), options);
+        const { msg, existing, i } = target,
+            send = this.delivery.editMessage.bind(this.delivery, existing);
 
-        if (edited != null && this.hasReplyTracker) {
+        let edited = null;
+
+        try {
+            edited = await send(data, options);
+        } catch (err) {
+            if (options.signal?.aborted) {
+                return null;
+            } else if (DiscordReplyRenderer.shouldThrow(options)) {
+                throw err;
+            }
+
+            if (isErrorCode("unknownMessage", err)) {
+                if (options.replyOnMissing) {
+                    edited = await this._sendReply(msg, data, i, options);
+                } else {
+                    getLogger().warn(`Tracked reply ${existing.id} no longer exists for edit.`);
+                }
+
+                if (edited === null) {
+                    this.replyTracker.deleteReply(msg, existing);
+                }
+            } else {
+                const { type, out } = report,
+                    indexed = indexOut(out, i);
+
+                edited = await this._replyWithExecError(err, send, { type, out: indexed }, options);
+            }
+        }
+
+        if (edited !== null) {
             this.replyTracker.editReply(msg, existing, edited);
         }
 
         return edited;
-    }
-
-    async _contextReply(context, replyFunc, editFunc, ...args) {
-        if (context.processingReplySent && this.getReply(context.msg) !== null) {
-            return await editFunc.call(this, context.msg, ...args);
-        } else {
-            return await replyFunc.call(this, context.msg, ...args);
-        }
     }
 }
 

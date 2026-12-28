@@ -3,17 +3,51 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 
+import TextAttachment from "./TextAttachment.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 
 class DiscordUpload {
+    static isReady(source) {
+        return Buffer.isBuffer(source) || source instanceof TextAttachment;
+    }
+
+    static isLink(source) {
+        return typeof source === "string" && /^https?:\/\//i.test(source);
+    }
+
+    static resolveData(data) {
+        if (data instanceof TextAttachment) {
+            return data;
+        }
+
+        return typeof data === "string" ? new TextAttachment(data) : ArrayUtil.toBuffer(data);
+    }
+
+    static resolveSource(source) {
+        if (source instanceof URL) {
+            return source.href;
+        } else if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
+            return ArrayUtil.toBuffer(source);
+        }
+
+        return source;
+    }
+
     static sizeOf(files) {
-        return ArrayUtil.guaranteeArray(files, null, true).reduce(
-            (size, file) => size + (DiscordUpload._source(file).byteLength ?? file.size ?? 0),
-            0
-        );
+        files = ArrayUtil.guaranteeArray(files, null, true);
+
+        let size = 0;
+
+        for (const file of files) {
+            const source = file.attachment ?? file;
+            size += source.byteLength ?? file.size ?? 0;
+        }
+
+        return size;
     }
 
     prepare(files, maxSize, signal) {
@@ -22,35 +56,20 @@ class DiscordUpload {
         }
 
         const uploads = files.map(file => DiscordUpload._describe(file)),
-            size = uploads.reduce((total, file) => total + (file.attachment.byteLength ?? 0), 0);
+            size = DiscordUpload.sizeOf(uploads);
 
-        if (uploads.every(file => Buffer.isBuffer(file.attachment))) {
+        if (maxSize > 0 && size > maxSize) {
+            return { files: null, size };
+        } else if (uploads.every(file => DiscordUpload.isReady(file.attachment))) {
             return { files: uploads, size };
         }
 
         return this._resolve(uploads, size, maxSize, signal);
     }
 
-    static _source(file) {
-        return file.attachment ?? file;
-    }
-
-    static _describe(file) {
-        let attachment = DiscordUpload._source(file);
-
-        if (attachment instanceof URL) {
-            attachment = attachment.href;
-        } else if (ArrayBuffer.isView(attachment) || attachment instanceof ArrayBuffer) {
-            attachment = ArrayUtil.toBuffer(attachment);
-        }
-
-        const name = file.name ?? DiscordUpload._name(attachment);
-        return { attachment, name, description: file.description };
-    }
-
     static _name(source) {
         if (typeof source === "string") {
-            const path = DiscordUpload._isLink(source) ? new URL(source).pathname : source,
+            const path = DiscordUpload.isLink(source) ? new URL(source).pathname : source,
                 name = basename(path);
 
             return Util.empty(name) ? "attachment" : name;
@@ -59,17 +78,18 @@ class DiscordUpload {
         return typeof source.path === "string" ? basename(source.path) : "attachment";
     }
 
-    static _isLink(source) {
-        return /^https?:\/\//i.test(source);
+    static _describe(file) {
+        const attachment = DiscordUpload.resolveSource(file.attachment ?? file),
+            name = file.name ?? DiscordUpload._name(attachment);
+
+        return { attachment, name, description: file.description };
     }
 
     async _resolve(files, size, maxSize, signal) {
         const cap = maxSize > 0 ? maxSize : Infinity;
 
         for (const file of files) {
-            const source = file.attachment;
-
-            if (Buffer.isBuffer(source)) {
+            if (DiscordUpload.isReady(file.attachment)) {
                 continue;
             }
 
@@ -78,11 +98,7 @@ class DiscordUpload {
 
             signal?.throwIfAborted();
 
-            if (remaining < 0) {
-                return { files: null, size };
-            }
-
-            const { stream, length, name } = await this._open(source, maxLength, signal);
+            const { stream, length, name } = await this._open(file.attachment, maxLength, signal);
 
             if (length > remaining) {
                 return { files: null, size: size + length };
@@ -120,7 +136,7 @@ class DiscordUpload {
             }
 
             return { stream: source, length: 0 };
-        } else if (!DiscordUpload._isLink(source)) {
+        } else if (!DiscordUpload.isLink(source)) {
             const size = (await stat(source)).size,
                 stream = size <= remaining ? createReadStream(source, { signal }) : null;
 

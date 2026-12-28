@@ -64,7 +64,7 @@ class ConfirmationPrompt extends InteractiveView {
             switch (interaction.componentId.action) {
                 case "cancel":
                     this.closeSession();
-                    await ctx.update(ReplyView.clear(fmt`${configEmoji("info")} Cancelled.`));
+                    await ctx.update(fmt`${configEmoji("info")} Cancelled.`);
                     return true;
                 case "confirm":
                     return await interaction.executeCommand(this._command.getName(false, " ", false), this._args);
@@ -84,7 +84,7 @@ class ConfirmationPrompt extends InteractiveView {
         this.closeSession();
 
         try {
-            await session.edit({ components: [] });
+            await session.edit({ components: [] }, { clear: false });
         } catch (err) {
             getLogger().debug("Could not clear confirmation controls:", err);
         }

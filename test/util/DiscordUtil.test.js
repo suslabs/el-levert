@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { ChannelType, EmbedBuilder, AttachmentBuilder, PermissionsBitField } from "discord.js";
 
+import DiscordReplyRenderer from "../../src/client/reply/DiscordReplyRenderer.js";
+import AttachmentComponent from "../../src/structures/components/AttachmentComponent.js";
+import ReplyView from "../../src/structures/views/ReplyView.js";
+
 import DiscordUtil from "../../src/util/DiscordUtil.js";
 
 import UtilError from "../../src/errors/UtilError.js";
@@ -362,6 +366,77 @@ describe("DiscordUtil", () => {
         expect(longRes.embeds).toBeUndefined();
         expect(longRes.files).toHaveLength(1);
         expect(longRes.files[0].name).toBe("custom_error.txt");
+    });
+
+    test("bounds raw and structured previews before redaction and serialization", () => {
+        const content = "start " + "x".repeat(10000) + " end";
+        const lengths = [];
+        const redactText = text => {
+            lengths.push(text.length);
+            return text.replace("start", "masked");
+        };
+
+        for (const data of [content, { content }, ReplyView.compose({ content })]) {
+            const log = DiscordUtil.formatMessageLog(data, 80, 120, { redactText });
+            expect(log).toContain("masked");
+            expect(log).not.toContain(" end");
+        }
+
+        expect(Math.max(...lengths)).toBeLessThanOrEqual(120);
+    });
+
+    test("previews raw files, components and inspected parts without serializing the backing buffer", () => {
+        const bytes = Buffer.alloc(4096, 0xab);
+        bytes.toJSON = () => {
+            throw new TypeError("Unexpected full buffer serialization");
+        };
+
+        const raw = { files: [{ name: "data.bin", attachment: bytes }] };
+        const view = new ReplyView([new AttachmentComponent(bytes, "data.bin")]);
+        const inspected = new DiscordReplyRenderer().inspectEmbeds(view);
+
+        for (const data of [raw, ReplyView.compose(raw), view, inspected.view]) {
+            const log = DiscordUtil.formatMessageLog(data, 80, 250, { byteLimit: 3 });
+            expect(log).toContain("data.bin");
+            expect(log).toContain("ababab...");
+            expect(log).toContain('"size":4096');
+        }
+    });
+
+    test("keeps builder, component and generic text attachment previews equivalent", () => {
+        const content = "π😀" + "x".repeat(10000);
+        const [builder] = DiscordUtil.getFileAttach(content, "test.txt").files;
+        expect(builder).toBeInstanceOf(AttachmentBuilder);
+
+        const component = AttachmentComponent.fromText(content, "test.txt");
+        const raw = { name: "test.txt", data: content };
+        const binary = { name: "test.txt", attachment: Buffer.from(content) };
+
+        const [reused] = DiscordUtil.getFileAttach(component.source, "test.txt").files;
+        expect(reused.attachment).toBe(component.source);
+        expect(AttachmentComponent.fromText(binary.attachment, binary.name).source).toBe(binary.attachment);
+
+        for (const file of [builder, component, component.source, raw, binary]) {
+            const log = DiscordUtil.formatMessageLog({ files: [file] }, 80, 250, { charLimit: 12 });
+            expect(log).toContain('"size":10006');
+            expect(log).toContain("π😀");
+            expect(log).not.toContain("x".repeat(13));
+        }
+    });
+
+    test("previews the selected range of buffers, typed arrays and data views", () => {
+        const bytes = new Uint8Array([0x41, 0x42, 0x43, 0x44]);
+        const buffer = Buffer.from(bytes.buffer, 1, 2);
+        const range = bytes.subarray(1, 3);
+        const view = new DataView(bytes.buffer, 1, 2);
+
+        for (const file of [buffer, range, view]) {
+            const log = DiscordUtil.formatMessageLog({ files: [file] });
+            expect(log).toContain('"size":2');
+            expect(log).toContain('"data":"4243"');
+        }
+
+        expect(DiscordUtil.formatMessageLog(bytes.buffer)).toContain('"data":"41424344"');
     });
 
     test("formats message logs with smart attachments and data serialization", () => {

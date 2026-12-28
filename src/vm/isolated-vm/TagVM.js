@@ -12,7 +12,6 @@ import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
-import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 
 import LoggerUtil from "../../util/LoggerUtil.js";
@@ -71,7 +70,7 @@ class TagVM extends VM {
             TagVM._logUsage(code);
         }
 
-        const inspectorOptions = this._getInspectorOptions(values, options, parent);
+        const inspectorOptions = this._getInspectorOptions(values, parent, options);
 
         const commandContext = options.commandContext;
 
@@ -245,7 +244,7 @@ class TagVM extends VM {
         return this.enableUserInspector ? InspectorModes.user : InspectorModes.console;
     }
 
-    _getInspectorOptions(values, options, parent) {
+    _getInspectorOptions(values, parent, options) {
         if (parent?.inspectorSession != null) {
             return parent.inspectorOptions;
         }
@@ -340,17 +339,14 @@ class TagVM extends VM {
     _processReply(msg) {
         const out = JSON.parse(msg);
 
-        if (out.file != null) {
-            const { data, name } = out.file,
-                { file: _, ...outData } = out;
-
-            return {
-                ...outData,
-                ...DiscordUtil.getFileAttach(ArrayUtil.toBuffer(data), name)
-            };
+        if (out.file == null) {
+            return out;
         }
 
-        return out;
+        const { data, name } = out.file;
+        delete out.file;
+
+        return Object.assign(out, DiscordUtil.getFileAttach(data, name));
     }
 
     _handleScriptError(err, logContent) {

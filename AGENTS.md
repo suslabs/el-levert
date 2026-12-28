@@ -5,6 +5,14 @@ activation: always_on
 version: 1.0.0
 ---
 
+## Mandatory for every edit — edit the full affected context
+
+**Piecewise source edits are prohibited. Treat every change, including a one-line correction, as a full edit of the code it touches. The changed lines never define the review boundary.**
+
+Read the complete enclosing function or method, the related class section, and the callers and consumers that establish its contract. Apply every applicable rule to that whole context, including lines that predate the change. Correct surrounding violations in the same edit. Reconsider ownership, generality, variants, state, failures and cleanup together with declaration groups, spacing, names, expressions, imports and member order. Preserve supported behavior beyond the immediate example.
+
+Read the complete resulting flow again before moving on. A clean diff or passing lint cannot establish that the surrounding code follows the rules. Keep sound code intact and avoid unrelated churn. This requirement governs source edits, including tests, and applies equally to first drafts, refactors and follow-up corrections.
+
 ## Primary Architectural Focus — No God Classes, No Hollowed Layers, Follow Consecrated Patterns
 
 **THIS IS THE CENTRAL FOCUS OF THESE RULES:**

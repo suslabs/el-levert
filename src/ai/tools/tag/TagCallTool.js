@@ -1,4 +1,5 @@
 import TagTool from "./TagTool.js";
+import TextAttachment from "../../../client/reply/TextAttachment.js";
 
 import AIPhases from "../../../structures/ai/AIPhases.js";
 
@@ -47,8 +48,9 @@ class TagCallTool extends TagTool {
 
         const files = TypeTester.isObject(out) ? (out.files ?? []) : [];
 
-        for (const file of files) {
-            session.attachFile(file.name, file.attachment);
+        for (const { name, attachment } of files) {
+            const content = attachment instanceof TextAttachment ? attachment.text : attachment;
+            session.attachFile(name, content);
         }
 
         const output = await getClient().refreshAttachmentText(TagCallTool._formatOutput(out));

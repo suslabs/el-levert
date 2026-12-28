@@ -31,14 +31,20 @@ function getRenderer() {
     return renderer;
 }
 
-function createHandler() {
+function createHandler(track = false) {
     class TestHandler extends MessageHandler {
         static $name = "testHandler";
 
         execute() {}
     }
 
-    return new TestHandler(true, false);
+    const handler = new TestHandler(true, track);
+
+    if (track) {
+        handler.load();
+    }
+
+    return handler;
 }
 
 beforeEach(async () => {
@@ -311,9 +317,7 @@ describe("MessageHandler", () => {
     });
 
     test("routes replies across reply and send helpers while tracking arrays", async () => {
-        const handler = createHandler();
-        handler.hasReplyTracker = true;
-        handler.load();
+        const handler = createHandler(true);
 
         const reply = vi.fn(data => defaultReplyValue(data, "direct")),
             send = vi.fn(data => defaultReplyValue(data, "followup"));
@@ -340,10 +344,7 @@ describe("MessageHandler", () => {
     });
 
     test("loads and unloads reply tracker and deletes tracked replies", async () => {
-        const handler = createHandler();
-        handler.hasReplyTracker = true;
-
-        handler.load();
+        const handler = createHandler(true);
 
         const clearReplies = vi.spyOn(handler.replyTracker, "clear");
 
@@ -360,7 +361,6 @@ describe("MessageHandler", () => {
         expect(clearReplies).toHaveBeenCalledTimes(1);
 
         const untrackedHandler = createHandler();
-        untrackedHandler.hasReplyTracker = false;
         expect(
             await untrackedHandler.delete({
                 id: "msg-2"
@@ -406,18 +406,40 @@ describe("MessageHandler", () => {
         expect(handler.editReplyWithError).toHaveBeenCalledWith(msg, expect.any(Error), "command", "running");
     });
 
-    test("guarantees content is cleared to empty string when editing replies without content", async () => {
-        const handler = createHandler();
-        handler.hasReplyTracker = false;
+    test("clears prior message fields by default on edit and supports clear: false for partial edits", async () => {
+        const handler = createHandler(true);
+        const msg = createDiscordMessage("request");
+        const reply = { id: "original", edit: vi.fn(async () => reply) };
+        handler.replyTracker.addReply(msg, reply);
 
-        const edit = vi.fn().mockResolvedValue("edited");
-        handler.getReply = vi.fn().mockReturnValue({ edit });
-
-        await handler.editReply({}, { embeds: [{ title: "test" }] });
-        expect(edit).toHaveBeenCalledWith({
+        await handler.editReply(msg, { embeds: [{ title: "test" }] });
+        expect(reply.edit).toHaveBeenCalledWith({
             content: "",
+            embeds: [expect.any(Object)],
+            attachments: [],
+            components: []
+        });
+
+        await handler.editReply(msg, { embeds: [{ title: "partial" }] }, { clear: false });
+        expect(reply.edit).toHaveBeenLastCalledWith({
             embeds: [expect.any(Object)]
         });
+        handler.unload();
+    });
+
+    test("preserves formatted actions when reporting a failed error edit", async () => {
+        const { fmt, bold } = await import("../../../src/structures/text/format.js");
+        const handler = createHandler(true);
+        const msg = createDiscordMessage("request");
+        const edit = vi.fn().mockRejectedValueOnce(new Error("failed")).mockResolvedValueOnce({ id: "edited" });
+        handler.replyTracker.addReply(msg, { id: "original", edit });
+
+        const action = fmt`executing command ${bold("demo")}`;
+        await handler.editReplyWithError(msg, new Error("boom"), "command", action);
+
+        expect(edit.mock.calls[1][0].content).toContain("executing command **demo** 0");
+        expect(handler.getReply(msg).id).toBe("edited");
+        handler.unload();
     });
 
     test("wraps reply failures into error attachments and handles empty-message branches", async () => {
@@ -446,27 +468,37 @@ describe("MessageHandler", () => {
         await expect(handler.reply(direct, "  ok  ")).resolves.toBe("direct-reply");
         expect(directReply).toHaveBeenCalledWith({ content: "ok" });
 
-        const directEdit = vi.fn().mockResolvedValueOnce("direct-edit");
-        handler.getReply = vi.fn().mockReturnValue({ edit: directEdit });
-        await expect(handler.editReply(direct, "  ok  ")).resolves.toBe("direct-edit");
-        expect(directEdit).toHaveBeenCalledWith({ content: "ok" });
+        const tracked = createHandler(true);
+        const edited = { id: "direct-edit" };
+        const directEdit = vi.fn().mockResolvedValueOnce(edited);
+        tracked.replyTracker.addReply(direct, { id: "direct", edit: directEdit });
+        await expect(tracked.editReply(direct, "  ok  ")).resolves.toBe(edited);
+        expect(directEdit).toHaveBeenCalledWith({
+            content: "ok",
+            embeds: [],
+            attachments: [],
+            components: []
+        });
+
+        tracked.unload();
 
         const loggerSpy = vi.spyOn(runtime.client.logger, "error");
-        const errorReply = vi.fn().mockResolvedValue("sent");
-        const result = await handler._replyWithExecError(new Error("boom"), errorReply, "reply", "sending reply");
-        expect(result).toBe("sent");
-        expect(loggerSpy).toHaveBeenCalled();
-
-        handler._replyWithExecError = vi.fn().mockResolvedValueOnce("reported");
-        const genericReply = vi.fn().mockRejectedValueOnce(new Error("explode"));
+        const genericReply = vi.fn().mockRejectedValueOnce(new Error("explode")).mockResolvedValueOnce("reported");
         const broken = createDiscordMessage("", { reply: genericReply });
         await expect(handler.reply(broken, "ok")).resolves.toBe("reported");
+        expect(loggerSpy).toHaveBeenCalled();
+        expect(genericReply).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                content: expect.stringContaining("Encountered exception"),
+                files: [expect.any(Object)]
+            })
+        );
 
-        const directHandler = createHandler();
-        const failingErrorReply = vi.fn().mockRejectedValueOnce(new Error("report failed"));
-        await expect(
-            directHandler._replyWithExecError(new Error("boom"), failingErrorReply, "reply", "sending reply")
-        ).resolves.toBeNull();
+        const failingReport = vi.fn().mockRejectedValue(new Error("report failed"));
+        const doublyBroken = createDiscordMessage("", { reply: failingReport });
+        await expect(handler.reply(doublyBroken, "ok")).resolves.toBeNull();
+        expect(failingReport).toHaveBeenCalledTimes(2);
         expect(loggerSpy).toHaveBeenCalled();
     });
 
@@ -534,10 +566,333 @@ describe("MessageHandler", () => {
         expect(await handler.checkRateLimit(userMsg)).toBe(true);
         expect(await handler.checkRateLimit({ author: { id: "owner-789" } })).toBe(false);
 
+        const existingReply = { id: "reply-1" };
+        handler.getReply = vi.fn().mockReturnValue(existingReply);
+        handler.editReply = vi.fn().mockResolvedValue(existingReply);
+        expect(await handler.checkRateLimit(userMsg)).toBe(true);
+        expect(handler.editReply).toHaveBeenCalledWith(userMsg, expect.anything(), { replyOnMissing: true });
+        expect(handler.reply).toHaveBeenCalledTimes(2);
+
         await handler.unload();
         expect(handler.rateLimiter.getRemaining("user-123")).toBe(2);
 
         MessageHandler.resetRateLimiter();
+    });
+
+    test("empty edits leave tracked replies alone and a failed replacement removes only the missing slot", async () => {
+        const handler = createHandler(true);
+        const first = { id: "first", edit: vi.fn() };
+        const missing = { id: "second", edit: vi.fn().mockRejectedValue({ code: RESTJSONErrorCodes.UnknownMessage }) };
+        const send = vi.fn().mockRejectedValue(new TypeError("channel unavailable"));
+        const msg = createDiscordMessage("request", { channel: createDiscordChannel({ send }) });
+        handler.replyTracker.addReply(msg, [first, missing]);
+
+        await expect(handler.editReply(msg, [])).resolves.toBeNull();
+        expect(first.edit).not.toHaveBeenCalled();
+
+        const options = Object.freeze({ replyOnMissing: true, clear: true });
+        await expect(handler.editReply(msg, "retry", options, 1)).resolves.toBeNull();
+        expect(send).toHaveBeenNthCalledWith(1, { content: "retry" });
+        expect(handler.getReply(msg, null)).toEqual([first]);
+        handler.unload();
+    });
+
+    test("handles deleted tracked replies on edit and clears stale fields on error edits", async () => {
+        class TestMessageHandler extends MessageHandler {
+            static $name = "testMessageHandler";
+            execute() {}
+        }
+
+        const handler = new TestMessageHandler(true, true);
+        handler.load();
+
+        const unknownMsgErr = Object.assign(new Error("Unknown Message"), {
+            code: RESTJSONErrorCodes.UnknownMessage
+        });
+
+        const deadReply = {
+            id: "dead-1",
+            edit: vi.fn().mockRejectedValue(unknownMsgErr)
+        };
+
+        const msg1 = createDiscordMessage("hello", {
+            id: "msg-dead-1",
+            reply: vi.fn().mockResolvedValueOnce(deadReply)
+        });
+
+        await handler.reply(msg1, "initial");
+        await expect(handler.editReply(msg1, "updated")).resolves.toBeNull();
+        expect(deadReply.edit).toHaveBeenCalledTimes(1);
+        expect(handler.getReply(msg1)).toBeNull();
+
+        const deadReply2 = {
+            id: "dead-2",
+            edit: vi.fn().mockRejectedValue(unknownMsgErr)
+        };
+        const freshReply = {
+            id: "fresh-2",
+            edit: vi.fn()
+        };
+
+        const msg2 = createDiscordMessage("hello", {
+            id: "msg-dead-2",
+            reply: vi.fn().mockResolvedValueOnce(deadReply2).mockResolvedValueOnce(freshReply)
+        });
+
+        await handler.reply(msg2, "initial");
+        await expect(handler.editReply(msg2, "updated", { replyOnMissing: true })).resolves.toBe(freshReply);
+        expect(deadReply2.edit).toHaveBeenCalledTimes(1);
+        expect(msg2.reply).toHaveBeenNthCalledWith(2, { content: "updated" });
+        expect(handler.getReply(msg2)).toBe(freshReply);
+
+        const slot0 = { id: "slot-0", edit: vi.fn().mockResolvedValue({ id: "slot-0" }) };
+        const slot1Dead = { id: "slot-1", edit: vi.fn().mockRejectedValue(unknownMsgErr) };
+        const slot1Fresh = { id: "slot-1-new", edit: vi.fn() };
+        const msgSlot = createDiscordMessage("hello", {
+            id: "msg-slot",
+            channel: {
+                id: "channel-1",
+                send: vi.fn().mockResolvedValueOnce(slot1Dead).mockResolvedValueOnce(slot1Fresh)
+            },
+            reply: vi.fn().mockResolvedValueOnce(slot0)
+        });
+
+        await handler.reply(msgSlot, ["first", "second"]);
+        await expect(handler.editReply(msgSlot, "second-updated", { replyOnMissing: true }, 1)).resolves.toBe(
+            slot1Fresh
+        );
+        expect(handler.getReply(msgSlot, 0)).toBe(slot0);
+        expect(handler.getReply(msgSlot, 1)).toBe(slot1Fresh);
+
+        const noPriorMsg = createDiscordMessage("hello", {
+            id: "msg-no-prior",
+            reply: vi.fn().mockResolvedValueOnce({ id: "new-1" })
+        });
+
+        await handler.editReply(noPriorMsg, { embeds: [{ title: "fresh" }] });
+        expect(noPriorMsg.reply).toHaveBeenCalledWith({ embeds: [{ title: "fresh" }] });
+
+        const embedReply = {
+            id: "embed-1",
+            edit: vi.fn(async data => ({ id: "embed-1", ...data }))
+        };
+        const msg3 = createDiscordMessage("hello", {
+            id: "msg-err-clear",
+            reply: vi.fn().mockResolvedValueOnce(embedReply)
+        });
+
+        await handler.reply(msg3, { embeds: [{ title: "old" }] });
+        await handler.editReplyWithError(msg3, new Error("boom"), "sed", "generating sed");
+        expect(embedReply.edit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: expect.stringContaining("Encountered exception"),
+                embeds: [],
+                attachments: [],
+                components: [],
+                files: [expect.any(Object)]
+            })
+        );
+
+        const missingErrReply = {
+            id: "err-dead",
+            edit: vi.fn().mockRejectedValue(unknownMsgErr)
+        };
+        const freshErrReply = { id: "err-fresh", edit: vi.fn() };
+        const msg4 = createDiscordMessage("hello", {
+            id: "msg-err-missing",
+            reply: vi.fn().mockResolvedValueOnce(missingErrReply).mockResolvedValueOnce(freshErrReply)
+        });
+
+        await handler.reply(msg4, { embeds: [{ title: "old" }] });
+        await expect(
+            handler.editReplyWithError(msg4, new Error("boom"), "sed", "generating sed", { replyOnMissing: true })
+        ).resolves.toBe(freshErrReply);
+        expect(msg4.reply).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                content: expect.stringContaining("Encountered exception"),
+                files: [expect.any(Object)]
+            })
+        );
+        expect(msg4.reply.mock.calls[1][0].embeds).toBeUndefined();
+        expect(handler.getReply(msg4)).toBe(freshErrReply);
+
+        const editFailErr = new Error("forbidden");
+        const failingEditReply = {
+            id: "fail-edit",
+            edit: vi.fn().mockRejectedValueOnce(editFailErr).mockResolvedValueOnce({ id: "fail-edit" })
+        };
+        const msg5 = createDiscordMessage("hello", {
+            id: "msg-edit-fail",
+            reply: vi.fn().mockResolvedValueOnce(failingEditReply)
+        });
+
+        await handler.reply(msg5, { embeds: [{ title: "old" }] });
+        await expect(handler.editReply(msg5, "updated")).resolves.toEqual({ id: "fail-edit" });
+        expect(failingEditReply.edit).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                content: expect.stringContaining("Encountered exception"),
+                embeds: [],
+                attachments: [],
+                components: [],
+                files: [expect.any(Object)]
+            })
+        );
+
+        const emptyEditErr = { code: RESTJSONErrorCodes.CannotSendAnEmptyMessage };
+        const emptyFallbackErr = new Error("fallback failed");
+        const emptyEditReply = {
+            id: "empty-edit",
+            edit: vi
+                .fn()
+                .mockRejectedValueOnce(emptyEditErr)
+                .mockRejectedValueOnce(emptyFallbackErr)
+                .mockResolvedValueOnce({ id: "empty-edit" })
+        };
+        const msg6 = createDiscordMessage("hello", {
+            id: "msg-empty-edit-fail",
+            reply: vi.fn().mockResolvedValueOnce(emptyEditReply)
+        });
+
+        await handler.reply(msg6, "initial");
+        await expect(handler.editReply(msg6, "updated")).resolves.toEqual({ id: "empty-edit" });
+        expect(emptyEditReply.edit).toHaveBeenNthCalledWith(2, {
+            content: " ",
+            embeds: [],
+            attachments: [],
+            components: []
+        });
+        expect(emptyEditReply.edit).toHaveBeenNthCalledWith(
+            3,
+            expect.objectContaining({
+                content: expect.stringContaining("Encountered exception"),
+                embeds: [],
+                attachments: [],
+                components: [],
+                files: [expect.any(Object)]
+            })
+        );
+
+        const patchReply = {
+            id: "patch-edit",
+            edit: vi.fn().mockResolvedValueOnce({ id: "patch-edit" })
+        };
+        const patchMsg = createDiscordMessage("hello", {
+            id: "msg-patch-edit",
+            reply: vi.fn().mockResolvedValueOnce(patchReply)
+        });
+        await handler.reply(patchMsg, { embeds: [{ title: "keep" }] });
+        await handler.editReply(patchMsg, "patched", { clear: false });
+        expect(patchReply.edit).toHaveBeenCalledWith({ content: "patched" });
+
+        const noPriorErrMsg = createDiscordMessage("hello", {
+            id: "msg-no-prior-err",
+            reply: vi.fn().mockResolvedValueOnce({ id: "err-new" })
+        });
+        const replyWithErrorSpy = vi.spyOn(handler, "replyWithError");
+
+        await handler.editReplyWithError(noPriorErrMsg, new Error("boom"), "sed", "generating sed", {
+            limitType: MessageLimitTypes.trim,
+            replyOnMissing: true
+        });
+        expect(replyWithErrorSpy).toHaveBeenCalledWith(noPriorErrMsg, expect.any(Error), "sed", "generating sed", {
+            limitType: MessageLimitTypes.trim,
+            replyOnMissing: true
+        });
+        replyWithErrorSpy.mockRestore();
+
+        const emptyOnceErr = { code: RESTJSONErrorCodes.CannotSendAnEmptyMessage };
+        const doubleEmptyReply = vi.fn().mockRejectedValue(emptyOnceErr);
+        const doubleEmptyMsg = createDiscordMessage("hello", {
+            id: "msg-double-empty",
+            reply: doubleEmptyReply
+        });
+        await expect(handler.reply(doubleEmptyMsg, "")).resolves.toBeNull();
+        expect(doubleEmptyReply).toHaveBeenCalledTimes(2);
+
+        const abortDeleteSpy = vi.fn(async () => undefined);
+        let resolveAbortEdit;
+        const trackedAbortReply = {
+            id: "edit-abort-1",
+            edit: vi.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveAbortEdit = () => resolve({ id: "edit-abort-1", delete: abortDeleteSpy });
+                    })
+            ),
+            delete: abortDeleteSpy
+        };
+        const abortMsg = createDiscordMessage("hello", {
+            id: "msg-edit-abort",
+            reply: vi.fn().mockResolvedValueOnce(trackedAbortReply)
+        });
+
+        await handler.reply(abortMsg, "initial");
+        const editAbortController = new AbortController();
+        const abortEditPromise = handler.editReply(abortMsg, "updated", {
+            signal: editAbortController.signal,
+            deleteOnAbort: true
+        });
+
+        editAbortController.abort();
+        await expect(abortEditPromise).resolves.toBeNull();
+
+        resolveAbortEdit();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(abortDeleteSpy).not.toHaveBeenCalled();
+        expect(handler.getReply(abortMsg)).toBe(trackedAbortReply);
+
+        const missingDeleteSpy = vi.fn(async () => undefined);
+        let resolveMissingSend;
+        const missingAbortReply = {
+            id: "missing-abort-1",
+            edit: vi.fn().mockRejectedValue(unknownMsgErr)
+        };
+        const missingAbortMsg = createDiscordMessage("hello", {
+            id: "msg-missing-abort",
+            reply: vi
+                .fn()
+                .mockResolvedValueOnce(missingAbortReply)
+                .mockImplementationOnce(
+                    () =>
+                        new Promise(resolve => {
+                            resolveMissingSend = () => resolve({ id: "replacement-1", delete: missingDeleteSpy });
+                        })
+                )
+        });
+
+        await handler.reply(missingAbortMsg, "initial");
+        const missingAbortController = new AbortController();
+        const missingAbortPromise = handler.editReply(missingAbortMsg, "updated", {
+            signal: missingAbortController.signal,
+            deleteOnAbort: true,
+            replyOnMissing: true
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 10));
+        missingAbortController.abort();
+        await expect(missingAbortPromise).resolves.toBeNull();
+
+        resolveMissingSend();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(missingDeleteSpy).toHaveBeenCalledTimes(1);
+
+        const arrayEditReply = {
+            id: "arr-edit-1",
+            edit: vi.fn().mockRejectedValue(unknownMsgErr)
+        };
+        const arrayEditMsg = createDiscordMessage("hello", {
+            id: "msg-arr-edit",
+            channel: { id: "channel-1", send: vi.fn() },
+            reply: vi.fn().mockResolvedValueOnce(arrayEditReply)
+        });
+
+        await handler.reply(arrayEditMsg, "initial");
+        await expect(handler.editReply(arrayEditMsg, ["first", "second"])).resolves.toBeNull();
+        expect(arrayEditMsg.channel.send).not.toHaveBeenCalled();
+
+        await handler.unload();
     });
 
     test("supports cancellation via AbortSignal and cleans up aborted in-flight replies", async () => {
@@ -874,19 +1229,6 @@ describe("MessageHandler", () => {
         const grownData = grown.files[0].attachment;
         expect(grownData.toString()).toBe("aabbbccccddddd");
         expect(grownData.buffer.byteLength).toBe(grownData.length);
-    });
-
-    test("runs beforeSend after the abort check and immediately before delivery", () => {
-        const delivery = runtime.client.replyDelivery;
-        const controller = new AbortController();
-        const order = [];
-        const options = { signal: controller.signal, beforeSend: () => order.push("register") };
-        const send = payload => order.push(payload);
-
-        delivery.dispatch(send, "send", options);
-        controller.abort();
-        expect(() => delivery.dispatch(send, "cancelled", options)).toThrow(controller.signal.reason);
-        expect(order).toEqual(["register", "send"]);
     });
 
     test("returns actual interaction messages and sends a batch in order after deferral", async () => {

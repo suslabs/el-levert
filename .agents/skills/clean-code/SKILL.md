@@ -5,6 +5,8 @@ description: Use for planning, coding, debugging, refactoring and reviewing this
 
 # Clean Code
 
+**Every edit is a full-context edit. Piecewise source edits are prohibited.** Read and revise the entire affected method and its surrounding flow under the repository rules, including existing lines. Check its owner, callers, consumers and supported variants. Read the resulting code in context before moving on, even for a small correction. Never use the diff alone as the scope of the edit or review.
+
 Follow the workflow in `.agents/rules/workflow.md`. The root `AGENTS.md` is the generated copy of all rule bodies. Always read the current source rules and lint configuration before editing, including after compaction.
 
 ## Before each work package

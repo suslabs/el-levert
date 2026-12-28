@@ -134,12 +134,12 @@ class ComponentSession {
         this._editor = editor;
     }
 
-    async edit(data) {
+    async edit(data, options) {
         if (this._editor === null) {
-            return await this.message.edit(data);
+            return await getClient().replyDelivery.editMessage(this.message, data, options);
+        } else {
+            return await this._editor(this.message, data, options);
         }
-
-        return await this._editor(this.message, data);
     }
 
     close() {
@@ -196,7 +196,7 @@ class ComponentSession {
             };
         });
 
-        await getClient().replyDelivery.editMessage(this, { components: disabledRows });
+        await this.edit({ components: disabledRows }, { clear: false });
     }
 }
 

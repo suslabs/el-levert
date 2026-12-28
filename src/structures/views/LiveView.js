@@ -138,7 +138,7 @@ class LiveView extends InteractiveView {
         this.cancelControl =
             options.cancel === false ? null : new CancelControl(ctx => this._handleCancel(ctx), options.cancel);
 
-        const methods = [
+        const renderOverrides = [
             "renderInitial",
             "renderProgress",
             "renderResult",
@@ -147,13 +147,13 @@ class LiveView extends InteractiveView {
             "formatError"
         ];
 
-        FunctionUtil.wrapMethods(this, methods, name => {
-            if (name === "renderResult") {
-                return renderResult;
-            }
+        for (const name of renderOverrides) {
+            const fn = name === "renderResult" ? renderResult : options[name];
 
-            return FunctionUtil.guaranteeFunction(options[name], this[name]);
-        });
+            if (typeof fn === "function") {
+                this[name] = fn.bind(this);
+            }
+        }
     }
 
     get onCancel() {
@@ -256,30 +256,6 @@ class LiveView extends InteractiveView {
             ...embeds.map(embed => new EmbedComponent(embed)),
             ...parts
         ]);
-    }
-
-    _renderInitial(...args) {
-        return ReplyView.compose(this._childRenderInitial.apply(this, args));
-    }
-
-    _renderProgress(progress, ...args) {
-        return ReplyView.clear(this._childRenderProgress.call(this, progress, ...args));
-    }
-
-    _renderResult(result, ...args) {
-        return ReplyView.clear(this._childRenderResult.call(this, result, ...args));
-    }
-
-    _renderCancelled(...args) {
-        return ReplyView.clear(this._childRenderCancelled.apply(this, args));
-    }
-
-    _renderError(err, ...args) {
-        return ReplyView.clear(this._childRenderError.call(this, err, ...args));
-    }
-
-    _formatError(err, ...args) {
-        return this._childFormatError.call(this, err, ...args);
     }
 
     async _handleCancel(ctx) {

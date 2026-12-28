@@ -309,6 +309,9 @@ describe("Util", () => {
             "already aborted"
         );
 
+        const rejected = Promise.reject(new TypeError("dispatch failed"));
+        await expect(Util.raceSignal(rejected, abortedController.signal)).rejects.toThrow("already aborted");
+
         const delayedController = new AbortController();
         const slowPromise = new Promise(resolve => setTimeout(() => resolve("slow"), 100));
 

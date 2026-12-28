@@ -157,19 +157,20 @@ let Util = {
             return await promise;
         }
 
-        if (signal.aborted) {
-            throw Util._getAbortError(signal);
-        }
-
         let onAbort;
 
         const abortPromise = new Promise((_, reject) => {
             onAbort = () => reject(Util._getAbortError(signal));
-            signal.addEventListener("abort", onAbort, { once: true });
+
+            if (signal.aborted) {
+                onAbort();
+            } else {
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
         });
 
         try {
-            return await Promise.race([promise, abortPromise]);
+            return await Promise.race([abortPromise, promise]);
         } finally {
             signal.removeEventListener("abort", onAbort);
         }

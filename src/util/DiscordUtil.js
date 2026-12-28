@@ -1,7 +1,13 @@
-import { Buffer } from "node:buffer";
 import path from "node:path";
 
 import { EmbedBuilder, ChannelType, AttachmentBuilder, PermissionsBitField, userMention } from "discord.js";
+
+import DiscordUpload from "../client/reply/DiscordUpload.js";
+import TextAttachment from "../client/reply/TextAttachment.js";
+import PreparedDiscordPart from "../client/reply/PreparedDiscordPart.js";
+import ReplyView from "../structures/views/ReplyView.js";
+import RawReplyComponent from "../structures/components/RawReplyComponent.js";
+import AttachmentComponent from "../structures/components/AttachmentComponent.js";
 
 import EmbedCountAreas from "./EmbedCountAreas.js";
 import CountTypes from "./CountTypes.js";
@@ -148,7 +154,8 @@ let DiscordUtil = {
     },
 
     getFileAttach: (data, name = "message.txt") => {
-        const attachment = new AttachmentBuilder(ArrayUtil.toBuffer(data), { name });
+        const source = DiscordUpload.resolveData(data),
+            attachment = new AttachmentBuilder(source, { name });
 
         return {
             files: [attachment]
@@ -1052,14 +1059,15 @@ let DiscordUtil = {
 
         const redactText = options.redactText ?? LoggerUtil.redactText;
 
-        if (data == null) {
-            return LoggerUtil.formatLog(null, splitLength, maxLength);
-        }
+        const preview = text => {
+            text = Util.trimString(text, maxLength, null, { tight: true, showDiff: true });
+            return redactText(text);
+        };
 
-        const payload = Array.isArray(data) && data.length === 1 ? Util.first(data) : data,
+        const payload = Array.isArray(data) && Util.single(data) ? Util.first(data) : data,
             normalized = DiscordUtil._formatMessagePayload(payload, options);
 
-        return LoggerUtil.formatLog(normalized, splitLength, maxLength, redactText);
+        return LoggerUtil.formatLog(normalized, splitLength, maxLength, preview);
     },
 
     _isBinaryAttachment: (data, name = "") => {
@@ -1073,14 +1081,15 @@ let DiscordUtil = {
 
         if (typeof data === "string") {
             return false;
-        } else if (Buffer.isBuffer(data) || ArrayBuffer.isView(data) || data instanceof ArrayBuffer) {
-            return ArrayUtil.toUint8Array(data).subarray(0, 1024).includes(0);
+        } else if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer) {
+            const bytes = ArrayUtil.toBuffer(data);
+            return bytes.subarray(0, Util.dataBytes.kilobyte).includes(0);
         }
 
         const arr = data?.data ?? data;
 
         if (Array.isArray(arr)) {
-            const limit = Math.min(arr.length, 1024);
+            const limit = Math.min(arr.length, Util.dataBytes.kilobyte);
 
             for (let i = 0; i < limit; i++) {
                 if (arr[i] === 0) {
@@ -1093,18 +1102,22 @@ let DiscordUtil = {
     },
 
     _formatAttachment: (file, options) => {
-        options = ObjectUtil.guaranteeObject(options);
-
         const charLimit = options.charLimit ?? DiscordUtil.logAttachCharLimit,
             byteLimit = options.byteLimit ?? DiscordUtil.logAttachByteLimit;
 
-        let name = "attachment",
+        let name = null,
             data = null;
 
         if (file instanceof AttachmentBuilder) {
             name = file.name ?? "attachment";
             data = file.attachment;
-        } else if (Buffer.isBuffer(file)) {
+        } else if (file instanceof AttachmentComponent) {
+            name = file.name ?? "attachment";
+            data = file.source;
+        } else if (file instanceof TextAttachment) {
+            name = "message.txt";
+            data = file;
+        } else if (ArrayBuffer.isView(file) || file instanceof ArrayBuffer) {
             name = "attachment.bin";
             data = file;
         } else if (TypeTester.isObject(file)) {
@@ -1114,21 +1127,18 @@ let DiscordUtil = {
             return file;
         }
 
-        if (typeof data === "string") {
-            const size = file.size ?? Util.getByteLength(data);
+        if (typeof data === "string" || data instanceof TextAttachment) {
+            const size = file.size ?? data.byteLength ?? Util.getByteLength(data);
 
-            const text = Util.trimString(data, charLimit, null, {
-                showDiff: true
-            });
+            data = data.toString();
+            data = Util.trimString(data, charLimit, null, { showDiff: true });
 
-            return { name, size, data: text };
+            return { name, size, data };
         } else if (typeof data === "function" || typeof data?.[Symbol.asyncIterator] === "function") {
             return { name, size: file.size, data: "[stream]" };
         }
 
-        const isBinary = DiscordUtil._isBinaryAttachment(data, name);
-
-        if (isBinary) {
+        if (DiscordUtil._isBinaryAttachment(data, name)) {
             const binary = LoggerUtil.formatBinary(data, {
                 byteLimit,
                 allowArray: true
@@ -1144,11 +1154,9 @@ let DiscordUtil = {
 
         let text = null;
 
-        if (Buffer.isBuffer(data) || ArrayBuffer.isView(data) || data instanceof ArrayBuffer) {
-            const buf = ArrayUtil.toBuffer(data),
-                sample = buf.length > charLimit * 2 ? buf.subarray(0, charLimit * 2) : buf;
-
-            text = sample.toString("utf8");
+        if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer) {
+            const buf = ArrayUtil.toBuffer(data);
+            text = buf.toString("utf8", 0, charLimit * 2);
         } else if (TypeTester.isObject(data)) {
             text = data.constructor.name;
         } else if (data != null) {
@@ -1171,9 +1179,17 @@ let DiscordUtil = {
             return null;
         } else if (data instanceof FormattedText) {
             return data.render(false);
+        } else if (data instanceof ReplyView) {
+            const parts = data.parts.map(part => DiscordUtil._formatMessagePayload(part, options));
+            return { parts };
+        } else if (data instanceof RawReplyComponent) {
+            return DiscordUtil._formatMessagePayload(data.data, options);
+        } else if (data instanceof PreparedDiscordPart) {
+            return DiscordUtil._formatMessagePayload(data.render(), options);
         } else if (
             data instanceof AttachmentBuilder ||
-            Buffer.isBuffer(data) ||
+            data instanceof AttachmentComponent ||
+            data instanceof TextAttachment ||
             ArrayBuffer.isView(data) ||
             data instanceof ArrayBuffer
         ) {

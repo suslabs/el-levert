@@ -9,7 +9,7 @@ import ReplyResult from "../command/ReplyResult.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
-import { getClient, getConfig, getLogger } from "../../LevertClient.js";
+import { getConfig, getLogger } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../text/format.js";
 
@@ -137,7 +137,7 @@ class InspectorLaunchView extends InteractiveView {
         }
 
         try {
-            await getClient().replyDelivery.editMessage(session, this._renderRunning(operation));
+            await session.edit(this._renderRunning(operation));
             return true;
         } catch (err) {
             this.closeSession();
@@ -174,7 +174,7 @@ class InspectorLaunchView extends InteractiveView {
             style: ButtonStyle.Danger
         });
 
-        return ReplyView.clear(new ContentComponent(status), new ControlRowComponent([button]));
+        return new ReplyView([new ContentComponent(status), new ControlRowComponent([button])]);
     }
 
     async _executeRun(ctx, operation) {
@@ -236,7 +236,7 @@ class InspectorLaunchView extends InteractiveView {
         }
 
         try {
-            await getClient().replyDelivery.editMessage(session, ReplyView.clear(result.data), result.options);
+            await session.edit(result.data, result.options);
         } catch (err) {
             if (!isErrorCode("messageInaccessible", err)) {
                 getLogger().error(
