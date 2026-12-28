@@ -88,10 +88,58 @@ describe("Util", () => {
         expect(() => Util.getCount("x", "bad")).toThrow("Invalid count type");
         expect(Util.overSizeLimits("abcdef", 4)).toEqual([6, null]);
         expect(Util.overSizeLimits("a\nb\nc", null, 2)).toEqual([null, 3]);
+        expect(Util.overSizeLimits("abc\ndef\nghi", 5, 2)).toEqual([11, 3]);
+        expect(Util.overSizeLimits("ab\ncd", 10, 5)).toBe(false);
         expect(Util.trimString("abcdef", 4)).toBe("abcd...");
         expect(Util.trimString("abcdef", 4, null, 5)).toBe("abcd...");
         expect(Util.trimString("abcdef", 5, null, { showDiff: true })).toContain("more character");
         expect(Util.trimString("a\nb\nc", 50, 2, { showDiff: true })).toContain("more line");
+
+        expect(Util.trimString("a\nb\nc\nd", null, 2, { tight: true })).toBe("a\nb...");
+        expect(Util.trimString("a\nb\nc\nd", null, 2, { tight: true, showDiff: true })).toBe("a\nb ... (2 more lines)");
+
+        const dualTrimmed = Util.trimString("abcdefghij\nklmnopqrst\nuvwxyz", 12, 2, { tight: true });
+        expect(dualTrimmed.length).toBeLessThanOrEqual(12);
+        expect(dualTrimmed.split("\n").length).toBeLessThanOrEqual(2);
+
+        const dualDiffTrimmed = Util.trimString("abcdefghij\nklmnopqrst\nuvwxyz", 12, 2, {
+            tight: true,
+            showDiff: true
+        });
+        expect(dualDiffTrimmed.length).toBeLessThanOrEqual(12);
+        expect(dualDiffTrimmed.split("\n").length).toBeLessThanOrEqual(2);
+
+        expect(Util.trimString("abcdef", 0, null, { tight: true })).toBe("");
+        expect(Util.trimString("abcdef", 1, null, { tight: true })).toBe(".");
+        expect(Util.trimString("abcdef", 2, null, { tight: true })).toBe("..");
+        expect(Util.trimString("abcdef", 0, null, { tight: true, showDiff: true })).toBe("");
+        expect(Util.trimString("abcdef", 1, null, { tight: true, showDiff: true })).toBe(".");
+        expect(Util.trimString("abcdef", 2, null, { tight: true, showDiff: true })).toBe("..");
+        expect(Util.trimString("a\nb", null, 0, { tight: true })).toBe("");
+        expect(Util.trimString("a\nb", 10, 0, { tight: true, showDiff: true })).toBe("");
+        expect(Util.trimString("abcdefghij", 6, null, { tight: true, showDiff: true })).toBe("abc...");
+        expect(Util.trimString("a😀b", 2)).toBe("a...");
+        expect(Util.trimString("a😀bcde", 5, null, { tight: true })).toBe("a...");
+        expect(Util.trimString("a😀bcde", 5, null, { tight: true, showDiff: true })).toBe("a...");
+
+        expect(Util.trimWithSuffix("hello", "END", 20, 5)).toBe("hello\n\nEND");
+        expect(Util.trimWithSuffix("abcdefghij", "END", 10, null)).toBe("ab...\n\nEND");
+        expect(Util.trimWithSuffix("1\n2\n3\n4", "END", null, 4)).toBe("1\n2...\n\nEND");
+
+        const dualSuffix = Util.trimWithSuffix("abcdef\nghijkl\nmnopqr\nstuvwx", "END", 16, 4);
+        expect(dualSuffix.endsWith("\n\nEND")).toBe(true);
+        expect(dualSuffix.length).toBeLessThanOrEqual(16);
+        expect(dualSuffix.split("\n").length).toBeLessThanOrEqual(4);
+
+        expect(Util.trimWithSuffix("abcdefghij", "END", 8, null)).toBe("END");
+        expect(Util.trimWithSuffix("😀😀x", "END", 9, null)).toBe("END");
+        expect(Util.trimWithSuffix("1\n2\n3", "END", null, 2)).toBe("END");
+        expect(Util.trimWithSuffix("", "END", 10, 2)).toBe("END");
+        expect(Util.trimWithSuffix("abcdef", "", 4, null)).toBe("abcd...");
+        expect(Util.trimWithSuffix("", "", 10, 2, { fallback: "\u200b" })).toBe("\u200b");
+        expect(Util.trimWithSuffix("body", "END", 10, null, { oversized: [100, null] })).toBe("body\n\nEND");
+        expect(Util.trimWithSuffix("body text", "", 10, null, { oversized: [100, null] })).toBe("body text");
+        expect(Util.trimWithSuffix("abcdefghij", "END", 8, null, { oversized: [100, null] })).toBe("END");
     });
 
     test("works with lengths, slices, and setters", () => {

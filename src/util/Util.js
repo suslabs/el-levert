@@ -7,6 +7,7 @@ import BoolStrings from "./BoolStrings.js";
 
 import TypeTester from "./TypeTester.js";
 import ObjectUtil from "./ObjectUtil.js";
+import UnicodeUtil from "./misc/UnicodeUtil.js";
 
 import UtilError from "../errors/UtilError.js";
 
@@ -433,25 +434,93 @@ let Util = {
             return false;
         }
 
-        let count = null;
+        let overChars = null,
+            overLines = null;
 
         if (typeof charLimit === "number") {
-            count = Util.countChars(str);
+            const count = Util.countChars(str);
 
             if (count > charLimit) {
-                return [count, null];
+                overChars = count;
             }
         }
 
         if (typeof lineLimit === "number") {
-            count = Util.countLines(str);
+            const count = Util.countLines(str);
 
             if (count > lineLimit) {
-                return [null, count];
+                overLines = count;
             }
         }
 
-        return false;
+        if (overChars !== null || overLines !== null) {
+            return [overChars, overLines];
+        } else {
+            return false;
+        }
+    },
+
+    _getTrimSuffix: (total, kept, unit) => {
+        const diff = total - kept;
+        return ` ... (${diff} more ${unit}${Util.s(diff)})`;
+    },
+
+    _trimChars: (str, charLimit, totalChars, options) => {
+        const { tight, showDiff, ellipsis } = options;
+
+        if (!showDiff) {
+            const newLimit = tight ? Util.clamp(charLimit - ellipsis.length, 0) : charLimit,
+                trimmed = UnicodeUtil.sliceSafe(str, 0, newLimit);
+
+            return trimmed + ellipsis;
+        }
+
+        if (!tight) {
+            const trimmed = UnicodeUtil.sliceSafe(str, 0, charLimit);
+            return (trimmed + Util._getTrimSuffix(totalChars, trimmed.length, "character")).trim();
+        }
+
+        let newLimit = charLimit;
+
+        while (newLimit > 0) {
+            const trimmed = UnicodeUtil.sliceSafe(str, 0, newLimit),
+                suffix = Util._getTrimSuffix(totalChars, trimmed.length, "character");
+
+            if (trimmed.length + suffix.length <= charLimit) {
+                return (trimmed + suffix).trim();
+            }
+
+            newLimit = Math.min(newLimit - 1, charLimit - suffix.length);
+        }
+
+        const trimmed = UnicodeUtil.sliceSafe(str, 0, Util.clamp(charLimit - ellipsis.length, 0));
+        return trimmed + ellipsis;
+    },
+
+    _trimLines: (str, charLimit, lineLimit, oversized, options) => {
+        const [chars, lines] = oversized;
+
+        const { tight, showDiff, ellipsis } = options,
+            hasCharLimit = typeof charLimit === "number";
+
+        let trimmed = str.split("\n").slice(0, lineLimit).join("\n");
+
+        if (hasCharLimit && trimmed.length > charLimit) {
+            return Util._trimChars(trimmed, charLimit, chars ?? str.length, options);
+        }
+
+        let suffix = showDiff ? Util._getTrimSuffix(lines, lineLimit, "line") : ellipsis;
+
+        if (tight && hasCharLimit && trimmed.length + suffix.length > charLimit) {
+            if (suffix.length > charLimit) {
+                suffix = ellipsis;
+            }
+
+            const newLimit = Util.clamp(charLimit - suffix.length, 0);
+            trimmed = UnicodeUtil.sliceSafe(trimmed, 0, newLimit);
+        }
+
+        return showDiff ? (trimmed + suffix).trim() : trimmed + suffix;
     },
 
     trimString: (str, charLimit, lineLimit, options) => {
@@ -462,79 +531,85 @@ let Util = {
         options = ObjectUtil.guaranteeObject(options);
 
         const tight = options.tight ?? false,
-            showDiff = options.showDiff ?? false,
-            oversized = options.oversized ?? Util.overSizeLimits(str, charLimit, lineLimit);
+            showDiff = options.showDiff ?? false;
+
+        const oversized = options.oversized ?? Util.overSizeLimits(str, charLimit, lineLimit);
 
         if (!oversized) {
             return str;
         }
 
-        const [chars, lines] = oversized;
+        const hasCharLimit = typeof charLimit === "number",
+            hasLineLimit = typeof lineLimit === "number";
 
-        if (chars !== null) {
-            if (showDiff) {
-                let suffix, trimmed;
-
-                const getSuffix = limit => {
-                    const diff = chars - limit;
-                    return ` ... (${diff} more character${Util.s(diff)})`;
-                };
-
-                if (tight) {
-                    let newLimit = charLimit;
-
-                    do {
-                        newLimit--;
-
-                        trimmed = str.slice(0, newLimit);
-                        suffix = getSuffix(newLimit);
-                    } while (trimmed.length + suffix.length > charLimit && newLimit > 0);
-
-                    if (suffix.length > charLimit) {
-                        suffix = "...";
-                    }
-                } else {
-                    trimmed = str.slice(0, charLimit);
-                    suffix = getSuffix(charLimit);
-                }
-
-                return (trimmed + suffix).trim();
-            } else {
-                const newLimit = tight ? Util.clamp(charLimit - 3, 0) : charLimit,
-                    trimmed = str.slice(0, newLimit);
-
-                return trimmed + "...";
-            }
-        } else if (lines !== null) {
-            if (showDiff) {
-                let split = str.split("\n"),
-                    trimmed = split.slice(0, lineLimit).join("\n");
-
-                const diff = lines - lineLimit;
-                let suffix = ` ... (${diff} more line${Util.s(diff)})`;
-
-                if (tight) {
-                    if (suffix.length > charLimit) {
-                        suffix = "...";
-                    }
-
-                    const newLimit = Util.clamp(charLimit - suffix.length, 0);
-                    trimmed = trimmed.slice(0, newLimit);
-                }
-
-                return (trimmed + suffix).trim();
-            } else {
-                let split = str.split("\n"),
-                    trimmed = split.slice(0, lineLimit).join("\n");
-
-                if (tight) {
-                    const newLimit = Util.clamp(charLimit - 3, 0);
-                    trimmed = trimmed.slice(0, newLimit);
-                }
-
-                return trimmed + "...";
-            }
+        if (tight && hasCharLimit && charLimit <= 0) {
+            return "";
+        } else if (tight && hasLineLimit && lineLimit <= 0) {
+            return "";
         }
+
+        const [chars, lines] = oversized,
+            ellipsis = tight && hasCharLimit && charLimit < 3 ? ".".repeat(charLimit) : "...";
+
+        const trimOptions = { tight, showDiff, ellipsis };
+
+        if (lines !== null) {
+            return Util._trimLines(str, charLimit, lineLimit, oversized, trimOptions);
+        } else if (chars !== null) {
+            return Util._trimChars(str, charLimit, chars, trimOptions);
+        }
+
+        return str;
+    },
+
+    trimWithSuffix: (body, suffix, charLimit, lineLimit, options) => {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const separator = options.separator ?? "\n\n",
+            fallback = options.fallback ?? "";
+
+        const trimOptions = {
+            ...options,
+            oversized: undefined
+        };
+
+        const hasBody = typeof body === "string" && body.length > 0,
+            hasSuffix = typeof suffix === "string" && suffix.length > 0;
+
+        if (!hasBody && !hasSuffix) {
+            return fallback;
+        } else if (!hasBody) {
+            return Util.trimString(suffix, charLimit, lineLimit, trimOptions);
+        } else if (!hasSuffix) {
+            return Util.trimString(body, charLimit, lineLimit, trimOptions);
+        }
+
+        const combined = `${body}${separator}${suffix}`;
+
+        if (!Util.overSizeLimits(combined, charLimit, lineLimit)) {
+            return combined;
+        }
+
+        const hasCharLimit = typeof charLimit === "number",
+            hasLineLimit = typeof lineLimit === "number";
+
+        const bodyCharLimit = hasCharLimit ? charLimit - separator.length - suffix.length : null,
+            bodyLineLimit = hasLineLimit ? lineLimit - (Util.countLines(separator + suffix) - 1) : null;
+
+        if ((hasCharLimit && bodyCharLimit < 4) || (hasLineLimit && bodyLineLimit < 1)) {
+            return Util.trimString(suffix, charLimit, lineLimit, trimOptions);
+        }
+
+        const trimmedBody = Util.trimString(body, bodyCharLimit, bodyLineLimit, {
+            ...trimOptions,
+            tight: true
+        });
+
+        if (trimmedBody === "...") {
+            return Util.trimString(suffix, charLimit, lineLimit, trimOptions);
+        }
+
+        return `${trimmedBody}${separator}${suffix}`;
     },
 
     findNthCharacter: (str, char, n) => {
