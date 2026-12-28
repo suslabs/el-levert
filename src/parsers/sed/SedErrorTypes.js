@@ -4,7 +4,8 @@ const SedErrorTypes = createEnum({
     invalidInput: "invalidInput",
     invalidRule: "invalidRule",
     invalidFlags: "invalidFlags",
-    invalidRegex: "invalidRegex"
+    invalidRegex: "invalidRegex",
+    tooManyRules: "tooManyRules"
 });
 
 export default SedErrorTypes;

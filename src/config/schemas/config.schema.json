@@ -230,6 +230,11 @@
         "enableSed": {
             "type": "boolean"
         },
+        "sedMode": {
+            "type": "string",
+            "enum": ["parallel", "sequential"],
+            "default": "parallel"
+        },
         "enableEval": {
             "type": "boolean"
         },

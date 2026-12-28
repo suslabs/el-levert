@@ -3,6 +3,7 @@ import RE2 from "re2";
 import { ScriptCommandType } from "../command/type/index.js";
 
 import SedErrorTypes from "./SedErrorTypes.js";
+import SedModes from "./SedModes.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -11,21 +12,57 @@ import RegexUtil from "../../util/misc/RegexUtil.js";
 import ParserError from "../../errors/ParserError.js";
 
 class SedParser {
+    static prefix = "sed/";
     static defaultFlags = "i";
+    static defaultMode = SedModes.parallel;
+
+    static hasPrefix(str) {
+        return typeof str === "string" && str.slice(0, SedParser.prefix.length).toLowerCase() === SedParser.prefix;
+    }
+
+    static isHelp(str) {
+        return SedParser.hasPrefix(str) && Util.empty(str.slice(SedParser.prefix.length).trim());
+    }
 
     static parse(str, options) {
         options = ObjectUtil.guaranteeObject(options);
-        const defaultFlags = options.defaultFlags ?? SedParser.defaultFlags;
 
-        const rawRules = SedParser._scanRules(str),
+        const defaultFlags = options.defaultFlags ?? SedParser.defaultFlags,
+            defaultMode = options.defaultMode ?? SedParser.defaultMode,
+            maxRules = options.maxRules ?? null;
+
+        const rawRules = SedParser._scanRules(str, maxRules),
             singleRule = Util.single(rawRules);
 
-        const rules = rawRules.map((rawRule, i) =>
-            SedParser._parseRule(rawRule, singleRule ? undefined : i, defaultFlags)
-        );
+        const rules = [];
 
-        return [rules, singleRule];
+        let mode = null;
+
+        for (let i = 0; i < rawRules.length; i++) {
+            const idx = singleRule ? undefined : i,
+                { rule, mode: ruleMode } = SedParser._parseRule(rawRules[i], idx, defaultFlags);
+
+            if (ruleMode !== null) {
+                if (mode !== null && mode !== ruleMode) {
+                    throw new ParserError("Invalid regex flags", {
+                        code: SedErrorTypes.invalidFlags,
+                        i: idx,
+                        flagsText: rawRules[i].flagsText
+                    });
+                }
+
+                mode = ruleMode;
+            }
+
+            rules.push(rule);
+        }
+
+        return { rules, mode: mode ?? defaultMode };
     }
+
+    static _whitespaceRegex = /\s/;
+    static _unescapeSlashRegex = /\\(.)/g;
+    static _inlineCodeRegex = /^`([^`\r\n]*)`$/;
 
     static _throwInvalidInput(str) {
         throw new ParserError("Invalid input string", {
@@ -34,36 +71,66 @@ class SedParser {
         });
     }
 
-    static _throwInvalidRule(i, str) {
+    static _throwInvalidRule(idx, str) {
         throw new ParserError("Invalid regex args", {
             code: SedErrorTypes.invalidRule,
-            i,
+            i: idx,
             str
         });
     }
 
+    static _scanFenced(str, start, stopAtWhitespace = false) {
+        if (str[start] !== "`") {
+            return null;
+        }
+
+        const fenceLen = str.startsWith("```", start) ? 3 : 1,
+            fence = "`".repeat(fenceLen);
+
+        const closeIdx = str.indexOf(fence, start + fenceLen);
+
+        if (closeIdx === -1) {
+            return null;
+        }
+
+        const after = closeIdx + fenceLen,
+            closed = str[after] === "/";
+
+        if (after >= str.length || closed || (stopAtWhitespace && SedParser._whitespaceRegex.test(str[after]))) {
+            return {
+                value: str.slice(start, after),
+                end: closed ? after + 1 : after,
+                closed
+            };
+        }
+
+        return null;
+    }
+
     static _scanSegment(str, start, stopAtWhitespace = false) {
-        let i = start,
-            closed = false;
+        const fenced = SedParser._scanFenced(str, start, stopAtWhitespace);
+
+        if (fenced !== null) {
+            return fenced;
+        }
+
+        let i = start;
+
+        let closed = false;
 
         while (i < str.length) {
             const ch = str[i];
 
             if (ch === "\\") {
                 i += i + 1 < str.length ? 2 : 1;
-                continue;
-            }
-
-            if (ch === "/") {
+            } else if (ch === "/") {
                 closed = true;
                 break;
-            }
-
-            if (stopAtWhitespace && /\s/.test(ch)) {
+            } else if (stopAtWhitespace && SedParser._whitespaceRegex.test(ch)) {
                 break;
+            } else {
+                i++;
             }
-
-            i++;
         }
 
         return {
@@ -74,15 +141,21 @@ class SedParser {
     }
 
     static _scanRule(str, start) {
-        const regexSeg = SedParser._scanSegment(str, start),
-            replaceSeg = SedParser._scanSegment(str, regexSeg.end);
+        const regexSeg = SedParser._scanSegment(str, start);
 
-        if ([regexSeg, replaceSeg].some(seg => Util.empty(seg.value) && (seg === regexSeg || !seg.closed))) {
+        if (!regexSeg.closed || Util.empty(regexSeg.value)) {
             return null;
         }
 
-        let cursor = replaceSeg.end,
-            flagsText;
+        const replaceSeg = SedParser._scanSegment(str, regexSeg.end);
+
+        if (!replaceSeg.closed && Util.empty(replaceSeg.value)) {
+            return null;
+        }
+
+        let cursor = replaceSeg.end;
+
+        let flagsText;
 
         if (replaceSeg.closed) {
             const flagsSeg = SedParser._scanSegment(str, cursor, true);
@@ -103,19 +176,23 @@ class SedParser {
         };
     }
 
-    static _scanRules(str) {
-        if (typeof str !== "string") {
+    static _scanRules(str, maxRules = null) {
+        if (!SedParser.hasPrefix(str) || str.length === SedParser.prefix.length) {
             SedParser._throwInvalidInput(str);
         }
 
-        if (!str.toLowerCase().startsWith("sed/") || str.length === 4) {
-            SedParser._throwInvalidInput(str);
-        }
+        const rawRules = [];
 
-        let rawRules = [],
-            cursor = 4;
+        let cursor = SedParser.prefix.length;
 
         while (cursor < str.length) {
+            if (maxRules !== null && rawRules.length >= maxRules) {
+                throw new ParserError(`Too many sed expressions (maximum ${maxRules})`, {
+                    code: SedErrorTypes.tooManyRules,
+                    maxRules
+                });
+            }
+
             const rule = SedParser._scanRule(str, cursor);
 
             if (rule === null) {
@@ -129,7 +206,7 @@ class SedParser {
             rawRules.push(rule);
             cursor = rule.end;
 
-            while (cursor < str.length && /\s/.test(str[cursor])) {
+            while (cursor < str.length && SedParser._whitespaceRegex.test(str[cursor])) {
                 cursor++;
             }
 
@@ -152,33 +229,69 @@ class SedParser {
     }
 
     static _parsePattern(str = "") {
-        const body = ScriptCommandType.parse(str).body;
-        return body.replace(/\\(.)/g, (match, char) => (char === "/" ? "/" : match));
+        const inlineMatch = str.match(SedParser._inlineCodeRegex),
+            body = inlineMatch !== null ? inlineMatch[1] : ScriptCommandType.parse(str).body;
+
+        return body.replace(SedParser._unescapeSlashRegex, (match, char) => (char === "/" ? "/" : match));
     }
 
-    static _parseRule(rawRule, expIndex, defaultFlags) {
-        const regexText = SedParser._parsePattern(rawRule.regexText),
-            replace = SedParser._parsePattern(rawRule.replace);
+    static _parseFlags(rawFlags, idx, defaultFlags) {
+        const body = typeof rawFlags === "undefined" ? "" : ScriptCommandType.parse(rawFlags).body;
 
-        const rawFlags = rawRule.flagsText ?? defaultFlags,
-            flags = ScriptCommandType.parse(rawFlags).body.toLowerCase();
+        let mode = null,
+            regexChars = "";
+
+        for (const ch of body) {
+            if (ch === "S" || ch === "P") {
+                if (mode !== null) {
+                    throw new ParserError("Invalid regex flags", {
+                        code: SedErrorTypes.invalidFlags,
+                        i: idx,
+                        flagsText: body
+                    });
+                }
+
+                mode = ch === "S" ? SedModes.sequential : SedModes.parallel;
+            } else {
+                regexChars += ch.toLowerCase();
+            }
+        }
+
+        const flags = Util.empty(regexChars) ? defaultFlags.toLowerCase() : regexChars;
 
         if (!RegexUtil.validFlags(flags) || flags.includes("y")) {
             throw new ParserError("Invalid regex flags", {
                 code: SedErrorTypes.invalidFlags,
-                i: expIndex,
-                flagsText: flags
+                i: idx,
+                flagsText: body || flags
             });
         }
 
+        return { flags, mode };
+    }
+
+    static _parseRule(rawRule, idx, defaultFlags) {
+        const regexText = SedParser._parsePattern(rawRule.regexText),
+            replace = SedParser._parsePattern(rawRule.replace);
+
+        if (Util.empty(regexText)) {
+            if (typeof idx === "number") {
+                SedParser._throwInvalidRule(idx, rawRule.regexText);
+            }
+
+            SedParser._throwInvalidInput(rawRule.regexText);
+        }
+
+        const { flags, mode } = SedParser._parseFlags(rawRule.flagsText, idx, defaultFlags);
+
         try {
             const regex = new RE2(regexText, flags);
-            return [regex, replace];
+            return { rule: [regex, replace], mode };
         } catch (err) {
             if (err instanceof SyntaxError) {
                 throw new ParserError("Invalid regex or flags", {
                     code: SedErrorTypes.invalidRegex,
-                    i: expIndex,
+                    i: idx,
                     regexText,
                     flagsText: flags
                 });

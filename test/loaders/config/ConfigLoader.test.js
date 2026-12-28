@@ -297,7 +297,8 @@ describe("ConfigLoader", () => {
             data => delete data.perm,
             data => delete data.perm.tagModeratorLevel,
             data => (data.perm.allowSameLevelManage = "true"),
-            data => (data.perm.allowSelfManage = 1)
+            data => (data.perm.allowSelfManage = 1),
+            data => (data.sedMode = "invalid")
         ];
 
         for (const mutate of cases) {
@@ -309,8 +310,14 @@ describe("ConfigLoader", () => {
         const omitted = structuredClone(config);
         delete omitted.perm.allowSameLevelManage;
         delete omitted.perm.allowSelfManage;
+        delete omitted.sedMode;
         expect(validate(omitted)).toBe(true);
         expect(omitted.perm.allowSameLevelManage).toBeUndefined();
+        expect(omitted.sedMode).toBeUndefined();
+
+        const sequentialSed = structuredClone(config);
+        sequentialSed.sedMode = "sequential";
+        expect(validate(sequentialSed)).toBe(true);
 
         const enabled = structuredClone(config);
         enabled.perm.allowSameLevelManage = true;

@@ -30,6 +30,7 @@ function buildDefaultConfig(tempDir, overrides = {}) {
         enableVM2: false,
         enablePreviews: true,
         enableSed: true,
+        sedMode: "parallel",
         enableCliCommands: false,
         enableWebsocket: false,
         serverHost: "127.0.0.1",

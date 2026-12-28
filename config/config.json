@@ -62,6 +62,7 @@
     },
     "enablePreviews": true,
     "enableSed": true,
+    "sedMode": "parallel",
     "enableEval": true,
     "enableAI": true,
     "enableOtherLangs": false,
