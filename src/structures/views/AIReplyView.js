@@ -252,7 +252,7 @@ class AIReplyView extends LiveView {
             return "";
         }
 
-        if (followUp.isCustom === true) {
+        if (followUp.isCustom) {
             const text = typeof label === "string" ? Util.trimString(label.trim(), 200) : label;
             return fmt`${italic(AIReplyView.customFollowUpLabel)} ${text}`.render(true);
         }

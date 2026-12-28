@@ -23,7 +23,7 @@ const DatabaseUtil = Object.freeze({
     resolvePagination: (pagination = {}, defaultLimit = 10) => {
         pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
-        if (pagination.all === true) {
+        if (pagination.all) {
             return {
                 limit: -1,
                 offset: 0

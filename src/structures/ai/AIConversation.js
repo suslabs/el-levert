@@ -19,7 +19,7 @@ class AIConversation {
     }
 
     get expert() {
-        return this.turns.some(turn => turn.expert === true);
+        return this.turns.some(turn => turn.expert);
     }
 
     addTurn(question, result, msg) {

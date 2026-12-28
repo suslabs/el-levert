@@ -47,7 +47,7 @@ class ReplyUpdater {
 
         this.pending = source;
 
-        if (options.immediate === true) {
+        if (options.immediate) {
             clearTimeout(this.timer);
             this._flush();
             return;

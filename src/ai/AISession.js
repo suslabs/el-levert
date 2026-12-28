@@ -62,7 +62,7 @@ class AISession {
         this.state = aiManager.router.createState();
         this.effort = AIEfforts.research;
         this.toolPolicy = new AIToolPolicy();
-        this.expert = this.history.some(turn => turn.expert === true);
+        this.expert = this.history.some(turn => turn.expert);
 
         this.ledger = new AISourceLedger();
         this.calls = new AICallLedger(aiManager.tools);
@@ -437,7 +437,7 @@ class AISession {
             } catch (err) {
                 if (this.signal?.aborted) {
                     throw new AIError("Answer cancelled");
-                } else if (!final && err.ref?.stepAborted === true) {
+                } else if (!final && err.ref?.stepAborted) {
                     answerOnly = true;
                     forcedTool = null;
 

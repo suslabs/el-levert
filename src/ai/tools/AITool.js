@@ -120,7 +120,7 @@ class AITool {
     hasFindings(res) {
         if (!AITool.hasBaseFindings(res)) {
             return false;
-        } else if (res.truncated === true && typeof res.found === "boolean") {
+        } else if (res.truncated && typeof res.found === "boolean") {
             return res.found;
         }
 
@@ -131,7 +131,7 @@ class AITool {
     getSources(res) {
         if (!this.hasFindings(res)) {
             return [];
-        } else if (res.truncated === true && Array.isArray(res.sources)) {
+        } else if (res.truncated && Array.isArray(res.sources)) {
             return res.sources;
         }
 

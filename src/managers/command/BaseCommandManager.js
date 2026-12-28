@@ -161,7 +161,7 @@ class BaseCommandManager extends Manager {
             for (const subName of command.subcommands) {
                 const res = this.bindSubcommand(command, subName);
 
-                if (res === true) {
+                if (res) {
                     bound++;
                 }
             }

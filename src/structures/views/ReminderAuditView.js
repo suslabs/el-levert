@@ -20,7 +20,7 @@ class ReminderAuditView extends PageView {
         const parent = getClient().commandManager.searchCommands("reminder"),
             command = parent?.getSubcmd("audit");
 
-        if (command !== this.command || command.canExecute(level) !== true) {
+        if (command !== this.command || !command.canExecute(level)) {
             await this.destroy();
             await ctx.reply(fmt`${configEmoji("warn")} This audit is no longer available.`, { ephemeral: true });
             return true;

@@ -69,7 +69,7 @@ function resolveVoltage(ctx) {
         return directVoltage;
     }
 
-    return OverclockingValues.voltageNames.find(name => ctx.arg(name.toLowerCase()) === true) ?? null;
+    return OverclockingValues.voltageNames.find(name => ctx.arg(name.toLowerCase())) ?? null;
 }
 
 function buildConfig(recipe, ctx) {
@@ -84,7 +84,7 @@ function buildConfig(recipe, ctx) {
         extra: ctx.arg("extra") === true,
         tick: ctx.arg("tick") === true,
         rf: ctx.arg("rf") === true,
-        rates: ctx.arg("rates") === true || inputAmount != null || outputAmount != null,
+        rates: ctx.arg("rates") || inputAmount != null || outputAmount != null,
         text: ctx.arg("text") === true,
         auto: ctx.arg("auto") === true,
         voltage: resolveVoltage(ctx),
@@ -306,7 +306,7 @@ Examples:
             return getUsageText(this);
         }
 
-        if (ctx.arg("bulk") === true) {
+        if (ctx.arg("bulk")) {
             return runBulk(this, recipes, ctx);
         }
 

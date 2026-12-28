@@ -8,7 +8,7 @@ class AICallLedger {
         "You've used this tool as many times as allowed for one answer. Answer with what you have, or say what you couldn't find.";
 
     static unwrap(res) {
-        return TypeTester.isObject(res) && res.repeated === true ? res.result : res;
+        return TypeTester.isObject(res) && res.repeated ? res.result : res;
     }
 
     constructor(tools) {

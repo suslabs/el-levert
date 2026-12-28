@@ -127,7 +127,7 @@ class WebTool extends AITool {
         const name = WebTool.getImageFileName(image.url, image.mimeType, options.name, session.files);
         session.attachFile(name, image.data);
 
-        if (options.embed === true) {
+        if (options.embed) {
             session.showImage(`attachment://${name}`);
         }
 

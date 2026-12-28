@@ -424,7 +424,7 @@ class ModelRouter {
                     if (options.signal?.aborted) {
                         recordAttempt({ outcome: "cancelled" });
                         throw err;
-                    } else if (err.ref?.stepAborted === true) {
+                    } else if (err.ref?.stepAborted) {
                         recordAttempt({ outcome: "step_aborted" });
                         throw err;
                     } else if (!stream || !(err instanceof AIError)) {

@@ -114,7 +114,7 @@ class CommandParser {
         this._checkSources(compiled);
         this.arguments = compiled;
 
-        const hasRequired = compiled.some(arg => arg.valid?.required === true);
+        const hasRequired = compiled.some(arg => arg.valid?.required);
         this.requireArgs = this.config.requireArgs === true || hasRequired;
     }
 

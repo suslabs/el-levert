@@ -293,7 +293,7 @@ class AIReplyControls {
 
         if (typeof proposal === "undefined") {
             return false;
-        } else if (proposal.created === true) {
+        } else if (proposal.created) {
             await ctx.reply(fmt`${configEmoji("info")} This reminder has already been set.`, { ephemeral: true });
             return true;
         }
