@@ -1,6 +1,10 @@
 import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
+import ObjectUtil from "../ObjectUtil.js";
 import TypeTester from "../TypeTester.js";
+import UnicodeUtil from "./UnicodeUtil.js";
+
+import UtilError from "../../errors/UtilError.js";
 
 const RegexUtil = Object.freeze({
     _regexEscapeRegex: /[.*+?^${}()|[\]\\]/g,
@@ -91,7 +95,13 @@ const RegexUtil = Object.freeze({
 
     _evaluateReplacement: (replacement, match, str) => {
         if (typeof replacement === "function") {
-            return replacement(match[0], ...match.slice(1), match.index, str);
+            const args = [match[0], ...match.slice(1), match.index, str];
+
+            if (typeof match.groups !== "undefined") {
+                args.push(match.groups);
+            }
+
+            return String(replacement(...args));
         }
 
         if (typeof replacement !== "string" || !replacement.includes("$")) {
@@ -132,29 +142,68 @@ const RegexUtil = Object.freeze({
         });
     },
 
-    multipleReplace: (str, rules = []) => {
-        if (rules.length < 1) {
-            return str;
+    _checkMaxLength: (length, maxLength) => {
+        if (maxLength !== null && length > maxLength) {
+            throw new UtilError(`Replacement output exceeds maximum of ${maxLength} characters`, {
+                length,
+                maxLength
+            });
+        }
+    },
+
+    _replaceSequential: (str, rules, maxLength = null) => {
+        let out = str;
+
+        for (const rule of rules) {
+            if (maxLength !== null) {
+                out = RegexUtil._replaceParallel(out, [rule], maxLength);
+                continue;
+            }
+
+            const [regex, replacement] = rule,
+                repl = typeof replacement === "function" ? replacement : String(replacement ?? "");
+
+            if (regex.global || regex.sticky) {
+                const prevIdx = regex.lastIndex;
+                regex.lastIndex = 0;
+
+                try {
+                    out = out.replace(regex, repl);
+                } finally {
+                    regex.lastIndex = prevIdx;
+                }
+            } else {
+                out = out.replace(regex, repl);
+            }
         }
 
-        const regexCtor = rules[0][0].constructor;
+        return out;
+    },
 
-        const ruleEntries = rules.map(([regex, replacement], idx) => {
+    _replaceParallel: (str, rules, maxLength = null) => {
+        const ruleEntries = rules.map(([regex, replacement]) => {
+            const RegexCtor = regex.constructor;
+
             const isGlobal = regex.flags.includes("g"),
+                isSticky = regex.sticky,
                 newFlags = Util.unique(regex.flags + "g");
 
             return {
-                idx,
-                regex,
                 replacement,
                 isGlobal,
+                isSticky,
                 minIndex: 0,
-                scanner: new regexCtor(regex.source, newFlags)
+                stickyIndex: 0,
+                nextMatch: null,
+                scanner: new RegexCtor(regex.source, newFlags)
             };
         });
 
-        const activeRules = new Set(ruleEntries),
-            out = [];
+        const activeRules = new Set(ruleEntries);
+
+        const out = [];
+
+        let outLength = 0;
 
         let cursor = 0;
 
@@ -165,27 +214,29 @@ const RegexUtil = Object.freeze({
             for (const rule of activeRules) {
                 const start = Math.max(cursor, rule.minIndex);
 
-                if (start > str.length) {
+                if (start > str.length || (rule.isSticky && start > rule.stickyIndex)) {
                     activeRules.delete(rule);
                     continue;
                 }
 
-                rule.scanner.lastIndex = start;
-                const match = rule.scanner.exec(str);
+                let match = rule.nextMatch;
+
+                if (match === null || match.index < start) {
+                    rule.scanner.lastIndex = start;
+                    match = rule.scanner.exec(str);
+                    rule.nextMatch = match;
+                }
 
                 if (match === null) {
                     activeRules.delete(rule);
                     continue;
                 }
 
-                const isEarlier = bestMatch === null || match.index < bestMatch.index,
-                    isTieBreak = bestMatch !== null && match.index === bestMatch.index && rule.idx < bestRule.idx;
-
-                if (isEarlier || isTieBreak) {
+                if (bestMatch === null || match.index < bestMatch.index) {
                     bestMatch = match;
                     bestRule = rule;
 
-                    if (bestMatch.index === cursor && bestRule.idx === 0) {
+                    if (bestMatch.index === cursor) {
                         break;
                     }
                 }
@@ -195,18 +246,31 @@ const RegexUtil = Object.freeze({
                 break;
             }
 
-            out.push(str.slice(cursor, bestMatch.index));
-            out.push(RegexUtil._evaluateReplacement(bestRule.replacement, bestMatch, str));
+            const prefix = str.slice(cursor, bestMatch.index),
+                replaced = RegexUtil._evaluateReplacement(bestRule.replacement, bestMatch, str);
+
+            outLength += prefix.length + replaced.length;
+            RegexUtil._checkMaxLength(outLength, maxLength);
+
+            out.push(prefix, replaced);
+            bestRule.nextMatch = null;
 
             if (bestMatch[0].length === 0) {
                 const isUnicode = bestRule.scanner.unicode || bestRule.scanner.unicodeSets,
-                    hasNext = bestMatch.index < str.length,
-                    step = hasNext && isUnicode && str.codePointAt(bestMatch.index) > 0xffff ? 2 : 1;
+                    nextIdx = UnicodeUtil.advanceIndex(str, bestMatch.index, isUnicode);
 
                 cursor = bestMatch.index;
-                bestRule.minIndex = bestMatch.index + step;
+                bestRule.minIndex = nextIdx;
+
+                if (bestRule.isSticky) {
+                    bestRule.stickyIndex = nextIdx;
+                }
             } else {
                 cursor = bestMatch.index + bestMatch[0].length;
+
+                if (bestRule.isSticky) {
+                    bestRule.stickyIndex = cursor;
+                }
             }
 
             if (!bestRule.isGlobal) {
@@ -214,8 +278,28 @@ const RegexUtil = Object.freeze({
             }
         }
 
-        out.push(str.slice(cursor));
+        const tail = str.slice(cursor);
+        RegexUtil._checkMaxLength(outLength + tail.length, maxLength);
+
+        out.push(tail);
         return out.join("");
+    },
+
+    multipleReplace: (str, rules = [], options) => {
+        if (rules.length < 1) {
+            return str;
+        }
+
+        options = ObjectUtil.guaranteeObject(options);
+
+        const sequential = options.sequential ?? false,
+            maxLength = options.maxLength ?? null;
+
+        if (sequential || rules.length === 1) {
+            return RegexUtil._replaceSequential(str, rules, maxLength);
+        } else {
+            return RegexUtil._replaceParallel(str, rules, maxLength);
+        }
     },
 
     _templateReplaceRegex: /(?<!\\){{(.*?)}}(?!\\)/g,
