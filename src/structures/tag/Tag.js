@@ -112,11 +112,9 @@ class Tag extends BaseStructure {
             version = tag.getVersion(),
             language = tag.getScriptLanguage();
 
-        if (Util.nonemptyString(language)) {
-            return `${scriptType} [${language}] (${version})`;
-        }
-
-        return `${scriptType} (${version})`;
+        return Util.nonemptyString(language)
+            ? `${scriptType} [${language}] (${version})`
+            : `${scriptType} (${version})`;
     }
 
     constructor(data) {

@@ -5,6 +5,7 @@ import CommandValidationIssue from "../../structs/CommandValidationIssue.js";
 import OptionSyntaxTypes from "./OptionSyntaxTypes.js";
 
 import Util from "../../../../util/Util.js";
+import ArrayUtil from "../../../../util/ArrayUtil.js";
 import FunctionUtil from "../../../../util/misc/FunctionUtil.js";
 
 import ParserError from "../../../../errors/ParserError.js";
@@ -61,10 +62,30 @@ class BaseOptionCommandReader extends BaseCommandReader {
             aliases = this.options.aliases ?? [],
             shorthand = this.options.shorthand ?? "";
 
-        const names = [this.name, ...aliases].filter(Util.nonemptyString),
-            spellings = new Set();
+        const names = ArrayUtil.compactStrings([this.name, ...aliases]);
 
-        const addDashed = () => {
+        const spellings = new Set();
+
+        let hasDashed = false,
+            hasNamed = false;
+
+        switch (syntax) {
+            case OptionSyntaxTypes.dashed:
+                hasDashed = true;
+                break;
+            case OptionSyntaxTypes.named:
+                hasNamed = true;
+                break;
+            case OptionSyntaxTypes.both:
+                hasDashed = true;
+                hasNamed = true;
+
+                break;
+            default:
+                throw new ParserError(`Unsupported option syntax: ${syntax}`);
+        }
+
+        if (hasDashed) {
             for (const name of names) {
                 spellings.add(`--${name}`);
             }
@@ -72,28 +93,12 @@ class BaseOptionCommandReader extends BaseCommandReader {
             if (!Util.empty(shorthand)) {
                 spellings.add(`-${shorthand}`);
             }
-        };
+        }
 
-        const addNamed = () => {
+        if (hasNamed) {
             for (const name of names) {
                 spellings.add(name);
             }
-        };
-
-        switch (syntax) {
-            case OptionSyntaxTypes.dashed:
-                addDashed();
-                break;
-            case OptionSyntaxTypes.named:
-                addNamed();
-                break;
-            case OptionSyntaxTypes.both:
-                addDashed();
-                addNamed();
-
-                break;
-            default:
-                throw new ParserError(`Unsupported option syntax: ${syntax}`);
         }
 
         return spellings;

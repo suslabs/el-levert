@@ -49,11 +49,8 @@ function formatAliasList(aliases) {
     const shown = aliases.slice(0, maxWarnedAliases).map(alias => bold(alias.name)),
         remaining = aliases.length - shown.length;
 
-    if (remaining > 0) {
-        return fmt`${join(shown, ", ")} and ${remaining} more`;
-    }
-
-    return join(shown, ", ");
+    const text = join(shown, ", ");
+    return remaining > 0 ? fmt`${text} and ${remaining} more` : text;
 }
 
 function formatAliasWarning(refs, confirm) {

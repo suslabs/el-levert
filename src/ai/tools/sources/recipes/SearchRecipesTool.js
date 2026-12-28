@@ -166,8 +166,8 @@ class SearchRecipesTool extends RecipeTool {
         const alternatives = (data.alternatives ?? []).map(alt => HTMLUtil.stripTags(alt.name));
 
         if (item === null) {
-            const suggestions = [data.item?.name, ...alternatives];
-            return { query, found: false, suggestions: suggestions.filter(Util.nonemptyString) };
+            const suggestions = ArrayUtil.compactStrings([data.item?.name, ...alternatives]);
+            return { query, found: false, suggestions };
         }
 
         if (!fluid && machine === null) {

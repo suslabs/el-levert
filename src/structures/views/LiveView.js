@@ -239,8 +239,8 @@ class LiveView extends InteractiveView {
     }
 
     createPayload(embeds, parts = []) {
-        embeds = ArrayUtil.guaranteeArray(embeds).filter(Boolean);
-        parts = ArrayUtil.guaranteeArray(parts).filter(Boolean);
+        embeds = ArrayUtil.compact(embeds);
+        parts = ArrayUtil.compact(parts);
 
         const meta = { components: [], attachments: [] };
 

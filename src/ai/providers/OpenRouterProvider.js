@@ -188,11 +188,11 @@ class OpenRouterProvider extends AIProvider {
         const raw = res.data?.error?.metadata?.raw,
             providerError = ObjectUtil.parseJson(raw, { message: raw });
 
-        return [
+        return ArrayUtil.compactStrings([
             res.data?.error?.message ?? res.statusText,
             providerError?.error?.message,
             providerError?.message
-        ].filter(Util.nonemptyString);
+        ]);
     }
 
     static _rejectsThinking(message) {

@@ -1,4 +1,5 @@
 import Util from "../../../util/Util.js";
+import ArrayUtil from "../../../util/ArrayUtil.js";
 
 import UtilError from "../../../errors/UtilError.js";
 
@@ -34,7 +35,7 @@ class TableWidths {
         this._satisfy(this._floors, "min", true);
 
         const available = this.cap - this.frame,
-            floor = this._sum(this._floors);
+            floor = ArrayUtil.sum(this._floors);
 
         if (floor > available) {
             throw new UtilError("Table maximum width is below the required width");
@@ -46,7 +47,7 @@ class TableWidths {
 
         this._satisfy(this._natural, "natural", false);
 
-        let natural = this._sum(this._natural);
+        let natural = ArrayUtil.sum(this._natural);
 
         if (!Number.isFinite(this.cap) && ancillaryWidth > natural + this.frame) {
             const extra = ancillaryWidth - natural - this.frame;
@@ -57,7 +58,7 @@ class TableWidths {
                 remaining -= add;
             }
 
-            natural = this._sum(this._natural);
+            natural = ArrayUtil.sum(this._natural);
         }
 
         if (!Number.isSafeInteger(natural)) {
@@ -69,10 +70,6 @@ class TableWidths {
         }
 
         return this._distribute(available - floor, natural - floor);
-    }
-
-    _sum(widths) {
-        return widths.reduce((total, width) => total + width, 0);
     }
 
     _satisfy(widths, key, required) {
@@ -161,7 +158,7 @@ class TableWidths {
             return { i, rem: share - whole, whole };
         });
 
-        const remain = budget - shares.reduce((sum, share) => sum + share.whole, 0);
+        const remain = budget - ArrayUtil.sum(shares, "whole");
         shares.sort((a, b) => b.rem - a.rem || a.i - b.i);
 
         for (let i = 0; i < remain; i++) {

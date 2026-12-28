@@ -411,11 +411,7 @@ class AIReplyView extends LiveView {
     }
 
     static _formatRetry(retryIn) {
-        if (retryIn <= 0) {
-            return "Try again in a minute.";
-        }
-
-        return fmt`Try again in ${bold(shortDuration(retryIn))}.`;
+        return retryIn <= 0 ? "Try again in a minute." : fmt`Try again in ${bold(shortDuration(retryIn))}.`;
     }
 
     static _getErrorHint(ref) {

@@ -29,10 +29,11 @@ function formatText(html, limit) {
 }
 
 function formatStats(eu, dur, tier) {
-    const time = Number.isFinite(dur) ? `${dur / OverclockingValues.ticksPerSecond}s` : "",
+    const euText = Number.isFinite(eu) && eu !== 0 ? String(eu) : "",
+        timeText = Number.isFinite(dur) ? `${dur / OverclockingValues.ticksPerSecond}s` : "",
         tierText = tier && tier !== "?" ? ` (${formatText(tier, 12)})` : "";
 
-    return [Number.isFinite(eu) && eu !== 0 && `${eu} EU/t`, time && `${time}${tierText}`].filter(Boolean);
+    return ArrayUtil.compact([euText && `${euText} EU/t`, timeText && `${timeText}${tierText}`]);
 }
 
 function formatVariants(recipe, limit) {
@@ -46,11 +47,9 @@ function formatVariants(recipe, limit) {
         variants.map(variant => variant.type).filter(type => type && type !== recipe.type)
     );
 
-    if (!Util.empty(machines)) {
-        return `also ${formatText(machines.join(", "), limit)}`;
-    }
-
-    return `+${variants.length} variant${Util.s(variants)}`;
+    return Util.empty(machines)
+        ? `+${variants.length} variant${Util.s(variants)}`
+        : `also ${formatText(machines.join(", "), limit)}`;
 }
 
 class RecipeView {
@@ -193,13 +192,13 @@ class RecipeView {
     _describeRecipe(recipe, limit) {
         const name = recipe.itemName ? fmt` → ${bold(formatText(recipe.itemName, limit))}` : "",
             summary = join(
-                [
+                ArrayUtil.compact([
                     fmt`${formatText(recipe.type, limit)}${name}`,
                     ...formatStats(recipe.eu, recipe.dur, recipe.tier),
                     recipe.heat > 0 && `${recipe.heat}K`,
                     recipe.clean && "cleanroom",
                     formatVariants(recipe, limit)
-                ].filter(Boolean),
+                ]),
                 " • "
             );
 
@@ -210,7 +209,7 @@ class RecipeView {
             return summary;
         }
 
-        const materials = join([inputs, outputs].filter(Boolean), " ");
+        const materials = join(ArrayUtil.compact([inputs, outputs]), " ");
         return fmt`${summary}${indent(materials, 2)}`;
     }
 

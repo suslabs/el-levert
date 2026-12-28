@@ -3,6 +3,7 @@ import ModelQuotas from "./ModelQuotas.js";
 import { getLogger } from "../LevertClient.js";
 
 import Util from "../util/Util.js";
+import ArrayUtil from "../util/ArrayUtil.js";
 import LoggerUtil from "../util/LoggerUtil.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import AIUtil from "../util/ai/AIUtil.js";
@@ -266,7 +267,7 @@ class ModelRouter {
         const signal = options.signal ?? null,
             stepSignal = options.stepSignal ?? null;
 
-        const requestSignal = AbortSignal.any([controller.signal, signal, stepSignal].filter(Boolean));
+        const requestSignal = AbortSignal.any(ArrayUtil.compact([controller.signal, signal, stepSignal]));
 
         const startTimer = () => {
             const timeout = Util.getRemainingTime(deadline, this.requestTimeout, ModelRouter.minTimeout);

@@ -57,11 +57,7 @@ class Group extends BaseStructure {
         const name = variant({ [TextFormats.discord]: bold(this.name) }, fmt`"${this.name}"`),
             level = bold(this.level);
 
-        if (full) {
-            return fmt`Group ${name} - Level ${level}`;
-        } else {
-            return fmt`${name} - ${level}`;
-        }
+        return full ? fmt`Group ${name} - Level ${level}` : fmt`${name} - ${level}`;
     }
 }
 

@@ -69,7 +69,7 @@ class TagCallTool extends TagTool {
         }
 
         const embeds = (out.embeds ?? []).map(embed => DiscordUtil.stringifyEmbed(embed));
-        return [out.content, ...embeds].filter(Util.nonemptyString).join("\n");
+        return ArrayUtil.compactStrings([out.content, ...embeds]).join("\n");
     }
 }
 

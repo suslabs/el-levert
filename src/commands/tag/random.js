@@ -2,6 +2,8 @@ import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
+import ArrayUtil from "../../util/ArrayUtil.js";
+
 class TagRandomCommand {
     static info = {
         name: "random",
@@ -47,7 +49,10 @@ class TagRandomCommand {
             return fmt`${configEmoji("warn")} ${bold("No")} tags matching the prefix were found.`;
         }
 
-        const tagContext = this.parentCmd.createContext(ctx.withArgs([name, t_args].filter(Boolean).join(" ")));
+        const tagContext = this.parentCmd.createContext(
+            ctx.withArgs(ArrayUtil.compactStrings([name, t_args]).join(" "))
+        );
+
         return await this.parentCmd.handler(tagContext);
     }
 }

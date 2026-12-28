@@ -3,6 +3,7 @@ import { channelMention, userMention } from "discord.js";
 import { getClient, getConfig } from "../LevertClient.js";
 
 import Util from "../util/Util.js";
+import ArrayUtil from "../util/ArrayUtil.js";
 import DiscordUtil from "../util/DiscordUtil.js";
 
 class AIPrompt {
@@ -114,7 +115,7 @@ class AIPrompt {
 
     static _getReplyTextParts(msg) {
         const embedText = msg.embeds.map(embed => DiscordUtil.stringifyEmbed(embed));
-        return [msg.content, ...embedText].filter(Util.nonemptyString);
+        return ArrayUtil.compactStrings([msg.content, ...embedText]);
     }
 
     static _replyContext(msg, items, urls, replyText) {

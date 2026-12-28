@@ -273,7 +273,7 @@ class TagManager extends DBManager {
             targetTag = new Tag(lastRow);
         }
 
-        const collectedArgs = [tag.args, lastRow?.collectedArgs].filter(Util.nonemptyString).join(Tag._argsSeparator);
+        const collectedArgs = ArrayUtil.compactStrings([tag.args, lastRow?.collectedArgs]).join(Tag._argsSeparator);
 
         targetTag._setAliasProps(hops, collectedArgs, aliasOriginal);
         targetTag._usageName = this._resolveUsageName(tag, rows, targetTag);
@@ -1170,7 +1170,7 @@ class TagManager extends DBManager {
     async _runScriptTag(tag, type, args, values, options) {
         tag = Tag.from(tag);
 
-        const evalArgs = [args, tag.args].filter(Util.nonemptyString).join(" ");
+        const evalArgs = ArrayUtil.compactStrings([args, tag.args]).join(" ");
 
         const inputValues = {
             tag,

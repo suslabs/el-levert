@@ -5,6 +5,7 @@ import PositionalCommandReader from "../../parsers/command/reader/PositionalComm
 import { getClient } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import StreamOperatorRegistry from "../../util/commands/stream/StreamOperatorRegistry.js";
@@ -65,21 +66,15 @@ class StreamStep extends BaseStructure {
     }
 
     formatArgs(input, isFirstStep = false, initialInput = "") {
+        let inputStr;
+
         if (isFirstStep) {
             if (Util.empty(initialInput)) {
                 return this.args;
             }
 
-            if (this.args.includes("$")) {
-                return this.args.replaceAll("$", initialInput).trim();
-            }
-
-            return [initialInput, this.args].filter(Util.nonemptyString).join(" ");
-        }
-
-        let inputStr;
-
-        if (typeof input === "string") {
+            inputStr = initialInput;
+        } else if (typeof input === "string") {
             inputStr = input;
         } else if (TypeTester.isObject(input) || Array.isArray(input)) {
             inputStr = JSON.stringify(input);
@@ -89,9 +84,9 @@ class StreamStep extends BaseStructure {
 
         if (this.args.includes("$")) {
             return this.args.replaceAll("$", inputStr).trim();
+        } else {
+            return ArrayUtil.compactStrings([inputStr, this.args]).join(" ");
         }
-
-        return [inputStr, this.args].filter(Util.nonemptyString).join(" ");
     }
 
     async execute(input, options, stepIndex = 0, initialInput = "") {
@@ -99,9 +94,9 @@ class StreamStep extends BaseStructure {
 
         if (this.isOperator()) {
             return await this._executeOperator(input, options, stepIndex, initialInput);
+        } else {
+            return await this._executeTag(input, options, stepIndex, initialInput);
         }
-
-        return await this._executeTag(input, options, stepIndex, initialInput);
     }
 
     async _executeOperator(input, options, stepIndex, initialInput) {

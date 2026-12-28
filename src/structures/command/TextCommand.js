@@ -269,7 +269,7 @@ class TextCommand extends BaseCommand {
     _buildHelpEmbeds(sections) {
         sections = sections.map(({ name, value }) => ({ name, value: FormattedText.materialize(value, true) }));
 
-        const totalChars = sections.reduce((sum, section) => sum + section.name.length + section.value.length, 0),
+        const totalChars = ArrayUtil.sum(sections, section => section.name.length + section.value.length),
             fitsFields =
                 sections.length <= DiscordUtil.embedLimits.fields &&
                 totalChars <= DiscordUtil.embedLimits.total &&

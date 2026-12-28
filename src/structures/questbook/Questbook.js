@@ -106,7 +106,7 @@ class Questbook {
     static _wordRegex = /[^\p{L}\p{N}]+/u;
 
     static _getWords(str) {
-        return str.toLowerCase().split(Questbook._wordRegex).filter(Util.nonemptyString);
+        return ArrayUtil.compactStrings(str.toLowerCase().split(Questbook._wordRegex));
     }
 
     static _getTitleRank(title, query, terms) {

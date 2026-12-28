@@ -815,7 +815,7 @@ class DiscordClient {
             });
         }
 
-        const rawMessages = (data?.messages ?? []).flat().filter(Boolean),
+        const rawMessages = ArrayUtil.compact((data?.messages ?? []).flat()),
             messages = rawMessages.map(rawMsg => this._hydrateSearchMessage(guild, rawMsg));
 
         return {
@@ -834,7 +834,7 @@ class DiscordClient {
         }
 
         const normalized = urls.map(url => DiscordUtil.normalizeAttachmentUrl(url)),
-            targets = normalized.filter(Util.nonemptyString);
+            targets = ArrayUtil.compactStrings(normalized);
 
         if (Util.empty(targets)) {
             return urls.map(() => null);
