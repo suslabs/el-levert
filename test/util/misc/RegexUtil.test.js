@@ -33,6 +33,43 @@ describe("RegexUtil", () => {
             ])
         ).toBe("FOO BAR foo BAR");
         expect(RegexUtil.multipleReplace("abc123def", [[/(?<=abc)\d+/, "XYZ"]])).toBe("abcXYZdef");
+        expect(RegexUtil.multipleReplace("abc", [[/^/g, "> "]])).toBe("> abc");
+        expect(RegexUtil.multipleReplace("a\nb", [[/^/gm, "> "]])).toBe("> a\n> b");
+        expect(RegexUtil.multipleReplace("ab", [[/$/g, "!"]])).toBe("ab!");
+        expect(RegexUtil.multipleReplace("ab", [[/a*/g, "X"]])).toBe("XXbX");
+        expect(RegexUtil.multipleReplace("😀x", [[/^/gu, "> "]])).toBe("> 😀x");
+        expect(
+            RegexUtil.multipleReplace("a\nb", [
+                [/^/gm, "> "],
+                [/b/g, "B"]
+            ])
+        ).toBe("> a\n> B");
+        expect(
+            RegexUtil.multipleReplace("ab", [
+                [/a*/g, "X"],
+                [/b/g, "B"]
+            ])
+        ).toBe("XXBX");
+        expect(RegexUtil.multipleReplace("😀x", [[/(?=[\s\S])/gu, "|"]])).toBe("|😀|x");
+        expect(RegexUtil.multipleReplace("😀x", [[/(?=[\s\S])/gv, "|"]])).toBe("|😀|x");
+        expect(
+            RegexUtil.multipleReplace("😀", [
+                [/(?=[\s\S])/g, "|"],
+                [/😀/gu, "X"]
+            ])
+        ).toBe("|X");
+        expect(
+            RegexUtil.multipleReplace("foo", [
+                [/(foo)/, "$12"],
+                [/missing/, "x"]
+            ])
+        ).toBe("foo2");
+        expect(
+            RegexUtil.multipleReplace("foo", [
+                [/(foo)/, "$10 $23"],
+                [/missing/, "x"]
+            ])
+        ).toBe("foo0 $23");
         expect(RegexUtil.templateReplace("Hi {{ name }} and \\{{ skip }}", { name: "Alex" })).toBe(
             "Hi Alex and \\{{ skip }}"
         );

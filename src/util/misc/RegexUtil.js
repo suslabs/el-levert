@@ -116,8 +116,16 @@ const RegexUtil = Object.freeze({
 
             const num = Number(token);
 
-            if (!Number.isNaN(num) && num > 0 && num < match.length) {
-                return match[num] ?? "";
+            if (!Number.isNaN(num)) {
+                if (num > 0 && num < match.length) {
+                    return match[num] ?? "";
+                } else if (token.length === 2) {
+                    const tens = Number(token[0]);
+
+                    if (tens > 0 && tens < match.length) {
+                        return (match[tens] ?? "") + token[1];
+                    }
+                }
             }
 
             return fullToken;
@@ -140,6 +148,7 @@ const RegexUtil = Object.freeze({
                 regex,
                 replacement,
                 isGlobal,
+                minIndex: 0,
                 scanner: new regexCtor(regex.source, newFlags)
             };
         });
@@ -149,12 +158,19 @@ const RegexUtil = Object.freeze({
 
         let cursor = 0;
 
-        while (cursor < str.length && activeRules.size > 0) {
+        while (cursor <= str.length && activeRules.size > 0) {
             let bestMatch = null,
                 bestRule = null;
 
             for (const rule of activeRules) {
-                rule.scanner.lastIndex = cursor;
+                const start = Math.max(cursor, rule.minIndex);
+
+                if (start > str.length) {
+                    activeRules.delete(rule);
+                    continue;
+                }
+
+                rule.scanner.lastIndex = start;
                 const match = rule.scanner.exec(str);
 
                 if (match === null) {
@@ -182,8 +198,16 @@ const RegexUtil = Object.freeze({
             out.push(str.slice(cursor, bestMatch.index));
             out.push(RegexUtil._evaluateReplacement(bestRule.replacement, bestMatch, str));
 
-            const matchLength = Math.max(bestMatch[0].length, 1);
-            cursor = bestMatch.index + matchLength;
+            if (bestMatch[0].length === 0) {
+                const isUnicode = bestRule.scanner.unicode || bestRule.scanner.unicodeSets,
+                    hasNext = bestMatch.index < str.length,
+                    step = hasNext && isUnicode && str.codePointAt(bestMatch.index) > 0xffff ? 2 : 1;
+
+                cursor = bestMatch.index;
+                bestRule.minIndex = bestMatch.index + step;
+            } else {
+                cursor = bestMatch.index + bestMatch[0].length;
+            }
 
             if (!bestRule.isGlobal) {
                 activeRules.delete(bestRule);

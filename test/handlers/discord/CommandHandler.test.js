@@ -314,7 +314,10 @@ describe("CommandHandler", () => {
             content: "First reply"
         });
         expect(editSpy).toHaveBeenCalledWith({
-            content: "Second reply"
+            content: "Second reply",
+            embeds: [],
+            attachments: [],
+            components: []
         });
     });
 
@@ -363,7 +366,10 @@ describe("CommandHandler", () => {
             content: ":hourglass_flowing_sand: Processing command..."
         });
         expect(editSpy).toHaveBeenCalledWith({
-            content: "Done"
+            content: "Done",
+            embeds: [],
+            attachments: [],
+            components: []
         });
     });
 
@@ -416,7 +422,10 @@ describe("CommandHandler", () => {
             content: ":hourglass_flowing_sand: Processing command..."
         });
         expect(editSpy).toHaveBeenCalledWith({
-            content: ":no_entry_sign: Timed out executing command **slow-timeout**."
+            content: ":no_entry_sign: Timed out executing command **slow-timeout**.",
+            embeds: [],
+            attachments: [],
+            components: []
         });
         expect(handler.userTracker.hasUser(msg.author.id)).toBe(false);
     });
@@ -548,7 +557,10 @@ describe("CommandHandler", () => {
             content: ":hourglass_flowing_sand: Processing command..."
         });
         expect(editSpy).toHaveBeenCalledWith({
-            content: "debugged"
+            content: "debugged",
+            embeds: [],
+            attachments: [],
+            components: []
         });
     });
 
@@ -736,6 +748,7 @@ describe("CommandHandler", () => {
         MessageHandler.rateLimiter = new RateLimiter(1, 5000);
 
         const msg1 = createDiscordMessage("%tag list", {
+            id: "rl-msg-1",
             author: { id: "user-rl" },
             reply: vi.fn(async data => data)
         });
@@ -743,6 +756,7 @@ describe("CommandHandler", () => {
         expect(await handler.execute(msg1)).toBe(true);
 
         const msg2 = createDiscordMessage("%tag list", {
+            id: "rl-msg-2",
             author: { id: "user-rl" },
             reply: vi.fn(async data => data)
         });

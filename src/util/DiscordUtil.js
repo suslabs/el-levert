@@ -8,7 +8,7 @@ import CountTypes from "./CountTypes.js";
 import { BinaryExtensions, TextExtensions } from "./misc/FileExtensions.js";
 
 import FormattedText from "../structures/text/FormattedText.js";
-import { fmt, bold, code, codeBlock, literal } from "../structures/text/format.js";
+import { fmt, bold, code, codeBlock, link, literal } from "../structures/text/format.js";
 
 import Util from "./Util.js";
 import LoggerUtil from "./LoggerUtil.js";
@@ -1009,6 +1009,31 @@ let DiscordUtil = {
 
     getFirstAttachment: msg => {
         return msg.file ?? Util.first(DiscordUtil.getAttachments(msg)) ?? null;
+    },
+
+    getAttachmentFormat: attach => {
+        const [mediaType] = Util.splitAt(attach.contentType ?? "", "/"),
+            image = mediaType === "image" ? attach.url : undefined;
+
+        let attachType;
+
+        switch (mediaType) {
+            case "image":
+                attachType = "Image";
+                break;
+            case "video":
+                attachType = "Video";
+                break;
+            default:
+                attachType = "Attachment";
+                break;
+        }
+
+        return {
+            mediaType,
+            image,
+            link: link(`[${attachType} (${attach.name})]`, attach.url)
+        };
     },
 
     rebindMessage: (msg, client) => {

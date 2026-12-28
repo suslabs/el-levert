@@ -63,28 +63,11 @@ class PreviewHandler extends MessageHandler {
         const attach = DiscordUtil.getFirstAttachment(prevMsg);
 
         if (attach !== null) {
-            const [mediaType] = Util.splitAt(attach.contentType ?? "", "/");
-
-            if (mediaType === "image") {
-                image = attach.url;
-            }
+            const attachFormat = DiscordUtil.getAttachmentFormat(attach);
+            image = attachFormat.image;
 
             if (Util.empty(sections)) {
-                let attachType;
-
-                switch (mediaType) {
-                    case "image":
-                        attachType = "Image";
-                        break;
-                    case "video":
-                        attachType = "Video";
-                        break;
-                    default:
-                        attachType = "Attachment";
-                        break;
-                }
-
-                sections.push(link(`[${attachType} (${attach.name})]`, attach.url));
+                sections.push(attachFormat.link);
             }
         }
 
