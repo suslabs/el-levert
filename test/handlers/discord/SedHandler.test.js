@@ -50,7 +50,7 @@ beforeEach(async () => {
     });
 
     ({ default: SedHandler } = await import("../../../src/handlers/discord/SedHandler.js"));
-    ({ default: SedErrorTypes } = await import("../../../src/handlers/discord/SedErrorTypes.js"));
+    ({ default: SedErrorTypes } = await import("../../../src/parsers/sed/SedErrorTypes.js"));
     ({ default: Benchmark } = await import("../../../src/util/misc/Benchmark.js"));
 
     Benchmark.clear();
@@ -100,13 +100,6 @@ describe("SedHandler", () => {
 
         const embed = await handler.generateSed(msg, msg.content);
         expect(embed.data.description).toBe("uppercase qux");
-    });
-
-    test("preserves escaped backslashes while unescaping escaped slashes", () => {
-        expect(SedHandler._parsePattern("a\\/b")).toBe("a/b");
-        expect(SedHandler._parsePattern("a\\\\/b")).toBe("a\\\\/b");
-        expect(SedHandler._parsePattern("a\\\\\\/b")).toBe("a\\\\/b");
-        expect(SedHandler._parsePattern("a\\nb\\dc")).toBe("a\\nb\\dc");
     });
 
     test("generates replacement embeds and handles invalid input errors", async () => {
@@ -244,7 +237,7 @@ describe("SedHandler", () => {
         expect(longDesc.length).toBeLessThanOrEqual(runtime.client.replyDelivery.renderer.getLimits(true).embed[0]);
     });
 
-    test("reports missing targets, missing reply references, and structured error codes", async () => {
+    test("reports missing targets, missing reply references, and parser error handling", async () => {
         runtime.client.fetchMessage = async () => null;
 
         const msg = createDiscordMessage("sed/foo/bar/", {
@@ -268,29 +261,36 @@ describe("SedHandler", () => {
 
         await expect(handler.generateSed(missingRefMsg, missingRefMsg.content)).rejects.toMatchObject({
             name: "HandlerError",
-            ref: { code: SedErrorTypes.noMatch }
+            message: "No matching message found"
         });
 
         await expect(handler.generateSed(msg, "sed//bar/")).rejects.toMatchObject({
-            name: "HandlerError",
+            name: "ParserError",
             ref: { code: SedErrorTypes.invalidInput }
         });
         expect(Benchmark.timepoints.has("sed_generate")).toBe(false);
 
         await expect(handler.generateSed(msg, "sed/foo/bar/zz")).rejects.toMatchObject({
-            name: "HandlerError",
+            name: "ParserError",
             ref: { code: SedErrorTypes.invalidFlags }
         });
 
         await expect(handler.generateSed(msg, "sed/[/bar/")).rejects.toMatchObject({
-            name: "HandlerError",
+            name: "ParserError",
             ref: { code: SedErrorTypes.invalidRegex }
         });
 
-        await expect(handler.generateSed(msg, "sed/foo/bar/y")).rejects.toMatchObject({
-            name: "HandlerError",
-            ref: { code: SedErrorTypes.invalidFlags }
+        const badRuleMsg = createDiscordMessage("sed/foo/bar/ /invalid", {
+            id: "bad-rule-1",
+            reply: vi.fn(async data => data)
         });
+
+        await expect(handler.execute(badRuleMsg)).resolves.toBe(true);
+        expect(badRuleMsg.reply).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: expect.stringContaining("for expression **2**")
+            })
+        );
     });
 
     test("labels the failing expression index in multi-expression commands", async () => {

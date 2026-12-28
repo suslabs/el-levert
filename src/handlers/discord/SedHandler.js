@@ -1,11 +1,10 @@
-import RE2 from "re2";
 import { MessageType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
-import { ScriptCommandType } from "../../parsers/command/type/index.js";
+import SedParser from "../../parsers/sed/SedParser.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
-import SedErrorTypes from "./SedErrorTypes.js";
+import SedErrorTypes from "../../parsers/sed/SedErrorTypes.js";
 
 import { getClient, getLogger } from "../../LevertClient.js";
 
@@ -17,14 +16,12 @@ import RegexUtil from "../../util/misc/RegexUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
 
 import HandlerError from "../../errors/HandlerError.js";
+import ParserError from "../../errors/ParserError.js";
 
 class SedHandler extends MessageHandler {
     static $name = "sedHandler";
 
     static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags (optional)")}`;
-    static sedRegex =
-        /(?:^sed\/|\s+\/)(?<regex_text>(?:\\.|[^/])+)\/(?<replace>(?:\\.|[^/])*)\/?(?<flags_text>(?:\\.|[^/])+?)?(?=\s|$)/gi;
-    static defaultFlags = "i";
 
     constructor(enabled) {
         super(enabled);
@@ -42,10 +39,12 @@ class SedHandler extends MessageHandler {
         SedHandler._logUsage(msg);
         Benchmark.startTiming("sed_generate");
 
-        let rules, singleRule, sedMsg;
+        let rules, singleRule;
+
+        let sedMsg;
 
         try {
-            [rules, singleRule] = SedHandler._parseRules(str);
+            [rules, singleRule] = SedParser.parse(str);
             sedMsg = await this._resolveTarget(msg, rules);
         } catch (err) {
             Benchmark.stopTiming("sed_generate", null);
@@ -135,59 +134,6 @@ class SedHandler extends MessageHandler {
     static _logSendTime(key) {
         const elapsed = Benchmark.stopTiming(key, false);
         getLogger().info(`Sending replaced message took ${Util.formatNumber(elapsed)} ms.`);
-    }
-
-    static _parsePattern(str = "") {
-        const body = ScriptCommandType.parse(str).body;
-        return body.replace(/\\(.)/g, (match, char) => (char === "/" ? "/" : match));
-    }
-
-    static _parseRule(match, expIndex) {
-        const regexText = SedHandler._parsePattern(match.groups.regex_text),
-            replace = SedHandler._parsePattern(match.groups.replace);
-
-        const rawFlags = match.groups.flags_text ?? SedHandler.defaultFlags,
-            flags = ScriptCommandType.parse(rawFlags).body.toLowerCase();
-
-        if (!RegexUtil.validFlags(flags) || flags.includes("y")) {
-            throw new HandlerError("Invalid regex flags", {
-                code: SedErrorTypes.invalidFlags,
-                i: expIndex,
-                flagsText: flags
-            });
-        }
-
-        try {
-            const regex = new RE2(regexText, flags);
-            return [regex, replace];
-        } catch (err) {
-            if (err instanceof SyntaxError) {
-                throw new HandlerError("Invalid regex or flags", {
-                    code: SedErrorTypes.invalidRegex,
-                    i: expIndex,
-                    regexText,
-                    flagsText: flags
-                });
-            }
-
-            throw err;
-        }
-    }
-
-    static _parseRules(str) {
-        const matches = Array.from(str.matchAll(SedHandler.sedRegex));
-
-        if (Util.empty(matches)) {
-            throw new HandlerError("Invalid input string", {
-                code: SedErrorTypes.invalidInput,
-                str
-            });
-        }
-
-        const singleRule = Util.single(matches),
-            rules = matches.map((match, i) => SedHandler._parseRule(match, singleRule ? undefined : i));
-
-        return [rules, singleRule];
     }
 
     static _matchesAnyRule(rules, content) {
@@ -286,41 +232,37 @@ class SedHandler extends MessageHandler {
     }
 
     async _handleGenerateError(msg, err, isEdit) {
-        if (err.name !== "HandlerError") {
-            const out = fmt`generating ${bold("sed")} replace`;
+        if (err instanceof ParserError) {
+            if (err.ref?.code === SedErrorTypes.invalidInput) {
+                SedHandler._logGenerateCancelled(err.message);
 
-            await this.editReplyWithError(msg, err, "sed", out, { replyOnMissing: true });
+                if (isEdit) {
+                    await this.delete(msg);
+                }
+
+                return false;
+            }
+
+            getLogger().info(`${err.message}.`);
+
+            const i = err.ref?.i,
+                ref = typeof i === "number" ? fmt` for expression ${bold(i + 1)}` : "";
+
+            const warning = fmt`${configEmoji("warn")} ${err.message}${ref}.\n${SedHandler.sedUsage}`;
+            await this.editReply(msg, warning, { replyOnMissing: true });
+
+            return true;
+        } else if (err instanceof HandlerError) {
+            getLogger().info(`${err.message}.`);
+
+            const warning = fmt`${configEmoji("error")} ${err.message}.\n${SedHandler.sedUsage}`;
+            await this.editReply(msg, warning, { replyOnMissing: true });
+
             return true;
         }
 
-        if (err.ref?.code === SedErrorTypes.invalidInput) {
-            SedHandler._logGenerateCancelled(err.message);
-
-            if (isEdit) {
-                await this.delete(msg);
-            }
-
-            return false;
-        }
-
-        getLogger().info(`${err.message}.`);
-
-        let emoji;
-
-        switch (err.ref?.code) {
-            case SedErrorTypes.noMatch:
-                emoji = configEmoji("error");
-                break;
-            default:
-                emoji = configEmoji("warn");
-                break;
-        }
-
-        const i = err.ref?.i,
-            ref = typeof i === "number" ? fmt` for expression ${bold(i + 1)}` : "";
-
-        const warning = fmt`${emoji} ${err.message}${ref}.\n${SedHandler.sedUsage}`;
-        await this.editReply(msg, warning, { replyOnMissing: true });
+        const out = fmt`generating ${bold("sed")} replace`;
+        await this.editReplyWithError(msg, err, "sed", out, { replyOnMissing: true });
 
         return true;
     }
@@ -357,13 +299,9 @@ class SedHandler extends MessageHandler {
         }
 
         if (sedMsg === null) {
-            throw new HandlerError("No matching message found", {
-                code: SedErrorTypes.noMatch,
-                rules
-            });
+            throw new HandlerError("No matching message found", { rules });
         } else if (isReply && !SedHandler._matchesAnyRule(rules, sedMsg.content)) {
             throw new HandlerError("No matching text found", {
-                code: SedErrorTypes.noMatch,
                 rules,
                 content: sedMsg.content
             });
