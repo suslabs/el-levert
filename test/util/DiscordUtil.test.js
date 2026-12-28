@@ -2,8 +2,11 @@ import { describe, expect, test } from "vitest";
 import { ChannelType, EmbedBuilder, AttachmentBuilder, PermissionsBitField } from "discord.js";
 
 import DiscordReplyRenderer from "../../src/client/reply/DiscordReplyRenderer.js";
+import EmbedDescription from "../../src/client/reply/EmbedDescription.js";
 import AttachmentComponent from "../../src/structures/components/AttachmentComponent.js";
 import ReplyView from "../../src/structures/views/ReplyView.js";
+
+import { fmt, richBlock, TextFormats } from "../../src/structures/text/format.js";
 
 import DiscordUtil from "../../src/util/DiscordUtil.js";
 
@@ -274,9 +277,110 @@ describe("DiscordUtil", () => {
             total: [expect.any(Number), 1]
         });
 
+        expect(DiscordUtil.embedOverSizeLimit(built, 1, 1, countOptions)).toEqual([
+            expect.any(Number),
+            expect.any(Number)
+        ]);
+        expect(DiscordUtil.embedOverSizeLimit({ description: "abc\ndef\nghi" }, 5, 2)).toEqual([11, 3]);
+
         const trimmed = DiscordUtil.trimEmbed(built, 4, 1, { oversized: true });
         expect(trimmed.description.length).toBeGreaterThan(0);
         expect(() => DiscordUtil.trimEmbed(built, 4, 1, 5)).not.toThrow();
+
+        const original = {
+            author: { name: "A".repeat(20) },
+            footer: { text: "F".repeat(20) },
+            description: new EmbedDescription("line1\nline2\nline3\nline4", "[Link](https://example.com)")
+        };
+        const originalSnapshot = { ...original };
+        const suffixTrimmed = DiscordUtil.trimEmbed(original, 85, 4, {
+            maxTotal: 75
+        });
+        expect(original).toEqual(originalSnapshot);
+        expect(suffixTrimmed.description).toContain("[Link](https://example.com)");
+        expect(suffixTrimmed.description.length).toBeLessThanOrEqual(35);
+        expect(suffixTrimmed.description.split("\n").length).toBeLessThanOrEqual(4);
+
+        const charLimitTotal = DiscordUtil.trimEmbed(
+            {
+                author: { name: "A".repeat(20) },
+                footer: { text: "F".repeat(20) },
+                description: "x".repeat(50)
+            },
+            60,
+            null
+        );
+        expect(
+            charLimitTotal.author.name.length + charLimitTotal.footer.text.length + charLimitTotal.description.length
+        ).toBeLessThanOrEqual(60);
+
+        const unnormalizedDesc = new EmbedDescription(
+            richBlock(TextFormats.discord, "hello world"),
+            fmt`[Jump](https://example.com)`,
+            { fallback: "\u200b" }
+        );
+        expect(unnormalizedDesc.toString()).toContain("hello world");
+        expect(unnormalizedDesc.toString()).toContain("Jump");
+        expect(DiscordUtil.stringifyEmbed({ title: "T", description: unnormalizedDesc })).toContain("hello world");
+        expect(DiscordUtil.getEmbedSize({ description: unnormalizedDesc })).toBe(unnormalizedDesc.toString().length);
+        expect(DiscordUtil.getEmbedComponentsSize({ description: unnormalizedDesc }).description).toBe(
+            unnormalizedDesc.toString().length
+        );
+        expect(DiscordUtil.trimEmbed({ description: unnormalizedDesc }, 20, null).description).toContain("Jump");
+
+        const normalizedDesc = new EmbedDescription("hello world", "footer link");
+        expect(DiscordUtil.stringifyEmbed({ title: "T", description: normalizedDesc })).toContain("hello world");
+        expect(DiscordUtil.getEmbedSize({ description: normalizedDesc })).toBe(normalizedDesc.toString().length);
+        expect(DiscordUtil.getEmbedComponentsSize({ description: normalizedDesc }).description).toBe(
+            normalizedDesc.toString().length
+        );
+
+        const iconOnly = DiscordUtil.trimEmbed(
+            {
+                author: { icon_url: "https://example.com/a.png" },
+                footer: { icon_url: "https://example.com/f.png" },
+                description: "hi"
+            },
+            100,
+            null
+        );
+        expect(iconOnly.description).toBe("hi");
+
+        const droppedFields = DiscordUtil.trimEmbed(
+            {
+                title: "T".repeat(100),
+                fields: [{ name: "n", value: "v".repeat(500) }],
+                description: "ok"
+            },
+            1000,
+            null,
+            { maxTotal: 200 }
+        );
+        expect(droppedFields.fields).toBeUndefined();
+        expect(droppedFields.description).toBe("ok");
+
+        const trimFieldsFirst = DiscordUtil.trimEmbed(
+            {
+                fields: [{ name: "n".repeat(300), value: "v".repeat(1200) }]
+            },
+            2000,
+            null
+        );
+        expect(trimFieldsFirst.fields).toHaveLength(1);
+        expect(trimFieldsFirst.fields[0].name.length).toBe(256);
+        expect(trimFieldsFirst.fields[0].value.length).toBe(1024);
+
+        const tightTotal = DiscordUtil.trimEmbed(
+            {
+                author: { name: "A".repeat(20) },
+                description: "abcdef"
+            },
+            100,
+            null,
+            { maxTotal: 22 }
+        );
+        expect(tightTotal.description).toBe("..");
+        expect(tightTotal.author.name.length + tightTotal.description.length).toBeLessThanOrEqual(22);
 
         const oversizedFieldVal = {
             fields: [{ name: "Valid", value: "a".repeat(1025) }]

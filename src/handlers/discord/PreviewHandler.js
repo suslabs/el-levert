@@ -1,6 +1,7 @@
 import { ChannelType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
+import EmbedDescription from "../../client/reply/EmbedDescription.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
@@ -49,16 +50,20 @@ class PreviewHandler extends MessageHandler {
         PreviewHandler._logUsage(msg, str);
         Benchmark.startTiming("preview_generate");
 
-        const [prevMsg, sv_id, ch_id, msg_id] = await this._resolveTarget(msg, match);
+        let prevMsg, sv_id, ch_id, msg_id;
 
-        const body = Util.trimString(prevMsg.content, ...this.delivery.renderer.getLimits(true, true).outTrim);
-
-        let sections = [],
-            image;
-
-        if (!Util.empty(body)) {
-            sections.push(richBlock(TextFormats.discord, body));
+        try {
+            [prevMsg, sv_id, ch_id, msg_id] = await this._resolveTarget(msg, match);
+        } catch (err) {
+            Benchmark.stopTiming("preview_generate", null);
+            throw err;
         }
+
+        const body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
+
+        const suffixParts = [];
+
+        let image;
 
         const attach = DiscordUtil.getFirstAttachment(prevMsg);
 
@@ -66,15 +71,18 @@ class PreviewHandler extends MessageHandler {
             const attachFormat = DiscordUtil.getAttachmentFormat(attach);
             image = attachFormat.image;
 
-            if (Util.empty(sections)) {
-                sections.push(attachFormat.link);
+            if (body === null) {
+                suffixParts.push(attachFormat.link);
             }
         }
 
         if (prevMsg.channel.type !== ChannelType.DM) {
             const msgUrl = DiscordUtil.getMessageUrl(sv_id, ch_id, msg_id);
-            sections.push(link("[Jump to Message]", msgUrl));
+            suffixParts.push(link("[Jump to Message]", msgUrl));
         }
+
+        const suffix = Util.empty(suffixParts) ? null : paragraphs(suffixParts),
+            description = new EmbedDescription(body, suffix);
 
         let channel = DiscordUtil.formatChannelName(prevMsg.channel);
 
@@ -83,17 +91,21 @@ class PreviewHandler extends MessageHandler {
         }
 
         const username = prevMsg.author.displayName,
-            avatar = prevMsg.author.displayAvatarURL(),
-            timestamp = prevMsg.editedTimestamp ?? prevMsg.createdTimestamp;
+            avatar = prevMsg.author.displayAvatarURL();
+
+        const timestamp = prevMsg.editedTimestamp ?? prevMsg.createdTimestamp;
 
         const embed = new EmbedBuilder()
             .setAuthor({ name: username, iconURL: avatar })
             .setTimestamp(timestamp)
-            .setImage(image)
             .setFooter({ text: `From ${channel}` });
 
+        if (typeof image !== "undefined") {
+            embed.setImage(image);
+        }
+
         PreviewHandler._logGenerateTime();
-        return { ...embed.data, description: paragraphs(sections) };
+        return { ...embed.data, description };
     }
 
     async execute(msg) {
@@ -132,18 +144,23 @@ class PreviewHandler extends MessageHandler {
         this._sendTyping(msg);
         await this._addDelay(0);
 
-        await this.reply(
-            msg,
-            {
-                embeds: [preview]
-            },
-            {
-                limitType: MessageLimitTypes.none
-            }
-        )
-            .then(() => PreviewHandler._logSendTime())
-            .catch(() => Benchmark.stopTiming("preview_send", null));
+        try {
+            await this.reply(
+                msg,
+                {
+                    embeds: [preview]
+                },
+                {
+                    useConfigLimits: true,
+                    limitType: MessageLimitTypes.trim
+                }
+            );
+        } catch (err) {
+            Benchmark.stopTiming("preview_send", null);
+            throw err;
+        }
 
+        PreviewHandler._logSendTime();
         return true;
     }
 

@@ -1,7 +1,9 @@
 import { embedLength } from "discord.js";
 
 import DiscordUpload from "./DiscordUpload.js";
+import EmbedDescription from "./EmbedDescription.js";
 import PreparedDiscordPart from "./PreparedDiscordPart.js";
+
 import ReplyView from "../../structures/views/ReplyView.js";
 import RawReplyView from "../../structures/views/RawReplyView.js";
 import ControlRowComponent from "../../structures/components/ControlRowComponent.js";
@@ -133,7 +135,7 @@ class DiscordReplyRenderer {
         this._maxFileSize = limits.maxFileSize ?? this._maxFileSize;
     }
 
-    getLimits(useConfig = true, useTrim = false) {
+    getLimits(useConfig = true) {
         const outChar = useConfig ? this._outCharLimit : DiscordUtil.msgCharLimit,
             outLine = useConfig ? this._outLineLimit : null;
 
@@ -145,14 +147,6 @@ class DiscordReplyRenderer {
             embed: [embedChar, embedLine],
             upload: this._maxFileSize
         };
-
-        if (useTrim) {
-            const outTrim = DiscordUtil.msgCharLimit - outChar < 3 ? DiscordUtil.msgCharLimit - 3 : outChar,
-                embedTrim = DiscordUtil.embedCharLimit - embedChar < 3 ? DiscordUtil.embedCharLimit - 3 : embedChar;
-
-            limits.outTrim = [outTrim, outLine];
-            limits.embedTrim = [embedTrim, embedLine];
-        }
 
         return limits;
     }
@@ -214,12 +208,24 @@ class DiscordReplyRenderer {
         }
 
         if (typeof embed.description !== "undefined") {
-            const description = DiscordReplyRenderer._embedText(embed.description);
+            const rawDesc = embed.description;
 
-            if (embed.description instanceof FormattedText && Util.empty(description)) {
-                delete embed.description;
+            if (rawDesc instanceof EmbedDescription) {
+                const desc = rawDesc.normalize(text => DiscordReplyRenderer._embedText(text));
+
+                if (Util.empty(desc.toString())) {
+                    delete embed.description;
+                } else {
+                    embed.description = desc;
+                }
             } else {
-                embed.description = description;
+                const description = DiscordReplyRenderer._embedText(rawDesc);
+
+                if (rawDesc instanceof FormattedText && Util.empty(description)) {
+                    delete embed.description;
+                } else {
+                    embed.description = description;
+                }
             }
         }
 
@@ -266,7 +272,7 @@ class DiscordReplyRenderer {
         }
 
         if (embeds != null) {
-            out.embeds = ArrayUtil.guaranteeArray(embeds).filter(Boolean).map(DiscordReplyRenderer._normalizeEmbed);
+            out.embeds = ArrayUtil.compact(embeds).map(DiscordReplyRenderer._normalizeEmbed);
         }
 
         return out;
@@ -491,15 +497,18 @@ class DiscordReplyRenderer {
                 return [null, DiscordReplyRenderer._formatContentOversized(oversized, limits.out), filesSize];
 
             case MessageLimitTypes.trim: {
-                let trimmed = Util.trimString(content, ...limits.outTrim, {
+                let trimmed = Util.trimString(content, ...limits.out, {
+                    tight: true,
                     oversized
                 });
 
                 if (content === raw) {
                     trimmed = DiscordUtil.escapeMassMentions(trimmed);
 
-                    if (trimmed.length > DiscordUtil.msgCharLimit) {
-                        trimmed = Util.trimString(trimmed, DiscordUtil.msgCharLimit, null, { tight: true });
+                    const charLimit = limits.out[0] ?? DiscordUtil.msgCharLimit;
+
+                    if (trimmed.length > charLimit) {
+                        trimmed = Util.trimString(trimmed, charLimit, null, { tight: true });
                     }
                 }
 
@@ -511,8 +520,7 @@ class DiscordReplyRenderer {
     }
 
     _applyEmbedLimits(embeds, out, limits, limitType, filesSize) {
-        const useTrim = limitType === MessageLimitTypes.trim,
-            countAreas = useTrim ? EmbedCountAreas.body : EmbedCountAreas.all;
+        const useTrim = limitType === MessageLimitTypes.trim;
 
         const newEmbeds = [];
 
@@ -521,28 +529,42 @@ class DiscordReplyRenderer {
         for (const [i, embed] of embeds.entries()) {
             const n = Util.single(embeds) ? "" : ` ${i + 1}`;
 
-            const oversized = DiscordUtil.embedComponentsOverSizeLimit(
-                embed,
-                {
-                    total: limits.embed[0],
-                    totalLines: limits.embed[1]
-                },
-                {
-                    areas: countAreas
-                }
-            );
+            const maxTotal = DiscordUtil.embedLimits.total - total;
 
-            const prepared = useTrim ? DiscordUtil.trimEmbed(embed, ...limits.embedTrim) : embed;
+            let prepared;
+
+            let oversized;
+
+            if (useTrim) {
+                prepared = DiscordUtil.trimEmbed(embed, ...limits.embed, { maxTotal, tight: true });
+                oversized = false;
+            } else {
+                prepared =
+                    embed.description instanceof EmbedDescription
+                        ? { ...embed, description: embed.description.toString() }
+                        : embed;
+
+                oversized = DiscordUtil.embedComponentsOverSizeLimit(
+                    prepared,
+                    {
+                        total: limits.embed[0],
+                        totalLines: limits.embed[1]
+                    },
+                    {
+                        areas: EmbedCountAreas.all
+                    }
+                );
+            }
 
             const nextTotal = total + embedLength(prepared),
                 overCount = newEmbeds.length >= DiscordUtil.msgEmbedLimit,
                 overTotal = nextTotal > DiscordUtil.embedLimits.total;
 
-            if ((!oversized || useTrim) && !overCount && !overTotal) {
+            if (!oversized && !overCount && !overTotal) {
                 newEmbeds.push(prepared);
                 total = nextTotal;
             } else if (limitType === MessageLimitTypes.file) {
-                const dump = DiscordUtil.stringifyEmbed(embed),
+                const dump = DiscordUtil.stringifyEmbed(prepared),
                     [newSize, err] = this._attachOverflowFile(out, dump, `embed${n}.txt`, filesSize);
 
                 if (err !== null) {
@@ -600,7 +622,7 @@ class DiscordReplyRenderer {
         const limits =
             limitType === MessageLimitTypes.none
                 ? { embed: [DiscordUtil.embedLimits.total, null] }
-                : this.getLimits(useConfig, limitType === MessageLimitTypes.trim);
+                : this.getLimits(useConfig);
 
         const [contentRes, contentErr, newFilesSize] = this._applyContentLimits(
             content,

@@ -200,7 +200,7 @@ describe("MessageHandler", () => {
             }
         );
 
-        expect(out.content).toBe("\\@here...");
+        expect(out.content).toBe("@h...");
         expect(out.embeds[0].title).toContain("\\@everyone");
         expect(out.embeds[0].footer.text).toContain("\\@here");
 
@@ -297,9 +297,9 @@ describe("MessageHandler", () => {
             content: ":warning: Embed has too many fields. (26 / 25)"
         });
 
-        expect(renderer.getLimits(true, true)).toMatchObject({
-            outTrim: [5, 2],
-            embedTrim: [20, 2]
+        expect(renderer.getLimits(true)).toMatchObject({
+            out: [5, 2],
+            embed: [20, 2]
         });
 
         expect(

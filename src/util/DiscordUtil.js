@@ -3,6 +3,7 @@ import path from "node:path";
 import { EmbedBuilder, ChannelType, AttachmentBuilder, PermissionsBitField, userMention } from "discord.js";
 
 import DiscordUpload from "../client/reply/DiscordUpload.js";
+import EmbedDescription from "../client/reply/EmbedDescription.js";
 import TextAttachment from "../client/reply/TextAttachment.js";
 import PreparedDiscordPart from "../client/reply/PreparedDiscordPart.js";
 import ReplyView from "../structures/views/ReplyView.js";
@@ -443,6 +444,11 @@ let DiscordUtil = {
         return embed instanceof EmbedBuilder ? embed.toJSON() : embed;
     },
 
+    _getEmbedDescription: embedData => {
+        const desc = embedData?.description;
+        return desc instanceof EmbedDescription ? desc.toString() : desc;
+    },
+
     stringifyEmbed: (embed, options) => {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -483,8 +489,10 @@ let DiscordUtil = {
             bodyParts.push(`(${embedData.thumbnail.url})`);
         }
 
-        if (!Util.empty(embedData.description)) {
-            bodyParts.push(embedData.description);
+        const description = DiscordUtil._getEmbedDescription(embedData);
+
+        if (!Util.empty(description)) {
+            bodyParts.push(description);
         }
 
         if (includeURLs && !Util.empty(embedData.image?.url)) {
@@ -571,11 +579,14 @@ let DiscordUtil = {
             hasDetails = countAreas.includes(EmbedCountAreas.details),
             hasFields = countAreas.includes(EmbedCountAreas.fields);
 
-        if (hasContent) {
-            size += count(embedData.title);
-            size += count(embedData.description);
-        } else if (hasBody) {
-            size += count(embedData.description);
+        if (hasContent || hasBody) {
+            const description = DiscordUtil._getEmbedDescription(embedData);
+
+            if (hasContent) {
+                size += count(embedData.title);
+            }
+
+            size += count(description);
         }
 
         if (hasDetails) {
@@ -669,11 +680,14 @@ let DiscordUtil = {
         let title = 0,
             description = 0;
 
-        if (hasContent) {
-            title = count(embedData.title);
-            description = count(embedData.description);
-        } else if (hasBody) {
-            description = count(embedData.description);
+        if (hasContent || hasBody) {
+            const descText = DiscordUtil._getEmbedDescription(embedData);
+
+            if (hasContent) {
+                title = count(embedData.title);
+            }
+
+            description = count(descText);
         }
 
         let author = 0,
@@ -841,31 +855,36 @@ let DiscordUtil = {
 
         options = ObjectUtil.guaranteeObject(options);
 
-        let count = 0;
+        let overChars = null,
+            overLines = null;
 
         if (typeof charLimit === "number") {
-            count = DiscordUtil.getEmbedSize(embed, {
+            const count = DiscordUtil.getEmbedSize(embed, {
                 ...options,
                 count: CountTypes.chars
             });
 
             if (count > charLimit) {
-                return [count, null];
+                overChars = count;
             }
         }
 
         if (typeof lineLimit === "number") {
-            count = DiscordUtil.getEmbedSize(embed, {
+            const count = DiscordUtil.getEmbedSize(embed, {
                 ...options,
                 count: CountTypes.lines
             });
 
             if (count > lineLimit) {
-                return [null, count];
+                overLines = count;
             }
         }
 
-        return false;
+        if (overChars !== null || overLines !== null) {
+            return [overChars, overLines];
+        } else {
+            return false;
+        }
     },
 
     _mdDelimiters: [
@@ -933,32 +952,10 @@ let DiscordUtil = {
     trimEmbed(embed, charLimit, lineLimit, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const embedData = DiscordUtil.getEmbedData(embed);
+        const embedData = { ...DiscordUtil.getEmbedData(embed) };
 
-        let oversized = options.oversized;
-
-        if (oversized === true || oversized == null) {
-            oversized = DiscordUtil.embedOverSizeLimit(embedData, charLimit, lineLimit, {
-                areas: EmbedCountAreas.body
-            });
-        }
-
-        if (oversized) {
-            embedData.description = Util.trimString(embedData.description, charLimit, lineLimit, {
-                ...options,
-                oversized
-            });
-        }
-
-        if (
-            DiscordUtil.embedOverSizeLimit(embedData, charLimit, lineLimit, {
-                areas: EmbedCountAreas.fields
-            })
-        ) {
-            delete embedData.fields;
-        }
-
-        const max = DiscordUtil.embedLimits;
+        const max = DiscordUtil.embedLimits,
+            maxTotal = options.maxTotal ?? max.total;
 
         const tight = { tight: true };
 
@@ -966,23 +963,25 @@ let DiscordUtil = {
             embedData.title = Util.trimString(embedData.title, max.title, null, tight);
         }
 
-        if (typeof embedData.description === "string" && embedData.description.length > max.description) {
-            embedData.description = Util.trimString(embedData.description, max.description, null, tight);
-        }
-
-        if (embedData.author != null && embedData.author.name.length > max.author) {
+        if (typeof embedData.author?.name === "string" && embedData.author.name.length > max.author) {
             embedData.author = {
                 ...embedData.author,
                 name: Util.trimString(embedData.author.name, max.author, null, tight)
             };
         }
 
-        if (embedData.footer != null && embedData.footer.text.length > max.footer) {
+        if (typeof embedData.footer?.text === "string" && embedData.footer.text.length > max.footer) {
             embedData.footer = {
                 ...embedData.footer,
                 text: Util.trimString(embedData.footer.text, max.footer, null, tight)
             };
         }
+
+        const fixedChars =
+                Util.countChars(embedData.title) +
+                Util.countChars(embedData.author?.name) +
+                Util.countChars(embedData.footer?.text),
+            totalLimit = typeof charLimit === "number" ? Math.min(charLimit, maxTotal) : maxTotal;
 
         if (Array.isArray(embedData.fields)) {
             embedData.fields = embedData.fields.slice(0, max.fields).map(field => {
@@ -991,6 +990,55 @@ let DiscordUtil = {
 
                 return name === field.name && value === field.value ? field : { ...field, name, value };
             });
+
+            const fieldsCharLimit = Util.clamp(totalLimit - fixedChars, 0);
+
+            if (
+                DiscordUtil.embedOverSizeLimit(embedData, fieldsCharLimit, lineLimit, {
+                    areas: EmbedCountAreas.fields
+                })
+            ) {
+                delete embedData.fields;
+            }
+        }
+
+        const fieldsChars = (embedData.fields ?? []).reduce(
+            (sum, field) => sum + Util.countChars(field.name) + Util.countChars(field.value),
+            0
+        );
+
+        const otherChars = fixedChars + fieldsChars,
+            descMaxChars = Math.min(max.description, Util.clamp(maxTotal - otherChars, 0)),
+            descCharLimit = Math.min(max.description, Util.clamp(totalLimit - otherChars, 0));
+
+        if (embedData.description instanceof EmbedDescription) {
+            embedData.description = embedData.description.trim(descCharLimit, lineLimit, options);
+        } else if (typeof embedData.description === "string") {
+            const needsHardClamp = embedData.description.length > descMaxChars;
+
+            let oversized = options.oversized;
+
+            if (oversized === true || oversized == null) {
+                oversized = Util.overSizeLimits(embedData.description, descCharLimit, lineLimit);
+            }
+
+            if (oversized) {
+                embedData.description = Util.trimString(embedData.description, descCharLimit, lineLimit, {
+                    ...options,
+                    tight: options.tight ?? needsHardClamp,
+                    oversized
+                });
+            }
+        }
+
+        if (typeof embedData.description === "string") {
+            if (embedData.description.length > descMaxChars) {
+                embedData.description = Util.trimString(embedData.description, descMaxChars, null, tight);
+            }
+
+            if (Util.empty(embedData.description)) {
+                delete embedData.description;
+            }
         }
 
         return embedData;
@@ -1019,14 +1067,14 @@ let DiscordUtil = {
     },
 
     getAttachmentFormat: attach => {
-        const [mediaType] = Util.splitAt(attach.contentType ?? "", "/"),
-            image = mediaType === "image" ? attach.url : undefined;
+        const [mediaType] = Util.splitAt(attach.contentType ?? "", "/");
 
-        let attachType;
+        let attachType, image;
 
         switch (mediaType) {
             case "image":
                 attachType = "Image";
+                image = attach.url;
                 break;
             case "video":
                 attachType = "Video";

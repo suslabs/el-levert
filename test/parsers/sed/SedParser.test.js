@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import SedParser from "../../../src/parsers/sed/SedParser.js";
 import SedErrorTypes from "../../../src/parsers/sed/SedErrorTypes.js";
-import SedModes from "../../../src/parsers/sed/SedModes.js";
+import { SedModes, sedFlagModes } from "../../../src/parsers/sed/SedModes.js";
 import ParserError from "../../../src/errors/ParserError.js";
 
 describe("SedParser", () => {
@@ -27,15 +27,12 @@ describe("SedParser", () => {
         expect(SedParser.isHelp("sed/foo/bar")).toBe(false);
     });
 
-    test("parses single and chained rules with optional trailing slashes, flags, and S/P mode flags", () => {
+    test("parses single and chained rules with optional trailing slashes, flags, and custom mode flags", () => {
         const single = SedParser.parse("sed/foo/bar");
-        expect(single.mode).toBe(SedModes.parallel);
+        expect(single.modes).toEqual([]);
         expect(single.rules).toHaveLength(1);
         expect(single.rules[0][0].flags).toBe("iu");
         expect("FOO foo".replace(...single.rules[0])).toBe("bar foo");
-
-        const defaultSeq = SedParser.parse("sed/foo/bar", { defaultMode: SedModes.sequential });
-        expect(defaultSeq.mode).toBe(SedModes.sequential);
 
         const emptyReplace = SedParser.parse("sed/foo//");
         expect("foo bar".replace(...emptyReplace.rules[0])).toBe(" bar");
@@ -44,42 +41,48 @@ describe("SedParser", () => {
         expect(customDefault.rules[0][0].flags).toBe("gu");
 
         const chained = SedParser.parse("sed/foo/bar/g   /BAZ/qux/m");
-        expect(chained.mode).toBe(SedModes.parallel);
+        expect(chained.modes).toEqual([]);
         expect(chained.rules).toHaveLength(2);
         expect(chained.rules[0][0].flags).toBe("gu");
         expect(chained.rules[1][0].flags).toBe("mu");
 
         const seqFirst = SedParser.parse("sed/foo/bar/S /bar/baz/");
-        expect(seqFirst.mode).toBe(SedModes.sequential);
+        expect(seqFirst.modes).toEqual([SedModes.sequential]);
         expect(seqFirst.rules[0][0].flags).toBe("iu");
         expect(seqFirst.rules).toHaveLength(2);
 
         const seqSecond = SedParser.parse("sed/foo/bar/ /bar/baz/S");
-        expect(seqSecond.mode).toBe(SedModes.sequential);
+        expect(seqSecond.modes).toEqual([SedModes.sequential]);
         expect(seqSecond.rules).toHaveLength(2);
 
         const seqBoth = SedParser.parse("sed/foo/bar/gS /bar/baz/gS");
-        expect(seqBoth.mode).toBe(SedModes.sequential);
+        expect(seqBoth.modes).toEqual([SedModes.sequential]);
         expect(seqBoth.rules[0][0].flags).toBe("gu");
         expect(seqBoth.rules[1][0].flags).toBe("gu");
 
         const dotAllAndSeq = SedParser.parse("sed/foo/bar/sS");
-        expect(dotAllAndSeq.mode).toBe(SedModes.sequential);
+        expect(dotAllAndSeq.modes).toEqual([SedModes.sequential]);
         expect(dotAllAndSeq.rules[0][0].flags).toBe("su");
 
         const dotAllOnly = SedParser.parse("sed/foo/bar/s");
-        expect(dotAllOnly.mode).toBe(SedModes.parallel);
+        expect(dotAllOnly.modes).toEqual([]);
         expect(dotAllOnly.rules[0][0].flags).toBe("su");
 
-        const parOverride = SedParser.parse("sed/foo/bar/P /bar/foo/", { defaultMode: SedModes.sequential });
-        expect(parOverride.mode).toBe(SedModes.parallel);
-        expect(parOverride.rules[0][0].flags).toBe("iu");
-        expect(parOverride.rules).toHaveLength(2);
-
         const parWithFlags = SedParser.parse("sed/foo/bar/gP /bar/foo/g");
-        expect(parWithFlags.mode).toBe(SedModes.parallel);
+        expect(parWithFlags.modes).toEqual([SedModes.parallel]);
         expect(parWithFlags.rules[0][0].flags).toBe("gu");
         expect(parWithFlags.rules[1][0].flags).toBe("gu");
+
+        const combined = SedParser.parse("sed/foo/bar/SP");
+        expect(combined.modes).toEqual([SedModes.sequential, SedModes.parallel]);
+
+        const acrossRules = SedParser.parse("sed/foo/bar/S /bar/baz/P");
+        expect(acrossRules.modes).toEqual([SedModes.sequential, SedModes.parallel]);
+
+        const customFlag = SedParser.parse("sed/foo/bar/SX", {
+            flagModes: { ...sedFlagModes, X: "custom" }
+        });
+        expect(customFlag.modes).toEqual([SedModes.sequential, "custom"]);
     });
 
     test("preserves escaped backslashes while unescaping escaped slashes and codeblocks", () => {
@@ -157,7 +160,6 @@ describe("SedParser", () => {
             "sed/foo/bar/y",
             "sed/foo/bar/SS",
             "sed/foo/bar/PP",
-            "sed/foo/bar/SP",
             "sed/foo/bar/p"
         ]) {
             expect(() => SedParser.parse(badFlags)).toThrow(
@@ -168,10 +170,14 @@ describe("SedParser", () => {
             );
         }
 
-        expect(() => SedParser.parse("sed/foo/bar/S /bar/baz/P")).toThrow(
+        expect(() =>
+            SedParser.parse("sed/foo/bar/XX", {
+                flagModes: { ...sedFlagModes, X: "custom" }
+            })
+        ).toThrow(
             expect.objectContaining({
                 name: "ParserError",
-                ref: expect.objectContaining({ code: SedErrorTypes.invalidFlags, i: 1 })
+                ref: expect.objectContaining({ code: SedErrorTypes.invalidFlags, i: undefined })
             })
         );
 

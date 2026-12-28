@@ -3,7 +3,7 @@ import RE2 from "re2";
 import { ScriptCommandType } from "../command/type/index.js";
 
 import SedErrorTypes from "./SedErrorTypes.js";
-import SedModes from "./SedModes.js";
+import { sedFlagModes } from "./SedModes.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -14,7 +14,6 @@ import ParserError from "../../errors/ParserError.js";
 class SedParser {
     static prefix = "sed/";
     static defaultFlags = "i";
-    static defaultMode = SedModes.parallel;
 
     static hasPrefix(str) {
         return typeof str === "string" && str.slice(0, SedParser.prefix.length).toLowerCase() === SedParser.prefix;
@@ -28,41 +27,35 @@ class SedParser {
         options = ObjectUtil.guaranteeObject(options);
 
         const defaultFlags = options.defaultFlags ?? SedParser.defaultFlags,
-            defaultMode = options.defaultMode ?? SedParser.defaultMode,
+            flagModes = options.flagModes ?? sedFlagModes,
             maxRules = options.maxRules ?? null;
 
         const rawRules = SedParser._scanRules(str, maxRules),
             singleRule = Util.single(rawRules);
 
-        const rules = [];
-
-        let mode = null;
+        const rules = [],
+            modes = [];
 
         for (let i = 0; i < rawRules.length; i++) {
             const idx = singleRule ? undefined : i,
-                { rule, mode: ruleMode } = SedParser._parseRule(rawRules[i], idx, defaultFlags);
-
-            if (ruleMode !== null) {
-                if (mode !== null && mode !== ruleMode) {
-                    throw new ParserError("Invalid regex flags", {
-                        code: SedErrorTypes.invalidFlags,
-                        i: idx,
-                        flagsText: rawRules[i].flagsText
-                    });
-                }
-
-                mode = ruleMode;
-            }
+                { rule, modes: ruleModes } = SedParser._parseRule(rawRules[i], idx, defaultFlags, flagModes);
 
             rules.push(rule);
+
+            for (const mode of ruleModes) {
+                if (!modes.includes(mode)) {
+                    modes.push(mode);
+                }
+            }
         }
 
-        return { rules, mode: mode ?? defaultMode };
+        return { rules, modes };
     }
 
     static _whitespaceRegex = /\s/;
     static _unescapeSlashRegex = /\\(.)/g;
     static _inlineCodeRegex = /^`([^`\r\n]*)`$/;
+    static _disallowedFlags = new Set(["y"]);
 
     static _throwInvalidInput(str) {
         throw new ParserError("Invalid input string", {
@@ -76,6 +69,14 @@ class SedParser {
             code: SedErrorTypes.invalidRule,
             i: idx,
             str
+        });
+    }
+
+    static _throwInvalidFlags(idx, flagsText) {
+        throw new ParserError("Invalid regex flags", {
+            code: SedErrorTypes.invalidFlags,
+            i: idx,
+            flagsText
         });
     }
 
@@ -228,49 +229,48 @@ class SedParser {
         return rawRules;
     }
 
-    static _parsePattern(str = "") {
-        const inlineMatch = str.match(SedParser._inlineCodeRegex),
-            body = inlineMatch !== null ? inlineMatch[1] : ScriptCommandType.parse(str).body;
+    static _unwrapCode(str) {
+        const inlineMatch = str.match(SedParser._inlineCodeRegex);
+        return inlineMatch !== null ? inlineMatch[1] : ScriptCommandType.parse(str).body;
+    }
 
+    static _parsePattern(str = "") {
+        const body = SedParser._unwrapCode(str);
         return body.replace(SedParser._unescapeSlashRegex, (match, char) => (char === "/" ? "/" : match));
     }
 
-    static _parseFlags(rawFlags, idx, defaultFlags) {
-        const body = typeof rawFlags === "undefined" ? "" : ScriptCommandType.parse(rawFlags).body;
+    static _parseFlags(rawFlags, idx, defaultFlags, flagModes = sedFlagModes) {
+        const body = typeof rawFlags === "undefined" ? "" : SedParser._unwrapCode(rawFlags);
 
-        let mode = null,
-            regexChars = "";
+        const modes = [];
+
+        let regexChars = "";
 
         for (const ch of body) {
-            if (ch === "S" || ch === "P") {
-                if (mode !== null) {
-                    throw new ParserError("Invalid regex flags", {
-                        code: SedErrorTypes.invalidFlags,
-                        i: idx,
-                        flagsText: body
-                    });
+            if (Object.hasOwn(flagModes, ch)) {
+                const mode = flagModes[ch];
+
+                if (modes.includes(mode)) {
+                    SedParser._throwInvalidFlags(idx, body);
                 }
 
-                mode = ch === "S" ? SedModes.sequential : SedModes.parallel;
+                modes.push(mode);
             } else {
                 regexChars += ch.toLowerCase();
             }
         }
 
-        const flags = Util.empty(regexChars) ? defaultFlags.toLowerCase() : regexChars;
+        const flags = Util.empty(regexChars) ? defaultFlags.toLowerCase() : regexChars,
+            hasDisallowed = Array.from(flags).some(ch => SedParser._disallowedFlags.has(ch));
 
-        if (!RegexUtil.validFlags(flags) || flags.includes("y")) {
-            throw new ParserError("Invalid regex flags", {
-                code: SedErrorTypes.invalidFlags,
-                i: idx,
-                flagsText: body || flags
-            });
+        if (!RegexUtil.validFlags(flags) || hasDisallowed) {
+            SedParser._throwInvalidFlags(idx, body || flags);
         }
 
-        return { flags, mode };
+        return { flags, modes };
     }
 
-    static _parseRule(rawRule, idx, defaultFlags) {
+    static _parseRule(rawRule, idx, defaultFlags, flagModes = sedFlagModes) {
         const regexText = SedParser._parsePattern(rawRule.regexText),
             replace = SedParser._parsePattern(rawRule.replace);
 
@@ -282,11 +282,11 @@ class SedParser {
             SedParser._throwInvalidInput(rawRule.regexText);
         }
 
-        const { flags, mode } = SedParser._parseFlags(rawRule.flagsText, idx, defaultFlags);
+        const { flags, modes } = SedParser._parseFlags(rawRule.flagsText, idx, defaultFlags, flagModes);
 
         try {
             const regex = new RE2(regexText, flags);
-            return { rule: [regex, replace], mode };
+            return { rule: [regex, replace], modes };
         } catch (err) {
             if (err instanceof SyntaxError) {
                 throw new ParserError("Invalid regex or flags", {

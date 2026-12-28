@@ -2,13 +2,15 @@ import { MessageType, EmbedBuilder } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
 import SedParser from "../../parsers/sed/SedParser.js";
+import EmbedDescription from "../../client/reply/EmbedDescription.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
 import SedErrorTypes from "../../parsers/sed/SedErrorTypes.js";
+import { SedModes, sedModeSpecs } from "../../parsers/sed/SedModes.js";
 
-import { getClient, getLogger } from "../../LevertClient.js";
+import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji, paragraphs, richBlock, TextFormats } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji, join, richBlock, TextFormats } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -17,43 +19,56 @@ import Benchmark from "../../util/misc/Benchmark.js";
 
 import HandlerError from "../../errors/HandlerError.js";
 import ParserError from "../../errors/ParserError.js";
+import UtilError from "../../errors/UtilError.js";
 
 class SedHandler extends MessageHandler {
     static $name = "sedHandler";
 
-    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags (optional)")}`;
+    static maxRules = 20;
+    static maxOutputLength = 512 * Util.dataBytes.kilobyte;
+
+    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags (optional)")} (${join(
+        Object.values(sedModeSpecs).map(({ flag, description }) => fmt`${code(flag)}: ${description}`),
+        ", "
+    )})`;
 
     constructor(enabled) {
         super(enabled);
     }
 
     canSed(str) {
-        if (!this.enabled || typeof str !== "string") {
-            return false;
-        }
-
-        return str.toLowerCase().startsWith("sed/");
+        return this.enabled && SedParser.hasPrefix(str);
     }
 
     async generateSed(msg, str) {
         SedHandler._logUsage(msg);
         Benchmark.startTiming("sed_generate");
 
-        let rules, singleRule;
-
         let sedMsg;
 
+        let replacedContent;
+
         try {
-            [rules, singleRule] = SedParser.parse(str);
-            sedMsg = await this._resolveTarget(msg, rules);
+            const parsed = SedParser.parse(str, { maxRules: SedHandler.maxRules });
+            sedMsg = await this._resolveTarget(msg, parsed.rules);
+
+            const mode = Util.first(parsed.modes) ?? getConfig().sedMode ?? SedModes.parallel;
+
+            replacedContent = RegexUtil.multipleReplace(sedMsg.content, parsed.rules, {
+                sequential: mode === SedModes.sequential,
+                maxLength: SedHandler.maxOutputLength
+            });
         } catch (err) {
             Benchmark.stopTiming("sed_generate", null);
+
+            if (err instanceof UtilError) {
+                throw new HandlerError("Replaced message is too long", err.ref);
+            }
+
             throw err;
         }
 
-        const replacedContent = singleRule
-            ? sedMsg.content.replace(...Util.first(rules))
-            : RegexUtil.multipleReplace(sedMsg.content, rules);
+        const body = Util.empty(replacedContent.trim()) ? null : richBlock(TextFormats.discord, replacedContent);
 
         const attach = DiscordUtil.getFirstAttachment(sedMsg);
 
@@ -64,13 +79,12 @@ class SedHandler extends MessageHandler {
             const attachFormat = DiscordUtil.getAttachmentFormat(attach);
             image = attachFormat.image;
 
-            if (typeof image === "undefined" || Util.empty(replacedContent.trim())) {
+            if (typeof image === "undefined" || body === null) {
                 attachLink = attachFormat.link;
             }
         }
 
-        const embedLimits = this.delivery.renderer.getLimits(true).embed,
-            description = SedHandler._formatDescription(replacedContent, attachLink, embedLimits);
+        const description = new EmbedDescription(body, attachLink, { fallback: "\u200b" });
 
         const username = sedMsg.author.displayName,
             avatar = sedMsg.author.displayAvatarURL();
@@ -83,7 +97,6 @@ class SedHandler extends MessageHandler {
                 name: username,
                 iconURL: avatar
             })
-            .setDescription(description)
             .setTimestamp(timestamp)
             .setFooter({
                 text: `From ${channel}`
@@ -94,7 +107,7 @@ class SedHandler extends MessageHandler {
         }
 
         SedHandler._logGenerateTime();
-        return embed;
+        return { ...embed.data, description };
     }
 
     async execute(msg) {
@@ -140,46 +153,6 @@ class SedHandler extends MessageHandler {
         return rules.some(([regex]) => RegexUtil.execFromStart(regex, content) !== null);
     }
 
-    static _formatDescription(replacedContent, link, embedLimits) {
-        if (Util.empty(replacedContent.trim())) {
-            return link === null ? "\u200b" : link.render(true);
-        }
-
-        let body = replacedContent;
-
-        if (link !== null) {
-            const [embedChar, embedLine] = embedLimits,
-                linkText = link.render(true);
-
-            if (embedLine !== null) {
-                const lineBudget = Math.max(1, embedLine - Util.countLines(linkText) - 1);
-                body = Util.trimString(body, null, lineBudget);
-            }
-
-            if (embedChar !== null) {
-                const maxBody = embedChar - linkText.length - 2,
-                    preview = body.slice(0, Math.max(0, maxBody)),
-                    mentionPad = DiscordUtil.escapeMassMentions(preview).length - preview.length;
-
-                const charBudget = maxBody - mentionPad;
-
-                if (charBudget < 5) {
-                    return linkText;
-                }
-
-                body = Util.trimString(body, charBudget, null, { tight: true });
-            }
-        }
-
-        const sections = [richBlock(TextFormats.discord, body)];
-
-        if (link !== null) {
-            sections.push(link);
-        }
-
-        return paragraphs(sections).render(true);
-    }
-
     async _run(msg, isEdit) {
         if (!this.canSed(msg.content)) {
             if (isEdit) {
@@ -190,6 +163,11 @@ class SedHandler extends MessageHandler {
         }
 
         if (await this.checkRateLimit(msg)) {
+            return true;
+        }
+
+        if (SedParser.isHelp(msg.content)) {
+            await this.editReply(msg, SedHandler.sedUsage, { replyOnMissing: true });
             return true;
         }
 
@@ -245,8 +223,8 @@ class SedHandler extends MessageHandler {
 
             getLogger().info(`${err.message}.`);
 
-            const i = err.ref?.i,
-                ref = typeof i === "number" ? fmt` for expression ${bold(i + 1)}` : "";
+            const idx = err.ref?.i,
+                ref = typeof idx === "number" ? fmt` for expression ${bold(idx + 1)}` : "";
 
             const warning = fmt`${configEmoji("warn")} ${err.message}${ref}.\n${SedHandler.sedUsage}`;
             await this.editReply(msg, warning, { replyOnMissing: true });
@@ -268,12 +246,13 @@ class SedHandler extends MessageHandler {
     }
 
     async _fetchMatch(ch_id, rules, ignore_id, limit = 100) {
-        const msgs = await getClient().fetchMessages(ch_id, { limit }),
-            botId = getClient().botId;
+        const msgs = await getClient().fetchMessages(ch_id, { limit });
 
         if (msgs === null) {
             return null;
         }
+
+        const botId = getClient().botId;
 
         const sedMsg = msgs.find(msg => {
             if (msg.id === ignore_id || msg.author.id === botId || this.canSed(msg.content)) {

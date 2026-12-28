@@ -6,6 +6,7 @@ import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 let runtime;
 let SedHandler;
 let SedErrorTypes;
+let MessageLimitTypes;
 let Benchmark;
 let handler;
 
@@ -43,6 +44,13 @@ function createTrackedReply(id = "reply-1") {
     return reply;
 }
 
+function renderEmbed(embed) {
+    return runtime.client.replyDelivery.renderer.render(
+        { embeds: [embed] },
+        { useConfigLimits: true, limitType: MessageLimitTypes.trim }
+    ).embeds[0];
+}
+
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
@@ -51,6 +59,7 @@ beforeEach(async () => {
 
     ({ default: SedHandler } = await import("../../../src/handlers/discord/SedHandler.js"));
     ({ default: SedErrorTypes } = await import("../../../src/parsers/sed/SedErrorTypes.js"));
+    ({ default: MessageLimitTypes } = await import("../../../src/client/reply/MessageLimitTypes.js"));
     ({ default: Benchmark } = await import("../../../src/util/misc/Benchmark.js"));
 
     Benchmark.clear();
@@ -68,7 +77,10 @@ afterEach(async () => {
 describe("SedHandler", () => {
     test("detects sed commands and finds the latest matching message", async () => {
         expect(handler.canSed("sed/foo/bar/")).toBe(true);
+        expect(handler.canSed("sed/foo/bar/S")).toBe(true);
         expect(handler.canSed("hello")).toBe(false);
+        expect(handler.canSed("sed /foo/bar/")).toBe(false);
+        expect(handler.canSed("sed -s /foo/bar/")).toBe(false);
 
         handler.enabled = false;
         expect(handler.canSed("sed/foo/bar/")).toBe(false);
@@ -78,11 +90,12 @@ describe("SedHandler", () => {
         runtime.client.fetchMessages = async () => [
             { id: "1", author: { id: runtime.client.botId }, content: "skip" },
             { id: "2", author: { id: "user" }, content: "sed/foo/bar/" },
-            { id: "3", author: { id: "user" }, content: "hello foo" }
+            { id: "3", author: { id: "user" }, content: "SED/foo/bar/" },
+            { id: "4", author: { id: "user" }, content: "hello foo" }
         ];
 
         const match = await handler._fetchMatch("channel", [[/foo/g]], "0");
-        expect(match.id).toBe("3");
+        expect(match.id).toBe("4");
 
         runtime.client.fetchMessages = async () => null;
         await expect(handler._fetchMatch("channel", [[/foo/g]], "0")).resolves.toBeNull();
@@ -99,7 +112,77 @@ describe("SedHandler", () => {
         });
 
         const embed = await handler.generateSed(msg, msg.content);
-        expect(embed.data.description).toBe("uppercase qux");
+        expect(renderEmbed(embed).description).toBe("uppercase qux");
+    });
+
+    test("supports S/P mode flags and configured default sedMode", async () => {
+        const msg = createDiscordMessage("sed", {
+            type: MessageType.Reply,
+            reference: { messageId: "target-1" }
+        });
+
+        runtime.client.fetchMessage = async () => createPosterMessage("foo bar");
+
+        const parallel = await handler.generateSed(msg, "sed/foo/bar/ /bar/foo/");
+        expect(renderEmbed(parallel).description).toBe("bar foo");
+
+        const explicitParallel = await handler.generateSed(msg, "sed/foo/bar/P /bar/foo/");
+        expect(renderEmbed(explicitParallel).description).toBe("bar foo");
+
+        const sequentialSwap = await handler.generateSed(msg, "sed/foo/bar/S /bar/foo/");
+        expect(renderEmbed(sequentialSwap).description).toBe("foo foo");
+
+        const seqFirstWins = await handler.generateSed(msg, "sed/foo/bar/SP /bar/foo/");
+        expect(renderEmbed(seqFirstWins).description).toBe("foo foo");
+
+        const parFirstWins = await handler.generateSed(msg, "sed/foo/bar/PS /bar/foo/");
+        expect(renderEmbed(parFirstWins).description).toBe("bar foo");
+
+        runtime.client.fetchMessage = async () => createPosterMessage("foo");
+
+        const sequentialChain = await handler.generateSed(msg, "sed/foo/bar/S /bar/baz/");
+        expect(renderEmbed(sequentialChain).description).toBe("baz");
+
+        const sequentialSecond = await handler.generateSed(msg, "sed/foo/bar/ /bar/baz/S");
+        expect(renderEmbed(sequentialSecond).description).toBe("baz");
+
+        runtime.client.config.sedMode = "sequential";
+
+        try {
+            const configDefaultSeq = await handler.generateSed(msg, "sed/foo/bar/ /bar/baz/");
+            expect(renderEmbed(configDefaultSeq).description).toBe("baz");
+
+            runtime.client.fetchMessage = async () => createPosterMessage("foo bar");
+
+            const parOverride = await handler.generateSed(msg, "sed/foo/bar/P /bar/foo/");
+            expect(renderEmbed(parOverride).description).toBe("bar foo");
+        } finally {
+            runtime.client.config.sedMode = "parallel";
+        }
+    });
+
+    test("enforces maxRules and maxOutputLength caps without leaking benchmark timers", async () => {
+        const msg = createDiscordMessage("sed", {
+            type: MessageType.Reply,
+            reference: { messageId: "target-1" },
+            reply: vi.fn(async data => data)
+        });
+
+        const tooMany = `sed/${Array.from({ length: SedHandler.maxRules + 1 }, () => "a/b/").join(" /")}`;
+        await expect(handler.generateSed(msg, tooMany)).rejects.toMatchObject({
+            name: "ParserError",
+            ref: { code: SedErrorTypes.tooManyRules }
+        });
+        expect(Benchmark.timepoints.has("sed_generate")).toBe(false);
+
+        runtime.client.fetchMessage = async () => createPosterMessage("a");
+        const blowup = `sed/${Array.from({ length: 20 }, (_, i) => (i === 0 ? "a/aa/gS" : "a/aa/g")).join(" /")}`;
+
+        await expect(handler.generateSed(msg, blowup)).rejects.toMatchObject({
+            name: "HandlerError",
+            message: "Replaced message is too long"
+        });
+        expect(Benchmark.timepoints.has("sed_generate")).toBe(false);
     });
 
     test("generates replacement embeds and handles invalid input errors", async () => {
@@ -124,9 +207,43 @@ describe("SedHandler", () => {
         });
 
         const embed = await handler.generateSed(replyMsg, replyMsg.content);
-        expect(embed.data.description).toContain("hello bar");
+        expect(renderEmbed(embed).description).toContain("hello bar");
 
         await expect(handler.execute(createDiscordMessage("sed", { reply: vi.fn() }))).resolves.toBe(false);
+        await expect(handler.execute(createDiscordMessage("sed /", { reply: vi.fn() }))).resolves.toBe(false);
+
+        for (const helpInput of ["sed/", "SED/", "sed/   "]) {
+            const helpReply = vi.fn(async data => data);
+            const helpMsg = createDiscordMessage(helpInput, { reply: helpReply });
+
+            await expect(handler.execute(helpMsg)).resolves.toBe(true);
+            expect(helpReply).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    content: expect.stringContaining("Usage:")
+                })
+            );
+        }
+
+        const trackedHelp = createTrackedReply("reply-help");
+        const editHelpMsg = createDiscordMessage("sed/foo/bar/", {
+            id: "sed-help-edit",
+            reply: vi.fn(async () => trackedHelp)
+        });
+        runtime.client.fetchMessages = async () => [createPosterMessage("hello foo")];
+        await handler.execute(editHelpMsg);
+
+        editHelpMsg.content = "sed/";
+        await expect(handler.resubmit(editHelpMsg)).resolves.toBe(true);
+        expect(trackedHelp.edit).toHaveBeenCalledWith({
+            content: expect.stringContaining("Usage:"),
+            embeds: [],
+            attachments: [],
+            components: []
+        });
+
+        editHelpMsg.content = "sed";
+        await expect(handler.resubmit(editHelpMsg)).resolves.toBe(false);
+        expect(trackedHelp.delete).toHaveBeenCalledTimes(1);
 
         runtime.client.fetchMessage = async () => createPosterMessage("no match here");
 
@@ -138,7 +255,7 @@ describe("SedHandler", () => {
         );
     });
 
-    test("handles image and non-image attachments like PreviewHandler", async () => {
+    test("handles image and non-image attachments and preserves links through trimming", async () => {
         const imageAttach = new Attachment({
             id: "1",
             filename: "pic.png",
@@ -173,38 +290,38 @@ describe("SedHandler", () => {
                 attachments: new Collection([[imageAttach.id, imageAttach]])
             });
 
-        const imgWithText = await handler.generateSed(msg, "sed/hello/hi/");
-        expect(imgWithText.data.image).toEqual({ url: imageAttach.url });
-        expect(imgWithText.data.description).toBe("hi world");
-        expect(imgWithText.data.description).not.toContain("Image (pic.png)");
+        const imgWithText = renderEmbed(await handler.generateSed(msg, "sed/hello/hi/"));
+        expect(imgWithText.image).toEqual({ url: imageAttach.url });
+        expect(imgWithText.description).toBe("hi world");
+        expect(imgWithText.description).not.toContain("Image (pic.png)");
 
         runtime.client.fetchMessage = async () =>
             createPosterMessage("hello", {
                 attachments: new Collection([[imageAttach.id, imageAttach]])
             });
 
-        const imgOnly = await handler.generateSed(msg, "sed/hello//");
-        expect(imgOnly.data.image).toEqual({ url: imageAttach.url });
-        expect(imgOnly.data.description).toContain(`[\\[Image (pic.png)\\]](${imageAttach.url})`);
+        const imgOnly = renderEmbed(await handler.generateSed(msg, "sed/hello//"));
+        expect(imgOnly.image).toEqual({ url: imageAttach.url });
+        expect(imgOnly.description).toContain(`[\\[Image (pic.png)\\]](${imageAttach.url})`);
 
         runtime.client.fetchMessage = async () =>
             createPosterMessage("hello world", {
                 attachments: new Collection([[videoAttach.id, videoAttach]])
             });
 
-        const videoWithText = await handler.generateSed(msg, "sed/hello/hi/");
-        expect(videoWithText.data.image).toBeUndefined();
-        expect(videoWithText.data.description).toContain("hi world");
-        expect(videoWithText.data.description).toContain(`[\\[Video (clip.mp4)\\]](${videoAttach.url})`);
+        const videoWithText = renderEmbed(await handler.generateSed(msg, "sed/hello/hi/"));
+        expect(videoWithText.image).toBeUndefined();
+        expect(videoWithText.description).toContain("hi world");
+        expect(videoWithText.description).toContain(`[\\[Video (clip.mp4)\\]](${videoAttach.url})`);
 
         runtime.client.fetchMessage = async () =>
             createPosterMessage("hello", {
                 attachments: new Collection([[unknownAttach.id, unknownAttach]])
             });
 
-        const unknownOnly = await handler.generateSed(msg, "sed/hello//");
-        expect(unknownOnly.data.image).toBeUndefined();
-        expect(unknownOnly.data.description).toContain(`[\\[Attachment (data.bin)\\]](${unknownAttach.url})`);
+        const unknownOnly = renderEmbed(await handler.generateSed(msg, "sed/hello//"));
+        expect(unknownOnly.image).toBeUndefined();
+        expect(unknownOnly.description).toContain(`[\\[Attachment (data.bin)\\]](${unknownAttach.url})`);
 
         const whitespaceReply = vi.fn(async data => data);
         const whitespaceMsg = createDiscordMessage("sed/hello/   /", {
@@ -218,8 +335,10 @@ describe("SedHandler", () => {
         await expect(handler.execute(whitespaceMsg)).resolves.toBe(true);
         expect(whitespaceReply.mock.calls[0][0].embeds[0].description).toBe("\u200b");
 
+        const [embedChar, embedLine] = runtime.client.replyDelivery.renderer.getLimits(true).embed;
+
         runtime.client.fetchMessage = async () =>
-            createPosterMessage(`hello ${"x".repeat(4000)}`, {
+            createPosterMessage(`hello ${"@everyone ".repeat(500)}\n${"line\n".repeat(100)}`, {
                 attachments: new Collection([[videoAttach.id, videoAttach]])
             });
 
@@ -234,7 +353,40 @@ describe("SedHandler", () => {
         await expect(handler.execute(longAttachMsg)).resolves.toBe(true);
         const longDesc = longReply.mock.calls[0][0].embeds[0].description;
         expect(longDesc).toContain(`[\\[Video (clip.mp4)\\]](${videoAttach.url})`);
-        expect(longDesc.length).toBeLessThanOrEqual(runtime.client.replyDelivery.renderer.getLimits(true).embed[0]);
+        expect(longDesc).toContain("\\@everyone");
+        expect(longDesc.length).toBeLessThanOrEqual(embedChar);
+        expect(longDesc.split("\n").length).toBeLessThanOrEqual(embedLine);
+
+        runtime.client.replyDelivery.renderer.setLimits({ embedCharLimit: 4096, embedLineLimit: 40 });
+        runtime.client.fetchMessage = async () =>
+            createPosterMessage(`hello ${"x".repeat(4090)}`, {
+                author: {
+                    id: "poster-1",
+                    displayName: "A".repeat(256),
+                    displayAvatarURL: () => "https://example.com/avatar.png"
+                },
+                channel: {
+                    id: "channel-1",
+                    name: "c".repeat(2048),
+                    type: 0
+                },
+                attachments: new Collection([[videoAttach.id, videoAttach]])
+            });
+
+        const totalReply = vi.fn(async data => data);
+        const totalMsg = createDiscordMessage("sed/hello/hi/", {
+            id: "total-attach-1",
+            type: MessageType.Reply,
+            reference: { messageId: "target-1" },
+            reply: totalReply
+        });
+
+        await expect(handler.execute(totalMsg)).resolves.toBe(true);
+        const totalEmbed = totalReply.mock.calls[0][0].embeds[0];
+        expect(totalEmbed.description).toContain(`[\\[Video (clip.mp4)\\]](${videoAttach.url})`);
+        expect(
+            totalEmbed.description.length + totalEmbed.author.name.length + totalEmbed.footer.text.length
+        ).toBeLessThanOrEqual(6000);
     });
 
     test("reports missing targets, missing reply references, and parser error handling", async () => {
@@ -337,8 +489,9 @@ describe("SedHandler", () => {
         ];
 
         const embed = await handler.generateSed(msg, "sed/foo/bar/g /baz/qux/g");
-        expect(embed.data.description).toContain("bar");
-        expect(embed.data.description).toContain("qux");
+        const rendered = renderEmbed(embed);
+        expect(rendered.description).toContain("bar");
+        expect(rendered.description).toContain("qux");
     });
 
     test("edits the tracked sed reply in place on resubmit", async () => {

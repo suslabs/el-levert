@@ -3,6 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import DiscordReplyRenderer from "../../../src/client/reply/DiscordReplyRenderer.js";
 import DiscordReplySender from "../../../src/client/reply/DiscordReplySender.js";
+import EmbedDescription from "../../../src/client/reply/EmbedDescription.js";
+import MessageLimitTypes from "../../../src/client/reply/MessageLimitTypes.js";
 import TextAttachment from "../../../src/client/reply/TextAttachment.js";
 import AttachmentComponent from "../../../src/structures/components/AttachmentComponent.js";
 import ContentComponent from "../../../src/structures/components/ContentComponent.js";
@@ -62,6 +64,90 @@ describe("DiscordReplyRenderer", () => {
             attachments: [],
             components: []
         });
+    });
+
+    test("escapes mass mentions before trimming EmbedDescription suffixes and enforces aggregate budget", () => {
+        const renderer = new DiscordReplyRenderer({
+            outCharLimit: 2000,
+            embedCharLimit: 4096,
+            embedLineLimit: 10
+        });
+
+        const suffix = "[Link](https://example.com)";
+        const desc = new EmbedDescription(`${"@everyone ".repeat(500)}\n${"line\n".repeat(20)}`, suffix, {
+            fallback: "\u200b"
+        });
+
+        const embed = {
+            author: { name: "A".repeat(256) },
+            footer: { text: "F".repeat(2048) },
+            description: desc
+        };
+
+        const rendered = renderer.render(
+            { embeds: [embed] },
+            { useConfigLimits: true, limitType: MessageLimitTypes.trim }
+        ).embeds[0];
+
+        expect(rendered.description).toContain(suffix);
+        expect(rendered.description).toContain("\\@everyone");
+        expect(rendered.description.length).toBeLessThanOrEqual(4096);
+        expect(rendered.description.split("\n").length).toBeLessThanOrEqual(10);
+        expect(
+            rendered.description.length + rendered.author.name.length + rendered.footer.text.length
+        ).toBeLessThanOrEqual(6000);
+        expect(Object.keys(rendered).sort()).toEqual(["author", "description", "footer"]);
+
+        const fallbackRendered = renderer.render({
+            embeds: [{ description: new EmbedDescription("", null, { fallback: "\u200b" }) }]
+        }).embeds[0];
+        expect(fallbackRendered.description).toBe("\u200b");
+
+        const noneRendered = renderer.render(
+            { embeds: [{ description: new EmbedDescription("body", "suffix") }] },
+            { limitType: MessageLimitTypes.none }
+        ).embeds[0];
+        expect(noneRendered.description).toBe("body\n\nsuffix");
+
+        const errorRes = renderer.render(
+            { embeds: [{ description: new EmbedDescription("a".repeat(5000), "suffix") }] },
+            { limitType: MessageLimitTypes.error }
+        );
+        expect(errorRes.content).toContain("Embed");
+
+        expect(renderer.getLimits(true)).toEqual({
+            out: [2000, null],
+            embed: [4096, 10],
+            upload: undefined
+        });
+
+        const smallRenderer = new DiscordReplyRenderer({
+            outCharLimit: 8,
+            outLineLimit: 2
+        });
+        const escaped = smallRenderer.render({ content: "@here hello" }, { limitType: MessageLimitTypes.trim });
+        expect(escaped.content).toBe("\\@her...");
+        expect(escaped.content.length).toBeLessThanOrEqual(8);
+
+        const multiTrim = renderer.render(
+            {
+                embeds: [
+                    { description: "a".repeat(4096) },
+                    {
+                        title: "t".repeat(200),
+                        fields: [
+                            { name: "n1", value: "v".repeat(1000) },
+                            { name: "n2", value: "v".repeat(1000) }
+                        ],
+                        description: "x".repeat(100)
+                    }
+                ]
+            },
+            { useConfigLimits: false, limitType: MessageLimitTypes.trim }
+        );
+        expect(multiTrim.embeds).toHaveLength(2);
+        expect(multiTrim.embeds[1].fields).toBeUndefined();
+        expect(multiTrim.embeds[1].description).toBe("x".repeat(100));
     });
 });
 

@@ -213,6 +213,55 @@ describe("Merged Branch Coverage", () => {
             expect(embed.description).not.toContain("Jump to Message");
         });
 
+        test("preserves jump link and enforces char and line limits through reply trimming", async () => {
+            const [embedChar, embedLine] = runtime.client.replyDelivery.renderer.getLimits(true).embed;
+
+            runtime.client.fetchMessage = async () => ({
+                content: `${"@everyone ".repeat(500)}\n${"line\n".repeat(100)}`,
+                attachments: new Collection(),
+                channel: {
+                    id: "2",
+                    type: ChannelType.GuildText,
+                    name: "general"
+                },
+                guild: {
+                    id: "1",
+                    name: "Guild"
+                },
+                author: {
+                    displayName: "Poster",
+                    displayAvatarURL: () => "https://example.com/avatar.png"
+                },
+                createdTimestamp: 1000
+            });
+
+            const replySpy = vi.fn(async data => data);
+            const msg = createDiscordMessage(
+                "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678",
+                {
+                    author: {
+                        id: "9",
+                        username: "Caller"
+                    },
+                    channel: {
+                        id: "10",
+                        name: "caller",
+                        type: ChannelType.GuildText,
+                        send: async data => data,
+                        sendTyping: async () => undefined
+                    },
+                    reply: replySpy
+                }
+            );
+
+            await expect(handler.execute(msg)).resolves.toBe(true);
+            const sentEmbed = replySpy.mock.calls[0][0].embeds[0];
+            expect(sentEmbed.description).toContain("Jump to Message");
+            expect(sentEmbed.description).toContain("\\@everyone");
+            expect(sentEmbed.description.length).toBeLessThanOrEqual(embedChar);
+            expect(sentEmbed.description.split("\n").length).toBeLessThanOrEqual(embedLine);
+        });
+
         test("replies with warning messages for handled preview errors", async () => {
             const msg = createDiscordMessage(
                 "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678"
@@ -229,6 +278,56 @@ describe("Merged Branch Coverage", () => {
             expect(runtime.client.replyDelivery.renderer.render(warning).content).toBe(
                 ":warning: Preview access denied."
             );
+        });
+
+        test("stops send timing and rethrows when preview delivery fails", async () => {
+            const Benchmark = (await import("../../../src/util/misc/Benchmark.js")).default;
+            Benchmark.clear();
+
+            runtime.client.fetchMessage = async () => ({
+                content: "preview body",
+                attachments: new Collection(),
+                channel: {
+                    id: "2",
+                    type: ChannelType.GuildText,
+                    name: "general"
+                },
+                guild: {
+                    id: "1",
+                    name: "Guild"
+                },
+                author: {
+                    displayName: "Poster",
+                    displayAvatarURL: () => "https://example.com/avatar.png"
+                },
+                createdTimestamp: 1000
+            });
+
+            const msg = createDiscordMessage(
+                "https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678",
+                {
+                    author: {
+                        id: "9",
+                        username: "Caller"
+                    },
+                    channel: {
+                        id: "10",
+                        name: "caller",
+                        type: ChannelType.GuildText,
+                        send: async data => data,
+                        sendTyping: async () => undefined
+                    }
+                }
+            );
+
+            vi.spyOn(handler, "reply").mockRejectedValueOnce(new Error("preview send failed"));
+
+            await expect(handler.execute(msg)).rejects.toThrow("preview send failed");
+            expect(Benchmark.timepoints.has("preview_send")).toBe(false);
+
+            runtime.client.fetchMessage = async () => null;
+            await expect(handler.generatePreview(msg, msg.content)).rejects.toThrow("Preview message not found");
+            expect(Benchmark.timepoints.has("preview_generate")).toBe(false);
         });
     });
 });
