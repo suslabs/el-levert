@@ -1,30 +1,55 @@
 import { describe, expect, test } from "vitest";
 
 import SedParser from "../../../src/parsers/sed/SedParser.js";
+import { SedCommands } from "../../../src/parsers/sed/SedCommands.js";
 import SedErrorTypes from "../../../src/parsers/sed/SedErrorTypes.js";
 import { SedModes, sedFlagModes } from "../../../src/parsers/sed/SedModes.js";
 import ParserError from "../../../src/errors/ParserError.js";
 
 describe("SedParser", () => {
-    test("detects strict sed/ prefix and help invocations", () => {
+    test("detects sed/rep slash and space prefixes and help invocations", () => {
         expect(SedParser.hasPrefix("sed/foo/bar")).toBe(true);
         expect(SedParser.hasPrefix("sed/")).toBe(true);
         expect(SedParser.hasPrefix("SED/foo/bar")).toBe(true);
+        expect(SedParser.hasPrefix("sed foo/bar")).toBe(true);
+        expect(SedParser.hasPrefix("sed   foo/bar/g")).toBe(true);
+        expect(SedParser.hasPrefix("rep/foo/bar")).toBe(true);
+        expect(SedParser.hasPrefix("rep/")).toBe(true);
+        expect(SedParser.hasPrefix("REP/foo/bar")).toBe(true);
+        expect(SedParser.hasPrefix("rep foo/bar")).toBe(true);
+        expect(SedParser.hasPrefix("rep hello world/hi there")).toBe(true);
+
+        expect(SedParser.getCommand("sed/foo/bar")).toBe(SedCommands.sed);
+        expect(SedParser.getCommand("sed foo/bar")).toBe(SedCommands.sed);
+        expect(SedParser.getCommand("rep/foo/bar")).toBe(SedCommands.rep);
+        expect(SedParser.getCommand("rep foo/bar")).toBe(SedCommands.rep);
+        expect(SedParser.getCommand("rep me")).toBeNull();
 
         expect(SedParser.hasPrefix("hello")).toBe(false);
         expect(SedParser.hasPrefix("sed")).toBe(false);
+        expect(SedParser.hasPrefix("rep")).toBe(false);
+        expect(SedParser.hasPrefix("rep me")).toBe(false);
+        expect(SedParser.hasPrefix("sed is cool")).toBe(false);
         expect(SedParser.hasPrefix("sed /")).toBe(false);
+        expect(SedParser.hasPrefix("rep /")).toBe(false);
         expect(SedParser.hasPrefix("sed /foo/bar/")).toBe(false);
+        expect(SedParser.hasPrefix("rep /foo/bar/")).toBe(false);
         expect(SedParser.hasPrefix("sed -s /foo/bar/")).toBe(false);
         expect(SedParser.hasPrefix("sedfoo/bar/baz/")).toBe(false);
+        expect(SedParser.hasPrefix("reply/foo/bar/")).toBe(false);
         expect(SedParser.hasPrefix(123)).toBe(false);
 
         expect(SedParser.isHelp("sed/")).toBe(true);
         expect(SedParser.isHelp("SED/")).toBe(true);
         expect(SedParser.isHelp("sed/   ")).toBe(true);
+        expect(SedParser.isHelp("rep/")).toBe(true);
+        expect(SedParser.isHelp("REP/   ")).toBe(true);
         expect(SedParser.isHelp("sed")).toBe(false);
+        expect(SedParser.isHelp("rep")).toBe(false);
         expect(SedParser.isHelp("sed /")).toBe(false);
+        expect(SedParser.isHelp("rep /")).toBe(false);
         expect(SedParser.isHelp("sed/foo/bar")).toBe(false);
+        expect(SedParser.isHelp("rep foo/bar")).toBe(false);
     });
 
     test("parses single and chained rules with optional trailing slashes, flags, and custom mode flags", () => {
@@ -83,6 +108,51 @@ describe("SedParser", () => {
             flagModes: { ...sedFlagModes, X: "custom" }
         });
         expect(customFlag.modes).toEqual([SedModes.sequential, "custom"]);
+
+        const spacedSingle = SedParser.parse("sed foo/bar");
+        expect(spacedSingle.command).toBe(SedCommands.sed);
+        expect(spacedSingle.rules).toHaveLength(1);
+        expect("FOO foo".replace(...spacedSingle.rules[0])).toBe("bar foo");
+
+        const spacedChain = SedParser.parse("sed foo/bar/g baz/qux/m");
+        expect(spacedChain.rules).toHaveLength(2);
+        expect(spacedChain.rules[0][0].flags).toBe("gu");
+        expect(spacedChain.rules[1][0].flags).toBe("mu");
+
+        const literalFlag = SedParser.parse("sed/a.b (1)/$100/gL");
+        expect(literalFlag.rules[0][0].flags).toBe("gu");
+        expect("a.b (1) and aXb (1) and a.b (1)".replace(...literalFlag.rules[0])).toBe("$100 and aXb (1) and $100");
+
+        const mixedLiteralAndRegex = SedParser.parse("sed/a.b/x/gL /foo\\d+/bar/g");
+        expect(mixedLiteralAndRegex.rules).toHaveLength(2);
+        expect("aXb a.b".replace(...mixedLiteralAndRegex.rules[0])).toBe("aXb x");
+        expect("foo123".replace(...mixedLiteralAndRegex.rules[1])).toBe("bar");
+    });
+
+    test("parses rep literal commands with slash or space syntax, gi defaults, and metacharacter escaping", () => {
+        const repSlash = SedParser.parse("rep/a.b+c*?^${}()|[]/x$1$&$'");
+        expect(repSlash.command).toBe(SedCommands.rep);
+        expect(repSlash.rules).toHaveLength(1);
+        expect(repSlash.rules[0][0].flags).toBe("giu");
+        expect("A.b+c*?^${}()|[] and a.b+c*?^${}()|[]".replace(...repSlash.rules[0])).toBe("x$1$&$' and x$1$&$'");
+
+        const repSpace = SedParser.parse("rep hello world/hi there");
+        expect(repSpace.command).toBe(SedCommands.rep);
+        expect("Hello World! hello world!".replace(...repSpace.rules[0])).toBe("hi there! hi there!");
+
+        const repExplicitFlags = SedParser.parse("rep/foo/bar/i");
+        expect(repExplicitFlags.rules[0][0].flags).toBe("iu");
+        expect("foo foo".replace(...repExplicitFlags.rules[0])).toBe("bar foo");
+
+        const repChained = SedParser.parse("rep foo/bar/S bar/baz/");
+        expect(repChained.modes).toEqual([SedModes.sequential]);
+        expect(repChained.rules).toHaveLength(2);
+
+        const repSlashEscape = SedParser.parse("rep `a/b`/c\\/d/");
+        expect("a/b".replace(...repSlashEscape.rules[0])).toBe("c/d");
+
+        const repBackslash = SedParser.parse("rep C:\\foo/D:\\bar");
+        expect("path C:\\foo".replace(...repBackslash.rules[0])).toBe("path D:\\bar");
     });
 
     test("preserves escaped backslashes while unescaping escaped slashes and codeblocks", () => {
@@ -160,6 +230,7 @@ describe("SedParser", () => {
             "sed/foo/bar/y",
             "sed/foo/bar/SS",
             "sed/foo/bar/PP",
+            "sed/foo/bar/LL",
             "sed/foo/bar/p"
         ]) {
             expect(() => SedParser.parse(badFlags)).toThrow(

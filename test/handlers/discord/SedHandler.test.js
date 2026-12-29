@@ -211,15 +211,18 @@ describe("SedHandler", () => {
 
         await expect(handler.execute(createDiscordMessage("sed", { reply: vi.fn() }))).resolves.toBe(false);
         await expect(handler.execute(createDiscordMessage("sed /", { reply: vi.fn() }))).resolves.toBe(false);
+        await expect(handler.execute(createDiscordMessage("rep", { reply: vi.fn() }))).resolves.toBe(false);
+        await expect(handler.execute(createDiscordMessage("rep me", { reply: vi.fn() }))).resolves.toBe(false);
+        await expect(handler.execute(createDiscordMessage("sed is cool", { reply: vi.fn() }))).resolves.toBe(false);
 
-        for (const helpInput of ["sed/", "SED/", "sed/   "]) {
+        for (const helpInput of ["sed/", "SED/", "sed/   ", "rep/", "REP/   "]) {
             const helpReply = vi.fn(async data => data);
             const helpMsg = createDiscordMessage(helpInput, { id: `help-${helpInput}`, reply: helpReply });
 
             await expect(handler.execute(helpMsg)).resolves.toBe(true);
             expect(helpReply).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    content: expect.stringContaining("Usage:")
+                    content: expect.stringContaining(helpInput.toLowerCase().startsWith("rep") ? "rep/" : "sed/")
                 })
             );
         }
@@ -244,6 +247,20 @@ describe("SedHandler", () => {
         editHelpMsg.content = "sed";
         await expect(handler.resubmit(editHelpMsg)).resolves.toBe(false);
         expect(trackedHelp.delete).toHaveBeenCalledTimes(1);
+
+        runtime.client.fetchMessage = async () => createPosterMessage("cost is a.b (1) and a.b (1)");
+
+        const repSlash = await handler.generateSed(replyMsg, "rep/a.b (1)/$100");
+        expect(renderEmbed(repSlash).description).toBe("cost is $100 and $100");
+
+        const repSpace = await handler.generateSed(replyMsg, "rep a.b (1)/$100");
+        expect(renderEmbed(repSpace).description).toBe("cost is $100 and $100");
+
+        const sedSpace = await handler.generateSed(replyMsg, "sed cost/price");
+        expect(renderEmbed(sedSpace).description).toBe("price is a.b (1) and a.b (1)");
+
+        const sedLiteral = await handler.generateSed(replyMsg, "sed a.b (1)/$1/gL");
+        expect(renderEmbed(sedLiteral).description).toBe("cost is $1 and $1");
 
         runtime.client.fetchMessage = async () => createPosterMessage("no match here");
 

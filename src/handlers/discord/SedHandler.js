@@ -5,6 +5,7 @@ import SedParser from "../../parsers/sed/SedParser.js";
 import EmbedDescription from "../../client/reply/EmbedDescription.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
+import { SedCommands } from "../../parsers/sed/SedCommands.js";
 import SedErrorTypes from "../../parsers/sed/SedErrorTypes.js";
 import { SedModes, sedModeSpecs } from "../../parsers/sed/SedModes.js";
 
@@ -27,10 +28,15 @@ class SedHandler extends MessageHandler {
     static maxRules = 20;
     static maxOutputLength = 512 * Util.dataBytes.kilobyte;
 
-    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags (optional)")} (${join(
-        Object.values(sedModeSpecs).map(({ flag, description }) => fmt`${code(flag)}: ${description}`),
+    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags")} or ${code("sed regex/replace/flags")} (${join(
+        [
+            ...Object.values(sedModeSpecs).map(({ flag, description }) => fmt`${code(flag)}: ${description}`),
+            fmt`${code(SedParser.literalFlag)}: literal`
+        ],
         ", "
     )})`;
+
+    static repUsage = fmt`${bold("Usage:")} ${code("rep/find/replace")} or ${code("rep find/replace")} (plain text replacement, optional flags)`;
 
     constructor(enabled) {
         super(enabled);
@@ -40,21 +46,34 @@ class SedHandler extends MessageHandler {
         return this.enabled && SedParser.hasPrefix(str);
     }
 
+    getUsage(str) {
+        switch (SedParser.getCommand(str)) {
+            case SedCommands.rep:
+                return SedHandler.repUsage;
+            case SedCommands.sed:
+            default:
+                return SedHandler.sedUsage;
+        }
+    }
+
     async generateSed(msg, str) {
         SedHandler._logUsage(msg);
         Benchmark.startTiming("sed_generate");
 
-        let sedMsg;
-
-        let replacedContent;
+        let parsedRules, sedMsg, newContent;
 
         try {
-            const parsed = SedParser.parse(str, { maxRules: SedHandler.maxRules });
-            sedMsg = await this._resolveTarget(msg, parsed.rules);
+            parsedRules = SedParser.parse(str, { maxRules: SedHandler.maxRules });
+            sedMsg = await this._resolveTarget(msg, parsedRules.rules);
+        } catch (err) {
+            Benchmark.stopTiming("sed_generate", null);
+            throw err;
+        }
 
-            const mode = Util.first(parsed.modes) ?? getConfig().sedMode ?? SedModes.parallel;
+        const mode = Util.first(parsedRules.modes) ?? getConfig().sedMode ?? SedModes.parallel;
 
-            replacedContent = RegexUtil.multipleReplace(sedMsg.content, parsed.rules, {
+        try {
+            newContent = RegexUtil.multipleReplace(sedMsg.content, parsedRules.rules, {
                 sequential: mode === SedModes.sequential,
                 maxLength: SedHandler.maxOutputLength
             });
@@ -68,9 +87,10 @@ class SedHandler extends MessageHandler {
             throw err;
         }
 
-        const body = Util.empty(replacedContent.trim()) ? null : richBlock(TextFormats.discord, replacedContent);
+        newContent = newContent.trim();
 
-        const attach = DiscordUtil.getFirstAttachment(sedMsg);
+        const attach = DiscordUtil.getFirstAttachment(sedMsg),
+            body = Util.empty(newContent) ? null : richBlock(TextFormats.discord, newContent);
 
         let attachLink = null,
             image;
@@ -172,7 +192,7 @@ class SedHandler extends MessageHandler {
         }
 
         if (SedParser.isHelp(msg.content)) {
-            await this.editReply(msg, SedHandler.sedUsage, { replyOnMissing: true });
+            await this.editReply(msg, this.getUsage(msg.content), { replyOnMissing: true });
             return true;
         }
 
@@ -231,14 +251,18 @@ class SedHandler extends MessageHandler {
             const idx = err.ref?.i,
                 ref = typeof idx === "number" ? fmt` for expression ${bold(idx + 1)}` : "";
 
-            const warning = fmt`${configEmoji("warn")} ${err.message}${ref}.\n${SedHandler.sedUsage}`;
+            const usage = this.getUsage(msg.content),
+                warning = fmt`${configEmoji("warn")} ${err.message}${ref}.\n${usage}`;
+
             await this.editReply(msg, warning, { replyOnMissing: true });
 
             return true;
         } else if (err instanceof HandlerError) {
             getLogger().info(`${err.message}.`);
 
-            const warning = fmt`${configEmoji("error")} ${err.message}.\n${SedHandler.sedUsage}`;
+            const usage = this.getUsage(msg.content),
+                warning = fmt`${configEmoji("error")} ${err.message}.\n${usage}`;
+
             await this.editReply(msg, warning, { replyOnMissing: true });
 
             return true;

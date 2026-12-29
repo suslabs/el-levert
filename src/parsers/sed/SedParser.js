@@ -2,6 +2,7 @@ import RE2 from "re2";
 
 import { ScriptCommandType } from "../command/type/index.js";
 
+import { SedCommands, sedCommandSpecs } from "./SedCommands.js";
 import SedErrorTypes from "./SedErrorTypes.js";
 import { sedFlagModes } from "./SedModes.js";
 
@@ -12,33 +13,48 @@ import RegexUtil from "../../util/misc/RegexUtil.js";
 import ParserError from "../../errors/ParserError.js";
 
 class SedParser {
-    static prefix = "sed/";
-    static defaultFlags = "i";
+    static literalFlag = "L";
+    static defaultFlags = sedCommandSpecs[SedCommands.sed].defaultFlags;
+
+    static getCommand(str) {
+        const match = SedParser._matchPrefix(str);
+
+        if (match === null || !SedParser._isValidPrefix(str, match)) {
+            return null;
+        }
+
+        return match.command.prefix;
+    }
 
     static hasPrefix(str) {
-        return typeof str === "string" && str.slice(0, SedParser.prefix.length).toLowerCase() === SedParser.prefix;
+        return SedParser.getCommand(str) !== null;
     }
 
     static isHelp(str) {
-        return SedParser.hasPrefix(str) && Util.empty(str.slice(SedParser.prefix.length).trim());
+        const match = SedParser._matchPrefix(str);
+        return match !== null && match.delimiter === "/" && Util.empty(str.slice(match.start).trim());
     }
 
     static parse(str, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const defaultFlags = options.defaultFlags ?? SedParser.defaultFlags,
-            flagModes = options.flagModes ?? sedFlagModes,
-            maxRules = options.maxRules ?? null;
+        const maxRules = options.maxRules ?? null,
+            { command, rawRules } = SedParser._scanRules(str, maxRules);
 
-        const rawRules = SedParser._scanRules(str, maxRules),
-            singleRule = Util.single(rawRules);
+        const ruleOptions = {
+            defaultFlags: options.defaultFlags ?? command.defaultFlags,
+            flagModes: options.flagModes ?? sedFlagModes,
+            literal: options.literal ?? command.literal
+        };
+
+        const singleRule = Util.single(rawRules);
 
         const rules = [],
             modes = [];
 
         for (let i = 0; i < rawRules.length; i++) {
             const idx = singleRule ? undefined : i,
-                { rule, modes: ruleModes } = SedParser._parseRule(rawRules[i], idx, defaultFlags, flagModes);
+                { rule, modes: ruleModes } = SedParser._parseRule(rawRules[i], idx, ruleOptions);
 
             rules.push(rule);
 
@@ -49,7 +65,7 @@ class SedParser {
             }
         }
 
-        return { rules, modes };
+        return { command: command.prefix, rules, modes };
     }
 
     static _whitespaceRegex = /\s/;
@@ -78,6 +94,60 @@ class SedParser {
             i: idx,
             flagsText
         });
+    }
+
+    static _matchPrefix(str) {
+        if (typeof str !== "string") {
+            return null;
+        }
+
+        const lower = str.toLowerCase();
+
+        for (const command of Object.values(sedCommandSpecs)) {
+            const prefix = command.prefix;
+
+            if (!lower.startsWith(prefix)) {
+                continue;
+            }
+
+            const next = str[prefix.length];
+
+            if (next === "/") {
+                return {
+                    command,
+                    delimiter: "/",
+                    start: prefix.length + 1
+                };
+            }
+
+            if (typeof next !== "undefined" && SedParser._whitespaceRegex.test(next)) {
+                let start = prefix.length + 1;
+
+                while (start < str.length && SedParser._whitespaceRegex.test(str[start])) {
+                    start++;
+                }
+
+                return {
+                    command,
+                    delimiter: " ",
+                    start
+                };
+            }
+        }
+
+        return null;
+    }
+
+    static _isValidPrefix(str, match) {
+        if (match.delimiter === "/") {
+            return true;
+        }
+
+        if (match.start >= str.length || str[match.start] === "/") {
+            return false;
+        }
+
+        return SedParser._scanRule(str, match.start) !== null;
     }
 
     static _scanFenced(str, start, stopAtWhitespace = false) {
@@ -178,13 +248,17 @@ class SedParser {
     }
 
     static _scanRules(str, maxRules = null) {
-        if (!SedParser.hasPrefix(str) || str.length === SedParser.prefix.length) {
+        const match = SedParser._matchPrefix(str);
+
+        if (match === null || match.start >= str.length) {
+            SedParser._throwInvalidInput(str);
+        } else if (match.delimiter === " " && str[match.start] === "/") {
             SedParser._throwInvalidInput(str);
         }
 
         const rawRules = [];
 
-        let cursor = SedParser.prefix.length;
+        let cursor = match.start;
 
         while (cursor < str.length) {
             if (maxRules !== null && rawRules.length >= maxRules) {
@@ -194,14 +268,24 @@ class SedParser {
                 });
             }
 
+            const hasLeadingSlash = !Util.empty(rawRules) && str[cursor] === "/";
+
+            if (hasLeadingSlash) {
+                cursor++;
+
+                if (cursor >= str.length) {
+                    SedParser._throwInvalidRule(rawRules.length, str);
+                }
+            }
+
             const rule = SedParser._scanRule(str, cursor);
 
             if (rule === null) {
-                if (Util.empty(rawRules)) {
-                    SedParser._throwInvalidInput(str);
+                if (hasLeadingSlash) {
+                    SedParser._throwInvalidRule(rawRules.length, str);
                 }
 
-                SedParser._throwInvalidRule(rawRules.length, str);
+                SedParser._throwInvalidInput(str);
             }
 
             rawRules.push(rule);
@@ -210,23 +294,9 @@ class SedParser {
             while (cursor < str.length && SedParser._whitespaceRegex.test(str[cursor])) {
                 cursor++;
             }
-
-            if (cursor >= str.length) {
-                break;
-            }
-
-            if (str[cursor] !== "/") {
-                SedParser._throwInvalidInput(str);
-            }
-
-            cursor++;
-
-            if (cursor >= str.length) {
-                SedParser._throwInvalidRule(rawRules.length, str);
-            }
         }
 
-        return rawRules;
+        return { command: match.command, rawRules };
     }
 
     static _unwrapCode(str) {
@@ -246,6 +316,8 @@ class SedParser {
 
         let regexChars = "";
 
+        let literal = false;
+
         for (const ch of body) {
             if (Object.hasOwn(flagModes, ch)) {
                 const mode = flagModes[ch];
@@ -255,6 +327,12 @@ class SedParser {
                 }
 
                 modes.push(mode);
+            } else if (ch === SedParser.literalFlag) {
+                if (literal) {
+                    SedParser._throwInvalidFlags(idx, body);
+                }
+
+                literal = true;
             } else {
                 regexChars += ch.toLowerCase();
             }
@@ -267,11 +345,11 @@ class SedParser {
             SedParser._throwInvalidFlags(idx, body || flags);
         }
 
-        return { flags, modes };
+        return { flags, modes, literal };
     }
 
-    static _parseRule(rawRule, idx, defaultFlags, flagModes = sedFlagModes) {
-        const regexText = SedParser._parsePattern(rawRule.regexText),
+    static _parseRule(rawRule, idx, ruleOptions) {
+        let regexText = SedParser._parsePattern(rawRule.regexText),
             replace = SedParser._parsePattern(rawRule.replace);
 
         if (Util.empty(regexText)) {
@@ -282,7 +360,17 @@ class SedParser {
             SedParser._throwInvalidInput(rawRule.regexText);
         }
 
-        const { flags, modes } = SedParser._parseFlags(rawRule.flagsText, idx, defaultFlags, flagModes);
+        const { flags, modes, literal } = SedParser._parseFlags(
+            rawRule.flagsText,
+            idx,
+            ruleOptions.defaultFlags,
+            ruleOptions.flagModes
+        );
+
+        if (ruleOptions.literal || literal) {
+            regexText = RegexUtil.escapeRegex(regexText);
+            replace = replace.replaceAll("$", "$$$$");
+        }
 
         try {
             const regex = new RE2(regexText, flags);

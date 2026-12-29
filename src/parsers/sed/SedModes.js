@@ -6,14 +6,14 @@ const SedModes = createEnum({
 });
 
 const sedModeSpecs = Object.freeze({
-    [SedModes.parallel]: Object.freeze({
+    [SedModes.parallel]: {
         flag: "P",
         description: "parallel"
-    }),
-    [SedModes.sequential]: Object.freeze({
+    },
+    [SedModes.sequential]: {
         flag: "S",
         description: "sequential"
-    })
+    }
 });
 
 const sedFlagModes = Object.freeze(
@@ -21,4 +21,3 @@ const sedFlagModes = Object.freeze(
 );
 
 export { SedModes, sedModeSpecs, sedFlagModes };
-export default SedModes;
