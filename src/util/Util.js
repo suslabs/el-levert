@@ -400,7 +400,7 @@ let Util = {
     },
 
     countLines: str => {
-        if (typeof str !== "string") {
+        if (typeof str !== "string" || str.length === 0) {
             return 0;
         }
 

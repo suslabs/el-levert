@@ -283,8 +283,9 @@ describe("DiscordUtil", () => {
         ]);
         expect(DiscordUtil.embedOverSizeLimit({ description: "abc\ndef\nghi" }, 5, 2)).toEqual([11, 3]);
 
-        const trimmed = DiscordUtil.trimEmbed(built, 4, 1, { oversized: true });
-        expect(trimmed.description.length).toBeGreaterThan(0);
+        const trimmed = DiscordUtil.trimEmbed(built, 4, 1);
+        expect(trimmed.author.name).toBe("A...");
+        expect(trimmed.description).toBeUndefined();
         expect(() => DiscordUtil.trimEmbed(built, 4, 1, 5)).not.toThrow();
 
         const original = {
@@ -299,7 +300,7 @@ describe("DiscordUtil", () => {
         expect(original).toEqual(originalSnapshot);
         expect(suffixTrimmed.description).toContain("[Link](https://example.com)");
         expect(suffixTrimmed.description.length).toBeLessThanOrEqual(35);
-        expect(suffixTrimmed.description.split("\n").length).toBeLessThanOrEqual(4);
+        expect(suffixTrimmed.description.split("\n").length).toBeLessThanOrEqual(2);
 
         const charLimitTotal = DiscordUtil.trimEmbed(
             {
@@ -346,7 +347,7 @@ describe("DiscordUtil", () => {
         );
         expect(iconOnly.description).toBe("hi");
 
-        const droppedFields = DiscordUtil.trimEmbed(
+        const progressiveFields = DiscordUtil.trimEmbed(
             {
                 title: "T".repeat(100),
                 fields: [{ name: "n", value: "v".repeat(500) }],
@@ -356,8 +357,9 @@ describe("DiscordUtil", () => {
             null,
             { maxTotal: 200 }
         );
-        expect(droppedFields.fields).toBeUndefined();
-        expect(droppedFields.description).toBe("ok");
+        expect(progressiveFields.description).toBe("ok");
+        expect(progressiveFields.fields).toHaveLength(1);
+        expect(DiscordUtil.getEmbedSize(progressiveFields)).toBeLessThanOrEqual(200);
 
         const trimFieldsFirst = DiscordUtil.trimEmbed(
             {

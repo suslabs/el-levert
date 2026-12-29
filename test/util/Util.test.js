@@ -83,7 +83,11 @@ describe("Util", () => {
         expect(Util.getByteLength({ a: 1 })).toBe(Buffer.byteLength(JSON.stringify({ a: 1 })));
         expect(Util.getByteLength(null)).toBe(0);
         expect(Util.countChars("abc")).toBe(3);
+        expect(Util.countChars("")).toBe(0);
+        expect(Util.countChars(null)).toBe(0);
         expect(Util.countLines("a\nb\nc")).toBe(3);
+        expect(Util.countLines("")).toBe(0);
+        expect(Util.countLines(null)).toBe(0);
         expect(Util.getCount("a\nb", CountTypes.lines)).toBe(2);
         expect(() => Util.getCount("x", "bad")).toThrow("Invalid count type");
         expect(Util.overSizeLimits("abcdef", 4)).toEqual([6, null]);
