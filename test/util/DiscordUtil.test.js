@@ -194,6 +194,17 @@ describe("DiscordUtil", () => {
 
     test("markdown trimming closes delimiters opened after the first character", () => {
         expect(DiscordUtil.markdownTrimString("x **abcdef**", 4, 1)).toMatch(/\*\*$/);
+
+        const tight = DiscordUtil.markdownTrimString("x **abcdef**", 9, 1, { tight: true });
+        expect(tight.length).toBeLessThanOrEqual(9);
+        expect(tight.split("\n").length).toBeLessThanOrEqual(1);
+        expect(tight).toMatch(/\*\*$/);
+
+        const astral = DiscordUtil.markdownTrimString("x **😀abcdef**", 11, 1, { tight: true });
+        expect(astral).toBe("x **😀...**");
+        expect(astral.length).toBeLessThanOrEqual(11);
+
+        expect(DiscordUtil.markdownTrimString("short", 20, 5)).toBe("short");
     });
 
     test("formats channel names and stringifies, sizes, and trims embeds", () => {

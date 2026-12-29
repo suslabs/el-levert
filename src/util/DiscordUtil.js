@@ -22,6 +22,7 @@ import ArrayUtil from "./ArrayUtil.js";
 import EmbedLimits from "./discord/EmbedLimits.js";
 import EmbedMeasurer from "./discord/EmbedMeasurer.js";
 import EmbedTrimmer from "./discord/EmbedTrimmer.js";
+import UnicodeUtil from "./misc/UnicodeUtil.js";
 import HTTPUtil from "./vm/HTTPUtil.js";
 
 import UtilError from "../errors/UtilError.js";
@@ -558,15 +559,14 @@ let DiscordUtil = {
         { pattern: "_", length: 1 },
         { pattern: "`", length: 1 }
     ],
-    markdownTrimString: (str, charLimit, lineLimit) => {
+    _openMarkdownSuffix: str => {
         const stack = [];
 
-        let contentCount = 0,
-            i = 0;
+        let i = 0;
 
         let isEscaped = false;
 
-        while (i < str.length && contentCount < charLimit) {
+        while (i < str.length) {
             if (str[i] === "\\" && !isEscaped) {
                 isEscaped = true;
                 i++;
@@ -596,18 +596,34 @@ let DiscordUtil = {
             }
 
             if (!mdFound) {
-                if (!isEscaped) {
-                    contentCount++;
-                }
-
                 isEscaped = false;
-
-                i++;
+                i = UnicodeUtil.advanceIndex(str, i);
             }
         }
 
-        const suffix = stack.reverse().join("");
-        return Util.trimString(str, charLimit + 2 * suffix.length, lineLimit + 1) + suffix;
+        return stack.reverse().join("");
+    },
+
+    markdownTrimString: (str, charLimit, lineLimit, options) => {
+        if (!Util.overSizeLimits(str, charLimit, lineLimit)) {
+            return str;
+        }
+
+        options = ObjectUtil.guaranteeObject(options);
+
+        const tight = options.tight ?? false;
+
+        let trimmed = Util.trimString(str, charLimit, lineLimit, { ...options, tight }),
+            suffix = DiscordUtil._openMarkdownSuffix(trimmed);
+
+        if (tight && charLimit != null && !Util.empty(suffix) && trimmed.length + suffix.length > charLimit) {
+            const newLimit = Util.clamp(charLimit - suffix.length, 0);
+
+            trimmed = Util.trimString(str, newLimit, lineLimit, { ...options, tight: true });
+            suffix = DiscordUtil._openMarkdownSuffix(trimmed);
+        }
+
+        return trimmed + suffix;
     },
 
     getUserSummary: (user, member = null) => {

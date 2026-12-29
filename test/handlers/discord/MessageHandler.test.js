@@ -361,6 +361,31 @@ describe("MessageHandler", () => {
         handler.unload();
     });
 
+    test("editReplyWithError unwraps arrays by editing the first error and replying with the rest", async () => {
+        const handler = createHandler(true);
+        const reply = vi.fn(async data => ({ id: "overflow", ...data }));
+        const send = vi.fn(async data => ({ id: "overflow-2", ...data }));
+        const edit = vi.fn(async data => ({ id: "edited", ...data }));
+        const msg = createDiscordMessage("request", { reply, channel: { send } });
+
+        handler.replyTracker.addReply(msg, { id: "original", edit });
+
+        const edited = await handler.editReplyWithError(
+            msg,
+            [new Error("first"), new Error("second")],
+            ["edit", "reply"],
+            ["first op", "second op"]
+        );
+
+        expect(edited.id).toBe("edited");
+        expect(edit).toHaveBeenCalledTimes(1);
+        expect(edit.mock.calls[0][0].content).toContain("first op");
+        expect(reply).toHaveBeenCalledTimes(1);
+        expect(reply.mock.calls[0][0].content).toContain("second op");
+        expect(send).not.toHaveBeenCalled();
+        handler.unload();
+    });
+
     test("loads and unloads reply tracker and deletes tracked replies", async () => {
         const handler = createHandler(true);
 
@@ -422,6 +447,14 @@ describe("MessageHandler", () => {
             "edit-error"
         );
         expect(handler.editReplyWithError).toHaveBeenCalledWith(msg, expect.any(Error), "command", "running");
+
+        await expect(handler.editFromContext(context, "edited")).resolves.toBe("edit");
+        expect(handler.editReply).toHaveBeenLastCalledWith(msg, "edited");
+
+        await expect(handler.editWithErrorFromContext(context, new Error("boom"), "command", "running")).resolves.toBe(
+            "edit-error"
+        );
+        expect(handler.editReplyWithError).toHaveBeenLastCalledWith(msg, expect.any(Error), "command", "running");
     });
 
     test("clears prior message fields by default on edit and supports clear: false for partial edits", async () => {

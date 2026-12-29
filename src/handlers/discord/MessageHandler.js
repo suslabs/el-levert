@@ -94,25 +94,14 @@ class MessageHandler extends Handler {
     async replyWithError(msg, err, type, out, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (Array.isArray(err)) {
-            type = ArrayUtil.guaranteeArray(type, err.length);
-            out = ArrayUtil.guaranteeArray(out, err.length);
-        } else {
-            type = ArrayUtil.guaranteeFirst(type);
-            out = ArrayUtil.guaranteeFirst(out);
+        const entries = MessageHandler._normalizeErrors(err, type, out);
+
+        if (Array.isArray(err) && Util.empty(entries)) {
+            return [];
         }
 
-        return await this._reply(
-            msg,
-            err,
-            (item, i) => {
-                const send = this._getReplyTarget(msg, i);
-
-                const report = i === null ? { type, out } : { type: type[i], out: out[i] };
-                return this._replyWithExecError(item, send, report, options);
-            },
-            options
-        );
+        const data = Array.isArray(err) ? entries : Util.first(entries);
+        return await this._reply(msg, data, (entry, i) => this._sendError(msg, entry, i, options), options);
     }
 
     async contextReply(context, ...args) {
@@ -159,14 +148,37 @@ class MessageHandler extends Handler {
             return await this.replyWithError(msg, err, type, out, options);
         }
 
-        const target = { msg, i, existing },
-            data = MessageHandler._getErrorOutput(err, out);
+        const entries = MessageHandler._normalizeErrors(err, type, out);
 
-        return await this._editReply(target, data, { type, out }, options);
+        if (Util.empty(entries)) {
+            return null;
+        }
+
+        const first = Util.first(entries);
+
+        const target = { msg, i, existing },
+            data = MessageHandler._getErrorOutput(first.err, first.out);
+
+        const edited = await this._editReply(target, data, { type: first.type, out: first.out }, options);
+
+        if (edited !== null && Util.multiple(entries)) {
+            await this._reply(
+                msg,
+                entries.slice(1),
+                (entry, idx) => this._sendError(msg, entry, idx, options),
+                options
+            );
+        }
+
+        return edited;
     }
 
     async editFromContext(context, ...args) {
         return await this.editReply(context.msg, ...args);
+    }
+
+    async editWithErrorFromContext(context, ...args) {
+        return await this.editReplyWithError(context.msg, ...args);
     }
 
     async delete(msg) {
@@ -196,6 +208,18 @@ class MessageHandler extends Handler {
     }
 
     static _rateLimiter = null;
+
+    static _normalizeErrors(err, type, out) {
+        const errs = ArrayUtil.guaranteeArray(err),
+            types = ArrayUtil.guaranteeArray(type, errs.length),
+            outs = ArrayUtil.guaranteeArray(out, errs.length);
+
+        return errs.map((item, i) => ({
+            err: item,
+            type: types[i],
+            out: outs[i]
+        }));
+    }
 
     static _getErrorOutput(err, out) {
         const errMsg = Util.getErrorMessage(err);
@@ -252,6 +276,11 @@ class MessageHandler extends Handler {
         } else {
             return this.delivery.sendTo.bind(this.delivery, msg.channel);
         }
+    }
+
+    _sendError(msg, entry, i, options) {
+        const send = this._getReplyTarget(msg, i);
+        return this._replyWithExecError(entry.err, send, { type: entry.type, out: entry.out }, options);
     }
 
     async _replyWithExecError(err, send, report, options) {
