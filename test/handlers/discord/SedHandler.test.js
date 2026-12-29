@@ -129,13 +129,13 @@ describe("SedHandler", () => {
         const explicitParallel = await handler.generateSed(msg, "sed/foo/bar/P /bar/foo/");
         expect(renderEmbed(explicitParallel).description).toBe("bar foo");
 
-        const sequentialSwap = await handler.generateSed(msg, "sed/foo/bar/S /bar/foo/");
+        const sequentialSwap = await handler.generateSed(msg, "sed/foo/bar/S /bar/foo/g");
         expect(renderEmbed(sequentialSwap).description).toBe("foo foo");
 
-        const seqFirstWins = await handler.generateSed(msg, "sed/foo/bar/SP /bar/foo/");
+        const seqFirstWins = await handler.generateSed(msg, "sed/foo/bar/SP /bar/foo/g");
         expect(renderEmbed(seqFirstWins).description).toBe("foo foo");
 
-        const parFirstWins = await handler.generateSed(msg, "sed/foo/bar/PS /bar/foo/");
+        const parFirstWins = await handler.generateSed(msg, "sed/foo/bar/PS /bar/foo/g");
         expect(renderEmbed(parFirstWins).description).toBe("bar foo");
 
         runtime.client.fetchMessage = async () => createPosterMessage("foo");
@@ -214,7 +214,7 @@ describe("SedHandler", () => {
 
         for (const helpInput of ["sed/", "SED/", "sed/   "]) {
             const helpReply = vi.fn(async data => data);
-            const helpMsg = createDiscordMessage(helpInput, { reply: helpReply });
+            const helpMsg = createDiscordMessage(helpInput, { id: `help-${helpInput}`, reply: helpReply });
 
             await expect(handler.execute(helpMsg)).resolves.toBe(true);
             expect(helpReply).toHaveBeenCalledWith(
@@ -335,7 +335,7 @@ describe("SedHandler", () => {
         await expect(handler.execute(whitespaceMsg)).resolves.toBe(true);
         expect(whitespaceReply.mock.calls[0][0].embeds[0].description).toBe("\u200b");
 
-        const [embedChar, embedLine] = runtime.client.replyDelivery.renderer.getLimits(true).embed;
+        const { chars: embedChar, lines: embedLine } = runtime.client.replyDelivery.renderer.getLimits(true).embed;
 
         runtime.client.fetchMessage = async () =>
             createPosterMessage(`hello ${"@everyone ".repeat(500)}\n${"line\n".repeat(100)}`, {

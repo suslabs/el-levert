@@ -1,4 +1,5 @@
 import DiscordReplyRenderer from "./DiscordReplyRenderer.js";
+import MessageLimiter from "./limits/MessageLimiter.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
@@ -88,7 +89,7 @@ class DiscordReplySender {
     static _createOptions(options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const throwOnFailure = DiscordReplyRenderer.shouldThrow(options);
+        const throwOnFailure = MessageLimiter.shouldThrow(options);
         return { ...options, clear: false, throwOnFailure };
     }
 
@@ -96,7 +97,7 @@ class DiscordReplySender {
         options = ObjectUtil.guaranteeObject(options);
 
         const clear = options.clear ?? true,
-            throwOnFailure = DiscordReplyRenderer.shouldThrow(options);
+            throwOnFailure = MessageLimiter.shouldThrow(options);
 
         return { ...options, clear, throwOnFailure };
     }

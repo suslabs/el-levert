@@ -1,4 +1,4 @@
-import { ChannelType, EmbedBuilder } from "discord.js";
+import { ChannelType } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
 import EmbedDescription from "../../client/reply/EmbedDescription.js";
@@ -95,17 +95,27 @@ class PreviewHandler extends MessageHandler {
 
         const timestamp = prevMsg.editedTimestamp ?? prevMsg.createdTimestamp;
 
-        const embed = new EmbedBuilder()
-            .setAuthor({ name: username, iconURL: avatar })
-            .setTimestamp(timestamp)
-            .setFooter({ text: `From ${channel}` });
+        const embed = {
+            author: {
+                name: username,
+                icon_url: avatar
+            },
+            description,
+            footer: {
+                text: `From ${channel}`
+            }
+        };
+
+        if (timestamp != null) {
+            embed.timestamp = new Date(timestamp).toISOString();
+        }
 
         if (typeof image !== "undefined") {
-            embed.setImage(image);
+            embed.image = { url: image };
         }
 
         PreviewHandler._logGenerateTime();
-        return { ...embed.data, description };
+        return embed;
     }
 
     async execute(msg) {

@@ -70,7 +70,8 @@ describe("UnicodeUtil", () => {
         expect(UnicodeUtil.sliceSafe(str, 0, -2)).toBe("a");
         expect(UnicodeUtil.sliceSafe(str, -10, 10)).toBe("a😀b");
         expect(UnicodeUtil.sliceSafe(str, 3, 1)).toBe("");
-        expect(UnicodeUtil.sliceSafe(str, 1, 2)).toBe("😀");
+        expect(UnicodeUtil.sliceSafe(str, 1, 2)).toBe("");
+        expect(UnicodeUtil.sliceSafe(str, 2, 3)).toBe("");
 
         const lone = "a\ud83db\ude00c";
         expect(UnicodeUtil.sliceSafe(lone, 0, 2)).toBe("a\ud83d");

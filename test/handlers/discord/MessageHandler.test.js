@@ -201,8 +201,26 @@ describe("MessageHandler", () => {
         );
 
         expect(out.content).toBe("@h...");
-        expect(out.embeds[0].title).toContain("\\@everyone");
-        expect(out.embeds[0].footer.text).toContain("\\@here");
+        expect(out.embeds[0].author.name).toBe("\\@everyone");
+        expect(out.embeds[0].title).toBe("\\@everyone");
+        expect(out.embeds[0].footer).toBeUndefined();
+        expect(DiscordUtil.embedComponentsOverSizeLimit(out.embeds[0], { total: 20, totalLines: 2 })).toBe(false);
+
+        const escapedChrome = renderer.render(
+            {
+                embeds: [
+                    {
+                        title: "@everyone",
+                        footer: { text: "@here" },
+                        author: { name: "@everyone" }
+                    }
+                ]
+            },
+            { limitType: MessageLimitTypes.none }
+        );
+        expect(escapedChrome.embeds[0].title).toContain("\\@everyone");
+        expect(escapedChrome.embeds[0].footer.text).toContain("\\@here");
+        expect(escapedChrome.embeds[0].author.name).toContain("\\@everyone");
 
         const fileOut = renderer.render(
             {
@@ -298,8 +316,8 @@ describe("MessageHandler", () => {
         });
 
         expect(renderer.getLimits(true)).toMatchObject({
-            out: [5, 2],
-            embed: [20, 2]
+            content: { chars: 5, lines: 2 },
+            embed: { chars: 20, lines: 2 }
         });
 
         expect(
@@ -437,7 +455,7 @@ describe("MessageHandler", () => {
         const action = fmt`executing command ${bold("demo")}`;
         await handler.editReplyWithError(msg, new Error("boom"), "command", action);
 
-        expect(edit.mock.calls[1][0].content).toContain("executing command **demo** 0");
+        expect(edit.mock.calls[1][0].content).toContain("executing command **demo**:");
         expect(handler.getReply(msg).id).toBe("edited");
         handler.unload();
     });
@@ -1033,7 +1051,7 @@ describe("MessageHandler", () => {
             maxFileSize: 456
         });
 
-        expect(renderer.getLimits().out).toEqual([123, 2]);
+        expect(renderer.getLimits().content).toEqual({ chars: 123, lines: 2 });
         expect(renderer.render({ files: [Buffer.alloc(457)] }).content).toContain("456 B");
     });
 

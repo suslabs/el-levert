@@ -116,15 +116,18 @@ describe("DiscordReplyRenderer", () => {
         expect(errorRes.content).toContain("Embed");
 
         expect(renderer.getLimits(true)).toEqual({
-            out: [2000, null],
-            embed: [4096, 10],
-            upload: undefined
+            content: { chars: 2000, lines: null },
+            embed: { chars: 4096, lines: 10 },
+            file: { maxBytes: null }
         });
 
-        const smallRenderer = new DiscordReplyRenderer({
-            outCharLimit: 8,
-            outLineLimit: 2
-        });
+        const smallRenderer = new DiscordReplyRenderer(
+            {
+                outCharLimit: 8,
+                outLineLimit: 2
+            },
+            true
+        );
         const escaped = smallRenderer.render({ content: "@here hello" }, { limitType: MessageLimitTypes.trim });
         expect(escaped.content).toBe("\\@her...");
         expect(escaped.content.length).toBeLessThanOrEqual(8);
@@ -146,7 +149,9 @@ describe("DiscordReplyRenderer", () => {
             { useConfigLimits: false, limitType: MessageLimitTypes.trim }
         );
         expect(multiTrim.embeds).toHaveLength(2);
-        expect(multiTrim.embeds[1].fields).toBeUndefined();
+        expect(multiTrim.embeds[1].fields).toHaveLength(2);
+        expect(multiTrim.embeds[1].fields[0].value).toHaveLength(1000);
+        expect(multiTrim.embeds[1].fields[1].value).toHaveLength(600);
         expect(multiTrim.embeds[1].description).toBe("x".repeat(100));
     });
 });

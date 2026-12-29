@@ -1,4 +1,4 @@
-import { MessageType, EmbedBuilder } from "discord.js";
+import { MessageType } from "discord.js";
 
 import MessageHandler from "./MessageHandler.js";
 import SedParser from "../../parsers/sed/SedParser.js";
@@ -92,22 +92,27 @@ class SedHandler extends MessageHandler {
         const timestamp = sedMsg.editedTimestamp ?? sedMsg.createdTimestamp,
             channel = DiscordUtil.formatChannelName(sedMsg.channel);
 
-        const embed = new EmbedBuilder()
-            .setAuthor({
+        const embed = {
+            author: {
                 name: username,
-                iconURL: avatar
-            })
-            .setTimestamp(timestamp)
-            .setFooter({
+                icon_url: avatar
+            },
+            description,
+            footer: {
                 text: `From ${channel}`
-            });
+            }
+        };
+
+        if (timestamp != null) {
+            embed.timestamp = new Date(timestamp).toISOString();
+        }
 
         if (typeof image !== "undefined") {
-            embed.setImage(image);
+            embed.image = { url: image };
         }
 
         SedHandler._logGenerateTime();
-        return { ...embed.data, description };
+        return embed;
     }
 
     async execute(msg) {

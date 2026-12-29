@@ -238,7 +238,7 @@ describe("Paginator", () => {
         const { variant } = await import("../../../src/structures/text/format.js");
         const ctx = context();
         const renderer = runtime.client.replyDelivery.renderer;
-        const previous = renderer.getLimits().embed;
+        const previous = renderer.getLimits().embed.chars;
         renderer.setLimits({ embedCharLimit: 50 });
 
         try {
@@ -272,7 +272,7 @@ describe("Paginator", () => {
 
             expect(renderer.render(typedPage).content).toBe("Typed header");
         } finally {
-            renderer.setLimits({ embedCharLimit: Util.first(previous) });
+            renderer.setLimits({ embedCharLimit: previous });
         }
     });
 

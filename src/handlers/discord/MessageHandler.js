@@ -1,6 +1,6 @@
 import Handler from "../Handler.js";
 import ReplyTracker from "./tracker/ReplyTracker.js";
-import DiscordReplyRenderer from "../../client/reply/DiscordReplyRenderer.js";
+import MessageLimiter from "../../client/reply/limits/MessageLimiter.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
@@ -288,7 +288,7 @@ class MessageHandler extends Handler {
         } catch (err) {
             if (options.signal?.aborted) {
                 return null;
-            } else if (DiscordReplyRenderer.shouldThrow(options)) {
+            } else if (MessageLimiter.shouldThrow(options)) {
                 throw err;
             }
 
@@ -310,7 +310,7 @@ class MessageHandler extends Handler {
         } catch (err) {
             if (options.signal?.aborted) {
                 return null;
-            } else if (DiscordReplyRenderer.shouldThrow(options)) {
+            } else if (MessageLimiter.shouldThrow(options)) {
                 throw err;
             }
 

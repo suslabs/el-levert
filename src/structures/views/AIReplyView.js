@@ -222,7 +222,7 @@ class AIReplyView extends LiveView {
         const attachments = AIReplyView._createFiles(
             result.files,
             needsAttachment ? fullAnswer : null,
-            this.renderer.getLimits().upload
+            this.renderer.getLimits().file.maxBytes
         );
 
         const rows = this.controls.renderRows(result.followUps, result.trace, result.reminders),

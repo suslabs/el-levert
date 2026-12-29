@@ -214,7 +214,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("preserves jump link and enforces char and line limits through reply trimming", async () => {
-            const [embedChar, embedLine] = runtime.client.replyDelivery.renderer.getLimits(true).embed;
+            const { chars: embedChar, lines: embedLine } = runtime.client.replyDelivery.renderer.getLimits(true).embed;
 
             runtime.client.fetchMessage = async () => ({
                 content: `${"@everyone ".repeat(500)}\n${"line\n".repeat(100)}`,

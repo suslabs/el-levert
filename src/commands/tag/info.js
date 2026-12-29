@@ -148,7 +148,7 @@ class TagInfoCommand {
         const info = await tag.getInfo(raw),
             infoJson = JSON.stringify(info, undefined, 4);
 
-        const [outCharLimit] = getClient().replyDelivery.renderer.getLimits(true).out;
+        const outCharLimit = getClient().replyDelivery.renderer.getLimits(true).content.chars;
 
         if (infoJson.length + 10 > outCharLimit) {
             return {
