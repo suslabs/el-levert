@@ -37,7 +37,9 @@ const EmbedLimiter = Object.freeze({
     },
 
     apply: (embeds, limits, limitType) => {
-        const useTrim = limitType === MessageLimitTypes.trim;
+        if (limitType === MessageLimitTypes.trim) {
+            return EmbedLimiter._applyTrim(embeds, limits);
+        }
 
         const newEmbeds = [],
             overflow = [];
@@ -46,23 +48,6 @@ const EmbedLimiter = Object.freeze({
 
         for (const [i, embed] of embeds.entries()) {
             const n = Util.single(embeds) ? "" : ` ${i + 1}`;
-
-            if (useTrim) {
-                const res = EmbedLimiter._trimEmbed(embed, limits, totals, n);
-
-                if (res.error !== null) {
-                    return { embeds: null, overflow: [], error: res.error };
-                }
-
-                if (res.embed !== null) {
-                    newEmbeds.push(res.embed);
-                    totals.count++;
-                    totals.chars += res.chars;
-                    totals.lines += res.lines;
-                }
-
-                continue;
-            }
 
             const prepared = EmbedLimiter._prepareEmbed(embed),
                 check = EmbedLimiter._checkEmbed(prepared, limits, totals);
@@ -100,9 +85,9 @@ const EmbedLimiter = Object.freeze({
                     return [`field ${field.index + 1} value is too long.`, field.value];
                 } else if (field.name != null) {
                     return [`field ${field.index + 1} name is too long.`, field.name];
+                } else {
+                    return null;
                 }
-
-                return null;
             }
         },
         {
@@ -226,9 +211,9 @@ const EmbedLimiter = Object.freeze({
             return EmbedLimiter._formatTotalCharsOversized(check.nextChars, EmbedLimits.total);
         } else if (check.overTotalLines) {
             return EmbedLimiter._formatTotalLinesOversized(check.nextLines, limits.lines);
+        } else {
+            return fmt(true)`${configEmoji("warn")} Embed${n} is too long.`;
         }
-
-        return fmt(true)`${configEmoji("warn")} Embed${n} is too long.`;
     },
 
     _trimEmbed: (embed, limits, totals, n) => {
@@ -276,6 +261,30 @@ const EmbedLimiter = Object.freeze({
             lines = limits.lines === null ? 0 : EmbedMeasurer.getSize(prepared, { count: CountTypes.lines });
 
         return { embed: prepared, chars, lines, error: null };
+    },
+
+    _applyTrim: (embeds, limits) => {
+        const newEmbeds = [];
+
+        const totals = { count: 0, chars: 0, lines: 0 };
+
+        for (const [i, embed] of embeds.entries()) {
+            const n = Util.single(embeds) ? "" : ` ${i + 1}`,
+                res = EmbedLimiter._trimEmbed(embed, limits, totals, n);
+
+            if (res.error !== null) {
+                return { embeds: null, overflow: [], error: res.error };
+            }
+
+            if (res.embed !== null) {
+                newEmbeds.push(res.embed);
+                totals.count++;
+                totals.chars += res.chars;
+                totals.lines += res.lines;
+            }
+        }
+
+        return { embeds: newEmbeds, overflow: [], error: null };
     }
 });
 

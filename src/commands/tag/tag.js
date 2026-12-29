@@ -50,6 +50,18 @@ function formatNonDebuggableTag(tag, type) {
     return fmt`${configEmoji("warn")} Can't debug ${bold(tag.name)}: only ${code("ivm")} script tags support the inspector (got ${code(label)}).`;
 }
 
+function parseError(err) {
+    return {
+        body: null,
+        meta: null,
+        attachment: false,
+        attachedImage: false,
+        fromReply: false,
+        localFile: false,
+        err
+    };
+}
+
 async function getPreview(out, msg) {
     let preview = null;
 
@@ -177,15 +189,7 @@ class TagCommand {
         const hasAttachments = !Util.empty(msg.attachments);
 
         if (Util.empty(body) && !hasAttachments) {
-            return {
-                body: null,
-                meta: null,
-                attachment: false,
-                attachedImage: false,
-                fromReply: false,
-                localFile: false,
-                err: fmt`${configEmoji("warn")} Tag body is empty.`
-            };
+            return parseError(fmt`${configEmoji("warn")} Tag body is empty.`);
         }
 
         let parsed,
@@ -198,31 +202,13 @@ class TagCommand {
             getLogger().error(err);
 
             if (err.name === "TagError") {
-                return {
-                    body: null,
-                    meta: null,
-                    attachment: false,
-                    attachedImage: false,
-                    fromReply: false,
-                    localFile: false,
-                    err: fmt`${configEmoji("warn")} ${err.message}.`
-                };
+                return parseError(fmt`${configEmoji("warn")} ${err.message}.`);
             } else {
-                return {
-                    body: null,
-                    meta: null,
-                    attachment: false,
-                    attachedImage: false,
-                    fromReply: false,
-                    localFile: false,
-                    err: DiscordUtil.formatErrorEmbed(
-                        fmt`${configEmoji("error")} Downloading attachment failed:`,
-                        err,
-                        {
-                            charLimit: getConfig().errorCharLimit
-                        }
-                    )
-                };
+                return parseError(
+                    DiscordUtil.formatErrorEmbed(fmt`${configEmoji("error")} Downloading attachment failed:`, err, {
+                        charLimit: getConfig().errorCharLimit
+                    })
+                );
             }
         }
 
@@ -232,26 +218,22 @@ class TagCommand {
                 meta: Tag.getParsedMeta(downloaded, type)
             };
         } else {
-            const parsedBody = options.allowFilePath
-                ? await EmulationCommandUtil.resolveGuessedPathBody(body, {
-                      name: "tag body"
-                  })
-                : {
-                      body,
-                      err: null,
-                      guessedPath: false
-                  };
+            let parsedBody;
+
+            if (options.allowFilePath) {
+                parsedBody = await EmulationCommandUtil.resolveGuessedPathBody(body, {
+                    name: "tag body"
+                });
+            } else {
+                parsedBody = {
+                    body,
+                    err: null,
+                    guessedPath: false
+                };
+            }
 
             if (parsedBody.err !== null) {
-                return {
-                    body: null,
-                    meta: null,
-                    attachment: false,
-                    attachedImage: false,
-                    fromReply: false,
-                    localFile: false,
-                    err: fmt`${configEmoji(parsedBody.err.level)} ${parsedBody.err.message}.`
-                };
+                return parseError(fmt`${configEmoji(parsedBody.err.level)} ${parsedBody.err.message}.`);
             }
 
             if (parsedBody.guessedPath) {
@@ -308,8 +290,9 @@ class TagCommand {
         }
 
         let t_name = ctx.arg("tagName"),
-            t_args = ctx.arg("tagArgs"),
-            debug = false;
+            t_args = ctx.arg("tagArgs");
+
+        let debug = false;
 
         if (getClient().tagVM?.enableUserInspector && t_name === "debug") {
             debug = true;

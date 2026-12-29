@@ -76,7 +76,7 @@ class StreamStep extends BaseStructure {
             inputStr = initialInput;
         } else if (typeof input === "string") {
             inputStr = input;
-        } else if (TypeTester.isObject(input) || Array.isArray(input)) {
+        } else if (TypeTester.isObject(input)) {
             inputStr = JSON.stringify(input);
         } else {
             inputStr = String(input ?? "");

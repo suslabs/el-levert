@@ -380,9 +380,9 @@ describe("MessageHandler", () => {
         expect(edited.id).toBe("edited");
         expect(edit).toHaveBeenCalledTimes(1);
         expect(edit.mock.calls[0][0].content).toContain("first op");
-        expect(reply).toHaveBeenCalledTimes(1);
-        expect(reply.mock.calls[0][0].content).toContain("second op");
-        expect(send).not.toHaveBeenCalled();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0].content).toContain("second op");
+        expect(reply).not.toHaveBeenCalled();
         handler.unload();
     });
 

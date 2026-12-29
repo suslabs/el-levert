@@ -1,5 +1,5 @@
-import CustomError from "./CustomError.js";
+import ReferenceError from "./ReferenceError.js";
 
-class ManagerError extends CustomError {}
+class ManagerError extends ReferenceError {}
 
 export default ManagerError;

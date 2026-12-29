@@ -23,16 +23,15 @@ class Vm2EvalCommand {
 
     async handler(ctx) {
         const parsed = await this.parentCmd.evalBase(ctx.argsText, ctx.msg, {
-                allowFilePath: this.parentCmd.canUseFilePath(ctx)
-            }),
-            body = parsed.body;
+            allowFilePath: this.parentCmd.canUseFilePath(ctx)
+        });
 
         if (parsed.err !== null) {
             return parsed.err;
         }
 
         try {
-            return await getClient().tagVM2.runScript(body, ctx.msg);
+            return await getClient().tagVM2.runScript(parsed.body, ctx.msg);
         } catch (err) {
             const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
 

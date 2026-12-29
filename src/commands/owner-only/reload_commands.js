@@ -15,9 +15,13 @@ class ReloadCommandsCommand {
     async handler() {
         getClient().silenceDiscordTransports(true);
 
-        const res = await getClient().commandManager.reloadCommands();
+        let res;
 
-        getClient().silenceDiscordTransports(false);
+        try {
+            res = await getClient().commandManager.reloadCommands();
+        } finally {
+            getClient().silenceDiscordTransports(false);
+        }
 
         if (res === null) {
             return fmt`${configEmoji("error")} Reloading commands failed.`;

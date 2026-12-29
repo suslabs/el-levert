@@ -66,16 +66,14 @@ class OverclockArgumentParser {
 
         if (OverclockingModes.has(first)) {
             return [first, tokens.slice(1)];
-        }
-
-        if (this._isNumber(first)) {
+        } else if (this._isNumber(first)) {
             return [OverclockingModes.standard, tokens];
+        } else {
+            throw new ParserError(`Invalid recipe mode: ${first}`, {
+                reason: "invalid_mode",
+                mode: first
+            });
         }
-
-        throw new ParserError(`Invalid recipe mode: ${first}`, {
-            reason: "invalid_mode",
-            mode: first
-        });
     }
 
     _parseFields(tokens, schema) {
@@ -85,15 +83,7 @@ class OverclockArgumentParser {
             const field = schema[i],
                 token = tokens[i];
 
-            if (this._isSkipped(token)) {
-                if (field.required) {
-                    this._throwMissing(field.name);
-                }
-
-                continue;
-            }
-
-            if (typeof token === "undefined") {
+            if (typeof token === "undefined" || this._isSkipped(token)) {
                 if (field.required) {
                     this._throwMissing(field.name);
                 }

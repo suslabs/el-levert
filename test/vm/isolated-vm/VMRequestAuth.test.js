@@ -20,9 +20,9 @@ import {
     createCommandMessage,
     createCommandRuntime,
     executeCliCommand,
-    executeCommand,
     getCliCommand,
-    getCommand
+    getCommand,
+    renderCommandContent
 } from "../../helpers/commandHarness.js";
 import { createDiscordUser } from "../../helpers/discordStubs.js";
 
@@ -303,7 +303,7 @@ describe("VM HTTP request authentication", () => {
         const vm = runtime.client.tagVM;
         const msg = createCommandMessage("%eval key");
 
-        const output = await executeCommand(command, "", { msg });
+        const output = await renderCommandContent(runtime, command, "", { msg });
 
         expect(output).toContain(httpPublicKey.trim());
         expect(output).not.toContain("PRIVATE KEY");

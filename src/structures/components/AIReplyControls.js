@@ -299,11 +299,10 @@ class AIReplyControls {
         }
 
         const interactionContext = ctx.interactionContext,
-            { session, user } = interactionContext;
+            user = interactionContext.user;
 
         return await ctx.runInteractionCommand(async () => {
-            if (session.hasPendingAction || session.operation !== null) {
-                await ctx.reply(fmt`${configEmoji("info")} Another action is already running.`, { ephemeral: true });
+            if (!(await this._requireIdle(ctx, "Another action is already running."))) {
                 return true;
             }
 
@@ -381,6 +380,17 @@ class AIReplyControls {
         return false;
     }
 
+    async _requireIdle(ctx, message = "A follow-up is already running.") {
+        const session = ctx.interactionContext.session;
+
+        if (!session.hasPendingAction && session.operation === null) {
+            return true;
+        }
+
+        await ctx.reply(fmt`${configEmoji("info")} ${message}`, { ephemeral: true });
+        return false;
+    }
+
     _createAskModal() {
         const input = new TextInputBuilder()
             .setCustomId(AIReplyControls.askField)
@@ -399,10 +409,7 @@ class AIReplyControls {
             return true;
         }
 
-        const session = ctx.interactionContext.session;
-
-        if (session.hasPendingAction || session.operation !== null) {
-            await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+        if (!(await this._requireIdle(ctx))) {
             return true;
         }
 
@@ -430,13 +437,12 @@ class AIReplyControls {
             return true;
         }
 
-        const interactionContext = ctx.interactionContext,
-            session = interactionContext.session;
-
-        if (session.hasPendingAction || session.operation !== null) {
-            await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+        if (!(await this._requireIdle(ctx))) {
             return true;
         }
+
+        const interactionContext = ctx.interactionContext,
+            session = interactionContext.session;
 
         return await interactionContext.runAction(async () => {
             let target = null;
@@ -481,12 +487,10 @@ class AIReplyControls {
             return true;
         }
 
-        const interactionContext = ctx.interactionContext,
-            session = interactionContext.session;
+        const interactionContext = ctx.interactionContext;
 
         return await ctx.runInteractionCommand(async () => {
-            if (session.hasPendingAction || session.operation !== null) {
-                await ctx.reply(fmt`${configEmoji("info")} A follow-up is already running.`, { ephemeral: true });
+            if (!(await this._requireIdle(ctx))) {
                 return true;
             }
 

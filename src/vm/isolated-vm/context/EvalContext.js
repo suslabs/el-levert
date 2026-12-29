@@ -97,6 +97,16 @@ class EvalContext {
         return this.enableInspector ? `file:///${EvalContext.filename}` : `(<${EvalContext.evaluated}>)`;
     }
 
+    get timeElapsed() {
+        this._checkIsolate();
+        return Number(this.isolate.wallTime / 1_000_000n);
+    }
+
+    get timeRemaining() {
+        this._checkIsolate();
+        return this.timeLimit > 0 ? Util.clamp(this.timeLimit - this.timeElapsed, 0) : NaN;
+    }
+
     async getIsolate(values) {
         this.abortSignal.throwIfAborted();
         values = ObjectUtil.guaranteeObject(values);
@@ -107,16 +117,6 @@ class EvalContext {
         }
 
         return this.isolate;
-    }
-
-    get timeElapsed() {
-        this._checkIsolate();
-        return Number(this.isolate.wallTime / 1_000_000n);
-    }
-
-    get timeRemaining() {
-        this._checkIsolate();
-        return this.timeLimit > 0 ? Util.clamp(this.timeLimit - this.timeElapsed, 0) : NaN;
     }
 
     async compileScript(code) {

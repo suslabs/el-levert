@@ -5,13 +5,13 @@ import path from "node:path";
 import Loader from "./Loader.js";
 import FileLoader from "./FileLoader.js";
 
+import { LoadStatus } from "./LoadStatus.js";
+
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import ArrayUtil from "../util/ArrayUtil.js";
 import FileUtil from "../util/misc/FileUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
-
-import { LoadStatus } from "./LoadStatus.js";
 
 class DirectoryLoader extends Loader {
     static listFilesRecursiveSync(dirPath, maxDepth = Infinity, callback) {
@@ -201,10 +201,15 @@ class DirectoryLoader extends Loader {
         let ok = 0,
             bad = 0;
 
-        const handleResult = status => {
+        const handleResult = (status, filename, loader) => {
             switch (status) {
                 case LoadStatus.successful:
+                    if (this.data instanceof Map) {
+                        this.data.set(filename, loader.data);
+                    }
+
                     ok++;
+
                     break;
                 case LoadStatus.failed:
                     bad++;
@@ -228,14 +233,14 @@ class DirectoryLoader extends Loader {
 
             if (this.sync) {
                 try {
-                    handleResult(loader.write(fileData));
+                    handleResult(loader.write(fileData), filename, loader);
                 } catch (err) {
                     handleError(err, filename);
                 }
             } else {
                 return loader
                     .write(fileData)
-                    .then(handleResult)
+                    .then(status => handleResult(status, filename, loader))
                     .catch(err => handleError(err, filename));
             }
         };
@@ -319,7 +324,11 @@ class DirectoryLoader extends Loader {
     deleteData(data, errorIfNotFound = false) {
         const path = this.getPath(data, errorIfNotFound);
 
-        if (typeof path === "undefined") {
+        if (path === LoadStatus.failed) {
+            return path;
+        }
+
+        if (path == null) {
             return false;
         }
 
@@ -420,17 +429,17 @@ class DirectoryLoader extends Loader {
     }
 
     _getLoadArgs(path, options) {
-        const throwOnFailure = options.throwOnFailure ?? this.throwOnFailure;
+        const { loaderName, ...fileOptions } = options,
+            throwOnFailure = fileOptions.throwOnFailure ?? this.throwOnFailure;
 
         const loadArgs = [path, this.logger];
 
-        if (typeof options.loaderName !== "undefined") {
-            loadArgs.unshift(options.loaderName);
-            delete options.loaderName;
+        if (typeof loaderName !== "undefined") {
+            loadArgs.unshift(loaderName);
         }
 
         loadArgs.push({
-            ...options,
+            ...fileOptions,
 
             throwOnFailure,
             sync: this.sync,

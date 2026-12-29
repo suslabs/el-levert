@@ -34,8 +34,8 @@ class LiveReply {
         return this.ctx.operation?.signal ?? null;
     }
 
-    async run(work, options) {
-        FunctionUtil.requireFunction(work, HandlerError, "A live reply requires work to execute");
+    async run(cb, options) {
+        FunctionUtil.requireFunction(cb, HandlerError, "A live reply requires a callback to execute");
 
         options = ObjectUtil.guaranteeObject(options);
 
@@ -112,7 +112,7 @@ class LiveReply {
                     await onPublish();
                 }
 
-                result = await work(this);
+                result = await cb(this);
             } catch (err) {
                 if (signal?.aborted) {
                     return null;

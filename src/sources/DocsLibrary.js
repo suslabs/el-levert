@@ -55,15 +55,17 @@ class DocsLibrary {
     static _commentLineRegex = /^\s*(?:\/\*\*|\*|\/\/)/;
 
     static _getTitle(title, block) {
-        const declaration = block.split("\n").find(line => !DocsLibrary._commentLineRegex.test(line)) ?? "";
-        return Util.empty(declaration.trim()) ? title : `${title}: ${Util.trimString(declaration.trim(), 100)}`;
+        let declaration = block.split("\n").find(line => !this._commentLineRegex.test(line)) ?? "";
+        declaration = declaration.trim();
+
+        return Util.empty(declaration) ? title : `${title}: ${Util.trimString(declaration, 100)}`;
     }
 
     static _chunk(title, text) {
         const parts = [];
 
-        for (let i = 0; i < text.length; i += DocsLibrary.maxSectionLength) {
-            parts.push({ title, text: text.slice(i, i + DocsLibrary.maxSectionLength) });
+        for (let i = 0; i < text.length; i += this.maxSectionLength) {
+            parts.push({ title, text: text.slice(i, i + this.maxSectionLength) });
         }
 
         return parts;
@@ -72,17 +74,17 @@ class DocsLibrary {
     static _splitCode(title, text) {
         const blocks = [];
 
-        for (const block of text.split(DocsLibrary._blockRegex)) {
+        for (const block of text.split(this._blockRegex)) {
             const last = Util.last(blocks);
 
-            if (typeof last === "undefined" || DocsLibrary._declarationRegex.test(block.trimStart())) {
+            if (typeof last === "undefined" || this._declarationRegex.test(block.trimStart())) {
                 blocks.push(block);
             } else {
                 blocks[blocks.length - 1] = `${last}\n\n${block}`;
             }
         }
 
-        return blocks.flatMap(block => DocsLibrary._chunk(DocsLibrary._getTitle(title, block), block.trim()));
+        return blocks.flatMap(block => this._chunk(this._getTitle(title, block), block.trim()));
     }
 
     _addSections(sections) {

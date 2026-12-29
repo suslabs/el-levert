@@ -84,6 +84,7 @@ class BaseDiscordTransport extends Transport {
 
     close() {
         this.initialized = false;
+        this._buffer.length = 0;
 
         return Util.maybeAsyncThen(
             () => this._sendLoop.stop(),
@@ -120,18 +121,26 @@ class BaseDiscordTransport extends Transport {
 
         if (info.meta != null) {
             for (const [key, value] of Object.entries(info.meta)) {
-                embed.addFields({
-                    name: key,
-                    value
-                });
+                const text = String(value);
+
+                if (!Util.empty(text)) {
+                    embed.addFields({
+                        name: key,
+                        value: text
+                    });
+                }
             }
         }
 
         if (info.service != null) {
-            embed.addFields({
-                name: "service",
-                value: info.service
-            });
+            const service = String(info.service);
+
+            if (!Util.empty(service)) {
+                embed.addFields({
+                    name: "service",
+                    value: service
+                });
+            }
         }
 
         if (this._hasClient) {

@@ -66,35 +66,57 @@ class ExternalVM {
 
     checkCode(token) {
         return new Promise((resolve, reject) => {
-            let timer = null;
+            let pollTimer = null,
+                timeoutTimer = null;
 
-            const interval = setInterval(async () => {
+            let settled = false;
+
+            const cleanup = () => {
+                settled = true;
+
+                if (pollTimer !== null) {
+                    clearTimeout(pollTimer);
+                    pollTimer = null;
+                }
+
+                if (timeoutTimer !== null) {
+                    clearTimeout(timeoutTimer);
+                    timeoutTimer = null;
+                }
+            };
+
+            const poll = async () => {
                 try {
-                    const status = (await axios.get(HTTPUtil.joinUrl(this.base, token, this.statusUrl))).data.status_id;
+                    const res = await axios.get(HTTPUtil.joinUrl(this.base, token, this.statusUrl)),
+                        status = res.data.status_id;
+
+                    if (settled) {
+                        return;
+                    }
 
                     if (!ReturnCodes.pending.has(status)) {
-                        clearInterval(interval);
-
-                        if (timer !== null) {
-                            clearTimeout(timer);
-                        }
-
+                        cleanup();
                         resolve(status);
+
+                        return;
                     }
+
+                    pollTimer = setTimeout(poll, 200);
                 } catch (err) {
-                    clearInterval(interval);
-
-                    if (timer !== null) {
-                        clearTimeout(timer);
+                    if (settled) {
+                        return;
                     }
 
+                    cleanup();
                     reject(err);
                 }
-            }, 200);
+            };
+
+            pollTimer = setTimeout(poll, 200);
 
             if (this.timeLimit !== -1) {
-                timer = setTimeout(() => {
-                    clearInterval(interval);
+                timeoutTimer = setTimeout(() => {
+                    cleanup();
                     reject(new VMError("check timed out"));
                 }, this.timeLimit * 2000);
             }

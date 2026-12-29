@@ -81,27 +81,29 @@ class BrowserProxy {
             return;
         }
 
-        const [, host, port] = authority,
-            target = URL.canParse(`http://${host}:${port}`) ? new URL(`http://${host}:${port}`) : null;
+        let [, host, port] = authority;
+        port = Number(port);
 
-        if (target === null || Number(port) === 0) {
+        const url = `http://${host}:${port}`,
+            target = port > 0 && URL.canParse(url) ? new URL(url) : null;
+
+        if (target === null) {
             socket.destroy();
             return;
         }
 
-        const upstream = this._agent.createConnection(
-            { host: target.hostname.replace(/^\[|\]$/g, ""), port: Number(port) },
-            err => {
-                if (err) {
-                    socket.destroy();
-                    return;
-                }
+        host = target.hostname.replace(/^\[|\]$/g, "");
 
-                socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-                upstream.write(head);
-                socket.pipe(upstream).pipe(socket);
+        const upstream = this._agent.createConnection({ host, port }, err => {
+            if (err) {
+                socket.destroy();
+                return;
             }
-        );
+
+            socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+            upstream.write(head);
+            socket.pipe(upstream).pipe(socket);
+        });
 
         if (upstream) {
             upstream.on("error", () => socket.destroy());

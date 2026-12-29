@@ -1,4 +1,4 @@
-import { getConfig } from "../LevertClient.js";
+import { getConfig } from "../client/clientInstance.js";
 
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";

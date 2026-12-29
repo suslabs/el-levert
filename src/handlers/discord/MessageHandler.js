@@ -54,7 +54,7 @@ class MessageHandler extends Handler {
         return this.constructor.rateLimiter;
     }
 
-    async checkRateLimit(msg) {
+    async checkRateLimit(msg, onRateLimit = null) {
         if (this.rateLimiter === null || (await getClient().permManager.isMod(msg.author.id))) {
             return false;
         }
@@ -68,7 +68,12 @@ class MessageHandler extends Handler {
 
         const warning = fmt`${configEmoji("clock")} You are sending commands too fast. Please slow down! (${bold(waitStr)})`;
 
-        await this.editReply(msg, warning, { replyOnMissing: true });
+        if (typeof onRateLimit === "function") {
+            await onRateLimit(warning);
+        } else {
+            await this.editReply(msg, warning, { replyOnMissing: true });
+        }
+
         return true;
     }
 
@@ -133,7 +138,7 @@ class MessageHandler extends Handler {
             edited = await this._editReply(target, Util.first(data), null, options);
 
         if (edited !== null && Util.multiple(data)) {
-            await this.reply(msg, data.slice(1), options);
+            await this._reply(msg, data.slice(1), (item, idx) => this._sendReply(msg, item, idx + 1, options), options);
         }
 
         return edited;
@@ -165,7 +170,7 @@ class MessageHandler extends Handler {
             await this._reply(
                 msg,
                 entries.slice(1),
-                (entry, idx) => this._sendError(msg, entry, idx, options),
+                (entry, idx) => this._sendError(msg, entry, idx + 1, options),
                 options
             );
         }

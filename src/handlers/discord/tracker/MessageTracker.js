@@ -1,6 +1,6 @@
 import Tracker from "./Tracker.js";
 
-import { getLogger } from "../../../LevertClient.js";
+import { getLogger } from "../../../client/clientInstance.js";
 
 import Util from "../../../util/Util.js";
 

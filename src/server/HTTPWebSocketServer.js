@@ -89,14 +89,14 @@ class HTTPWebSocketServer extends Server {
         return { body, headers };
     }
 
-    static _writeHTTPRejection(res, status, options) {
+    _writeHTTPRejection(res, status, options) {
         const { body, headers } = HTTPWebSocketServer._buildRejection(status, options);
 
         res.writeHead(status, headers);
         res.end(body);
     }
 
-    static _writeUpgradeRejection(socket, status, options) {
+    _writeUpgradeRejection(socket, status, options) {
         if (socket.destroyed) {
             return;
         }
@@ -146,7 +146,7 @@ class HTTPWebSocketServer extends Server {
         const retryAfter = this._checkIngress(req);
 
         if (retryAfter !== null) {
-            HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.TOO_MANY_REQUESTS, {
+            this._writeHTTPRejection(res, httpStatusCodes.TOO_MANY_REQUESTS, {
                 retryAfter,
                 close: true
             });
@@ -161,7 +161,7 @@ class HTTPWebSocketServer extends Server {
         const retryAfter = this._checkIngress(req);
 
         if (retryAfter !== null) {
-            HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.TOO_MANY_REQUESTS, {
+            this._writeUpgradeRejection(socket, httpStatusCodes.TOO_MANY_REQUESTS, {
                 retryAfter
             });
 

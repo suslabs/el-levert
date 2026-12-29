@@ -55,23 +55,13 @@ class SnoozePrompt extends InteractiveView {
         const action = componentId.action,
             isModal = interaction.isModalSubmit();
 
-        if (action === SnoozePrompt.customAction && !isModal) {
-            await ctx.showModal(this._createModal());
-            return true;
-        }
-
-        if (action === SnoozePrompt.skipAction && !isModal) {
-            return await ctx.runInteractionCommand(() =>
-                interactionContext.runAction(
-                    () => this._skip(ctx),
-                    () => ctx.deferReply({ ephemeral: true })
-                )
-            );
-        }
-
         let duration;
 
-        if (action === SnoozePrompt.modalAction && isModal) {
+        if (isModal) {
+            if (action !== SnoozePrompt.modalAction) {
+                return false;
+            }
+
             const input = interaction.fields.getTextInputValue(SnoozePrompt.durationField);
             duration = IntervalUtil.parse(input);
 
@@ -79,18 +69,18 @@ class SnoozePrompt extends InteractiveView {
                 await ctx.reply(fmt`${configEmoji("warn")} Invalid duration: ${code(input)}.`, { ephemeral: true });
                 return true;
             }
-        } else if (!isModal && SnoozePrompt.presets.has(action)) {
+        } else if (action === SnoozePrompt.customAction) {
+            await ctx.showModal(this._createModal());
+            return true;
+        } else if (action === SnoozePrompt.skipAction) {
+            return await this._runAction(ctx, () => this._skip(ctx));
+        } else if (SnoozePrompt.presets.has(action)) {
             duration = SnoozePrompt.presets.get(action);
         } else {
             return false;
         }
 
-        return await ctx.runInteractionCommand(() =>
-            interactionContext.runAction(
-                () => this._snooze(ctx, duration),
-                () => ctx.deferReply({ ephemeral: true })
-            )
-        );
+        return await this._runAction(ctx, () => this._snooze(ctx, duration));
     }
 
     _renderRow() {
@@ -134,25 +124,15 @@ class SnoozePrompt extends InteractiveView {
             .addComponents(new ActionRowBuilder().addComponents(input));
     }
 
-    async _snooze(ctx, duration) {
-        const user = ctx.interactionContext.user,
-            delivery = {
-                reminder: this.reminder,
-                at: this.at,
-                messageId: this.session.message.id,
-                sessionId: this.session.id
-            };
+    async _runAction(ctx, cb) {
+        const interactionContext = ctx.interactionContext;
 
-        const result = await getClient().reminderManager.snooze(user.id, delivery, duration);
-
-        await this.destroy(true);
-
-        await ctx.reply(ReminderCommandUtil.formatSnoozeReply(result), { ephemeral: true });
-
-        return true;
+        return await ctx.runInteractionCommand(() =>
+            interactionContext.runAction(cb, () => ctx.deferReply({ ephemeral: true }))
+        );
     }
 
-    async _skip(ctx) {
+    async _applyDeliveryAction(ctx, cb, formatReply) {
         const user = ctx.interactionContext.user,
             delivery = {
                 reminder: this.reminder,
@@ -164,7 +144,7 @@ class SnoozePrompt extends InteractiveView {
         let result;
 
         try {
-            result = await getClient().reminderManager.skip(user.id, delivery);
+            result = await cb(user.id, delivery);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -175,10 +155,25 @@ class SnoozePrompt extends InteractiveView {
         }
 
         await this.destroy(true);
-
-        await ctx.reply(ReminderCommandUtil.formatSkipReply(result), { ephemeral: true });
+        await ctx.reply(formatReply(result), { ephemeral: true });
 
         return true;
+    }
+
+    async _snooze(ctx, duration) {
+        return await this._applyDeliveryAction(
+            ctx,
+            (userId, delivery) => getClient().reminderManager.snooze(userId, delivery, duration),
+            ReminderCommandUtil.formatSnoozeReply
+        );
+    }
+
+    async _skip(ctx) {
+        return await this._applyDeliveryAction(
+            ctx,
+            (userId, delivery) => getClient().reminderManager.skip(userId, delivery),
+            ReminderCommandUtil.formatSkipReply
+        );
     }
 }
 

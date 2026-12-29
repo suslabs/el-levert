@@ -13,8 +13,8 @@ class TableStyle {
     static verticalModes = Object.freeze(["none", "frame", "inner", "all"]);
 
     static resolve(style) {
-        if (typeof style === "string" && Object.hasOwn(TableStyle._presets, style)) {
-            return TableStyle._presets[style];
+        if (typeof style === "string" && Object.hasOwn(this._presets, style)) {
+            return this._presets[style];
         }
 
         if (!TypeTester.isPlainObject(style) || !TypeTester.isPlainObject(style.charset)) {
@@ -23,11 +23,11 @@ class TableStyle {
 
         const { horizontalRules = "sections", verticalRules = "all" } = style;
 
-        TableStyle.validateRules(horizontalRules, verticalRules);
+        this.validateRules(horizontalRules, verticalRules);
 
         const charset = {};
 
-        for (const key of TableStyle._keys) {
+        for (const key of this._keys) {
             const glyph = style.charset[key];
 
             if (
@@ -45,15 +45,15 @@ class TableStyle {
         Object.freeze(charset);
         const value = Object.freeze({ charset, horizontalRules, verticalRules });
 
-        return TableStyle._record(value, charset, horizontalRules, verticalRules);
+        return this._record(value, charset, horizontalRules, verticalRules);
     }
 
     static validateRules(horizontal, vertical) {
-        if (typeof horizontal !== "undefined" && !TableStyle.horizontalModes.includes(horizontal)) {
+        if (typeof horizontal !== "undefined" && !this.horizontalModes.includes(horizontal)) {
             throw new UtilError("Invalid horizontal table rules");
         }
 
-        if (typeof vertical !== "undefined" && !TableStyle.verticalModes.includes(vertical)) {
+        if (typeof vertical !== "undefined" && !this.verticalModes.includes(vertical)) {
             throw new UtilError("Invalid vertical table rules");
         }
     }
@@ -77,12 +77,14 @@ class TableStyle {
     ];
 
     static _record(value, charset, horizontalRules, verticalRules) {
+        const glyphs = Object.freeze([" ", ...this._keys.map(key => charset[key])]);
+
         return Object.freeze({
             value,
             charset,
             horizontalRules,
             verticalRules,
-            glyphs: Object.freeze([" ", ...TableStyle._keys.map(key => charset[key])])
+            glyphs
         });
     }
 

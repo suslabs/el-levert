@@ -26,7 +26,7 @@ function getShutdownExitCode(signal) {
     }
 }
 
-async function shutdownWithCleanup(client, signal) {
+async function shutdownWithCleanup(client, signal = null) {
     removeShutdownHandlers();
 
     try {
@@ -44,10 +44,12 @@ async function handleShutdownMessage(client, msg) {
         return;
     }
 
-    await shutdownWithCleanup(client, 0);
+    await shutdownWithCleanup(client);
 }
 
 function setupShutdownHandlers(client) {
+    removeShutdownHandlers();
+
     shutdownHandlers.sigint = shutdownWithCleanup.bind(undefined, client, "SIGINT");
     shutdownHandlers.sigterm = shutdownWithCleanup.bind(undefined, client, "SIGTERM");
     shutdownHandlers.message = handleShutdownMessage.bind(undefined, client);
@@ -58,9 +60,17 @@ function setupShutdownHandlers(client) {
 }
 
 function removeShutdownHandlers() {
+    if (typeof shutdownHandlers.sigint !== "function") {
+        return;
+    }
+
     process.removeListener("SIGINT", shutdownHandlers.sigint);
     process.removeListener("SIGTERM", shutdownHandlers.sigterm);
     process.removeListener("message", shutdownHandlers.message);
+
+    delete shutdownHandlers.sigint;
+    delete shutdownHandlers.sigterm;
+    delete shutdownHandlers.message;
 }
 
 function setupLogger() {
@@ -74,6 +84,7 @@ async function init() {
     const loaded = await loadBotConfig(logger);
 
     if (loaded === null) {
+        logger.end();
         process.exit(1);
     }
 

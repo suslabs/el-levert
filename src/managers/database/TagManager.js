@@ -238,7 +238,9 @@ class TagManager extends DBManager {
 
         if (tag === null) {
             throw new TagError("Tag doesn't exist");
-        } else if (!tag.isAlias || tag._fetched) {
+        }
+
+        if (!tag.isAlias || tag._fetched) {
             return tag;
         }
 
@@ -373,6 +375,7 @@ class TagManager extends DBManager {
 
                 this._checkTagSize(next);
                 next.setNew();
+
                 return next;
             },
             options
@@ -472,6 +475,7 @@ class TagManager extends DBManager {
 
                 this._checkTagSize(next);
                 next.setNew();
+
                 return next;
             },
             options
@@ -489,6 +493,7 @@ class TagManager extends DBManager {
             current => {
                 const next = current.clone({ owner: newOwner });
                 next.setNew();
+
                 return next;
             },
             options
@@ -516,6 +521,7 @@ class TagManager extends DBManager {
             current => {
                 const next = current.clone({ name: newName });
                 next.setNew();
+
                 return next;
             },
             options
@@ -554,7 +560,7 @@ class TagManager extends DBManager {
             const rows = [];
 
             for (const [i, name] of names.entries()) {
-                const current = await TagManager._requireStoredTag(tx, name);
+                const current = await this._requireStoredTag(tx, name);
                 TagManager._checkDeleteTarget(current, tags[i]);
 
                 rows.push(current);
@@ -927,27 +933,12 @@ class TagManager extends DBManager {
             return null;
         }
 
-        let meta, maxSize;
+        let res;
 
         try {
-            const res = await getClient().openAttachment(target, openOptions);
-            meta = TagManager._getAttachmentMeta(res, name);
-            maxSize = this._getMaxTagSize(meta.isBinary, meta.isScript);
-
-            const maxBytes = maxSize === -1 ? Infinity : Math.round(maxSize) * Util.dataBytes.kilobyte,
-                data = await getClient().readAttachment(res, { maxSize: maxBytes });
-
-            return {
-                body: meta.isBinary ? ArrayUtil.toUint8Array(data) : data.toString(),
-                language: meta.language,
-                isScript: meta.isScript,
-                isBinary: meta.isBinary,
-                isFile: true
-            };
+            res = await getClient().openAttachment(target, openOptions);
         } catch (err) {
-            if (meta != null && err.name === "ClientError" && err.message === "Attachment exceeds maximum size") {
-                throw new TagError(`${meta.typeLabel}s can take up at most ${maxSize} kb`);
-            } else if (!Util.hasPrefix(["Message doesn't have", "Invalid content type"], err.message)) {
+            if (!Util.hasPrefix(["Message doesn't have", "Invalid content type"], err.message)) {
                 throw err;
             }
 
@@ -957,6 +948,30 @@ class TagManager extends DBManager {
             const body = trimmedArgs + (Util.empty(trimmedArgs) ? "" : " ") + attachmentUrls;
             return { body, isScript: false, isBinary: false, isFile: false };
         }
+
+        const meta = TagManager._getAttachmentMeta(res, name),
+            maxSize = this._getMaxTagSize(meta.isBinary, meta.isScript),
+            maxBytes = maxSize === -1 ? Infinity : Math.round(maxSize) * Util.dataBytes.kilobyte;
+
+        let data;
+
+        try {
+            data = await getClient().readAttachment(res, { maxSize: maxBytes });
+        } catch (err) {
+            if (err.name === "ClientError" && err.message === "Attachment exceeds maximum size") {
+                throw new TagError(`${meta.typeLabel}s can take up at most ${maxSize} kb`);
+            }
+
+            throw err;
+        }
+
+        return {
+            body: meta.isBinary ? ArrayUtil.toUint8Array(data) : data.toString(),
+            language: meta.language,
+            isScript: meta.isScript,
+            isBinary: meta.isBinary,
+            isFile: true
+        };
     }
 
     emulateTag(options) {
@@ -1062,16 +1077,6 @@ class TagManager extends DBManager {
             language,
             typeLabel: isScript ? "Script" : Util.capitalize(name)
         };
-    }
-
-    static async _requireStoredTag(tx, name) {
-        const tag = await tx.fetch(name);
-
-        if (tag === null) {
-            throw new TagError("Tag doesn't exist", name);
-        }
-
-        return tag;
     }
 
     _checkTagSize(tag) {
@@ -1217,7 +1222,9 @@ class TagManager extends DBManager {
 
         if (newQuota < 0 || newCount < 0) {
             throw new TagError("Stored tag quota is inconsistent", user);
-        } else if (sizeDiff > 0 && this.maxQuota !== -1 && newQuota > this.maxQuota) {
+        }
+
+        if (sizeDiff > 0 && this.maxQuota !== -1 && newQuota > this.maxQuota) {
             throw new TagError(`Maximum quota of ${this.maxQuota} kb has been exceeded`, {
                 quota: newQuota,
                 maxQuota: this.maxQuota
@@ -1270,11 +1277,21 @@ class TagManager extends DBManager {
         return updated;
     }
 
+    async _requireStoredTag(tx, name) {
+        const tag = await tx.fetch(name);
+
+        if (tag === null) {
+            throw new TagError("Tag doesn't exist", name);
+        }
+
+        return tag;
+    }
+
     async _mutateTag(name, change, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const result = await this.tag_db.transactionImmediate(async tx => {
-            const before = name === null ? null : await TagManager._requireStoredTag(tx, name),
+            const before = name === null ? null : await this._requireStoredTag(tx, name),
                 after = await change(before, tx);
 
             await this._writeMutation(before, after, tx, options);
@@ -1306,6 +1323,7 @@ class TagManager extends DBManager {
         if (after === null) {
             await tx.delete(before);
             await this._updateQuota(before.owner, -before.getSize(), -1, tx);
+
             return [];
         }
 
@@ -1365,8 +1383,9 @@ class TagManager extends DBManager {
             return [];
         }
 
-        const updates = [],
-            directAliases = await tx.updateAliases(before.name, after.name);
+        const updates = [];
+
+        const directAliases = await tx.updateAliases(before.name, after.name);
 
         for (const alias of directAliases) {
             updates.push({ before: alias.clone({ aliasName: before.name }), after: alias });
@@ -1397,8 +1416,9 @@ class TagManager extends DBManager {
     }
 
     async _collectPipelineAliases(targetName, db) {
-        const normalized = targetName.toLowerCase(),
-            seen = new Set(),
+        targetName = targetName.toLowerCase();
+
+        const seen = new Set(),
             matches = [];
 
         for (const fakeName of FakeTagRegistry.getNames()) {
@@ -1411,7 +1431,7 @@ class TagManager extends DBManager {
 
                 seen.add(alias.name);
 
-                if (StreamPipeline.getReferencedTags(alias.args).includes(normalized)) {
+                if (StreamPipeline.getReferencedTags(alias.args).includes(targetName)) {
                     matches.push(alias);
                 }
             }

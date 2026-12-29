@@ -1,6 +1,7 @@
 import SearchBackend from "./SearchBackend.js";
 
 import Util from "../../util/Util.js";
+import ArrayUtil from "../../util/ArrayUtil.js";
 import AbortContext from "../../util/misc/AbortContext.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
@@ -26,16 +27,16 @@ class BrowserSearch extends SearchBackend {
                 });
 
                 const waitTimeout = Util.getRemainingTime(deadline, -1, 1),
-                    signals = [callOptions.signal, waitTimeout === -1 ? null : AbortSignal.timeout(waitTimeout)].filter(
-                        Boolean
-                    );
+                    signals = ArrayUtil.compact([
+                        callOptions.signal,
+                        waitTimeout === -1 ? null : AbortSignal.timeout(waitTimeout)
+                    ]);
 
                 await page.waitForSelector(
                     BrowserSearch.resultSelector,
                     Util.empty(signals) ? {} : { signal: AbortSignal.any(signals) }
                 );
 
-                // runs inside the page, so it can't use anything from this module
                 return await page.$$eval(BrowserSearch.resultSelector, articles =>
                     articles.map(article => {
                         const link = article.querySelector("a[data-testid='result-title-a']"),

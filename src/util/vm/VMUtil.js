@@ -1,22 +1,14 @@
+import VMHttpErrorTypes from "./VMHttpErrorTypes.js";
+
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
 import ObjectUtil from "../ObjectUtil.js";
 import FunctionUtil from "../misc/FunctionUtil.js";
-
-import VMHttpErrorTypes from "./VMHttpErrorTypes.js";
+import HTTPUtil from "./HTTPUtil.js";
 
 import { vmErrorMessages } from "../../vm/isolated-vm/VMErrors.js";
 
 import UtilError from "../../errors/UtilError.js";
-
-function normalizeResponseType(value) {
-    if (!Util.nonemptyString(value)) {
-        return undefined;
-    }
-
-    value = value.toLowerCase();
-    return VMUtil._allowedResponseTypes.includes(value) ? value : undefined;
-}
 
 function normalizeRequestNumber(value, min = 0) {
     if (!Number.isFinite(value)) {
@@ -154,7 +146,15 @@ let VMUtil = {
     },
 
     _allowedResponseTypes: ["arraybuffer", "json", "text"],
-    _jsonRequestRegex: /\.(json|geojson)(?:[?#]|$)/i,
+
+    _normalizeResponseType: value => {
+        if (!Util.nonemptyString(value)) {
+            return undefined;
+        }
+
+        value = value.toLowerCase();
+        return VMUtil._allowedResponseTypes.includes(value) ? value : undefined;
+    },
 
     _normalizeRequestConfig: data =>
         ObjectUtil.removeUndefinedValues({
@@ -164,7 +164,7 @@ let VMUtil = {
             params: TypeTester.isObject(data.params) ? data.params : undefined,
             data: data.data ?? undefined,
             auth: TypeTester.isObject(data.auth) ? data.auth : undefined,
-            responseType: normalizeResponseType(data.responseType),
+            responseType: VMUtil._normalizeResponseType(data.responseType),
             responseEncoding: Util.nonemptyString(data.responseEncoding) ? data.responseEncoding : undefined,
             proxy: TypeTester.isObject(data.proxy) ? data.proxy : undefined,
             decompress: typeof data.decompress === "boolean" ? data.decompress : undefined,
@@ -204,7 +204,7 @@ let VMUtil = {
                 break;
             case VMHttpErrorTypes.value:
                 if (!Util.nonemptyString(reqConfig.responseType)) {
-                    reqConfig.responseType = VMUtil._jsonRequestRegex.test(reqConfig.url) ? "json" : "text";
+                    reqConfig.responseType = HTTPUtil.jsonRequestRegex.test(reqConfig.url) ? "json" : "text";
                 }
 
                 break;
@@ -349,9 +349,9 @@ let VMUtil = {
                 return [msgLine, []];
             } else if (stackFrames.some(frame => VMUtil._hostFrameRegex.test(frame))) {
                 return [msgLine, VMUtil._stripHostFrames(stackFrames)];
+            } else {
+                return false;
             }
-
-            return false;
         });
     },
 

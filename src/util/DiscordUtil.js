@@ -272,7 +272,6 @@ let DiscordUtil = {
             return false;
         }
 
-        DiscordUtil.singleAttachRegex.lastIndex = 0;
         return DiscordUtil.singleAttachRegex.test(url.trim());
     },
 
@@ -581,10 +580,10 @@ let DiscordUtil = {
                     const part = str.slice(i, i + length);
 
                     if (part === pattern) {
-                        const hasContentAfter = !Util.empty(part.trim());
-
-                        if (hasContentAfter) {
-                            stack[stack.length - 1] === pattern ? stack.pop() : stack.push(pattern);
+                        if (Util.last(stack) === pattern) {
+                            stack.pop();
+                        } else {
+                            stack.push(pattern);
                         }
 
                         i += length;
@@ -657,6 +656,7 @@ let DiscordUtil = {
             case "image":
                 attachType = "Image";
                 image = attach.url;
+
                 break;
             case "video":
                 attachType = "Video";

@@ -119,6 +119,7 @@ class InteractionHandler extends Handler {
         if (!session.allows(interaction.user.id)) {
             const warning = fmt`${configEmoji("warn")} Only the owner can interact with this message.`;
             await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
+
             return true;
         }
 
@@ -143,14 +144,19 @@ class InteractionHandler extends Handler {
         } catch (err) {
             getLogger().error("Error while handling interaction:", err);
 
-            if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
-                await this.delivery.replyToInteraction(
-                    interaction,
-                    fmt`${configEmoji("error")} An error occurred while processing this interaction.`,
-                    {
-                        ephemeral: true
-                    }
-                );
+            if (interaction.isRepliable()) {
+                const followUp = interaction.replied || interaction.deferred;
+
+                await this.delivery
+                    .replyToInteraction(
+                        interaction,
+                        fmt`${configEmoji("error")} An error occurred while processing this interaction.`,
+                        {
+                            ephemeral: true,
+                            followUp
+                        }
+                    )
+                    .catch(replyErr => getLogger().error("Failed to send interaction error reply:", replyErr));
             }
 
             return false;

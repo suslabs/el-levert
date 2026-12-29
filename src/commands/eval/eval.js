@@ -171,11 +171,7 @@ class EvalCommand {
             [evalOut, resCode] = await getClient().externalVM.runScript(body, lang);
         } catch (err) {
             if (err.name !== "ExternalVMError") {
-                const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
-
-                return DiscordUtil.formatErrorEmbed(header, err, {
-                    charLimit: getConfig().errorCharLimit
-                });
+                return formatEvalError(err);
             }
 
             let parsedJson = {};

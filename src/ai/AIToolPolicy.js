@@ -15,11 +15,20 @@ class AIToolPolicy {
     }
 
     allows(name) {
-        return (
-            this._scope !== AIToolScopes.none &&
-            !this._excluded.has(name) &&
-            (this._scope === AIToolScopes.auto || this._allowed.has(name))
-        );
+        if (this._excluded.has(name)) {
+            return false;
+        }
+
+        switch (this._scope) {
+            case AIToolScopes.none:
+                return false;
+            case AIToolScopes.auto:
+                return true;
+            case AIToolScopes.only:
+                return this._allowed.has(name);
+            default:
+                return false;
+        }
     }
 
     pending(available, calls) {

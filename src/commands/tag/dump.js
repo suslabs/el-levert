@@ -194,10 +194,7 @@ class TagDumpCommand {
         const d_type = ctx.arg("dumpType"),
             s_text = ctx.arg("spacingText");
 
-        const full = d_type === "full",
-            inline = d_type === "inline";
-
-        if (full) {
+        if (d_type === "full") {
             if ((await getClient().tagManager.count()) === 0) {
                 return fmt`${configEmoji("info")} There are ${bold("no")} tags registered.`;
             }
@@ -227,7 +224,8 @@ class TagDumpCommand {
             return fmt`${configEmoji("info")} There are ${bold("no")} tags registered.`;
         }
 
-        const format = tags.join(inline ? "," : "\n");
+        const inline = d_type === "inline",
+            format = tags.join(inline ? "," : "\n");
 
         if (Util.getByteLength(format) > TagDumpCommand.zipThreshold) {
             const source = Readable.from([format])[Symbol.asyncIterator](),

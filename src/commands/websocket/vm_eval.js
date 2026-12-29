@@ -39,8 +39,7 @@ class VMEvalCommand {
     };
 
     async handler(ctx) {
-        const code = ctx.args.code,
-            debug = ctx.args.debug;
+        const { code, debug } = ctx.args;
 
         if (!Util.nonemptyString(code)) {
             return {
@@ -50,41 +49,26 @@ class VMEvalCommand {
 
         const { user_id, emulatedMsg } = await EmulationCommandUtil.createMessageInput(code, ctx.args.msg);
 
+        const runOptions = {
+            commandContext: ctx
+        };
+
+        if (debug) {
+            Object.assign(runOptions, {
+                enableInspector: true,
+                inspectorSourceUrl: ctx.args.sourceUrl ?? "file:///eval.js",
+                inspectorTitle: `eval inspector [${user_id}]`,
+                onInspectorReady: info => {
+                    const output = getInspectorAttachOutput(info);
+                    ctx.send("inspector_ready", FormattedText.materialize(output, true));
+                }
+            });
+        }
+
         let out = null;
 
         try {
-            if (debug) {
-                out = await getClient().tagVM.runScript(
-                    code,
-                    {
-                        msg: emulatedMsg
-                    },
-                    {
-                        commandContext: ctx,
-                        enableInspector: true,
-                        inspectorSourceUrl: ctx.args.sourceUrl ?? "file:///eval.js",
-                        inspectorTitle: `eval inspector [${user_id}]`,
-                        onInspectorReady: info => {
-                            const output = getInspectorAttachOutput(info);
-                            ctx.send("inspector_ready", FormattedText.materialize(output, true));
-                        }
-                    }
-                );
-
-                return {
-                    output: out
-                };
-            }
-
-            out = await getClient().tagVM.runScript(
-                code,
-                {
-                    msg: emulatedMsg
-                },
-                {
-                    commandContext: ctx
-                }
-            );
+            out = await getClient().tagVM.runScript(code, { msg: emulatedMsg }, runOptions);
         } catch (err) {
             if (err.name !== "VMError") {
                 throw err;

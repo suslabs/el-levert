@@ -1,9 +1,9 @@
 import FileLoader from "./FileLoader.js";
 
+import { LoadStatus } from "./LoadStatus.js";
+
 import ObjectUtil from "../util/ObjectUtil.js";
 import ModuleUtil from "../util/misc/ModuleUtil.js";
-
-import { LoadStatus } from "./LoadStatus.js";
 
 class ObjectLoader extends FileLoader {
     constructor(name, filePath, logger, options) {
@@ -22,7 +22,7 @@ class ObjectLoader extends FileLoader {
             return this.failure("ObjectLoader doesn't support sync mode");
         }
 
-        const status = super.load();
+        const status = await super.load();
 
         if (status === LoadStatus.failed) {
             return status;

@@ -9,7 +9,8 @@ import AIError from "../../errors/AIError.js";
 // Evaluated in Chromium, so this function only uses DOM globals and passed helpers.
 function pageText(minLength, maxImages, isWebImageUrl) {
     const doc = globalThis.document,
-        text = (doc.querySelector("main, article") ?? doc.body)?.innerText.trim() ?? "";
+        root = doc.querySelector("main, article") ?? doc.body,
+        text = root?.innerText.trim() ?? "";
 
     if (text.length < minLength) {
         return null;
@@ -25,8 +26,6 @@ function pageText(minLength, maxImages, isWebImageUrl) {
             urls.add(content);
         }
     }
-
-    const root = doc.querySelector("main, article") ?? doc.body;
 
     for (const img of root?.querySelectorAll("img") ?? []) {
         const src = img.currentSrc || img.src;
@@ -138,7 +137,7 @@ class PageReader {
 
     static _readPage = PageReader._createPageReader(pageText, { isWebImageUrl: HTMLUtil.isWebImageUrl });
 
-    static async _readRendered(page, timeout) {
+    async _readRendered(page, timeout) {
         let rendered;
 
         try {
@@ -193,7 +192,7 @@ class PageReader {
             }
 
             const wait = Util.getRemainingTime(deadline, PageReader.renderWait, 1);
-            return await PageReader._readRendered(page, wait);
+            return await this._readRendered(page, wait);
         }, callOptions);
     }
 }

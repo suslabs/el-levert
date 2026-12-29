@@ -309,7 +309,7 @@ class Benchmark {
         const formattedName = this._formatCountName(name);
 
         if (typeof this.counts[formattedName] === "undefined") {
-            return `Wrapper "${this._formatDisplayKey(name)}" not found.`;
+            return `Wrapper "${name}" not found.`;
         }
 
         const originalFunc = this._origCountFuncs.get(formattedName);

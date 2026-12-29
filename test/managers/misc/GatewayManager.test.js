@@ -86,6 +86,7 @@ describe("GatewayManager lifecycle", () => {
         const socket = {
             readyState: 1,
             removeAllListeners: vi.fn(),
+            on: vi.fn(),
             once: vi.fn(),
             close: vi.fn(),
             terminate: vi.fn()

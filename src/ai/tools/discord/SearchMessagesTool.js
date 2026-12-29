@@ -59,13 +59,16 @@ class SearchMessagesTool extends MessageHistoryTool {
 
     async execute(args, session) {
         const query = String(args.query ?? "").trim(),
-            limit = this.getLimit(args),
-            authorId = DiscordUtil.parseUserId(args.authorId),
+            limit = this.getLimit(args);
+
+        const authorId = DiscordUtil.parseUserId(args.authorId),
             mentionsId = DiscordUtil.parseUserId(args.mentions),
-            includeBots = args.includeBots ?? true,
-            hasTypes = SearchMessagesTool._parseHasArg(args.has),
-            pinned = typeof args.pinned === "boolean" ? args.pinned : null,
-            since = SearchMessagesTool._parseDateArg(args.since, "since"),
+            includeBots = args.includeBots ?? true;
+
+        const hasTypes = SearchMessagesTool._parseHasArg(args.has),
+            pinned = typeof args.pinned === "boolean" ? args.pinned : null;
+
+        const since = SearchMessagesTool._parseDateArg(args.since, "since"),
             until = SearchMessagesTool._parseDateArg(args.until, "until");
 
         const hasFilters =
@@ -85,9 +88,10 @@ class SearchMessagesTool extends MessageHistoryTool {
         }
 
         const request = session.request,
-            channelId = Util.nonemptyString(args.channelId) ? DiscordUtil.parseChannelId(args.channelId) : null;
+            hasChannelArg = Util.nonemptyString(args.channelId),
+            channelId = hasChannelArg ? DiscordUtil.parseChannelId(args.channelId) : null;
 
-        if (Util.nonemptyString(args.channelId) && channelId === null) {
+        if (hasChannelArg && channelId === null) {
             throw new AIError("Invalid channelId");
         }
 

@@ -53,19 +53,15 @@ class ReminderSnoozeCommand {
         const user = ctx.author.id,
             { number, duration } = parsed;
 
+        let result;
+
         try {
             if (number !== null) {
                 getClient().reminderManager.checkIndex(number - 1);
             }
 
             const target = number === null ? null : Util.first(this.parentCmd.resolveTargets(ctx, [number]));
-
-            const result = await getClient().reminderManager.snooze(user, target, duration);
-
-            const reply = ReminderCommandUtil.formatSnoozeReply(result);
-
-            await this.parentCmd.finishAction(ctx, reply);
-            return reply;
+            result = await getClient().reminderManager.snooze(user, target, duration);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -86,6 +82,11 @@ class ReminderSnoozeCommand {
                     throw err;
             }
         }
+
+        const reply = ReminderCommandUtil.formatSnoozeReply(result);
+
+        await this.parentCmd.finishAction(ctx, reply);
+        return reply;
     }
 }
 

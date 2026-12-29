@@ -22,10 +22,10 @@ class DBManager extends Manager {
     }
 
     async checkDatabase() {
-        try {
-            await fs.mkdir(this._dbDir, { recursive: true });
-            await fs.access(this._dbPath);
+        await fs.mkdir(this._dbDir, { recursive: true });
 
+        try {
+            await fs.access(this._dbPath);
             return true;
         } catch (err) {
             return err.code === "ENOENT"

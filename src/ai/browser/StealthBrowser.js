@@ -51,7 +51,7 @@ class StealthBrowser {
                 signal?.throwIfAborted();
 
                 const page = await context.newPage();
-                await StealthBrowser._preparePage(page);
+                await this._preparePage(page);
                 return await callback(page, deadline);
             } finally {
                 signal?.removeEventListener("abort", onAbort);
@@ -80,7 +80,7 @@ class StealthBrowser {
         }
     }
 
-    static async _preparePage(page) {
+    async _preparePage(page) {
         await page.setViewport(StealthBrowser.viewport);
         await page.setRequestInterception(true);
 

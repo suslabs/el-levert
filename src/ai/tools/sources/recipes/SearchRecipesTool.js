@@ -128,9 +128,9 @@ class SearchRecipesTool extends RecipeTool {
                 return { reply: fmt(true)`Which form do you want to look up? ${formatted}.` };
             } else if (results.every(result => typeof result.error === "string")) {
                 return { reply: SearchRecipesTool.preLookupUnavailable };
+            } else {
+                return { reply: SearchRecipesTool.preLookupMissing };
             }
-
-            return { reply: SearchRecipesTool.preLookupMissing };
         }
 
         return {
@@ -220,16 +220,13 @@ class SearchRecipesTool extends RecipeTool {
         const queries = new Map();
 
         for (const entry of ArrayUtil.guaranteeArray(value, null, true)) {
-            if (
-                !Util.nonemptyString(entry?.query) ||
-                entry.query.length > SearchRecipesTool.maxTriageQueryLength ||
-                guard.contains(entry.query)
-            ) {
+            const query = typeof entry?.query === "string" ? entry.query.trim() : "";
+
+            if (Util.empty(query) || query.length > this.maxTriageQueryLength || guard.contains(query)) {
                 continue;
             }
 
-            const query = entry.query.trim(),
-                machine = Util.nonemptyString(entry.machine) ? entry.machine.trim() : undefined;
+            const machine = Util.nonemptyString(entry.machine) ? entry.machine.trim() : undefined;
 
             const uses = entry.uses === true,
                 expert = typeof entry.expert === "boolean" ? entry.expert : undefined;
@@ -237,7 +234,7 @@ class SearchRecipesTool extends RecipeTool {
             const key = `${expert}:${uses}:${machine?.toLowerCase()}:${AIUtil.normalizeQuery(query)}`;
             queries.set(key, { query, uses, expert, ...(machine ? { machine } : {}) });
 
-            if (queries.size >= SearchRecipesTool.maxTriageQueries) {
+            if (queries.size >= this.maxTriageQueries) {
                 break;
             }
         }
@@ -256,9 +253,7 @@ class SearchRecipesTool extends RecipeTool {
 
         const forms = alternatives.filter(name => {
             const normalized = AIUtil.normalizeQuery(name);
-            return (
-                normalized.startsWith(prefix) && SearchRecipesTool._materialForms.has(normalized.slice(prefix.length))
-            );
+            return normalized.startsWith(prefix) && this._materialForms.has(normalized.slice(prefix.length));
         });
 
         return Util.empty(forms) ? [] : ArrayUtil.unique([...forms, `${item.name} (fluid)`]);
@@ -266,10 +261,6 @@ class SearchRecipesTool extends RecipeTool {
 
     static _matchesMachine(type, machine) {
         const lowerType = HTMLUtil.stripTags(type).toLowerCase();
-
-        machine = machine.toLowerCase();
-        machine = SearchRecipesTool.machineAliases[machine] ?? machine;
-
         return lowerType.includes(machine) || getInitials(lowerType) === machine;
     }
 
@@ -278,7 +269,10 @@ class SearchRecipesTool extends RecipeTool {
             return entries;
         }
 
-        return entries.filter(entry => SearchRecipesTool._matchesMachine(getType(entry), machine));
+        machine = machine.toLowerCase();
+        machine = this.machineAliases[machine] ?? machine;
+
+        return entries.filter(entry => this._matchesMachine(getType(entry), machine));
     }
 
     static _countMachines(entries, getType) {

@@ -26,6 +26,7 @@ class InputManager extends Manager {
         this.rl = null;
 
         this.loopRunning = false;
+        this._handlingInput = false;
         this._active = false;
     }
 
@@ -39,7 +40,12 @@ class InputManager extends Manager {
         }
 
         this._active = value;
-        value ? this.load() : this.unload();
+
+        if (value) {
+            this.load();
+        } else {
+            this.unload();
+        }
     }
 
     load() {
@@ -87,18 +93,23 @@ class InputManager extends Manager {
         this._loopPromise = this._runInputLoop();
     }
 
-    _stopInputLoop() {
+    async _stopInputLoop() {
         FunctionUtil.apply(this.onExit, this);
 
         this.loopRunning = false;
 
-        this._aborter.abort();
-        this.rl.close();
+        this._aborter?.abort();
+        this.rl?.close();
 
+        const loopPromise = this._loopPromise;
         delete this._loopPromise;
 
         this.rl = null;
         this._aborter = null;
+
+        if (!this._handlingInput && loopPromise != null) {
+            await loopPromise;
+        }
     }
 
     async _readLine(prompt) {
@@ -154,22 +165,30 @@ class InputManager extends Manager {
     }
 
     async _handleInput(input) {
-        if (!this._active) {
+        if (!this._active || Util.empty(input)) {
             return;
         }
 
-        if (Util.empty(input)) {
-            return;
-        } else if (input === this.exitCommand) {
-            return this.unload();
-        } else if (typeof this.handleInput !== "function") {
+        const isExit = input === this.exitCommand;
+
+        if (!isExit && typeof this.handleInput !== "function") {
             return;
         }
+
+        this._handlingInput = true;
 
         try {
-            await this.handleInput(input);
-        } catch (err) {
-            getLogger().error("Error occured while processing input:", err);
+            if (isExit) {
+                return await this.unload();
+            }
+
+            try {
+                await this.handleInput(input);
+            } catch (err) {
+                getLogger().error("Error occured while processing input:", err);
+            }
+        } finally {
+            this._handlingInput = false;
         }
     }
 }

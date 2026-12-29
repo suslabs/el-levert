@@ -1,10 +1,9 @@
 import TextLoader from "./TextLoader.js";
-
-import ObjectUtil from "../util/ObjectUtil.js";
-
 import DotenvParser from "../parsers/dotenv/DotenvParser.js";
 
 import { LoadStatus } from "./LoadStatus.js";
+
+import ObjectUtil from "../util/ObjectUtil.js";
 
 class DotenvLoader extends TextLoader {
     constructor(name, filePath, logger, options) {
@@ -15,7 +14,6 @@ class DotenvLoader extends TextLoader {
             ...options
         });
 
-        this.sync = options.sync ?? false;
         this.override = options.override ?? false;
 
         this.processEnv = ObjectUtil.guaranteeObject(options.processEnv ?? process.env);

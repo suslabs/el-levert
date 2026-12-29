@@ -83,7 +83,7 @@ class TableCanvas {
 
     end(name) {
         const rows = this._layout.sections[name].grid.rows;
-        return { name, slots: rows[rows.length - 1].slots };
+        return { name, slots: Util.last(rows).slots };
     }
 
     finish(edge) {
@@ -146,8 +146,9 @@ class TableCanvas {
             side = outer ? pipe : "",
             gap = inner ? pipe : " ".repeat(gutter);
 
-        let out = side,
-            k = 0;
+        let out = side;
+
+        let k = 0;
 
         for (let i = 0; i < widths.length; ) {
             const slot = slots[k];
@@ -172,8 +173,9 @@ class TableCanvas {
     _rule(up, down, section = null, y = 0) {
         const { widths, outer, inner, gutter } = this._layout;
 
-        let out = "",
-            a = 0,
+        let out = "";
+
+        let a = 0,
             b = 0;
 
         let starts = false;

@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { NodeVM } from "vm2";
 
-import Util from "../../util/Util.js";
-import VMUtil from "../../util/VMUtil.js";
+import Util from "../../../util/Util.js";
+import VMUtil from "../../../util/vm/VMUtil.js";
 
 const pendingFuncs = {};
 
@@ -101,7 +101,7 @@ function listener(socket) {
                 data = JSON.parse(buf);
                 buf = "";
             } catch (err) {
-                VMUtil.sockWrite(socket, {
+                VMUtil.sockWrite(socket, "return", {
                     error: {
                         name: err.constructor.name,
                         message: err.message,
@@ -110,6 +110,7 @@ function listener(socket) {
                 });
 
                 socket.end();
+                return;
             }
 
             processPacket(socket, data);

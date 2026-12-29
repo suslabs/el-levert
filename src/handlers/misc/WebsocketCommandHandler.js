@@ -27,7 +27,7 @@ class WebsocketCommandHandler extends Handler {
         const cmd = this._getCommand(packet);
 
         if (cmd === null) {
-            WebsocketCommandHandler._reply(socket, packet, "error", `Command "${packet.op}" not found.`);
+            this._reply(socket, packet, "error", `Command "${packet.op}" not found.`);
             return;
         }
 
@@ -46,7 +46,7 @@ class WebsocketCommandHandler extends Handler {
     }
 
     contextReply(context, status, data) {
-        return WebsocketCommandHandler._reply(
+        return this._reply(
             context.socket,
             {
                 id: context.id,
@@ -55,6 +55,10 @@ class WebsocketCommandHandler extends Handler {
             status,
             data
         );
+    }
+
+    unload() {
+        this.clientTracker.clear();
     }
 
     static _getClientId(packet, socket) {
@@ -67,11 +71,12 @@ class WebsocketCommandHandler extends Handler {
         return {
             id: packet.id ?? null,
             op: packet.op,
-            data: packet.data ?? {}
+            data: packet.data ?? {},
+            clientId: packet.clientId
         };
     }
 
-    static _reply(socket, packet, status, data) {
+    _reply(socket, packet, status, data) {
         packet = WebsocketCommandHandler._normalizePacket(packet);
 
         const payload = JSON.stringify({ id: packet.id, op: packet.op, status, data });
@@ -120,7 +125,7 @@ class WebsocketCommandHandler extends Handler {
         if (context !== null) {
             context.reply("error", msg);
         } else {
-            WebsocketCommandHandler._reply(socket, packet, "error", msg);
+            this._reply(socket, packet, "error", msg);
         }
 
         return true;
@@ -134,7 +139,7 @@ class WebsocketCommandHandler extends Handler {
         if (context !== null) {
             context.reply("error", err.message);
         } else {
-            WebsocketCommandHandler._reply(socket, packet, "error", err.message);
+            this._reply(socket, packet, "error", err.message);
         }
     }
 }

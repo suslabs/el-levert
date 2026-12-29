@@ -49,7 +49,9 @@ const TypeTester = Object.freeze({
     className: obj => {
         if (obj == null) {
             return "";
-        } else if (typeof obj === "function") {
+        }
+
+        if (typeof obj === "function") {
             if (obj.name) {
                 return obj.name;
             }
@@ -59,9 +61,9 @@ const TypeTester = Object.freeze({
             if (obj == null) {
                 return "Function";
             }
-        } else {
-            return obj.constructor?.name ?? "";
         }
+
+        return obj.constructor?.name ?? "";
     },
 
     charType: char => {

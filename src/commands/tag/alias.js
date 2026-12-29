@@ -81,7 +81,7 @@ class TagAliasCommand {
 
         const a_tag = await getClient().tagManager.fetch(a_name);
 
-        if (!a_tag) {
+        if (a_tag === null) {
             return fmt`${configEmoji("warn")} Tag ${bold(a_name)} doesn't exist.`;
         }
 

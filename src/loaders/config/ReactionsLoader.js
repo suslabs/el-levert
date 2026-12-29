@@ -13,11 +13,11 @@ class ReactionsLoader extends BaseConfigLoader {
 
     modify(config) {
         if (!TypeTester.isObject(config.parens)) {
-            config.parens = DefaultReactionsConfig.parens;
+            config.parens = structuredClone(DefaultReactionsConfig.parens);
         }
 
         if (!Array.isArray(config.funnyWords)) {
-            config.funnyWords = DefaultReactionsConfig.funnyWords;
+            config.funnyWords = structuredClone(DefaultReactionsConfig.funnyWords);
         }
     }
 }

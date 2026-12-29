@@ -153,7 +153,7 @@ class AITool {
         return Util.nonemptyString(res[field]) ? [res[field]] : [];
     }
 
-    static async _raceStep(cb, session) {
+    async _raceStep(cb, session) {
         const timeout = session.toolTimeout(),
             signal = session.stepSignal;
 
@@ -213,7 +213,7 @@ class AITool {
         }
 
         try {
-            return await AITool._raceStep(() => this._childPreLookup(value, session), session);
+            return await this._raceStep(() => this._childPreLookup(value, session), session);
         } catch (err) {
             if (signal?.aborted) {
                 return null;
@@ -241,7 +241,7 @@ class AITool {
         let out;
 
         try {
-            out = await AITool._raceStep(() => this._childExecute(args, session), session);
+            out = await this._raceStep(() => this._childExecute(args, session), session);
         } catch (err) {
             if (signal?.aborted) {
                 getLogger().debug(`AI tool "${this.name}" skipped after ${AIUtil.formatElapsed(startTime)}.`);

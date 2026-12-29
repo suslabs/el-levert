@@ -48,8 +48,18 @@ class ReminderPicker extends Picker {
         const { interaction, componentId } = ctx.interactionContext,
             action = componentId.action;
 
+        if (componentId.prefix !== Picker.customIdPrefix) {
+            return false;
+        }
+
         if (action !== "number" && action !== "number-modal") {
             return await super.handleInteraction(ctx);
+        }
+
+        const expectedModal = action === "number-modal";
+
+        if (interaction.isModalSubmit() !== expectedModal) {
+            return false;
         }
 
         if (

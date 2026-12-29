@@ -15,7 +15,9 @@ class ChannelTransport extends BaseDiscordTransport {
             sendInterval: 2 * Util.durationMillis.second,
             ...options
         });
+    }
 
+    init(options) {
         let channel = options.channel;
 
         if (channel == null) {
@@ -25,6 +27,7 @@ class ChannelTransport extends BaseDiscordTransport {
         }
 
         this.channel = channel;
+        this.initialized = true;
     }
 
     async sendLog(log) {

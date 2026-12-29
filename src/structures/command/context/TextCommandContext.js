@@ -35,7 +35,7 @@ class TextCommandContext extends BaseCommandContext {
             names = args;
 
         if (!Util.empty(args)) {
-            const last = args[args.length - 1];
+            const last = Util.last(args);
 
             if (TypeTester.isObject(last) && !Array.isArray(last)) {
                 options = last;
@@ -69,7 +69,9 @@ class TextCommandContext extends BaseCommandContext {
     _getArgumentValue(result, validate) {
         if (validate) {
             return result;
-        } else if (!result.valid) {
+        }
+
+        if (!result.valid) {
             const issue = Util.first(result.issues),
                 msg =
                     typeof issue === "undefined"

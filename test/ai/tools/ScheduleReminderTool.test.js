@@ -11,6 +11,7 @@ function createSessionStub() {
 
     return {
         reminders,
+        toolTimeout: () => -1,
         proposeReminder(proposal) {
             if (reminders.length >= AISession.maxReminders) {
                 throw new AIError(`Maximum of ${AISession.maxReminders} reminder proposals per answer reached.`);

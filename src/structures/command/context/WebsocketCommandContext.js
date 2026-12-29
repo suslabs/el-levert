@@ -15,7 +15,7 @@ class WebsocketCommandContext extends BaseCommandContext {
     constructor(data) {
         super(data);
 
-        this.args = this._parseArgs(this.args ?? data.args);
+        this.args = this._parseArgs(this.args);
     }
 
     async reply(status, data) {

@@ -152,8 +152,9 @@ function runRecipe(cmd, input, ctx, serialize = false) {
 }
 
 function runBulk(cmd, input, ctx) {
-    const lines = input.split(/\r?\n/).filter(line => !Util.empty(line.trim())),
-        outputs = [];
+    const lines = input.split(/\r?\n/).filter(line => !Util.empty(line.trim()));
+
+    const outputs = [];
 
     for (let i = 0; i < lines.length; i++) {
         const lineContext = ctx.withArgs(lines[i]),
@@ -308,9 +309,9 @@ Examples:
 
         if (ctx.arg("bulk")) {
             return runBulk(this, recipes, ctx);
+        } else {
+            return runRecipe(this, parts, ctx);
         }
-
-        return runRecipe(this, parts, ctx);
     }
 }
 

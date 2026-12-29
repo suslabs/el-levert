@@ -39,6 +39,7 @@ class GatewayServer extends HTTPWebSocketServer {
         for (const socket of this.sockets) {
             socket.removeAllListeners("close");
             socket.removeAllListeners("error");
+            socket.on("error", () => {});
 
             if (socket.readyState !== WebSocket.CLOSED) {
                 const timer = setTimeout(() => socket.terminate(), GatewayServer.closeTimeout);

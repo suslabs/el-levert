@@ -31,8 +31,11 @@ function parseUser(text) {
 }
 
 function parseFilters(args) {
-    const { user, owner, reminder, operation, from, to } = args,
-        filters = {};
+    const { user, owner, reminder, operation } = args;
+
+    let { from, to } = args;
+
+    const filters = {};
 
     if (typeof user !== "undefined") {
         filters.actor = parseUser(user);
@@ -66,10 +69,10 @@ function parseFilters(args) {
         filters.operation = operation;
     }
 
-    if (
-        (typeof from !== "undefined" && Util.empty(from.trim())) ||
-        (typeof to !== "undefined" && Util.empty(to.trim()))
-    ) {
+    from = from?.trim();
+    to = to?.trim();
+
+    if ([from, to].some(date => typeof date !== "undefined" && Util.empty(date))) {
         return null;
     }
 

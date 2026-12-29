@@ -59,13 +59,12 @@ class PreviewHandler extends MessageHandler {
             throw err;
         }
 
-        const body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
+        const attach = DiscordUtil.getFirstAttachment(prevMsg),
+            body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
 
         const suffixParts = [];
 
         let image;
-
-        const attach = DiscordUtil.getFirstAttachment(prevMsg);
 
         if (attach !== null) {
             const attachFormat = DiscordUtil.getAttachmentFormat(attach);
@@ -141,12 +140,12 @@ class PreviewHandler extends MessageHandler {
             } else if (ignoredPreviewErrors.some(str => err.message.includes(str))) {
                 PreviewHandler._logGenerateCancelled(err.message);
                 return false;
+            } else {
+                getLogger().info(`${err.message}.`);
+
+                await this.reply(msg, fmt`${configEmoji("warn")} ${err.message}.`);
+                return true;
             }
-
-            getLogger().info(`${err.message}.`);
-
-            await this.reply(msg, fmt`${configEmoji("warn")} ${err.message}.`);
-            return true;
         }
 
         PreviewHandler._logPreviewSending(preview);

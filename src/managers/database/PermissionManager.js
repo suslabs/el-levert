@@ -448,7 +448,7 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         await this.perm_db.transactionImmediate(async tx => {
-            const current = await PermissionManager._requireStoredGroup(tx, group.name),
+            const current = await this._requireStoredGroup(tx, group.name),
                 res = await tx.add(current, user);
 
             if (res.changes > 0) {
@@ -468,7 +468,7 @@ class PermissionManager extends DBManager {
         const user = new User({ user: id });
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await PermissionManager._requireStoredGroup(tx, group.name);
+            const current = await this._requireStoredGroup(tx, group.name);
 
             if (typeof options.expectedMembership !== "undefined") {
                 const membership = await tx.fetchMembership(current.name, id);
@@ -573,7 +573,7 @@ class PermissionManager extends DBManager {
         group = this._resolveEditableGroup(group, `Can't remove the "${OwnerGroup.name}" group`, validate);
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
-            const current = await PermissionManager._requireStoredGroup(tx, group.name);
+            const current = await this._requireStoredGroup(tx, group.name);
 
             const revisions = this._revisionOptions(options);
 
@@ -623,7 +623,7 @@ class PermissionManager extends DBManager {
         }
 
         const updated = await this.perm_db.transactionImmediate(async tx => {
-            const current = await PermissionManager._requireStoredGroup(tx, group.name);
+            const current = await this._requireStoredGroup(tx, group.name);
 
             if (newName !== null && newName === current.name) {
                 throw new PermissionError("Can't update group with the same name", current.name);
@@ -769,16 +769,25 @@ class PermissionManager extends DBManager {
                 tx
             );
 
-            const applied =
-                target === PermissionRevisionManager.groupTarget
-                    ? await this._revertGroup(
-                          subject,
-                          restored,
-                          tx,
-                          this._revisionOptions({ ...options, actor }),
-                          currentGroup
-                      )
-                    : await this._revertUser(subject, restored, tx);
+            let applied;
+
+            switch (target) {
+                case PermissionRevisionManager.groupTarget:
+                    applied = await this._revertGroup(
+                        subject,
+                        restored,
+                        tx,
+                        this._revisionOptions({ ...options, actor }),
+                        currentGroup
+                    );
+
+                    break;
+                case PermissionRevisionManager.userTarget:
+                    applied = await this._revertUser(subject, restored, tx);
+                    break;
+                default:
+                    throw new PermissionError("Unknown permission revision target", target);
+            }
 
             const changed = Object.keys(this.revisions.getDiff(target, applied.before, applied.after, tx));
 
@@ -820,7 +829,7 @@ class PermissionManager extends DBManager {
         }
     }
 
-    static async _requireStoredGroup(tx, name) {
+    async _requireStoredGroup(tx, name) {
         const group = await tx.fetchGroup(name);
 
         if (group === null) {
@@ -837,10 +846,13 @@ class PermissionManager extends DBManager {
 
         const revision = previous ?? target;
 
-        if (subject.target === PermissionRevisionManager.groupTarget) {
-            return this.revisions.makeGroup(subject, revision, tx);
-        } else {
-            return this.revisions.makeUser(subject, revision, tx);
+        switch (subject.target) {
+            case PermissionRevisionManager.groupTarget:
+                return this.revisions.makeGroup(subject, revision, tx);
+            case PermissionRevisionManager.userTarget:
+                return this.revisions.makeUser(subject, revision, tx);
+            default:
+                throw new PermissionError("Unknown permission revision target", subject.target);
         }
     }
 

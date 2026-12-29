@@ -40,7 +40,7 @@ class AIReplyView extends LiveView {
     static filesOmittedNote = "*Attached files from this earlier answer were dropped from history.*";
 
     static isExpertAnswer(msg) {
-        return Util.first(msg.embeds)?.footer?.text?.includes(AIReplyView.expertLabel) ?? false;
+        return Util.first(msg.embeds)?.footer?.text?.includes(this.expertLabel) ?? false;
     }
 
     static getAnswerText(msg) {
@@ -246,18 +246,22 @@ class AIReplyView extends LiveView {
         /^ {0,3}(?:(`{3,}|~{3,})([^\r\n]*)|!\[[^\]\r\n]*\]\(attachment:(?:\/\/)?([^\s)]+)\)[ \t]*)\r?(?:\n|$)/gm;
 
     static _formatSelectedFollowUp(followUp) {
-        const label = followUp?.label;
+        let label = followUp?.label;
 
-        if (label == null || (typeof label === "string" && Util.empty(label.trim()))) {
+        if (typeof label === "string") {
+            label = label.trim();
+        }
+
+        if (label == null || (typeof label === "string" && Util.empty(label))) {
             return "";
         }
 
         if (followUp.isCustom) {
-            const text = typeof label === "string" ? Util.trimString(label.trim(), 200) : label;
-            return fmt`${italic(AIReplyView.customFollowUpLabel)} ${text}`.render(true);
+            const text = typeof label === "string" ? Util.trimString(label, 200) : label;
+            return fmt`${italic(this.customFollowUpLabel)} ${text}`.render(true);
+        } else {
+            return fmt`${italic(this.selectedFollowUpLabel)} ${label}`.render(true);
         }
-
-        return fmt`${italic(AIReplyView.selectedFollowUpLabel)} ${label}`.render(true);
     }
 
     static _stripEmbeddedImages(text, images) {
@@ -267,7 +271,7 @@ class AIReplyView extends LiveView {
 
         let openFence;
 
-        return text.replace(AIReplyView._attachmentLineRegex, (line, fence, rest, name) => {
+        return text.replace(this._attachmentLineRegex, (line, fence, rest, name) => {
             if (typeof fence !== "undefined") {
                 if (typeof openFence === "undefined") {
                     openFence = fence;
@@ -301,7 +305,7 @@ class AIReplyView extends LiveView {
         }
 
         if (result.expert) {
-            parts.push(AIReplyView.expertLabel);
+            parts.push(this.expertLabel);
         }
 
         return parts.join(" | ");
@@ -316,14 +320,15 @@ class AIReplyView extends LiveView {
     }
 
     static _formatExtras(items, sources, limit) {
-        const followUps =
-            limit < 3
-                ? ""
-                : AIReplyView._formatList(
-                      "Follow-ups:",
-                      items.map(item => item.label),
-                      limit
-                  );
+        let followUps = "";
+
+        if (limit >= 3) {
+            followUps = this._formatList(
+                "Follow-ups:",
+                items.map(item => item.label),
+                limit
+            );
+        }
 
         let lines = [],
             length = DiscordUtil.escapeMassMentions(followUps).length;
@@ -332,6 +337,7 @@ class AIReplyView extends LiveView {
             const line = list([source], { ordered: true, start: lines.length + 1 }).render(true);
 
             let cost = DiscordUtil.escapeMassMentions(line).length + 1;
+
             if (Util.empty(lines)) {
                 cost += "Sources:".length + (Util.empty(followUps) ? 0 : 2);
             }
@@ -362,10 +368,10 @@ class AIReplyView extends LiveView {
             if (limit <= 0 || used + Util.getByteLength(fullAnswer) <= limit) {
                 const names = new Set(attachments.map(file => file.name));
 
-                let name = AIReplyView.answerFilename;
+                let name = this.answerFilename;
 
                 for (let i = 2; names.has(name); i++) {
-                    name = AIReplyView.answerFilename.replace(".md", `-${i}.md`);
+                    name = this.answerFilename.replace(".md", `-${i}.md`);
                 }
 
                 attachments.push(AttachmentComponent.fromText(fullAnswer, name));
@@ -418,7 +424,7 @@ class AIReplyView extends LiveView {
         if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
             return "The bot's AI API key was rejected.";
         } else if (typeof ref.retryIn === "number") {
-            return fmt`${AIReplyView._getUnavailableReason(ref.status)} ${AIReplyView._formatRetry(ref.retryIn)}`;
+            return fmt`${this._getUnavailableReason(ref.status)} ${this._formatRetry(ref.retryIn)}`;
         } else {
             return "";
         }

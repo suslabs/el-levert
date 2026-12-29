@@ -66,13 +66,12 @@ class ReminderRestoreCommand {
                 throw err;
             }
 
+            const list = code(`${this.prefix}r list deleted`);
+
             if (undo) {
                 await view.retire();
-                const list = code(`${this.prefix}r list deleted`);
                 return fmt`${configEmoji("warn")} Undo is no longer available. Nothing was restored. Run ${list}.`;
             }
-
-            const list = code(`${this.prefix}r list deleted`);
 
             switch (err.message) {
                 case "Recovery disabled":

@@ -163,19 +163,13 @@ const EmulationCommandUtil = Object.freeze({
 
     getTagGroupProperties: () => makeGroupProperties(Tag.emulatableFields),
 
-    getMessageSchema: () => ({
-        type: "object",
-        defaultValue: {},
-        additionalProperties: false,
-        properties: makeSchemaProperties(DiscordClient.emulatableMessageFields)
-    }),
+    getMessageSchema: () => makeObjectRule(makeSchemaProperties(DiscordClient.emulatableMessageFields)),
 
-    getTagSchema: () => ({
-        type: "object",
-        required: false,
-        additionalProperties: false,
-        properties: makeSchemaProperties(Tag.emulatableFields)
-    }),
+    getTagSchema: () =>
+        makeObjectRule(makeSchemaProperties(Tag.emulatableFields), {
+            defaultValue: undefined,
+            required: false
+        }),
 
     normalizeMessageOptions: options => makeObjectOverride(options, DiscordClient.emulatableMessageFields),
 
@@ -199,13 +193,13 @@ const EmulationCommandUtil = Object.freeze({
             return makeResolvedBody(body);
         }
 
-        if (EmulationCommandUtil._looksLikeAbsolutePath(body)) {
+        if (FileUtil.looksLikeAbsolutePath(body)) {
             return await EmulationCommandUtil._resolvePathBody(body, name, true);
-        } else if (!EmulationCommandUtil._looksLikeRelativePath(body)) {
+        } else if (FileUtil.looksLikeRelativePath(body)) {
+            return await EmulationCommandUtil._resolvePathBody(body, name, false);
+        } else {
             return makeResolvedBody(body);
         }
-
-        return await EmulationCommandUtil._resolvePathBody(body, name, false);
     },
 
     createMessageInput: async (content, override) => {
@@ -232,9 +226,9 @@ const EmulationCommandUtil = Object.freeze({
             return (remainingArgs ?? "").trim();
         } else if (Util.empty(execTagName)) {
             return "";
+        } else {
+            return [execTagName, remainingArgs].filter(Util.nonemptyString).join(" ").trim();
         }
-
-        return [execTagName, remainingArgs].filter(Util.nonemptyString).join(" ").trim();
     },
 
     setupCliEmulation: async ctx => {
@@ -282,8 +276,9 @@ const EmulationCommandUtil = Object.freeze({
 
     setupWebsocketEmulation: async ctx => {
         const tagName = ctx.args.name,
-            args = ctx.args.args,
-            [emulateTag, tagOptions] = EmulationCommandUtil.getTagOptions(ctx.args.tag);
+            args = ctx.args.args;
+
+        const [emulateTag, tagOptions] = EmulationCommandUtil.getTagOptions(ctx.args.tag);
 
         let tag = null;
 
@@ -305,10 +300,6 @@ const EmulationCommandUtil = Object.freeze({
             emulatedMsg
         };
     },
-
-    _looksLikeAbsolutePath: value => FileUtil.looksLikeAbsolutePath(value),
-
-    _looksLikeRelativePath: value => FileUtil.looksLikeRelativePath(value),
 
     _getPathResult: (body, filePath, options) =>
         makeResolvedBody(body, {

@@ -67,13 +67,14 @@ class CommandHandler extends MessageHandler {
             destroy: () => operation.finish()
         };
 
-        const replyBusy =
-            typeof onBusy === "function"
-                ? FunctionUtil.bindArgs(
-                      onBusy,
-                      fmt`${configEmoji("warn")} Please wait for the previous command to finish.`
-                  )
-                : null;
+        let replyBusy = null;
+
+        if (typeof onBusy === "function") {
+            replyBusy = FunctionUtil.bindArgs(
+                onBusy,
+                fmt`${configEmoji("warn")} Please wait for the previous command to finish.`
+            );
+        }
 
         return this.userTracker.withUser(reservation, () => operation.run(cb), replyBusy);
     }
@@ -126,15 +127,16 @@ class CommandHandler extends MessageHandler {
             ephemeral = options.ephemeral ?? false;
 
         const executeMain = async operation => {
-            if (interactionContext !== null) {
-                await interactionContext.deferReply({ ephemeral });
-            }
+            const onRateLimit =
+                interactionContext !== null ? warning => interactionContext.reply(warning, { ephemeral: true }) : null;
 
-            if (await this.checkRateLimit(msg)) {
+            if (await this.checkRateLimit(msg, onRateLimit)) {
                 return false;
             }
 
-            if (interactionContext === null) {
+            if (interactionContext !== null) {
+                await interactionContext.deferReply({ ephemeral });
+            } else {
                 this._sendTyping(msg);
             }
 
@@ -150,10 +152,10 @@ class CommandHandler extends MessageHandler {
                 if (interactionContext !== null) {
                     await interactionContext.reply(warning, { ephemeral: true });
                     return false;
+                } else {
+                    await this.reply(msg, warning);
+                    return true;
                 }
-
-                await this.reply(msg, warning);
-                return true;
             }
         });
     }
@@ -193,8 +195,14 @@ class CommandHandler extends MessageHandler {
             return null;
         }
 
-        const previousContext = await this._restoreContext(trigger);
-        return this._createReplyInvocation(msg, previousContext);
+        const visited = new Set();
+
+        if (msg.id != null) {
+            visited.add(msg.id);
+        }
+
+        const previousContext = await this._restoreContext(trigger, visited);
+        return this._createReplyInvocation(msg, previousContext, replyMsg);
     }
 
     async _fetchReplyTrigger(msg) {
@@ -202,26 +210,34 @@ class CommandHandler extends MessageHandler {
         return triggerId === null ? null : await getClient().fetchMessage(msg.channelId, triggerId);
     }
 
-    async _restoreContext(msg) {
+    async _restoreContext(msg, visited = new Set()) {
+        if (msg.id != null) {
+            if (visited.has(msg.id)) {
+                return null;
+            }
+
+            visited.add(msg.id);
+        }
+
         const invocation = getClient().commandManager.isCommand(msg.content, msg)
             ? this._resolveCommandInvocation(msg)
-            : await this._restoreReplyInvocation(msg);
+            : await this._restoreReplyInvocation(msg, visited);
 
         return invocation === null ? null : await this._createContext(msg, invocation);
     }
 
-    async _restoreReplyInvocation(msg) {
+    async _restoreReplyInvocation(msg, visited) {
         const trigger = await this._fetchReplyTrigger(msg);
 
         if (trigger === null) {
             return null;
         }
 
-        const previousContext = await this._restoreContext(trigger);
+        const previousContext = await this._restoreContext(trigger, visited);
         return this._createReplyInvocation(msg, previousContext);
     }
 
-    _createReplyInvocation(msg, previousContext) {
+    _createReplyInvocation(msg, previousContext, replyMsg) {
         if (previousContext === null || !previousContext.command.continueOnReply) {
             return null;
         }
@@ -232,7 +248,8 @@ class CommandHandler extends MessageHandler {
         return {
             command,
             parsed,
-            previousContext
+            previousContext,
+            replyMsg
         };
     }
 
@@ -241,6 +258,12 @@ class CommandHandler extends MessageHandler {
 
         const { command, parsed, previousContext } = invocation;
 
+        let replyMsg = invocation.replyMsg;
+
+        if (typeof replyMsg === "undefined") {
+            replyMsg = await this._resolveReplyMsg(msg);
+        }
+
         return new CommandContext({
             command,
             commandName: parsed.name,
@@ -248,7 +271,7 @@ class CommandHandler extends MessageHandler {
             argsText: parsed.argsText,
             parseResult: parsed,
             message: msg,
-            replyMsg: await this._resolveReplyMsg(msg),
+            replyMsg,
             previousContext,
             handler: this,
             isEdit: options.isEdit,

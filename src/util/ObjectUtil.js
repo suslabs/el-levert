@@ -41,7 +41,7 @@ const ObjectUtil = Object.freeze({
                 return fallback(err);
             }
 
-            return TypeTester.isObject(fallback) || Array.isArray(fallback) ? structuredClone(fallback) : fallback;
+            return TypeTester.isObject(fallback) ? structuredClone(fallback) : fallback;
         };
 
         if (typeof value !== "string") {

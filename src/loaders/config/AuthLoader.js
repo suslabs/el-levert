@@ -7,35 +7,17 @@ import DotenvLoader from "../DotenvLoader.js";
 import configPaths from "../../config/configPaths.json" assert { type: "json" };
 import DefaultAuthConfig from "../../config/DefaultAuthConfig.js";
 
+import { LoadStatus } from "../LoadStatus.js";
+
 import Util from "../../util/Util.js";
 import FileUtil from "../../util/misc/FileUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
-
-import { LoadStatus } from "../LoadStatus.js";
-
-function hasAuthValue(value) {
-    return Util.nonemptyString(value) || (Array.isArray(value) && !Util.empty(value));
-}
-
-function createAuthData(jsonData, envData) {
-    jsonData = ObjectUtil.guaranteeObject(jsonData);
-    envData = ObjectUtil.guaranteeObject(envData);
-
-    const envKeys = DefaultAuthConfig.envKeys;
-
-    return Object.fromEntries(
-        Object.entries(envKeys).map(([key, envKey]) => [
-            key,
-            hasAuthValue(jsonData[key]) ? jsonData[key] : envData[envKey]
-        ])
-    );
-}
 
 class AuthLoader extends Loader {
     static envKeys = DefaultAuthConfig.envKeys;
 
     static formatMissingKey(component, keyName) {
-        const envKey = AuthLoader.envKeys[keyName],
+        const envKey = this.envKeys[keyName],
             envHint = Util.nonemptyString(envKey) ? ` (or ${envKey} in ${configPaths.authEnv})` : "";
 
         return `Cannot initialize ${component} without an API key. Set "${keyName}" in ${configPaths.auth}${envHint}.`;
@@ -64,7 +46,7 @@ class AuthLoader extends Loader {
             return LoadStatus.failed;
         }
 
-        const data = createAuthData(jsonData, envData),
+        const data = AuthLoader._createAuthData(jsonData, envData),
             status = this.validate(data);
 
         if (status === LoadStatus.failed) {
@@ -76,7 +58,7 @@ class AuthLoader extends Loader {
     }
 
     validate(data) {
-        const envKeys = DefaultAuthConfig.envKeys;
+        const envKeys = AuthLoader.envKeys;
 
         const missing = [];
 
@@ -97,6 +79,22 @@ class AuthLoader extends Loader {
         }
 
         return LoadStatus.successful;
+    }
+
+    static _hasAuthValue(value) {
+        return Util.nonemptyString(value) || (Array.isArray(value) && !Util.empty(value));
+    }
+
+    static _createAuthData(jsonData, envData) {
+        jsonData = ObjectUtil.guaranteeObject(jsonData);
+        envData = ObjectUtil.guaranteeObject(envData);
+
+        return Object.fromEntries(
+            Object.entries(this.envKeys).map(([key, envKey]) => [
+                key,
+                this._hasAuthValue(jsonData[key]) ? jsonData[key] : envData[envKey]
+            ])
+        );
     }
 
     async _loadJson() {

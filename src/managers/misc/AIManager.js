@@ -72,28 +72,37 @@ class AIManager extends Manager {
             },
             AIError
         );
+
         http.interceptors.request.use(reqConfig => HTTPUtil.applyRequestDefaults(reqConfig, AbortContext.get()));
 
         const parsedModels = AIManager._parseModels(aiConfig.models),
             providers = this._createProviders(aiConfig, http, parsedModels);
 
         if (Util.empty(providers)) {
+            HTTPUtil.destroyAxiosClient(http);
+
             getLogger().error("AI is unavailable because no AI backend could be loaded.");
             this.enabled = false;
+
             return;
         }
 
         const usable = AIManager._getUsableModels(parsedModels, providers);
 
         if (Util.empty(usable)) {
+            HTTPUtil.destroyAxiosClient(http);
+
             getLogger().error("AI is unavailable because none of the configured AI models have an API key.");
             this.enabled = false;
+
             return;
         }
 
         const prompts = await this._loadPrompts(aiConfig.promptsPath);
 
         if (prompts === null) {
+            HTTPUtil.destroyAxiosClient(http);
+
             this.enabled = false;
             return;
         }
@@ -101,6 +110,7 @@ class AIManager extends Manager {
         this.prompts = prompts;
         this.http = http;
         this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
+
         this.conversations = new TimedStore({
             ttl: getConfig().interactionTimeout,
             sweepInterval: AIManager.conversationSweepInterval
@@ -116,9 +126,10 @@ class AIManager extends Manager {
             ...aiConfig,
             redactLogText: this.redactLogText
         });
+
         this.prompt = new AIPrompt(`${AIPromptGuard.instruction}\n\n${this.prompts.system}`);
         this.triage = new AITriage(this.prompts.triage);
-        this.browser = await AIManager._loadBrowser(aiConfig.allowLocalhostRequests);
+        this.browser = await this._loadBrowser(aiConfig.allowLocalhostRequests);
         this.pageReader = new PageReader(this.http, this.browser);
         this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
 
@@ -189,20 +200,6 @@ class AIManager extends Manager {
         return usable;
     }
 
-    static async _loadBrowser(allowLocalhostRequests) {
-        const StealthBrowser = await loadStealthBrowser();
-
-        if (StealthBrowser === null) {
-            getLogger().error(
-                'Cannot initialize "browser" search backend: optional browser dependencies could not be loaded.'
-            );
-
-            return null;
-        }
-
-        return new StealthBrowser(allowLocalhostRequests);
-    }
-
     _createProviders(config, http, parsedModels) {
         const providers = new Map(),
             configuredProviders = new Set(parsedModels.map(spec => spec.provider));
@@ -225,9 +222,8 @@ class AIManager extends Manager {
     }
 
     async _loadPrompts(promptsPath) {
-        const [prompts] = await new PromptLoader(promptsPath, getLogger()).load();
-
-        const missing = AIManager.promptNames.filter(name => !Util.nonemptyString(prompts[name]));
+        const [prompts] = await new PromptLoader(promptsPath, getLogger()).load(),
+            missing = AIManager.promptNames.filter(name => !Util.nonemptyString(prompts[name]));
 
         if (!Util.empty(missing)) {
             getLogger().error(`AI is unavailable because prompt files are missing: ${missing.join(", ")}.`);
@@ -235,6 +231,20 @@ class AIManager extends Manager {
         }
 
         return prompts;
+    }
+
+    async _loadBrowser(allowLocalhostRequests) {
+        const StealthBrowser = await loadStealthBrowser();
+
+        if (StealthBrowser === null) {
+            getLogger().error(
+                'Cannot initialize "browser" search backend: optional browser dependencies could not be loaded.'
+            );
+
+            return null;
+        }
+
+        return new StealthBrowser(allowLocalhostRequests);
     }
 }
 

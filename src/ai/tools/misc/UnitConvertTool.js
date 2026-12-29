@@ -85,17 +85,18 @@ class UnitConvertTool extends AITool {
     static _unitRegex = /^([a-z]+)(?:\/(t|s|tick|sec|second))?$/;
 
     static _parseUnit(raw) {
-        const match = String(raw ?? "")
+        raw = String(raw ?? "")
             .toLowerCase()
-            .replaceAll(" ", "")
-            .match(UnitConvertTool._unitRegex);
+            .replaceAll(" ", "");
+
+        const match = raw.match(this._unitRegex);
 
         if (match === null) {
             return null;
         }
 
         const [, name, time] = match,
-            unit = UnitConvertTool.unitAliases[name] ?? name;
+            unit = this.unitAliases[name] ?? name;
 
         if (!ConversionUtil.validUnits.includes(unit)) {
             return null;

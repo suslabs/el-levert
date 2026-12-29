@@ -50,14 +50,15 @@ class TagAddCommand {
             }
         }
 
-        let parsed = await this.parentCmd.parseBase(t_args, ctx, {
-                allowFilePath: this.parentCmd.canUseFilePath(ctx)
-            }),
-            { body, meta } = parsed;
+        const parsed = await this.parentCmd.parseBase(t_args, ctx, {
+            allowFilePath: this.parentCmd.canUseFilePath(ctx)
+        });
 
         if (parsed.err !== null) {
             return parsed.err;
         }
+
+        let { body, meta } = parsed;
 
         {
             let err;

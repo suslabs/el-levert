@@ -1,10 +1,10 @@
 import DirectoryLoader from "../DirectoryLoader.js";
 import EventObjectLoader from "./EventObjectLoader.js";
 
+import { LoadStatus } from "../LoadStatus.js";
+
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-
-import { LoadStatus } from "../LoadStatus.js";
 
 class EventLoader extends DirectoryLoader {
     constructor(dirPath, client, logger, options) {
@@ -30,6 +30,7 @@ class EventLoader extends DirectoryLoader {
             return status;
         }
 
+        delete this.events;
         this._getEvents();
         this._wrapEvents();
         this._registerEvents();
@@ -67,8 +68,7 @@ class EventLoader extends DirectoryLoader {
             return this.events;
         }
 
-        const events = Array.from(this.data.values());
-        this.events = events;
+        this.events = Array.from(this.data.values());
         return this.events;
     }
 

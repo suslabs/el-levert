@@ -27,7 +27,6 @@ class JsonLoader extends TextLoader {
             ...options
         });
 
-        this.sync = options.sync ?? false;
         this.validateWithSchema = options.validateWithSchema ?? false;
         this.forceSchemaValidation = options.forceSchemaValidation ?? true;
 
@@ -78,8 +77,13 @@ class JsonLoader extends TextLoader {
     write(data, options, mode = WriteModes.replace) {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (mode === WriteModes.append) {
-            return this.append(data, options);
+        switch (mode) {
+            case WriteModes.append:
+                return this.append(data, options);
+            case WriteModes.replace:
+                break;
+            default:
+                return this.failure(`Invalid write mode: ${mode}`);
         }
 
         const status = this.validate(data);
@@ -158,8 +162,12 @@ class JsonLoader extends TextLoader {
             return status;
         }
 
-        this.schema = JSON.parse(schemaString);
-        return LoadStatus.successful;
+        try {
+            this.schema = JSON.parse(schemaString);
+            return LoadStatus.successful;
+        } catch (err) {
+            return this.failure(err, `Error occurred while parsing schema for ${this.getName()}:`);
+        }
     }
 
     _loadSchemaFile() {
@@ -253,8 +261,10 @@ class JsonLoader extends TextLoader {
             [valid, error] = this._schemaValidate(data);
 
             if (!valid) {
-                let errMessage = "Validation failed";
-                errMessage += error == null ? "." : `:\n${JsonLoader._formatValidationErrors(error)}`;
+                const errMessage =
+                    error == null
+                        ? "Validation failed."
+                        : `Validation failed:\n${JsonLoader._formatValidationErrors(error)}`;
 
                 return this.failure(errMessage);
             }
@@ -264,8 +274,24 @@ class JsonLoader extends TextLoader {
     }
 
     _writeJson(data, options) {
-        const jsonData = this.stringifyData(data, options);
-        return super.write(jsonData);
+        const jsonData = this.stringifyData(data, options),
+            res = super.write(jsonData);
+
+        if (this.sync) {
+            if (res !== LoadStatus.failed) {
+                this.data = data;
+            }
+
+            return res;
+        } else {
+            return res.then(status => {
+                if (status !== LoadStatus.failed) {
+                    this.data = data;
+                }
+
+                return status;
+            });
+        }
     }
 
     _handleAppend(data, options) {

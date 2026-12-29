@@ -24,8 +24,6 @@ class SqlDatabase {
         });
     }
 
-    static migrationSql = SqlDatabase.getMigrationSql();
-
     constructor(dbPath, queryPath, options) {
         this.dbPath = dbPath;
         this.queryPath = queryPath;
@@ -71,13 +69,7 @@ class SqlDatabase {
             },
             db = new SqliteDatabase(this.dbPath, mode, dbConfig);
 
-        try {
-            await db.open();
-        } catch (err) {
-            if (err.message !== "Cannot open database. The database is open") {
-                throw err;
-            }
-        }
+        await db.open();
 
         this.db = db;
     }
@@ -101,6 +93,7 @@ class SqlDatabase {
     async load() {
         await this.open(OpenModes.OPEN_READWRITE);
         await this.setup("load");
+
         return await this._loadDatabase();
     }
 
@@ -130,12 +123,21 @@ class SqlDatabase {
     async vacuum() {
         await this._unloadDatabase();
         await this.db.vacuum();
+
         return await this._loadDatabase();
     }
 
     async beginTransaction(mode) {
         const txDb = await this.db.beginTransaction(mode);
-        return await this._createScopedDatabase(txDb);
+
+        try {
+            return await this._createScopedDatabase(txDb);
+        } catch (err) {
+            await txDb.rollback().catch(_ => {});
+            await txDb.close().catch(_ => {});
+
+            throw err;
+        }
     }
 
     async commit() {
@@ -195,7 +197,11 @@ class SqlDatabase {
         }
 
         await this._unloadDatabase();
-        await this.db.close();
+
+        if (this.db !== null) {
+            await this.db.close();
+        }
+
         this.db = null;
     }
 
@@ -362,7 +368,7 @@ class SqlDatabase {
             await this._childSetup.apply(this, args);
         }
 
-        if (args[0] === "load" && this.migrationsPath != null) {
+        if (Util.first(args) === "load" && this.migrationsPath != null) {
             await this.db.migrate({
                 migrationsPath: this.migrationsPath
             });
@@ -454,6 +460,7 @@ class SqlDatabase {
         if (Util.empty(loaders) || loaders.every(loader => !loader.loaded)) {
             this._resetQueryLoaders();
             this._deleteLoadedQueries();
+
             return;
         }
 

@@ -4,18 +4,13 @@ import BaseDiscordTransport from "./BaseDiscordTransport.js";
 
 import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
 
 import LoggerError from "../../errors/LoggerError.js";
 
 class WebhookTransport extends BaseDiscordTransport {
     static $name = "discord.webhook";
 
-    constructor(options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        super(options);
-
+    init(options) {
         let webhook = options.webhook;
 
         if (!TypeTester.isObject(webhook)) {
@@ -27,6 +22,7 @@ class WebhookTransport extends BaseDiscordTransport {
         }
 
         this.webhook = webhook;
+        this.initialized = true;
     }
 
     async sendLog(log) {

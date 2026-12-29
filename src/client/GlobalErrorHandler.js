@@ -29,7 +29,7 @@ function removeGlobalErrorHandler() {
     process.removeListener("unhandledRejection", rejectionHandler);
     process.removeListener("uncaughtException", exceptionHandler);
 
-    _logger.info("Removed global error handler.");
+    _logger?.info("Removed global error handler.");
     _logger = null;
 }
 

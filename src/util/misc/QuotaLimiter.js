@@ -27,9 +27,10 @@ class QuotaLimiter extends BaseLimiter {
     }
 
     getActive(key, now) {
-        const item = this.getState(key, now);
+        const [id, time] = this._resolveArgs(key, now),
+            item = this._store.get(id, time) ?? null;
 
-        if (item === null || item.until <= (typeof now === "number" ? now : Date.now())) {
+        if (item === null || item.until <= time) {
             return null;
         }
 
@@ -42,7 +43,12 @@ class QuotaLimiter extends BaseLimiter {
 
         return ids.reduce((strictest, key) => {
             const active = this.getActive(key, time);
-            return active !== null && (strictest === null || active.until > strictest.until) ? active : strictest;
+
+            if (active === null) {
+                return strictest;
+            }
+
+            return strictest === null || active.until > strictest.until ? active : strictest;
         }, null);
     }
 
@@ -65,7 +71,11 @@ class QuotaLimiter extends BaseLimiter {
         const [id, time] = this._resolveArgs(key, now),
             item = this._store.get(id, time) ?? null;
 
-        return item === null || (item.until <= time && !item.probing);
+        if (item === null) {
+            return true;
+        }
+
+        return item.until <= time && !item.probing;
     }
 
     limit(key, delay = null, data = null, now = Date.now()) {
@@ -82,10 +92,12 @@ class QuotaLimiter extends BaseLimiter {
             return remaining;
         }
 
-        const hits = (current?.hits ?? 0) + (remaining > 0 ? 0 : 1),
-            resolvedDelay = delay ?? this._getBackoffDelay(hits);
+        const prevHits = current?.hits ?? 0,
+            hits = remaining > 0 ? prevHits : prevHits + 1;
 
-        if (resolvedDelay <= 0) {
+        delay ??= this._getBackoffDelay(hits);
+
+        if (delay <= 0) {
             if (remaining <= 0 && current !== null) {
                 this._store.delete(id, now);
             }
@@ -96,14 +108,15 @@ class QuotaLimiter extends BaseLimiter {
         const extra = TypeTester.isObject(data) ? data : null,
             grace = this._getBackoffDelay(hits);
 
-        this._store.set(
-            id,
-            { ...extra, hits, until: Util.createDeadline(resolvedDelay, now), probing: false },
-            resolvedDelay + grace,
-            now
-        );
+        const entry = {
+            ...extra,
+            hits,
+            until: Util.createDeadline(delay, now),
+            probing: false
+        };
 
-        return resolvedDelay;
+        this._store.set(id, entry, delay + grace, now);
+        return delay;
     }
 
     acquire(key, now) {
@@ -112,7 +125,9 @@ class QuotaLimiter extends BaseLimiter {
 
         if (item === null) {
             return releaseUnrestricted;
-        } else if (item.until > time || item.probing) {
+        }
+
+        if (item.until > time || item.probing) {
             return null;
         }
 
@@ -127,7 +142,13 @@ class QuotaLimiter extends BaseLimiter {
             released = true;
             item.probing = false;
 
-            if (this._store.get(id, now) === item && this._canClear(item, recovered, ...args)) {
+            const current = this._store.get(id, now);
+
+            if (current !== item) {
+                return;
+            }
+
+            if (this._canClear(item, recovered, ...args)) {
                 this._store.delete(id, now);
             }
         };

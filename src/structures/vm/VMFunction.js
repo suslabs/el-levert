@@ -134,13 +134,15 @@ class VMFunction extends BaseStructure {
     static _resolveReference(ref, propertyMap) {
         if (typeof ref === "function") {
             return ref;
-        } else if (typeof ref !== "string" || !ref.startsWith(VMFunction.pathPrefix)) {
+        }
+
+        if (typeof ref !== "string" || !ref.startsWith(this.pathPrefix)) {
             throw new VMError("Invalid reference function path", ref);
         }
 
-        let path = ref.slice(VMFunction.pathPrefix.length),
-            parent;
+        const path = ref.slice(this.pathPrefix.length);
 
+        let parent;
         ({ obj: ref, parent } = VMUtil.resolveObject(path, propertyMap));
 
         if (typeof ref === "undefined") {
@@ -162,11 +164,11 @@ class VMFunction extends BaseStructure {
         }
 
         const args = binds.map(bind => {
-            if (typeof bind !== "string" || !bind.startsWith(VMFunction.pathPrefix)) {
+            if (typeof bind !== "string" || !bind.startsWith(this.pathPrefix)) {
                 return bind;
             }
 
-            const path = bind.slice(VMFunction.pathPrefix.length);
+            const path = bind.slice(this.pathPrefix.length);
             return VMUtil.resolveObject(path, propertyMap).obj;
         });
 

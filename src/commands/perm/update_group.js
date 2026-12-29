@@ -39,10 +39,6 @@ class PermUpdateGroupCommand {
                 from: "groupData",
                 kind: "positional",
                 index: 1
-            },
-            {
-                name: "newLevel",
-                from: "newLevelText"
             }
         ]
     };
@@ -87,8 +83,8 @@ class PermUpdateGroupCommand {
         }
 
         let newName = ctx.arg("newNameText"),
-            newLevel = ctx.arg("newLevel"),
-            newLevelText = ctx.arg("newLevelText");
+            newLevelText = ctx.arg("newLevelText"),
+            newLevel;
 
         if (this.parentCmd.isUnchanged(newName)) {
             newName = null;
@@ -104,7 +100,7 @@ class PermUpdateGroupCommand {
         if (this.parentCmd.isUnchanged(newLevelText)) {
             newLevel = null;
         } else {
-            newLevel = Number(newLevel);
+            newLevel = Number(newLevelText);
 
             let err;
             [newLevel, err] = getClient().permManager.checkLevel(newLevel, false);
@@ -147,7 +143,7 @@ class PermUpdateGroupCommand {
 
             switch (err.message) {
                 case "Group already exists":
-                    return fmt`${configEmoji("warn")} Group ${bold(g_name)} already exists.`;
+                    return fmt`${configEmoji("warn")} Group ${bold(newName)} already exists.`;
                 default:
                     return fmt`${configEmoji("warn")} ${err.message}.`;
             }

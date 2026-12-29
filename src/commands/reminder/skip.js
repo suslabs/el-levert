@@ -34,14 +34,11 @@ class ReminderSkipCommand {
 
         const user = ctx.author.id;
 
+        let result;
+
         try {
-            const target = Util.first(this.parentCmd.resolveTargets(ctx, [number])),
-                result = await getClient().reminderManager.skip(user, target);
-
-            const reply = ReminderCommandUtil.formatSkipReply(result);
-
-            await this.parentCmd.finishAction(ctx, reply);
-            return reply;
+            const target = Util.first(this.parentCmd.resolveTargets(ctx, [number]));
+            result = await getClient().reminderManager.skip(user, target);
         } catch (err) {
             if (err.name !== "ReminderError") {
                 throw err;
@@ -60,6 +57,11 @@ class ReminderSkipCommand {
                     throw err;
             }
         }
+
+        const reply = ReminderCommandUtil.formatSkipReply(result);
+
+        await this.parentCmd.finishAction(ctx, reply);
+        return reply;
     }
 }
 

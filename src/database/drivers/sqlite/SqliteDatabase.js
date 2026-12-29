@@ -288,6 +288,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         if (this._inSession) {
             this.safeIntegers = enabled;
             this._conn.defaultSafeIntegers(enabled);
+
             return this;
         }
 
@@ -700,20 +701,40 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
     async _acquireConnection() {
         const conn = await this.pool.acquire();
-        this._registerConnection(conn, this);
-        await this._syncConnectionState(conn);
+
+        try {
+            this._registerConnection(conn, this);
+            await this._syncConnectionState(conn);
+        } catch (err) {
+            await this._releaseConnection(conn).catch(_ => {});
+            throw err;
+        }
+
         return conn;
     }
 
     async _createSession(options = {}) {
-        const conn = await this.pool.acquire(),
+        const conn = await this.pool.acquire();
+
+        let session;
+
+        try {
             session = new SqliteDatabase(this.filename, this.mode, this.config, {
                 root: this,
                 conn,
                 options
             });
 
-        await this._syncConnectionState(conn);
+            await this._syncConnectionState(conn);
+        } catch (err) {
+            if (session != null) {
+                await session.close().catch(_ => {});
+            } else {
+                conn.release();
+            }
+
+            throw err;
+        }
 
         return session;
     }
@@ -734,7 +755,12 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
                 closeOnEnd: true
             });
 
-            return await session.beginTransaction(mode);
+            try {
+                return await session.beginTransaction(mode);
+            } catch (err) {
+                await session.close().catch(_ => {});
+                throw err;
+            }
         }
 
         if (this.inTransaction) {
@@ -743,6 +769,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         await this._conn.beginTransaction(mode);
         this.inTransaction = true;
+
         return this;
     }
 
@@ -753,6 +780,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         await this._conn.commit();
         this.inTransaction = false;
+
         return this;
     }
 
@@ -763,6 +791,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         await this._conn.rollback();
         this.inTransaction = false;
+
         return this;
     }
 
@@ -783,19 +812,11 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         const conn = this._inSession ? this._conn : await this._acquireConnection();
 
         try {
-            const result = await callback(conn);
-
+            return await callback(conn);
+        } finally {
             if (!this._inSession) {
                 await this._releaseConnection(conn);
             }
-
-            return result;
-        } catch (err) {
-            if (!this._inSession) {
-                await this._releaseConnection(conn);
-            }
-
-            throw err;
         }
     }
 
@@ -815,6 +836,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             await this._beginTransaction(mode);
             const result = await callback(this);
             await this._commitTransaction();
+
             return result;
         } catch (err) {
             await this._rollbackTransaction().catch(_ => {});
@@ -825,14 +847,17 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     async _runNestedTransaction(callback) {
         const savepoint = this._conn.nextSavepointName();
 
+        await this._conn.createSavepoint(savepoint);
+
         try {
-            await this._conn.createSavepoint(savepoint);
             const result = await callback(this);
             await this._conn.releaseSavepoint(savepoint);
+
             return result;
         } catch (err) {
             await this._conn.rollbackToSavepoint(savepoint);
             await this._conn.releaseSavepoint(savepoint);
+
             throw err;
         }
     }

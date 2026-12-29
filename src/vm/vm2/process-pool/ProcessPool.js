@@ -52,6 +52,7 @@ async function processPacket(socket, data, funcs, resolve, reject) {
                     res = await funcs[data.funcCall.name](data.funcCall.args);
                 } catch (err) {
                     reject(err.message);
+                    return;
                 }
 
                 VMUtil.sockWrite(socket, "funcReturn", {

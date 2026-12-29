@@ -35,6 +35,7 @@ class ReplyUpdater {
 
         const msg = await publish();
         this.lastUpdate = Date.now();
+
         return msg;
     }
 
@@ -50,6 +51,7 @@ class ReplyUpdater {
         if (options.immediate) {
             clearTimeout(this.timer);
             this._flush();
+
             return;
         }
 
@@ -87,6 +89,7 @@ class ReplyUpdater {
         this.pending = null;
 
         this.lastUpdate = Date.now();
+
         this.queue = this.queue
             .then(() => {
                 if (this.closed) {

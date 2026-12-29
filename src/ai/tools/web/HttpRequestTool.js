@@ -54,7 +54,11 @@ class HttpRequestTool extends WebTool {
 
         if (!HttpRequestTool.methods.includes(method)) {
             throw new AIError(`${method} requests aren't allowed; only ${HttpRequestTool.methods.join(" and ")}`);
-        } else if (aiManager.router.endpoints.some(endpoint => HTTPUtil.getHost(endpoint) === HTTPUtil.getHost(url))) {
+        }
+
+        const host = HTTPUtil.getHost(url);
+
+        if (aiManager.router.endpoints.some(endpoint => HTTPUtil.getHost(endpoint) === host)) {
             throw new AIError("That endpoint is reserved");
         }
 

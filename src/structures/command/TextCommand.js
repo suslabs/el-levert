@@ -99,7 +99,7 @@ class TextCommand extends BaseCommand {
     }
 
     getSubcmdNames(includeAliases = true) {
-        return includeAliases ? Array.from(super.getSubcmdMap().keys()) : super.getSubcmdNames();
+        return includeAliases ? Array.from(super.getSubcmdMap().keys()) : [...super.getSubcmdNames()];
     }
 
     getSubcmds() {

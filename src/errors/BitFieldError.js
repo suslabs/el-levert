@@ -1,5 +1,5 @@
-import CustomError from "./CustomError.js";
+import ReferenceError from "./ReferenceError.js";
 
-class BitFieldError extends CustomError {}
+class BitFieldError extends ReferenceError {}
 
 export default BitFieldError;

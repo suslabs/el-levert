@@ -8,9 +8,12 @@ class ReloadCommandsCommand {
     async handler() {
         getClient().silenceDiscordTransports(true);
 
-        await getClient().commandManager.reloadCommands();
+        try {
+            await getClient().commandManager.reloadCommands();
+        } finally {
+            getClient().silenceDiscordTransports(false);
+        }
 
-        getClient().silenceDiscordTransports(false);
         return "Reloaded commands!";
     }
 }

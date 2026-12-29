@@ -28,7 +28,9 @@ class MigrationLoader extends DirectoryLoader {
             return status;
         }
 
+        delete this.migrations;
         this._getMigrations();
+
         return LoadStatus.successful;
     }
 

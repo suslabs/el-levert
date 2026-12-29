@@ -42,39 +42,26 @@ class VMEvalCommand {
 
         const { user_id, emulatedMsg } = await EmulationCommandUtil.createCliMessageInput(ctx, code);
 
+        const runOptions = {
+            commandContext: ctx
+        };
+
+        if (ctx.arg("debug")) {
+            Object.assign(runOptions, {
+                enableInspector: true,
+                inspectorSourceUrl: "file:///eval.js",
+                inspectorTitle: `eval inspector [${user_id}]`,
+                onInspectorReady: info => {
+                    const output = getInspectorAttachOutput(info);
+                    console.log(FormattedText.materialize(output, false));
+                }
+            });
+        }
+
         let out = null;
 
         try {
-            if (ctx.arg("debug")) {
-                out = await getClient().tagVM.runScript(
-                    code,
-                    {
-                        msg: emulatedMsg
-                    },
-                    {
-                        commandContext: ctx,
-                        enableInspector: true,
-                        inspectorSourceUrl: "file:///eval.js",
-                        inspectorTitle: `eval inspector [${user_id}]`,
-                        onInspectorReady: info => {
-                            const output = getInspectorAttachOutput(info);
-                            console.log(FormattedText.materialize(output, false));
-                        }
-                    }
-                );
-
-                return out;
-            }
-
-            out = await getClient().tagVM.runScript(
-                code,
-                {
-                    msg: emulatedMsg
-                },
-                {
-                    commandContext: ctx
-                }
-            );
+            out = await getClient().tagVM.runScript(code, { msg: emulatedMsg }, runOptions);
         } catch (err) {
             if (err.name !== "VMError") {
                 throw err;

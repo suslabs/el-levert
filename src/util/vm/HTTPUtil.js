@@ -227,58 +227,65 @@ const HTTPUtil = Object.freeze({
                 );
             }
 
-            try {
-                const stat = await fs.stat(filePath),
-                    hasLimit = maxDownloadSize !== -1 && Number.isFinite(maxDownloadSize);
-
-                if (!stat.isFile()) {
-                    throw HTTPUtil._createFileResponseError(
-                        `Path is not a regular file: ${req.url}`,
-                        httpStatusCodes.NOT_FOUND,
-                        req
-                    );
-                } else if (hasLimit && stat.size > maxDownloadSize) {
-                    throw HTTPUtil._createFileResponseError(
-                        `File size exceeds maximum download size of ${maxDownloadSize} bytes`,
-                        httpStatusCodes.PAYLOAD_TOO_LARGE,
-                        req
-                    );
-                }
-
-                const data = await fs.readFile(filePath);
-
-                let resData;
-
-                if (req.responseType === "arraybuffer") {
-                    resData = ArrayUtil.toUint8Array(data);
-                } else {
-                    const json = HTTPUtil.jsonRequestRegex.test(req.url) || req.responseType === "json",
-                        text = data.toString("utf8");
-
-                    resData = json ? ObjectUtil.parseJson(text, text) : text;
-                }
-
-                return {
-                    data: resData,
-                    status: httpStatusCodes.OK,
-                    statusText: getHttpStatusText(httpStatusCodes.OK),
-                    headers: {},
-                    config: req
-                };
-            } catch (err) {
-                if (
-                    err.response?.status === httpStatusCodes.PAYLOAD_TOO_LARGE ||
-                    err.response?.status === httpStatusCodes.NOT_FOUND
-                ) {
-                    throw err;
-                }
-
-                throw HTTPUtil._createFileResponseError(
+            const notFoundError = () =>
+                HTTPUtil._createFileResponseError(
                     `File not found or unreadable at: ${req.url}`,
                     httpStatusCodes.NOT_FOUND,
                     req
                 );
+
+            let stat;
+
+            try {
+                stat = await fs.stat(filePath);
+            } catch {
+                throw notFoundError();
             }
+
+            const hasLimit = maxDownloadSize !== -1 && Number.isFinite(maxDownloadSize);
+
+            if (!stat.isFile()) {
+                throw HTTPUtil._createFileResponseError(
+                    `Path is not a regular file: ${req.url}`,
+                    httpStatusCodes.NOT_FOUND,
+                    req
+                );
+            }
+
+            if (hasLimit && stat.size > maxDownloadSize) {
+                throw HTTPUtil._createFileResponseError(
+                    `File size exceeds maximum download size of ${maxDownloadSize} bytes`,
+                    httpStatusCodes.PAYLOAD_TOO_LARGE,
+                    req
+                );
+            }
+
+            let data;
+
+            try {
+                data = await fs.readFile(filePath);
+            } catch {
+                throw notFoundError();
+            }
+
+            let resData;
+
+            if (req.responseType === "arraybuffer") {
+                resData = ArrayUtil.toUint8Array(data);
+            } else {
+                const json = HTTPUtil.jsonRequestRegex.test(req.url) || req.responseType === "json",
+                    text = data.toString("utf8");
+
+                resData = json ? ObjectUtil.parseJson(text, text) : text;
+            }
+
+            return {
+                data: resData,
+                status: httpStatusCodes.OK,
+                statusText: getHttpStatusText(httpStatusCodes.OK),
+                headers: {},
+                config: req
+            };
         },
 
     createAxiosClient: (options, errorClass = UtilError) => {

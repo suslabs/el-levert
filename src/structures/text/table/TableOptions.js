@@ -160,6 +160,7 @@ class TableOptions {
     }
 
     static _empty = Object.freeze({});
+    static _emptyArray = Object.freeze([]);
 
     static _enum(value, name, allowed) {
         if (!allowed.includes(value)) {
@@ -264,7 +265,7 @@ class TableOptions {
 
     static _defaults = Object.freeze({
         style: TableStyle.resolve("rounded"),
-        rulesAfter: Object.freeze([]),
+        rulesAfter: TableOptions._emptyArray,
         columnGap: 2,
         tabSize: 4,
         align: "left",
@@ -275,7 +276,7 @@ class TableOptions {
         paddingRight: 0,
         decimalSeparator: ".",
         captionAlign: "center",
-        notes: Object.freeze([])
+        notes: TableOptions._emptyArray
     });
 
     static _draw = {

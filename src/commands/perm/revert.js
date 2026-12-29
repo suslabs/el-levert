@@ -182,69 +182,67 @@ class PermRevertCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        if (target.target === PermissionRevisionTargets.group) {
-            if (plan.currentGroup !== null) {
-                const levelErr = this.parentCmd.checkLevel(ctx, plan.currentGroup.level, "revert a group");
+        switch (target.target) {
+            case PermissionRevisionTargets.group: {
+                if (plan.currentGroup !== null) {
+                    const levelErr = this.parentCmd.checkLevel(ctx, plan.currentGroup.level, "revert a group");
 
-                if (levelErr !== null) {
-                    return levelErr;
+                    if (levelErr !== null) {
+                        return levelErr;
+                    }
+
+                    const selfErr = await this.parentCmd.checkSelfGroup(
+                        ctx,
+                        plan.currentGroup,
+                        "revert a group you are a part of"
+                    );
+
+                    if (selfErr !== null) {
+                        return selfErr;
+                    }
                 }
 
-                const selfErr = await this.parentCmd.checkSelfGroup(
-                    ctx,
-                    plan.currentGroup,
-                    "revert a group you are a part of"
-                );
+                if (plan.restored !== null) {
+                    const levelErr = this.parentCmd.checkLevel(ctx, plan.restored.level, "revert a group", {
+                        connector: "to have"
+                    });
+
+                    if (levelErr !== null) {
+                        return levelErr;
+                    }
+                }
+
+                break;
+            }
+            case PermissionRevisionTargets.user: {
+                if (plan.targetGroup !== null) {
+                    const levelErr = this.parentCmd.checkLevel(
+                        ctx,
+                        plan.targetGroup.level,
+                        "revert a membership in a group"
+                    );
+
+                    if (levelErr !== null) {
+                        return levelErr;
+                    }
+                }
+
+                const selfErr = this.parentCmd.checkSelfUser(ctx, target.user, "revert your own membership");
 
                 if (selfErr !== null) {
                     return selfErr;
                 }
-            }
 
-            if (plan.restored !== null) {
-                const levelErr = this.parentCmd.checkLevel(ctx, plan.restored.level, "revert a group", {
-                    connector: "to have"
-                });
-
-                if (levelErr !== null) {
-                    return levelErr;
-                }
-            }
-        } else {
-            if (plan.targetGroup !== null) {
-                const levelErr = this.parentCmd.checkLevel(
-                    ctx,
-                    plan.targetGroup.level,
-                    "revert a membership in a group"
-                );
-
-                if (levelErr !== null) {
-                    return levelErr;
-                }
-            }
-
-            const selfErr = this.parentCmd.checkSelfUser(ctx, target.user, "revert your own membership");
-
-            if (selfErr !== null) {
-                return selfErr;
+                break;
             }
         }
 
+        let restored;
+
         try {
-            const restored = await permManager.revert(target, revisionId, ctx.author.id, {
+            restored = await permManager.revert(target, revisionId, ctx.author.id, {
                 actor: ctx.author.id
             });
-
-            if (restored === null) {
-                return fmt`${configEmoji("ok")} Reverted the permission subject by deleting it.`;
-            }
-
-            const label =
-                target.target === PermissionRevisionTargets.user
-                    ? `${restored.user} in ${restored.group}`
-                    : restored.name;
-
-            return fmt`${configEmoji("ok")} Reverted permission subject ${bold(label)}.`;
         } catch (err) {
             if (err.name !== "PermissionError") {
                 throw err;
@@ -252,6 +250,15 @@ class PermRevertCommand {
 
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
+
+        if (restored === null) {
+            return fmt`${configEmoji("ok")} Reverted the permission subject by deleting it.`;
+        }
+
+        const label =
+            target.target === PermissionRevisionTargets.user ? `${restored.user} in ${restored.group}` : restored.name;
+
+        return fmt`${configEmoji("ok")} Reverted permission subject ${bold(label)}.`;
     }
 }
 

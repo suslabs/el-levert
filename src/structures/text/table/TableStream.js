@@ -51,7 +51,7 @@ class TableStream {
         this._ansi = format === "ansi";
 
         const { _columns, _ids, _presentation } = snapshot,
-            options = Object.freeze({ ..._presentation, caption: null, notes: Object.freeze([]) });
+            options = Object.freeze({ ..._presentation, caption: null, notes: TableOptions._emptyArray });
 
         const header = new TableGrid("header", []),
             body = new TableGrid("body", []),

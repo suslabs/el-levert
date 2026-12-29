@@ -67,7 +67,12 @@ class GatewayManager extends Manager {
         }
 
         this._active = value;
-        value ? this.load() : this.unload();
+
+        if (value) {
+            this.load();
+        } else {
+            this.unload();
+        }
     }
 
     get sockets() {
@@ -149,6 +154,7 @@ class GatewayManager extends Manager {
         if (storedSessionId !== sessionId) {
             getLogger().warn(`WebSocket resume failed: Invalid session for "${clientId}".`);
             this._rejectSocket(socket, "Invalid session ID.", closeCodes.SESSION_TIMEOUT, "Invalid session");
+
             return;
         }
 
@@ -271,6 +277,7 @@ class GatewayManager extends Manager {
         if (!this.rateLimiter.check(socket)) {
             getLogger().warn(`WebSocket client (${this._getClientId(socket)}) rate limit exceeded.`);
             this._closeSocket(socket, closeCodes.RATE_LIMITED, "Rate limited");
+
             return;
         }
 
@@ -298,6 +305,7 @@ class GatewayManager extends Manager {
             } catch (err) {
                 getLogger().warn("Invalid control packet:", err.message);
                 this._closeSocket(socket, closeCodes.UNKNOWN_OPCODE, "Invalid control packet");
+
                 return;
             }
 
@@ -308,6 +316,7 @@ class GatewayManager extends Manager {
         if (!socket.identified) {
             getLogger().warn("Ignored command execution from unidentified socket.");
             this._closeSocket(socket, closeCodes.NOT_AUTHENTICATED, "Not authenticated");
+
             return;
         }
 

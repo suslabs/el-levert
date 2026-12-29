@@ -27,10 +27,10 @@ function formatLeaderboard(leaderboard, type, startIndex = 0) {
         }
 
         switch (type) {
-            case "size":
+            case LeaderboardTypes.size:
                 value = fmt`${bold(number(entry.quota, 2))} kb`;
                 break;
-            case "count":
+            case LeaderboardTypes.count:
                 value = fmt`${bold(number(entry.count))} tag${Util.s(entry.count)}`;
                 break;
             default:
@@ -134,7 +134,7 @@ class TagLeaderboardCommand {
                 };
             }
 
-            const isSelf = user === ctx.author || user.id === ctx.author.id,
+            const isSelf = user.id === ctx.author.id,
                 userLabel = isSelf ? "Your" : fmt`User ${code(user.username)}'s`,
                 userSubject = isSelf ? "You have" : fmt`User ${code(user.username)} has`;
 
@@ -248,11 +248,12 @@ class TagLeaderboardCommand {
             emptyMsg = fmt`${configEmoji("info")} There are ${bold("no")} tags ${emptyDesc}.`;
 
         const filter = { type: l_type, resolveUsers: false },
-            header = fmt`${configEmoji("info")} Tag ${l_type} leaderboard:`,
-            dumpLeaderboard = async dumpItems => {
-                await getClient().tagManager.resolveLeaderboardUsers(dumpItems, l_type);
-                return formatLeaderboard(dumpItems, l_type);
-            };
+            header = fmt`${configEmoji("info")} Tag ${l_type} leaderboard:`;
+
+        const dumpLeaderboard = async dumpItems => {
+            await getClient().tagManager.resolveLeaderboardUsers(dumpItems, l_type);
+            return formatLeaderboard(dumpItems, l_type);
+        };
 
         if (paginationOpts.all) {
             const { items } = await getClient().tagManager.leaderboard(filter, { all: true });

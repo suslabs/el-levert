@@ -79,7 +79,7 @@ class TagVM2 extends VM {
         };
 
         const vmFuncs = {
-            reply: FakeUtil.reply.bind(outputVars.reply),
+            reply: FakeUtil.reply.bind(null, outputVars.reply),
             findUsers: FakeUtil.findUsers,
             dumpTags: FakeUtil.dumpTags,
             fetchTag: FakeUtil.fetchTag,

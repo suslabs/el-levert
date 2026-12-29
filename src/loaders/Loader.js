@@ -1,10 +1,10 @@
+import { LoadStatus } from "./LoadStatus.js";
+
 import Util from "../util/Util.js";
 import TypeTester from "../util/TypeTester.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import CaseUtil from "../util/misc/CaseUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
-
-import { LoadStatus } from "./LoadStatus.js";
 
 import LoaderError from "../errors/LoaderError.js";
 
@@ -116,20 +116,19 @@ class Loader {
         return this._loadSync(status);
     }
 
-    _writeSync(status, data) {
+    _writeSync(status) {
         if (status === LoadStatus.failed) {
             return status;
         }
 
         this._logStatus(status, this.getWrittenMessage, () => `Wrote ${this.getName()} successfully.`);
 
-        this.data = data;
         return status ?? LoadStatus.successful;
     }
 
-    async _writeAsync(promise, data) {
+    async _writeAsync(promise) {
         const status = await promise;
-        return this._writeSync(status, data);
+        return this._writeSync(status);
     }
 
     _load(...args) {

@@ -119,6 +119,21 @@ function formatSearchResults(command, results, ranges, n, startIndex = 0) {
     return join(entries, "\n");
 }
 
+function buildPageWindow(sorted, startPage, pageSize, precomputePages, totalPages) {
+    const endPage = Math.min(startPage + precomputePages - 1, totalPages),
+        offset = (startPage - 1) * pageSize,
+        count = Math.min((endPage - startPage + 1) * pageSize, sorted.total - offset);
+
+    const slice = createuFuzzySearch.slice(sorted, offset, count),
+        ranges = slice.ranges;
+
+    return {
+        startPage,
+        endPage,
+        items: slice.results.map((result, i) => ({ result, range: ranges[i] ?? [] }))
+    };
+}
+
 const separators = ",.;-",
     splitRegex = new RegExp(RegexUtil.escapeCharClass(separators), "g");
 
@@ -245,19 +260,7 @@ class TagFullSearchCommand {
             totalPages = Math.max(1, Math.ceil(sorted.total / limit)),
             clampedPage = Util.clamp(initialPage, 1, totalPages);
 
-        const initialStartPage = clampedPage,
-            initialEndPage = Math.min(initialStartPage + precomputePages - 1, totalPages),
-            initialOffset = (initialStartPage - 1) * limit,
-            initialCount = Math.min((initialEndPage - initialStartPage + 1) * limit, sorted.total - initialOffset);
-
-        const initialSlice = createuFuzzySearch.slice(sorted, initialOffset, initialCount),
-            initialRanges = initialSlice.ranges;
-
-        const currentWindow = {
-            startPage: initialStartPage,
-            endPage: initialEndPage,
-            items: initialSlice.results.map((result, i) => ({ result, range: initialRanges[i] ?? [] }))
-        };
+        const currentWindow = buildPageWindow(sorted, clampedPage, limit, precomputePages, totalPages);
 
         return await new PageView({
             page: clampedPage,
@@ -273,19 +276,7 @@ class TagFullSearchCommand {
                     };
                 }
 
-                const newStartPage = page,
-                    newEndPage = Math.min(newStartPage + precomputePages - 1, totalPages),
-                    fetchOffset = (newStartPage - 1) * pageSize,
-                    fetchCount = Math.min((newEndPage - newStartPage + 1) * pageSize, sorted.total - fetchOffset);
-
-                const newSlice = createuFuzzySearch.slice(sorted, fetchOffset, fetchCount),
-                    newRanges = newSlice.ranges;
-
-                const newWindow = {
-                    startPage: newStartPage,
-                    endPage: newEndPage,
-                    items: newSlice.results.map((result, i) => ({ result, range: newRanges[i] ?? [] }))
-                };
+                const newWindow = buildPageWindow(sorted, page, pageSize, precomputePages, totalPages);
 
                 return {
                     items: newWindow.items.slice(0, pageSize),

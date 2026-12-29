@@ -16,13 +16,11 @@ const FakeUtil = Object.freeze({
     },
 
     findUsers: (name, options) => {
-        const func = getClient().findUsers.bind(getClient());
-        return func(name, options);
+        return getClient().findUsers(name, options);
     },
 
     dumpTags: () => {
-        const func = getClient().tagManager.dump.bind(getClient().tagManager);
-        return func();
+        return getClient().tagManager.dump();
     },
 
     fetchTag: async (name, options) => {

@@ -18,9 +18,13 @@ class ReloadCommandsCommand {
 
     async handler() {
         getClient().silenceDiscordTransports(true);
-        await getClient().commandManager.reloadCommands();
-        await getClient().websocketCommandManager.reloadCommands();
-        getClient().silenceDiscordTransports(false);
+
+        try {
+            await getClient().commandManager.reloadCommands();
+            await getClient().websocketCommandManager.reloadCommands();
+        } finally {
+            getClient().silenceDiscordTransports(false);
+        }
 
         return {
             success: true,

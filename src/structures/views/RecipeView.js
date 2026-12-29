@@ -270,7 +270,7 @@ class RecipeView {
         const lines = this._formatLines(results);
 
         if (totalPages > 1 && this.uses) {
-            const last = results.at(-1).number,
+            const last = Util.last(results).number,
                 shown = page === 1 ? last : `${Util.first(results).number}–${last}`;
 
             lines.push(`… showing ${shown} of ${totalCount}`);

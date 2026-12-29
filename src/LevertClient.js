@@ -344,31 +344,31 @@ class LevertClient extends DiscordClient {
         const throwErrors = options.throwErrors ?? true,
             msgName = options.altName ?? compName;
 
-        let msg, ref;
-
         let groupInfo, groupLoaded;
         ({ info: groupInfo, loaded: groupLoaded, groupName } = this._getCompsInfo(groupName));
 
         let component;
 
-        if (groupLoaded) {
+        let msg;
+
+        if (!groupLoaded) {
+            msg = `"${groupName}" component group isn't loaded`;
+        } else {
             const collection = this[groupInfo.collectionName];
             component = collection[compName];
-        } else {
-            msg = `"${groupName}" component group isn't loaded`;
-        }
 
-        if (typeof component === "undefined") {
-            msg = `${msgName} isn't initialized`;
-        } else if (!component.enabled) {
-            msg = `${msgName} isn't enabled`;
+            if (typeof component === "undefined") {
+                msg = `${msgName} isn't initialized`;
+            } else if (!component.enabled) {
+                msg = `${msgName} isn't enabled`;
+            }
         }
 
         if (throwErrors) {
             return typeof msg === "undefined"
                 ? component
                 : (() => {
-                      throw new ClientError(msg, ref);
+                      throw new ClientError(msg);
                   })();
         } else {
             return msg ?? false;
@@ -511,6 +511,7 @@ class LevertClient extends DiscordClient {
         const checkLoaded = () => {
             info = this.components.get(groupName);
             loaded = info?.loaded ?? false;
+
             return loaded;
         };
 
@@ -774,18 +775,21 @@ class LevertClient extends DiscordClient {
     _logStartedTime() {
         const time = Benchmark.stopTiming("__t1__1");
         this.logger.info(`Startup complete in ${Util.formatNumber(time)} ms.`);
+
         return time;
     }
 
     _logStoppedTime() {
         const time = Benchmark.stopTiming("__t1__1");
         this.logger.info(`Bot stopped in ${Util.formatNumber(time)} ms.`);
+
         return time;
     }
 
     _logRestartedTime() {
         const time = Benchmark.stopTiming("__t1__2");
         this.logger.info(`Bot restarted in ${Util.formatNumber(time)} ms.`);
+
         return time;
     }
 
@@ -870,6 +874,22 @@ class LevertClient extends DiscordClient {
         return this._logStoppedTime();
     }
 
+    async _resolveReloadData(configs) {
+        if (typeof configs === "undefined") {
+            return null;
+        }
+
+        if (typeof configs === "function") {
+            configs = await configs();
+        }
+
+        if (!TypeTester.isObject(configs)) {
+            throw new ClientError("Reloaded config cannot be undefined");
+        }
+
+        return configs;
+    }
+
     async _restartBot(configs) {
         Benchmark.startTiming("__t1__2");
 
@@ -877,30 +897,24 @@ class LevertClient extends DiscordClient {
             throw new ClientError("The bot can't be restarted if it hasn't been started once");
         }
 
-        const setReloadData = data => {
-            if (!TypeTester.isObject(data)) {
-                throw new ClientError("Reloaded config cannot be undefined");
-            }
-
-            this.setAuth(data.auth);
-            this.setConfigs(data.configs);
-        };
-
         this.logger.info("Restarting bot...");
         this.silenceDiscordTransports(true);
+
+        let reloadData;
+
+        try {
+            reloadData = await this._resolveReloadData(configs);
+        } catch (err) {
+            this.silenceDiscordTransports(false);
+            throw err;
+        }
 
         await this._stopBot();
         this.buildClient();
 
-        switch (typeof configs) {
-            case "object":
-                setReloadData(configs);
-                break;
-            case "function":
-                const obj = await configs();
-                setReloadData(obj);
-
-                break;
+        if (reloadData !== null) {
+            this.setAuth(reloadData.auth);
+            this.setConfigs(reloadData.configs);
         }
 
         await this._startBot();

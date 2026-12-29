@@ -94,9 +94,7 @@ class RecipeWorkerClient {
         return `${this.siteUrl}/?item=${encodeURIComponent(itemId)}`;
     }
 
-    async _fetchSearch(url, params, options) {
-        const callOptions = AbortContext.resolve(options);
-
+    async _fetchSearch(url, params, callOptions) {
         try {
             const res = await this.http.request({
                 url,

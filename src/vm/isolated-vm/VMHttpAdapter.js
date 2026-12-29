@@ -48,7 +48,7 @@ class VMHttpAdapter {
         });
         delete request.params;
 
-        let bodyDigest = await VMHttpAdapter._prepareBody(request);
+        let bodyDigest = await this._prepareBody(request);
 
         request.signal?.throwIfAborted();
         this._requestAuth.writeHeaders(request.headers, request.method, request.url, bodyDigest, identity);
@@ -74,7 +74,7 @@ class VMHttpAdapter {
         }
     }
 
-    static async _prepareForm(request, form) {
+    async _prepareForm(request, form) {
         const limit = request.maxBodyLength === -1 ? Infinity : request.maxBodyLength;
 
         if (form.hasKnownLength() && form.getLengthSync() > limit) {
@@ -99,12 +99,12 @@ class VMHttpAdapter {
         return { chunks, size };
     }
 
-    static async _prepareBody(request) {
+    async _prepareBody(request) {
         let data = request.data;
 
         if (data instanceof axios.defaults.env.FormData) {
             const { chunks, size } = await this._prepareForm(request, data);
-            this._checkContentLength(request, size);
+            VMHttpAdapter._checkContentLength(request, size);
 
             const hash = createHash("sha256");
 
@@ -116,15 +116,15 @@ class VMHttpAdapter {
         }
 
         if (!data) {
-            this._checkContentLength(request, 0);
-            return this._emptyBodyDigest;
+            VMHttpAdapter._checkContentLength(request, 0);
+            return VMHttpAdapter._emptyBodyDigest;
         } else if (data instanceof ArrayBuffer || typeof data === "string") {
             data = ArrayUtil.toBuffer(data);
         } else if (!Buffer.isBuffer(data)) {
             throw new VMError("Invalid serialized VM request body");
         }
 
-        this._checkContentLength(request, data.length);
+        VMHttpAdapter._checkContentLength(request, data.length);
 
         request.data = data;
         return createHash("sha256").update(data).digest("base64url");

@@ -48,12 +48,12 @@ class Modpack {
         }
     }
 
-    async load() {
-        await this.sources.load(this._definitions);
-    }
-
     get label() {
         return this.version === null ? this.title : `${this.title} ${this.version}`;
+    }
+
+    async load() {
+        await this.sources.load(this._definitions);
     }
 
     hasMode(mode) {

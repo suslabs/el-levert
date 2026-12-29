@@ -55,16 +55,18 @@ class Command extends TextCommand {
             return "";
         }
 
-        let subNames = [];
+        let subNames;
 
         if (perm == null) {
             subNames = this.getSubcmdNames(includeAliases);
         } else {
             const subcmds = this.getSubcmds(perm);
 
-            subNames = includeAliases
-                ? subcmds.flatMap(command => [command.name, ...command.aliases])
-                : subcmds.map(cmd => cmd.name);
+            if (includeAliases) {
+                subNames = subcmds.flatMap(command => [command.name, ...command.aliases]);
+            } else {
+                subNames = subcmds.map(cmd => cmd.name);
+            }
         }
 
         ArrayUtil.sort(subNames);

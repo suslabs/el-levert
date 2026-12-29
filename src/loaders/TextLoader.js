@@ -57,8 +57,13 @@ class TextLoader extends FileLoader {
     }
 
     write(data, mode = WriteModes.replace) {
-        if (mode === WriteModes.append) {
-            return this.append(data);
+        switch (mode) {
+            case WriteModes.append:
+                return this.append(data);
+            case WriteModes.replace:
+                break;
+            default:
+                return this.failure(`Invalid write mode: ${mode}`);
         }
 
         const res = super.write();
@@ -72,6 +77,7 @@ class TextLoader extends FileLoader {
                 fs.writeFileSync(this._tempPath, data, this._fsConfig);
                 fs.renameSync(this._tempPath, this._path);
 
+                this.data = data;
                 return LoadStatus.successful;
             } catch (err) {
                 return this._handleWriteError(err);
@@ -85,7 +91,10 @@ class TextLoader extends FileLoader {
                 return fsPromises
                     .writeFile(this._tempPath, data, this._fsConfig)
                     .then(_ => fsPromises.rename(this._tempPath, this._path))
-                    .then(_ => LoadStatus.successful)
+                    .then(_ => {
+                        this.data = data;
+                        return LoadStatus.successful;
+                    })
                     .catch(err => this._handleWriteError(err));
             });
         }
@@ -95,18 +104,20 @@ class TextLoader extends FileLoader {
         const res = this.load();
 
         if (this.sync) {
-            if (res === LoadStatus.failed) {
-                return res;
+            const [, status] = res;
+
+            if (status === LoadStatus.failed) {
+                return status;
             }
 
-            return this._handleAppend(data, etc);
+            return this._handleAppend(data, ...etc);
         } else {
-            return res.then(status => {
+            return res.then(([, status]) => {
                 if (status === LoadStatus.failed) {
                     return status;
                 }
 
-                return this._handleAppend(data, etc);
+                return this._handleAppend(data, ...etc);
             });
         }
     }
@@ -159,7 +170,7 @@ class TextLoader extends FileLoader {
         }
     }
 
-    _handleAppend(data, etc) {
+    _handleAppend(data, ...etc) {
         const newData = this.data + data;
         return this.write(newData, ...etc);
     }

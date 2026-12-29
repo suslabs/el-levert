@@ -111,13 +111,14 @@ class PermAuditCommand {
             return this.formatUsageReply("[subject] [revision_id] [--options]");
         }
 
-        let subject = ctx.arg("subject");
+        let subject = ctx.arg("subject"),
+            scopeArgs = ctx.arg("scopeArgs");
 
-        if (!Util.empty(ctx.arg("scopeArgs"))) {
-            const detailId = RevisionAuditUtil.parseRevisionId(ctx.arg("scopeArgs"));
+        if (!Util.empty(scopeArgs)) {
+            const detailId = RevisionAuditUtil.parseRevisionId(scopeArgs);
 
             if (detailId === null) {
-                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(ctx.arg("scopeArgs"))}.`;
+                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(scopeArgs)}.`;
             }
 
             return await getDetail(detailId);
