@@ -7,6 +7,10 @@ import Util from "../../../util/Util.js";
 class IntegerCommandType extends BaseCommandType {
     static type = CommandTypeNames.integer;
 
+    get isNumeric() {
+        return true;
+    }
+
     coerce(input) {
         const trimmed = String(input).trim();
 

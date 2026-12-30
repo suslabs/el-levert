@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import CommandParseSession from "../../../../src/parsers/command/structs/CommandParseSession.js";
 import CommandArgumentResult from "../../../../src/parsers/command/structs/CommandArgumentResult.js";
+import CommandArgumentStates from "../../../../src/parsers/command/structs/CommandArgumentStates.js";
 import CommandValidationIssue from "../../../../src/parsers/command/structs/CommandValidationIssue.js";
 
 describe("CommandParseSession", () => {
@@ -81,5 +82,44 @@ describe("CommandParseSession", () => {
         session.openTextSource("custom", "alpha beta", new Map());
         expect(session.getSourceValue("custom")).toBe("alpha beta");
         expect(session.getSourceText("custom")).toBe("alpha --flag beta");
+    });
+
+    test("tracks pending states, propagates pending read validity, and aborts pending entries", () => {
+        const session = new CommandParseSession({});
+
+        expect(session.hasPending).toBe(false);
+        expect(session.isPending("user")).toBe(false);
+
+        const settled = new CommandArgumentResult("sync", "ok", "ok", true);
+        const pendingCoerce = CommandArgumentResult.pendingCoerce("user", "alice", true);
+        const pendingRead = CommandArgumentResult.pendingRead("derived");
+
+        expect(settled.resolved).toBe(true);
+        expect(settled.pending).toBe(false);
+        expect(settled.state).toBe(CommandArgumentStates.resolved);
+        expect(pendingCoerce.pending).toBe(true);
+        expect(pendingCoerce.state).toBe(CommandArgumentStates.pendingCoerce);
+        expect(pendingRead.pending).toBe(true);
+        expect(pendingRead.state).toBe(CommandArgumentStates.pendingRead);
+
+        session.addResult(settled);
+        session.addResult(pendingCoerce);
+        session.addResult(pendingRead);
+
+        expect(session.hasPending).toBe(true);
+        expect(session.isPending("sync")).toBe(false);
+        expect(session.isPending("user")).toBe(true);
+        expect(session.isPending("derived")).toBe(true);
+        expect(session.valid).toBe(true);
+
+        const dupIssue = new CommandValidationIssue("duplicate_option", "Duplicate option: user");
+        session.addResult(CommandArgumentResult.pendingCoerce("user", "bob", false, [dupIssue]));
+        expect(session.valid).toBe(false);
+
+        session.abortPending();
+        expect(session.hasPending).toBe(false);
+        expect(session.results.has("sync")).toBe(true);
+        expect(session.results.has("user")).toBe(false);
+        expect(session.results.has("derived")).toBe(false);
     });
 });

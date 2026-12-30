@@ -3,15 +3,15 @@ import Ajv from "ajv";
 import PropertyWebsocketReader from "./reader/PropertyWebsocketReader.js";
 import WebsocketCommandSchema from "./WebsocketCommandSchema.js";
 
-import CommandReaderKinds from "../command/reader/CommandReaderKinds.js";
-
 import CommandTypeClasses from "../command/type/CommandTypeClasses.js";
-import CommandTypeNames from "../command/type/CommandTypeNames.js";
 import commandArgumentShorthands from "../command/schema/commandArgumentShorthands.js";
 
 import WebsocketCommandArgument from "./structs/WebsocketCommandArgument.js";
 import WebsocketCommandParseSession from "./structs/WebsocketCommandParseSession.js";
 import WebsocketCommandValidationIssue from "./structs/WebsocketCommandValidationIssue.js";
+
+import CommandReaderKinds from "../command/reader/CommandReaderKinds.js";
+import CommandTypeNames from "../command/type/CommandTypeNames.js";
 
 import ObjectUtil from "../../util/ObjectUtil.js";
 
@@ -28,7 +28,9 @@ const ajv = new Ajv({
 class WebsocketCommandParser {
     constructor(argsDef, isResponse = false) {
         this.isResponse = isResponse;
+
         this._compileArguments(argsDef);
+        this._inflight = new WeakMap();
     }
 
     parse(data, context) {
@@ -42,6 +44,25 @@ class WebsocketCommandParser {
         this._buildResults(session, data, coercedData);
 
         return session;
+    }
+
+    resolve(session) {
+        if (!session.valid || !session.hasPending) {
+            return session;
+        }
+
+        const inflight = this._inflight.get(session);
+
+        if (typeof inflight !== "undefined") {
+            return inflight;
+        }
+
+        const promise = this._resolvePending(session).finally(() => {
+            this._inflight.delete(session);
+        });
+
+        this._inflight.set(session, promise);
+        return promise;
     }
 
     _compileArguments(argsDef) {
@@ -89,7 +110,6 @@ class WebsocketCommandParser {
             }),
             type: new TypeClass(ObjectUtil.guaranteeObject(arg.type)),
             valid: arg.valid,
-            typeName,
             kind: arg.kind,
             properties,
             items,
@@ -138,6 +158,25 @@ class WebsocketCommandParser {
         for (const arg of this.arguments) {
             session.addResult(arg.createResult(rawData, coercedData, session.issues));
         }
+    }
+
+    async _resolvePending(session) {
+        for (const arg of this.arguments) {
+            const result = session.results.get(arg.name);
+
+            if (!result?.pending) {
+                continue;
+            }
+
+            const settled = await arg.resolvePending(session, result);
+            session.addResult(settled);
+
+            for (const issue of settled.issues) {
+                session.addIssue(issue);
+            }
+        }
+
+        return session;
     }
 
     _normalizeTypeName(type) {

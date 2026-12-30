@@ -1,7 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import TextCommandContext from "../../../../src/structures/command/context/TextCommandContext.js";
 import TextCommand from "../../../../src/structures/command/TextCommand.js";
+import BaseCommandType from "../../../../src/parsers/command/type/BaseCommandType.js";
+import Paginator from "../../../../src/structures/components/Paginator.js";
 
 import CommandError from "../../../../src/errors/CommandError.js";
 
@@ -105,5 +107,91 @@ describe("TextCommandContext", () => {
         const sourced = new TextCommandContext({ command: property, raw: "before" });
         expect(sourced.arg("value")).toBe("before");
         expect(sourced.clone({ raw: "after" }).arg("value")).toBe("after");
+    });
+
+    test("keeps parseArgs(), sync args, and Paginator synchronous while resolving async args lazily", async () => {
+        class AsyncUserType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                return this._createSuccess(`resolved:${input}`);
+            }
+        }
+
+        const cmd = new DummyCommand({
+            name: "mixed",
+            arguments: [
+                ...Paginator.getArguments(),
+                { name: "group", kind: "positional", index: 0 },
+                { name: "user", kind: "positional", index: 1 }
+            ]
+        });
+
+        const asyncType = new AsyncUserType();
+        const coerceSpy = vi.spyOn(asyncType, "coerce");
+        cmd.parser.arguments[4].type = asyncType;
+
+        const ctx = new TextCommandContext({ command: cmd, argsText: "admins alice --page 2" });
+
+        const session = ctx.parseArgs();
+        expect(session).not.toBeInstanceOf(Promise);
+        expect(session.hasPending).toBe(true);
+
+        expect(ctx.arg("group")).toBe("admins");
+        expect(Paginator.getOptions(ctx, { defaultLimit: 10 })).toMatchObject({ page: 2, limit: 10 });
+        expect(coerceSpy).not.toHaveBeenCalled();
+
+        expect(() => ctx.arg("user", "nonExistent")).toThrow(/Unknown argument name: nonExistent/);
+        expect(coerceSpy).not.toHaveBeenCalled();
+
+        const pending = ctx.arg("user");
+        expect(pending).toBeInstanceOf(Promise);
+        await expect(pending).resolves.toBe("resolved:alice");
+        expect(coerceSpy).toHaveBeenCalledTimes(1);
+
+        expect(ctx.arg("user")).toBe("resolved:alice");
+        expect(ctx.arg("group", "user")).toEqual(["admins", "resolved:alice"]);
+        expect(ctx.resolveArgs()).toBe(session);
+    });
+
+    test("resolves zero-name arg(), validate mode, concurrent requests, and retry after failure", async () => {
+        let shouldFail = true;
+
+        class RetryAsyncType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                if (shouldFail) {
+                    throw new CommandError("temporary");
+                }
+
+                return this._createSuccess(`ok:${input}`);
+            }
+        }
+
+        const cmd = new DummyCommand({
+            name: "retry",
+            arguments: [
+                { name: "label", kind: "positional", index: 0 },
+                { name: "target", kind: "positional", index: 1 }
+            ]
+        });
+        cmd.parser.arguments[1].type = new RetryAsyncType();
+
+        const ctx = new TextCommandContext({ command: cmd, argsText: "first beta" });
+
+        const p1 = ctx.arg("target");
+        const p2 = ctx.resolveArgs();
+        await expect(p1).rejects.toThrow("temporary");
+        await expect(p2).rejects.toThrow("temporary");
+
+        shouldFail = false;
+        const validated = await ctx.arg("target", { validate: true });
+        expect(validated).toMatchObject({ value: "ok:beta", valid: true, resolved: true });
+
+        expect(ctx.arg()).toEqual({ label: "first", target: "ok:beta" });
+
+        const freshCtx = new TextCommandContext({ command: cmd, argsText: "one two" });
+        await expect(freshCtx.arg()).resolves.toEqual({ label: "one", target: "ok:two" });
     });
 });

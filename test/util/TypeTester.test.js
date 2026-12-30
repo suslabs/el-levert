@@ -24,6 +24,11 @@ describe("TypeTester", () => {
         expect(TypeTester.isClass(Example)).toBe(true);
         expect(TypeTester.isClass(Legacy)).toBe(true);
         expect(TypeTester.isPromise(Promise.resolve())).toBe(true);
+        expect(TypeTester.isAsyncFunction(async () => {})).toBe(true);
+        expect(TypeTester.isAsyncFunction(async function () {})).toBe(true);
+        expect(TypeTester.isAsyncFunction(() => {})).toBe(false);
+        expect(TypeTester.isAsyncFunction(Promise.resolve())).toBe(false);
+        expect(TypeTester.isAsyncFunction(null)).toBe(false);
         expect(TypeTester.className(Example)).toBe("Example");
         expect(TypeTester.className(new Example())).toBe("Example");
     });

@@ -9,7 +9,8 @@ import {
     EnumCommandType,
     ArrayCommandType,
     ObjectCommandType,
-    GroupCommandType
+    GroupCommandType,
+    ScriptCommandType
 } from "../../../../src/parsers/command/type/index.js";
 import CommandQuotedValue from "../../../../src/parsers/command/structs/CommandQuotedValue.js";
 
@@ -118,5 +119,65 @@ describe("CommandTypeClasses", () => {
         expect(type.coerce({ prop: "val" }).value).toEqual({ prop: "val" });
         expect(type.coerce([1, 2]).issue?.code).toBe("invalid_group");
         expect(type.coerce("string").issue?.code).toBe("invalid_group");
+    });
+
+    test("exposes polymorphic type metadata, validation hooks, and session forwarding on BaseCommandType", () => {
+        const base = new BaseCommandType();
+        const intType = new IntegerCommandType();
+        const numType = new NumberCommandType();
+        const strType = new StringCommandType();
+        const boolType = new BooleanCommandType();
+        const arrType = new ArrayCommandType();
+        const objType = new ObjectCommandType();
+        const grpType = new GroupCommandType();
+        const enumType = new EnumCommandType({ values: ["a"] });
+        const scriptType = new ScriptCommandType();
+
+        expect(base.isAsync).toBe(false);
+        expect(base.name).toBe("any");
+        expect(enumType.name).toBe("enum");
+        expect(intType.name).toBe("integer");
+        expect(numType.name).toBe("number");
+        expect(strType.name).toBe("string");
+        expect(scriptType.name).toBe("script");
+        expect(boolType.name).toBe("boolean");
+        expect(arrType.name).toBe("array");
+        expect(objType.name).toBe("object");
+        expect(grpType.name).toBe("group");
+
+        expect(intType.isNumeric).toBe(true);
+        expect(numType.isNumeric).toBe(true);
+        expect(strType.isNumeric).toBe(false);
+
+        expect(strType.hasLength).toBe(true);
+        expect(scriptType.hasLength).toBe(true);
+        expect(intType.hasLength).toBe(false);
+
+        expect(strType.getLengthValue("abc")).toBe("abc");
+        expect(scriptType.getLengthValue({ body: "1 + 1", language: "js", isScript: true })).toBe("1 + 1");
+        expect(base.isEmptyValue("")).toBe(true);
+        expect(base.isEmptyValue("ok")).toBe(false);
+        expect(base.isEmptyValue([])).toBe(true);
+        expect(base.isEmptyValue([1])).toBe(false);
+        expect(base.isEmptyValue(0)).toBe(false);
+        expect(base.isEmptyValue(false)).toBe(false);
+        expect(scriptType.isEmptyValue({ body: "", language: "", isScript: true })).toBe(true);
+        expect(scriptType.isEmptyValue({ body: "x", language: "", isScript: true })).toBe(false);
+
+        class SessionInspectType extends BaseCommandType {
+            coerce(input, session, rawInput) {
+                return this._createSuccess({ input, session, rawInput });
+            }
+        }
+
+        const inspector = new SessionInspectType();
+        const session = { context: { id: 7 } };
+        const quoted = new CommandQuotedValue("hello", '"');
+
+        expect(inspector.coerce(quoted, session).value).toEqual({
+            input: "hello",
+            session,
+            rawInput: quoted
+        });
     });
 });

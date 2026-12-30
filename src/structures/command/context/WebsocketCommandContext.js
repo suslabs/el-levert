@@ -1,5 +1,7 @@
 import BaseCommandContext from "./BaseCommandContext.js";
 
+import Util from "../../../util/Util.js";
+
 class WebsocketCommandContext extends BaseCommandContext {
     static defaultValues = {
         ...BaseCommandContext.defaultValues,
@@ -15,7 +17,26 @@ class WebsocketCommandContext extends BaseCommandContext {
     constructor(data) {
         super(data);
 
-        this.args = this._parseArgs(this.args);
+        this._parsedSession = this.command.parseArgumentsSession(this.args, this);
+        this.args = this._parsedSession.getValues();
+    }
+
+    parseArgs() {
+        return this._parsedSession;
+    }
+
+    resolveArgs() {
+        if (!this._parsedSession.hasPending && this._parsedSession.valid) {
+            return this.args;
+        }
+
+        return Util.maybeAsyncThen(
+            () => this.command.resolveArguments(this._parsedSession),
+            values => {
+                this.args = values;
+                return this.args;
+            }
+        );
     }
 
     async reply(status, data) {
@@ -25,10 +46,6 @@ class WebsocketCommandContext extends BaseCommandContext {
 
     async send(status, data) {
         return await this.reply(status, data);
-    }
-
-    _parseArgs(rawArgs) {
-        return this.command.parseArguments(rawArgs, this);
     }
 }
 

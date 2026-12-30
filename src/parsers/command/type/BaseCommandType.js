@@ -3,11 +3,13 @@ import CommandValidationIssue from "../structs/CommandValidationIssue.js";
 
 import CommandTypeNames from "./CommandTypeNames.js";
 
+import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 class BaseCommandType {
     static type = CommandTypeNames.any;
+    static isAsync = false;
 
     constructor(options) {
         this.options = ObjectUtil.guaranteeObject(options);
@@ -15,7 +17,35 @@ class BaseCommandType {
         FunctionUtil.wrapMethods(this, "coerce");
     }
 
-    coerce(input) {
+    get name() {
+        return this.constructor.type;
+    }
+
+    get isAsync() {
+        return this.constructor.isAsync;
+    }
+
+    get isNumeric() {
+        return false;
+    }
+
+    get hasLength() {
+        return false;
+    }
+
+    getLengthValue(value) {
+        return String(value);
+    }
+
+    isEmptyValue(value) {
+        if (typeof value === "string" || Array.isArray(value)) {
+            return Util.empty(value);
+        }
+
+        return false;
+    }
+
+    coerce(input, session) {
         let value = input;
 
         if (typeof value === "string") {
@@ -32,12 +62,12 @@ class BaseCommandType {
         return this._createSuccess(value);
     }
 
-    _coerce(input) {
+    _coerce(input, session) {
         if (input == null) {
             return this._createSuccess(input);
         }
 
-        return this._childCoerce(this._unwrapInput(input), input);
+        return this._childCoerce(this._unwrapInput(input), session, input);
     }
 
     _unwrapInput(input) {

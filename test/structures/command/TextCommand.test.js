@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import TextCommand from "../../../src/structures/command/TextCommand.js";
 import TextCommandContext from "../../../src/structures/command/context/TextCommandContext.js";
+import BaseCommandType from "../../../src/parsers/command/type/BaseCommandType.js";
 
 class ParentTextCommand extends TextCommand {
     async handler(context) {
@@ -141,5 +142,69 @@ describe("TextCommand", () => {
         for (const embed of hugeHelp.embeds) {
             expect(embed.data.description.length).toBeLessThanOrEqual(4096);
         }
+    });
+
+    test("execute() runs eager sync parse before handler, keeps async args lazy, and skips parent parse for subcommands and help", async () => {
+        class AsyncTargetType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                return this._createSuccess(`resolved:${input}`);
+            }
+        }
+
+        const coerceType = new AsyncTargetType();
+        const coerceSpy = vi.spyOn(coerceType, "coerce");
+
+        class MixedTextCommand extends TextCommand {
+            async handler(context) {
+                expect(context._parsedSession).not.toBeNull();
+
+                const mode = context.arg("mode");
+                expect(mode).not.toBeInstanceOf(Promise);
+
+                if (mode === "skip") {
+                    return "skipped";
+                }
+
+                const target = await context.arg("target");
+                return `${mode}:${target}`;
+            }
+        }
+
+        const parent = new MixedTextCommand({
+            name: "mixedparent",
+            description: "Parent with mixed sync and async args.",
+            arguments: [
+                { name: "mode", kind: "positional", index: 0 },
+                { name: "target", kind: "positional", index: 1 }
+            ]
+        });
+        parent.parser.arguments[1].type = coerceType;
+        const parentParseSpy = vi.spyOn(parent.parser, "parse");
+
+        const sub = new ChildTextCommand({
+            name: "sub",
+            parent: "mixedparent",
+            subcommand: true
+        });
+        parent.addSubcommand(sub);
+
+        await expect(parent.execute(new TextCommandContext({ argsText: "sub tail" }))).resolves.toBe("sub:tail");
+        expect(parentParseSpy).not.toHaveBeenCalled();
+
+        await expect(parent.execute(new TextCommandContext({ argsText: "-help" }))).resolves.toContain(
+            "Parent with mixed sync and async args."
+        );
+        expect(parentParseSpy).not.toHaveBeenCalled();
+
+        await expect(parent.execute(new TextCommandContext({ argsText: "skip alice" }))).resolves.toBe("skipped");
+        expect(parentParseSpy).toHaveBeenCalledTimes(1);
+        expect(coerceSpy).not.toHaveBeenCalled();
+
+        await expect(parent.execute(new TextCommandContext({ argsText: "run alice" }))).resolves.toBe(
+            "run:resolved:alice"
+        );
+        expect(coerceSpy).toHaveBeenCalledTimes(1);
     });
 });

@@ -23,13 +23,13 @@ class TextCommandContext extends BaseCommandContext {
         return this._parsedSession;
     }
 
+    resolveArgs() {
+        return this.command.parser.resolve(this.parseArgs());
+    }
+
     arg(...args) {
         const session = this.parseArgs();
-
-        if (!session.syntaxValid) {
-            const issue = Util.first(session.issues);
-            throw new CommandError(issue?.message ?? "Invalid command syntax", issue);
-        }
+        this._assertSyntax(session);
 
         let options = {},
             names = args;
@@ -46,12 +46,14 @@ class TextCommandContext extends BaseCommandContext {
         const validate = options.validate ?? false;
 
         if (Util.empty(names)) {
-            return Object.fromEntries(
-                Array.from(session.results, ([name, result]) => [name, this._getArgumentValue(result, validate)])
-            );
+            if (session.hasPending) {
+                return this.command.parser.resolve(session).then(() => this._readAllArgs(session, validate));
+            }
+
+            return this._readAllArgs(session, validate);
         }
 
-        const results = [];
+        let hasPending = false;
 
         for (const name of names) {
             const result = session.results.get(name);
@@ -60,6 +62,40 @@ class TextCommandContext extends BaseCommandContext {
                 throw new CommandError(`Unknown argument name: ${name}`);
             }
 
+            if (result.pending) {
+                hasPending = true;
+            }
+        }
+
+        if (hasPending) {
+            return this.command.parser.resolve(session).then(() => this._readNamedArgs(session, names, validate));
+        }
+
+        return this._readNamedArgs(session, names, validate);
+    }
+
+    _assertSyntax(session) {
+        if (!session.syntaxValid) {
+            const issue = Util.first(session.issues);
+            throw new CommandError(issue?.message ?? "Invalid command syntax", issue);
+        }
+    }
+
+    _readAllArgs(session, validate) {
+        this._assertSyntax(session);
+
+        return Object.fromEntries(
+            Array.from(session.results, ([name, result]) => [name, this._getArgumentValue(result, validate)])
+        );
+    }
+
+    _readNamedArgs(session, names, validate) {
+        this._assertSyntax(session);
+
+        const results = [];
+
+        for (const name of names) {
+            const result = session.results.get(name);
             results.push(this._getArgumentValue(result, validate));
         }
 

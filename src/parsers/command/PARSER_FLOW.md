@@ -1,6 +1,6 @@
 # Text command parsing
 
-Discord and CLI commands use the same text parser. Invocation parsing separates the command name from its input. Command dispatch resolves subcommands and help before a handler asks the context for parsed arguments.
+Discord and CLI commands use the same text parser. Invocation parsing separates the command name from its input. Command dispatch resolves subcommands and help before running the eager synchronous parse pass ahead of the command handler.
 
 ## Compilation
 
@@ -38,10 +38,19 @@ A bare `option` boolean flag means true. A complete standalone boolean literal, 
 
 Options are interspersed by default. For example, `hello --debug --user 123 --title "hello world" remaining text` leaves `hello    remaining text` for the other readers. The option results are true, 123, and `hello world`. A standalone `--` ends option scanning. With `parser.leadingOptions: true`, the first non-option also ends the scan. Discord eval uses leading options so code such as `"a b".split(" ")` passes straight to the VM. CLI `vm_eval` accepts its existing trailing emulation options.
 
-## Results and errors
+## Two-pass execution, results, and errors
 
-The reader reports input and a verdict. The declared type coerces the input and reports its own verdict. `CommandArgument` applies constraints to valid coerced values and composes these decisions into a `CommandArgumentResult`. The result stores `name`, `input`, `value`, `valid`, and `issues`. A result can be invalid without an issue. Group and derived argument results carry that verdict forward.
+Parsing uses an eager synchronous pass followed by an optional lazy asynchronous pass:
 
-A committed read that encounters an unclosed quote stops the parse and records a session-level syntax error. Its offset is relative to the lexer input at the point of failure. For scanned options this means the original source. For positional and list reads this means the opened source after any option extraction.
+1. **Sync pass (`CommandParser.parse(context)`):** Always synchronous. Option scanning, all readers for available sources, sync coercion, and sync validation run in declaration order. `TextCommand.execute(context)` runs `context.parseArgs()` right before invoking the handler.
+    - `BaseCommandType` subclasses declare async coercion explicitly via `static isAsync = true` (or by overriding `get isAsync()`). Non-`isAsync` types returning a `Promise` fail fast with `CommandError`.
+    - `BaseCommandType` passes `(unwrappedInput, session, rawInput)` into subclass `coerce(...)` and owns type validation semantics (`isNumeric`, `hasLength`, `getLengthValue`, `isEmptyValue`).
+    - An `isAsync` argument with coercible input runs its reader synchronously (advancing offsets and capturing read errors such as `duplicate_option`) and stores a `CommandArgumentResult` with `state = CommandArgumentStates.pendingCoerce`. Omitted `null`/`undefined` async inputs (including `required: true`) settle synchronously.
+    - Any argument depending on a pending upstream argument (via `from` or `GroupCommandReader.getDependencies()`) stores `CommandArgumentStates.pendingRead` without reading yet.
+2. **Async pass (`CommandParser.resolve(session)`):** Runs lazily in declaration order only when a caller requests a pending argument via `ctx.arg(...)` or explicitly calls `ctx.resolveArgs()`. Returns `session` synchronously when `!session.syntaxValid || !session.hasPending`, and deduplicates concurrent resolves via an internal `WeakMap` on `CommandParser`.
 
-`ctx.arg(name)` returns a valid value. It throws for invalid values and syntax errors. `ctx.arg()` checks all results and returns an object by argument name. Pass `{ validate: true }` to inspect the argument results, or use `ctx.parseArgs()` to inspect the entire session, including syntax errors. The context caches the session per instance. A clone parses its own input.
+Every compiled argument produces a `CommandArgumentResult` (`name`, `input`, `value`, `valid`, `issues`, `state`) in `session.results`. A result can be invalid without an issue. Group and derived argument results carry that verdict forward.
+
+A committed read that encounters an unclosed quote stops the parse, records a session-level syntax error (`session.syntaxValid = false`), and aborts any remaining pending results (`session.abortPending()`). Non-`ParserError` rejections during `resolve(session)` propagate while leaving unresolved arguments pending for retry.
+
+`ctx.parseArgs()` is always synchronous and caches the session per context instance. A clone parses its own input. `ctx.arg(name)` returns synchronously for resolved arguments (even when other arguments are pending) and returns a `Promise` only when a requested argument is pending. `ctx.arg()` checks all results and returns an object by argument name (resolving pending arguments if any). Pass `{ validate: true }` to inspect argument results, or use `ctx.resolveArgs()` to resolve and inspect the full session.

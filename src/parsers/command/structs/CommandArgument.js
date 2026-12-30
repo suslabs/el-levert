@@ -2,45 +2,68 @@ import CommandQuotedValue from "./CommandQuotedValue.js";
 import CommandArgumentResult from "./CommandArgumentResult.js";
 import CommandValidationIssue from "./CommandValidationIssue.js";
 
+import CommandArgumentStates from "./CommandArgumentStates.js";
 import CommandReaderKinds from "../reader/CommandReaderKinds.js";
-import CommandTypeNames from "../type/CommandTypeNames.js";
 
-import Util from "../../../util/Util.js";
+import TypeTester from "../../../util/TypeTester.js";
 import RegexUtil from "../../../util/misc/RegexUtil.js";
 
+import CommandError from "../../../errors/CommandError.js";
+
 class CommandArgument {
-    constructor(name, from, reader, type, valid, lowercase, typeName) {
+    constructor(name, from, reader, type, valid, lowercase) {
         this.name = name;
         this.from = from;
 
         this.reader = reader;
         this.type = type;
-        this.typeName = typeName;
 
         this.valid = valid;
         this.lowercase = lowercase;
     }
 
+    get isAsync() {
+        return this.type.isAsync;
+    }
+
+    hasPendingDependency(session) {
+        if (session.isPending(this.from)) {
+            return true;
+        }
+
+        return this.reader?.getDependencies().some(name => session.isPending(name)) ?? false;
+    }
+
+    parseSync(session) {
+        const read = this._readAndCheck(session);
+
+        if (read.settled !== null) {
+            return read.settled;
+        }
+
+        if (this.isAsync && this._hasCoercibleInput(read.input)) {
+            return CommandArgumentResult.pendingCoerce(this.name, read.input, read.valid, read.issues);
+        }
+
+        return this._finish(session, read.input, read.valid, read.issues);
+    }
+
     parse(session) {
-        const dependency = session.results.get(this.from);
+        const read = this._readAndCheck(session);
 
-        if (dependency?.valid === false) {
-            return new CommandArgumentResult(this.name, undefined, undefined, false, [...dependency.issues]);
+        if (read.settled !== null) {
+            return read.settled;
         }
 
-        const read = this._readInput(session),
-            input = this._normalizeInput(read.input);
+        return this._finish(session, read.input, read.valid, read.issues);
+    }
 
-        const issues = read.issues?.slice() ?? [];
-
-        if (!read.valid && typeof input === "undefined") {
-            return new CommandArgumentResult(this.name, input, undefined, false, issues);
+    resolvePending(session, result) {
+        if (result.state === CommandArgumentStates.pendingRead) {
+            return this.parse(session);
         }
 
-        const { value, valid: typeValid } = this._coerceInput(input, issues),
-            valid = read.valid && typeValid && this.validate(value, input, issues);
-
-        return new CommandArgumentResult(this.name, input, value, valid, issues);
+        return this._finish(session, result.input, result.valid, result.issues.slice());
     }
 
     validate(value, input, issues) {
@@ -59,7 +82,7 @@ class CommandArgument {
             }
 
             return !required;
-        } else if (!allowEmpty && this._isEmptyValue(value)) {
+        } else if (!allowEmpty && this.type.isEmptyValue(value)) {
             if (required) {
                 issues.push(new CommandValidationIssue("empty", "Argument cannot be empty", { input, value }));
             }
@@ -72,6 +95,34 @@ class CommandArgument {
             regexValid = this._validateRegex(issues, rules, value, input);
 
         return rangeValid && lengthValid && regexValid;
+    }
+
+    _readAndCheck(session) {
+        const dependency = session.results.get(this.from);
+
+        if (dependency?.valid === false) {
+            return {
+                settled: new CommandArgumentResult(this.name, undefined, undefined, false, [...dependency.issues])
+            };
+        }
+
+        const read = this._readInput(session),
+            input = this._normalizeInput(read.input);
+
+        const issues = read.issues?.slice() ?? [];
+
+        if (!read.valid && typeof input === "undefined") {
+            return {
+                settled: new CommandArgumentResult(this.name, input, undefined, false, issues)
+            };
+        }
+
+        return {
+            settled: null,
+            input,
+            valid: read.valid,
+            issues
+        };
     }
 
     _readInput(session) {
@@ -104,17 +155,56 @@ class CommandArgument {
         }
     }
 
-    _coerceInput(input, issues) {
+    _hasCoercibleInput(input) {
         if (this.reader?.kind === CommandReaderKinds.list) {
-            return this._coerceListInput(input, issues);
+            return Array.isArray(input) && input.some(item => item != null);
         }
 
-        return this._coerceValue(input, issues);
+        return input != null;
     }
 
-    _coerceValue(input, issues) {
-        const result = this.type.coerce(input);
+    _finish(session, input, readValid, issues) {
+        const coerced = this._coerceInput(input, issues, session);
 
+        if (TypeTester.isPromise(coerced)) {
+            return coerced.then(resolved => this._createResult(input, readValid, resolved, issues));
+        }
+
+        return this._createResult(input, readValid, coerced, issues);
+    }
+
+    _createResult(input, readValid, coerced, issues) {
+        const { value, valid: typeValid } = coerced,
+            valid = readValid && typeValid && this.validate(value, input, issues);
+
+        return new CommandArgumentResult(this.name, input, value, valid, issues);
+    }
+
+    _coerceInput(input, issues, session) {
+        if (this.reader?.kind === CommandReaderKinds.list) {
+            return this._coerceListInput(input, issues, session);
+        }
+
+        return this._coerceValue(input, issues, session);
+    }
+
+    _coerceValue(input, issues, session) {
+        const result = this.type.coerce(input, session);
+
+        if (TypeTester.isPromise(result)) {
+            if (!this.isAsync) {
+                throw new CommandError(
+                    `Argument "${this.name}" returned a Promise from a sync type; declare static isAsync = true or override isAsync`
+                );
+            }
+
+            return result.then(resolved => this._recordCoercionIssue(resolved, issues));
+        }
+
+        return this._recordCoercionIssue(result, issues);
+    }
+
+    _recordCoercionIssue(result, issues) {
         if (result.issue !== null) {
             issues.push(result.issue);
         }
@@ -122,12 +212,32 @@ class CommandArgument {
         return result;
     }
 
-    _coerceListInput(input, issues) {
+    _coerceListInput(input, issues, session) {
         let value = [],
             valid = true;
 
-        for (const item of input) {
-            const result = this._coerceValue(item, issues);
+        for (let i = 0; i < input.length; i++) {
+            const result = this._coerceValue(input[i], issues, session);
+
+            if (TypeTester.isPromise(result)) {
+                return this._coerceListInputAsync(input, issues, session, value, valid, result, i + 1);
+            }
+
+            value.push(result.value);
+            valid &&= result.valid;
+        }
+
+        return { value, valid };
+    }
+
+    async _coerceListInputAsync(input, issues, session, value, valid, firstPromise, startIdx) {
+        const first = await firstPromise;
+
+        value.push(first.value);
+        valid &&= first.valid;
+
+        for (let i = startIdx; i < input.length; i++) {
+            const result = await this._coerceValue(input[i], issues, session);
 
             value.push(result.value);
             valid &&= result.valid;
@@ -137,7 +247,7 @@ class CommandArgument {
     }
 
     _validateRange(issues, rules, value, input) {
-        if (!this._isNumericType() || typeof value !== "number" || Number.isNaN(value)) {
+        if (!this.type.isNumeric || typeof value !== "number" || Number.isNaN(value)) {
             return true;
         }
 
@@ -156,11 +266,11 @@ class CommandArgument {
     }
 
     _validateLength(issues, rules, value, input) {
-        if (!this._hasLength()) {
+        if (!this.type.hasLength) {
             return true;
         }
 
-        const str = this._getLengthValue(value),
+        const str = this.type.getLengthValue(value),
             minValid = typeof rules.minLength !== "number" || str.length >= rules.minLength,
             maxValid = typeof rules.maxLength !== "number" || str.length <= rules.maxLength;
 
@@ -180,38 +290,16 @@ class CommandArgument {
     }
 
     _validateRegex(issues, rules, value, input) {
-        if (!this._hasLength() || !(rules.regex instanceof RegExp)) {
+        if (!this.type.hasLength || !(rules.regex instanceof RegExp)) {
             return true;
         }
 
-        if (RegexUtil.execFromStart(rules.regex, this._getLengthValue(value)) === null) {
+        if (RegexUtil.execFromStart(rules.regex, this.type.getLengthValue(value)) === null) {
             issues.push(new CommandValidationIssue("regex", "Value does not match required pattern", { input, value }));
             return false;
         }
 
         return true;
-    }
-
-    _getLengthValue(value) {
-        return this.typeName === CommandTypeNames.script ? value.body : String(value);
-    }
-
-    _hasLength() {
-        return this.typeName === CommandTypeNames.string || this.typeName === CommandTypeNames.script;
-    }
-
-    _isNumericType() {
-        return this.typeName === CommandTypeNames.integer || this.typeName === CommandTypeNames.number;
-    }
-
-    _isEmptyValue(value) {
-        if (typeof value === "string") {
-            return Util.empty(value);
-        } else if (this.typeName === CommandTypeNames.script) {
-            return Util.empty(value.body);
-        }
-
-        return false;
     }
 }
 

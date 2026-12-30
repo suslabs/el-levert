@@ -1,5 +1,11 @@
-import CommandParser from "../../../src/parsers/command/CommandParser.js";
+import { describe, expect, test, vi } from "vitest";
 
+import CommandParser from "../../../src/parsers/command/CommandParser.js";
+import BaseCommandType from "../../../src/parsers/command/type/BaseCommandType.js";
+
+import CommandParseSession from "../../../src/parsers/command/structs/CommandParseSession.js";
+
+import CommandArgumentStates from "../../../src/parsers/command/structs/CommandArgumentStates.js";
 import CommandReaderKinds from "../../../src/parsers/command/reader/CommandReaderKinds.js";
 import CommandTypeNames from "../../../src/parsers/command/type/CommandTypeNames.js";
 
@@ -573,5 +579,259 @@ describe("CommandParser", () => {
             issues: [{ code: "unexpected_option_value" }]
         });
         expect(invalidSession.results.get("parts").value).toEqual(["steel", "1"]);
+    });
+
+    test("parse() runs sync arguments eagerly and defers async arguments lazily until resolve()", async () => {
+        class AsyncUpperType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                return this._createSuccess(String(input).toUpperCase());
+            }
+        }
+
+        const parser = new CommandParser({
+            arguments: [
+                { name: "action", kind: CommandReaderKinds.positional, index: 0 },
+                { name: "target", kind: CommandReaderKinds.positional, index: 1 },
+                { name: "flag", kind: CommandReaderKinds.option, type: "boolean" }
+            ]
+        });
+
+        const asyncType = new AsyncUpperType();
+        const coerceSpy = vi.spyOn(asyncType, "coerce");
+        parser.arguments[1].type = asyncType;
+
+        const session = parser.parse({ argsText: "kick alice --flag" });
+
+        expect(session).toBeInstanceOf(CommandParseSession);
+        expect(session.valid).toBe(true);
+        expect(session.hasPending).toBe(true);
+        expect(session.results.get("action")).toMatchObject({ value: "kick", state: CommandArgumentStates.resolved });
+        expect(session.results.get("flag")).toMatchObject({ value: true, state: CommandArgumentStates.resolved });
+        expect(session.results.get("target")).toMatchObject({
+            input: "alice",
+            value: undefined,
+            state: CommandArgumentStates.pendingCoerce
+        });
+        expect(coerceSpy).not.toHaveBeenCalled();
+
+        const resolved = await parser.resolve(session);
+        expect(resolved).toBe(session);
+        expect(session.hasPending).toBe(false);
+        expect(session.results.get("target")).toMatchObject({
+            value: "ALICE",
+            valid: true,
+            state: CommandArgumentStates.resolved
+        });
+        expect(coerceSpy).toHaveBeenCalledTimes(1);
+
+        expect(parser.resolve(session)).toBe(session);
+    });
+
+    test("resolves derived sequential readers, derived options, and nested groups in declaration order", async () => {
+        class AsyncExpandType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                return this._createSuccess(`${input} 99 --nested_inner_flag`);
+            }
+        }
+
+        const parser = new CommandParser({
+            arguments: [
+                { name: "raw", kind: CommandReaderKinds.positional, index: 0 },
+                { name: "part", from: "raw", kind: CommandReaderKinds.positional, index: 0 },
+                { name: "rest", from: "raw", kind: CommandReaderKinds.rest },
+                {
+                    name: "nested",
+                    from: "raw",
+                    kind: CommandReaderKinds.group,
+                    properties: {
+                        inner: {
+                            kind: CommandReaderKinds.group,
+                            properties: {
+                                flag: { kind: CommandReaderKinds.option, type: "boolean" },
+                                second: { kind: CommandReaderKinds.positional, index: 1, type: "int" }
+                            }
+                        }
+                    }
+                }
+            ]
+        });
+
+        parser.arguments[0].type = new AsyncExpandType();
+
+        const session = parser.parse({ argsText: "head" });
+        expect(session.results.get("raw").state).toBe(CommandArgumentStates.pendingCoerce);
+        expect(session.results.get("part").state).toBe(CommandArgumentStates.pendingRead);
+        expect(session.results.get("rest").state).toBe(CommandArgumentStates.pendingRead);
+        expect(session.results.get("nested").state).toBe(CommandArgumentStates.pendingRead);
+
+        await parser.resolve(session);
+        expect(session.valid).toBe(true);
+        expect(session.results.get("part").value).toBe("head");
+        expect(session.results.get("rest").value).toBe("99");
+        expect(session.results.get("nested").value).toEqual({
+            inner: {
+                flag: true,
+                second: 99
+            }
+        });
+    });
+
+    test("resolves nested groups containing an async child and propagates upstream async failure", async () => {
+        class AsyncCheckType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                if (input === "bad") {
+                    return this._createInvalid("bad_val", "Bad value", input);
+                }
+
+                return this._createSuccess(`ok:${input}`);
+            }
+        }
+
+        const parser = new CommandParser({
+            arguments: [
+                {
+                    name: "bundle",
+                    kind: CommandReaderKinds.group,
+                    properties: {
+                        left: { kind: CommandReaderKinds.positional, index: 0 },
+                        right: { kind: CommandReaderKinds.positional, index: 1, type: "int" }
+                    }
+                },
+                { name: "copy", from: "bundle_left", type: "any" }
+            ]
+        });
+
+        parser.arguments[0].type = new AsyncCheckType();
+
+        const okSession = parser.parse({ argsText: "alpha 7" });
+        expect(okSession.results.get("bundle_left").state).toBe(CommandArgumentStates.pendingCoerce);
+        expect(okSession.results.get("bundle_right").state).toBe(CommandArgumentStates.resolved);
+        expect(okSession.results.get("bundle").state).toBe(CommandArgumentStates.pendingRead);
+        expect(okSession.results.get("copy").state).toBe(CommandArgumentStates.pendingRead);
+
+        await parser.resolve(okSession);
+        expect(okSession.valid).toBe(true);
+        expect(okSession.results.get("bundle").value).toEqual({ left: "ok:alpha", right: 7 });
+        expect(okSession.results.get("copy").value).toBe("ok:alpha");
+
+        const badSession = parser.parse({ argsText: "bad 7" });
+        await parser.resolve(badSession);
+        expect(badSession.valid).toBe(false);
+        expect(badSession.results.get("bundle")).toMatchObject({
+            valid: false,
+            issues: [{ code: "bad_val" }]
+        });
+        expect(badSession.results.get("copy")).toMatchObject({
+            valid: false,
+            value: undefined,
+            issues: [{ code: "bad_val" }]
+        });
+    });
+
+    test("reflects duplicate_option on async options immediately, deduplicates concurrent resolves, and retries after error", async () => {
+        let shouldFail = true;
+        let coerceCalls = 0;
+
+        class FlakyAsyncType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                coerceCalls++;
+
+                if (shouldFail) {
+                    throw new CommandError("transient");
+                }
+
+                return this._createSuccess(`resolved:${input}`);
+            }
+        }
+
+        const parser = new CommandParser({
+            arguments: [{ name: "user", kind: CommandReaderKinds.option }]
+        });
+
+        parser.arguments[0].type = new FlakyAsyncType();
+
+        const dupSession = parser.parse({ argsText: "--user a --user b" });
+        expect(dupSession.valid).toBe(false);
+        expect(dupSession.results.get("user").state).toBe(CommandArgumentStates.pendingCoerce);
+
+        shouldFail = false;
+        await parser.resolve(dupSession);
+        expect(dupSession.valid).toBe(false);
+        expect(dupSession.results.get("user")).toMatchObject({
+            value: "resolved:b",
+            valid: false,
+            issues: [{ code: "duplicate_option" }]
+        });
+
+        shouldFail = true;
+        coerceCalls = 0;
+
+        const retrySession = parser.parse({ argsText: "--user alice" });
+        const p1 = parser.resolve(retrySession);
+        const p2 = parser.resolve(retrySession);
+        expect(p2).toBe(p1);
+        await expect(p1).rejects.toThrow("transient");
+        expect(coerceCalls).toBe(1);
+        expect(retrySession.hasPending).toBe(true);
+
+        shouldFail = false;
+        await parser.resolve(retrySession);
+        expect(coerceCalls).toBe(2);
+        expect(retrySession.hasPending).toBe(false);
+        expect(retrySession.results.get("user").value).toBe("resolved:alice");
+    });
+
+    test("aborts pending results on ParserError in both Pass 1 and Pass 2", async () => {
+        class AsyncRawType extends BaseCommandType {
+            static isAsync = true;
+
+            async coerce(input) {
+                return this._createSuccess(input);
+            }
+        }
+
+        const pass1Parser = new CommandParser({
+            arguments: [
+                { name: "first", kind: CommandReaderKinds.positional, index: 0 },
+                { name: "second", kind: CommandReaderKinds.positional, index: 1 }
+            ]
+        });
+        const asyncType = new AsyncRawType();
+        const coerceSpy = vi.spyOn(asyncType, "coerce");
+        pass1Parser.arguments[0].type = asyncType;
+
+        const pass1Session = pass1Parser.parse({ argsText: 'alice "unclosed' });
+        expect(pass1Session.syntaxValid).toBe(false);
+        expect(pass1Session.hasPending).toBe(false);
+        expect(pass1Parser.resolve(pass1Session)).toBe(pass1Session);
+        expect(coerceSpy).not.toHaveBeenCalled();
+
+        const pass2Parser = new CommandParser({
+            arguments: [
+                { name: "raw", kind: CommandReaderKinds.rest },
+                { name: "part", from: "raw", kind: CommandReaderKinds.positional, index: 0 },
+                { name: "tail", from: "raw", kind: CommandReaderKinds.rest }
+            ]
+        });
+        pass2Parser.arguments[0].type = new AsyncRawType();
+
+        const pass2Session = pass2Parser.parse({ argsText: '"unclosed' });
+        expect(pass2Session.syntaxValid).toBe(true);
+        expect(pass2Session.hasPending).toBe(true);
+
+        await pass2Parser.resolve(pass2Session);
+        expect(pass2Session.syntaxValid).toBe(false);
+        expect(pass2Session.hasPending).toBe(false);
+        expect(pass2Session.issues).toMatchObject([{ code: "unclosed_quote", ref: { index: 0 } }]);
+        expect(pass2Session.results.has("part")).toBe(false);
+        expect(pass2Session.results.has("tail")).toBe(false);
     });
 });

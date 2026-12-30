@@ -9,6 +9,10 @@ const NUMBER_REGEX = /^[+-]?(?:\d{1,3}(?:,\d{3})*|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)
 class NumberCommandType extends BaseCommandType {
     static type = CommandTypeNames.number;
 
+    get isNumeric() {
+        return true;
+    }
+
     coerce(input) {
         const trimmed = String(input).trim();
 

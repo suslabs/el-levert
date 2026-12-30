@@ -237,6 +237,7 @@ class TextCommand extends BaseCommand {
             return this.getHelpText(undefined, context);
         }
 
+        context.parseArgs();
         return await super.execute(context);
     }
 

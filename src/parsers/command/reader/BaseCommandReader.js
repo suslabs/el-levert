@@ -18,6 +18,10 @@ class BaseCommandReader {
         return session.getTextSource(this.from);
     }
 
+    getDependencies() {
+        return [];
+    }
+
     _read(...args) {
         return this._childRead.apply(this, args);
     }

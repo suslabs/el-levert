@@ -10,8 +10,10 @@ import commandArgumentShorthands from "./schema/commandArgumentShorthands.js";
 
 import CommandParseSession from "./structs/CommandParseSession.js";
 import CommandArgument from "./structs/CommandArgument.js";
+import CommandArgumentResult from "./structs/CommandArgumentResult.js";
 import CommandValidationIssue from "./structs/CommandValidationIssue.js";
 
+import CommandArgumentStates from "./structs/CommandArgumentStates.js";
 import CommandReaderKinds from "./reader/CommandReaderKinds.js";
 import CommandTypeNames from "./type/CommandTypeNames.js";
 
@@ -55,6 +57,7 @@ class CommandParser {
 
         this._compileArguments();
         this._optionParsers = this._compileOptions();
+        this._inflight = new WeakMap();
     }
 
     hasArgument(name) {
@@ -68,9 +71,29 @@ class CommandParser {
             this._parseArguments(session);
         } catch (err) {
             this._handleParseError(session, err);
+            session.abortPending();
         }
 
         return session;
+    }
+
+    resolve(session) {
+        if (!session.syntaxValid || !session.hasPending) {
+            return session;
+        }
+
+        const inflight = this._inflight.get(session);
+
+        if (typeof inflight !== "undefined") {
+            return inflight;
+        }
+
+        const promise = this._resolvePending(session).finally(() => {
+            this._inflight.delete(session);
+        });
+
+        this._inflight.set(session, promise);
+        return promise;
     }
 
     _prepareSource(session, from) {
@@ -90,9 +113,38 @@ class CommandParser {
 
     _parseArguments(session) {
         for (const arg of this.arguments) {
+            if (arg.hasPendingDependency(session)) {
+                session.addResult(CommandArgumentResult.pendingRead(arg.name));
+                continue;
+            }
+
             this._prepareSource(session, arg.from);
-            session.addResult(arg.parse(session));
+            session.addResult(arg.parseSync(session));
         }
+    }
+
+    async _resolvePending(session) {
+        try {
+            for (const arg of this.arguments) {
+                const result = session.results.get(arg.name);
+
+                if (!result?.pending) {
+                    continue;
+                }
+
+                if (result.state === CommandArgumentStates.pendingRead) {
+                    this._prepareSource(session, arg.from);
+                }
+
+                const settled = await arg.resolvePending(session, result);
+                session.addResult(settled);
+            }
+        } catch (err) {
+            this._handleParseError(session, err);
+            session.abortPending();
+        }
+
+        return session;
     }
 
     _handleParseError(session, err) {
@@ -176,8 +228,7 @@ class CommandParser {
                 }),
                 new GroupCommandType({}),
                 arg.valid,
-                null,
-                CommandTypeNames.group
+                null
             )
         );
     }
@@ -189,7 +240,7 @@ class CommandParser {
 
         const lowercase = arg.reader?.lowercase ?? null;
 
-        return new CommandArgument(arg.name, arg.from ?? "args", reader, type, arg.valid, lowercase, typeName);
+        return new CommandArgument(arg.name, arg.from ?? "args", reader, type, arg.valid, lowercase);
     }
 
     _createReader(arg, typeName) {

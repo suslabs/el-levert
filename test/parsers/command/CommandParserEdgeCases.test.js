@@ -469,15 +469,7 @@ describe("CommandParser adversarial edge cases", () => {
 
     describe("CommandArgument, Schema, CommandParser, Paginator, and TextCommandContext", () => {
         test("validates required empty scalars and constraints accurately", () => {
-            const strArg = new CommandArgument(
-                "text",
-                "args",
-                null,
-                new StringCommandType(),
-                { required: true },
-                null,
-                "string"
-            );
+            const strArg = new CommandArgument("text", "args", null, new StringCommandType(), { required: true }, null);
             expect(strArg.parse(new CommandParseSession({ argsText: "" })).valid).toBe(false);
 
             const quotedEmptyArg = new CommandArgument(
@@ -486,8 +478,7 @@ describe("CommandParser adversarial edge cases", () => {
                 new PositionalCommandReader(),
                 new StringCommandType(),
                 { required: true },
-                null,
-                "string"
+                null
             );
             expect(quotedEmptyArg.parse(new CommandParseSession({ argsText: '""' })).valid).toBe(false);
 
@@ -497,8 +488,7 @@ describe("CommandParser adversarial edge cases", () => {
                 null,
                 new ScriptCommandType(),
                 { required: true },
-                null,
-                "script"
+                null
             );
             expect(scriptArg.parse(new CommandParseSession({ raw: "```\n```" })).valid).toBe(false);
 
@@ -508,8 +498,7 @@ describe("CommandParser adversarial edge cases", () => {
                 null,
                 new BooleanCommandType(),
                 { required: true },
-                null,
-                "boolean"
+                null
             );
             expect(boolArg.parse(new CommandParseSession({ raw: false })).valid).toBe(true);
 
@@ -519,8 +508,7 @@ describe("CommandParser adversarial edge cases", () => {
                 null,
                 new IntegerCommandType(),
                 { required: true },
-                null,
-                "int"
+                null
             );
             expect(numArg.parse(new CommandParseSession({ raw: 0 })).valid).toBe(true);
         });
@@ -606,15 +594,7 @@ describe("CommandParser adversarial edge cases", () => {
             });
             const silentSession = silentInvalidParser.parse({ argsText: "bad" });
             silentSession.results.get("src").issues.length = 0;
-            const secondDerived = new CommandArgument(
-                "late",
-                "src",
-                null,
-                new StringCommandType(),
-                null,
-                null,
-                "string"
-            );
+            const secondDerived = new CommandArgument("late", "src", null, new StringCommandType(), null, null);
             expect(secondDerived.parse(silentSession)).toMatchObject({ valid: false, issues: [] });
         });
 

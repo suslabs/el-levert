@@ -28,6 +28,20 @@ class CommandParseSession {
         return true;
     }
 
+    get hasPending() {
+        for (const result of this.results.values()) {
+            if (result.pending) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    isPending(name) {
+        return this.results.get(name)?.pending === true;
+    }
+
     failSyntax(issue) {
         this.syntaxValid = false;
 
@@ -38,6 +52,14 @@ class CommandParseSession {
 
     addResult(result) {
         this.results.set(result.name, result);
+    }
+
+    abortPending() {
+        for (const [name, result] of this.results) {
+            if (result.pending) {
+                this.results.delete(name);
+            }
+        }
     }
 
     getSourceValue(from = "args") {

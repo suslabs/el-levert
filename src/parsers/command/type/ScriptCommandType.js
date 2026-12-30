@@ -2,6 +2,7 @@ import BaseCommandType from "./BaseCommandType.js";
 
 import CommandTypeNames from "./CommandTypeNames.js";
 
+import Util from "../../../util/Util.js";
 import DiscordUtil from "../../../util/DiscordUtil.js";
 
 class ScriptCommandType extends BaseCommandType {
@@ -36,6 +37,18 @@ class ScriptCommandType extends BaseCommandType {
             language,
             isScript: true
         };
+    }
+
+    get hasLength() {
+        return true;
+    }
+
+    getLengthValue(value) {
+        return value.body;
+    }
+
+    isEmptyValue(value) {
+        return Util.empty(value.body);
     }
 
     coerce(input) {

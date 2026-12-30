@@ -25,34 +25,50 @@ class WebsocketCommand extends BaseCommand {
     }
 
     parseArguments(data, context) {
-        return this._parseWithParser(this.argumentsParser, data, context);
+        return this.parseArgumentsSession(data, context).getValues();
+    }
+
+    parseArgumentsSession(data, context) {
+        return this._parseSession(this.argumentsParser, data, context);
+    }
+
+    resolveArguments(session) {
+        return this._resolveSession(this.argumentsParser, session);
     }
 
     parseResponse(data, context) {
-        return this._parseWithParser(this.responseParser, data, context);
+        const session = this._parseSession(this.responseParser, data, context);
+        return this._resolveSession(this.responseParser, session);
     }
 
     async execute(context) {
         context = this.createContext(context);
 
         const data = await super.execute(context);
-        return this.parseResponse(data ?? {}, context);
+        return await this.parseResponse(data ?? {}, context);
     }
 
-    _parseWithParser(parser, data, context) {
-        const session = parser.parse(data ?? {}, context);
-
+    _assertValid(session) {
         if (!session.valid) {
             throw new CommandError(Util.first(session.issues).message);
         }
+    }
 
-        const value = {};
+    _parseSession(parser, data, context) {
+        const session = parser.parse(data ?? {}, context);
+        this._assertValid(session);
 
-        for (const [name, result] of session.results) {
-            value[name] = result.value;
-        }
+        return session;
+    }
 
-        return value;
+    _resolveSession(parser, session) {
+        return Util.maybeAsyncThen(
+            () => parser.resolve(session),
+            resolved => {
+                this._assertValid(resolved);
+                return resolved.getValues();
+            }
+        );
     }
 }
 

@@ -1,3 +1,5 @@
+import { types } from "node:util";
+
 import Util from "./Util.js";
 import ArrayUtil from "./ArrayUtil.js";
 import ObjectUtil from "./ObjectUtil.js";
@@ -40,6 +42,10 @@ const TypeTester = Object.freeze({
 
     isPromise: obj => {
         return typeof obj?.then === "function";
+    },
+
+    isAsyncFunction: fn => {
+        return types.isAsyncFunction(fn);
     },
 
     isRegex: exp => {
