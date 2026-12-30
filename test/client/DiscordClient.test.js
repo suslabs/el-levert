@@ -1,23 +1,26 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { ActivityType, ChannelType, DiscordAPIError, RESTJSONErrorCodes, Collection } from "discord.js";
 
-const mockLogger = vi.hoisted(() => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    log: vi.fn()
-}));
-
-vi.mock("../../src/LevertClient.js", () => ({
-    getLogger: () => mockLogger
-}));
-
-import DiscordClient from "../../src/client/DiscordClient.js";
-import StreamUtil from "../../src/util/misc/StreamUtil.js";
-import ClientError from "../../src/errors/ClientError.js";
 import createHttpStubServer from "../helpers/httpStubServer.js";
+import { cleanupRuntime, createRuntime } from "../helpers/runtimeHarness.js";
 
-let server;
+let runtime, DiscordClient, EventLoader, StreamUtil, ClientError, server;
+
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+
+    DiscordClient = (await import("../../src/client/DiscordClient.js")).default;
+    EventLoader = (await import("../../src/loaders/event/EventLoader.js")).default;
+    StreamUtil = (await import("../../src/util/misc/StreamUtil.js")).default;
+    ClientError = (await import("../../src/errors/ClientError.js")).default;
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
+});
 
 function createClient() {
     const client = Object.create(DiscordClient.prototype);
@@ -133,11 +136,12 @@ describe("DiscordClient", () => {
 
         await expect(client.login("token")).resolves.toBe(true);
 
+        const errorSpy = vi.spyOn(runtime.client.logger, "error");
         const loginErr = new Error("bad token");
         client.client.login.mockRejectedValueOnce(loginErr);
 
         await expect(client.login("token")).rejects.toThrow("bad token");
-        expect(mockLogger.error).toHaveBeenCalledWith("Error occurred while logging in:", loginErr);
+        expect(errorSpy).toHaveBeenCalledWith("Error occurred while logging in:", loginErr);
 
         client.client.login.mockRejectedValueOnce(loginErr);
         await expect(client.login("token", true)).resolves.toBe(false);
@@ -795,10 +799,10 @@ describe("DiscordClient", () => {
         await expect(client._loadEvents()).rejects.toThrow("Events directory not set");
         expect(() => client._unloadEvents()).toThrow("events were never loaded");
 
-        client._eventLoader = {
-            loaded: true,
-            removeListeners: vi.fn()
-        };
+        const loader = new EventLoader(".", client.client, runtime.client.logger);
+        loader.loaded = true;
+        vi.spyOn(loader, "removeListeners").mockImplementation(() => {});
+        client._eventLoader = loader;
 
         client._unloadEvents();
 
@@ -1103,13 +1107,13 @@ describe("DiscordClient", () => {
         await expect(client.refreshAttachmentUrls(first)).resolves.toEqual(["fresh-a"]);
         await expect(client.refreshAttachmentUrls(unsignedUrl)).resolves.toEqual([null]);
 
-        mockLogger.warn.mockClear();
+        const warnSpy = vi.spyOn(runtime.client.logger, "warn");
         client.client.rest.post.mockRejectedValue(new Error("refresh failed"));
 
         await expect(client.refreshAttachmentUrls([first])).rejects.toThrow("refresh failed");
         await expect(client.refreshExpiredAttachmentUrls([expiredProxy], now)).resolves.toEqual([expiredProxy]);
         await expect(client.refreshAttachmentText(`see ${expiredProxy}`, { now })).resolves.toBe(`see ${expiredProxy}`);
-        expect(mockLogger.warn).toHaveBeenCalledTimes(2);
+        expect(warnSpy).toHaveBeenCalledTimes(2);
     });
 
     test("searches guild messages with channel permission checks and index retry handling", async () => {

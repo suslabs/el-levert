@@ -1,12 +1,28 @@
 import vm from "node:vm";
 
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import StealthBrowser from "../../../src/ai/browser/StealthBrowser.js";
 import PageReader from "../../../src/ai/search/PageReader.js";
 
 import AIError from "../../../src/errors/AIError.js";
 
 const url = "https://example.com/";
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+function createBrowser(impl) {
+    const browser = new StealthBrowser(true),
+        spy = vi.spyOn(browser, "withPage");
+
+    if (impl != null) {
+        spy.mockImplementation(impl);
+    }
+
+    return { browser, spy };
+}
 
 function readerFor(contentType, data, browser, status = 200) {
     const http = { request: vi.fn().mockResolvedValue({ status, headers: { "content-type": contentType }, data }) };
@@ -15,19 +31,19 @@ function readerFor(contentType, data, browser, status = 200) {
 
 describe("PageReader", () => {
     test("keeps short responses from plain text endpoints as plain text", async () => {
-        const browser = { withPage: vi.fn() };
+        const { browser, spy } = createBrowser();
         const reader = readerFor("text/plain", "Hello", browser);
 
         await expect(reader.read(url, { timeout: 1000 })).resolves.toEqual({ title: "", text: "Hello" });
-        expect(browser.withPage).not.toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
     });
 
     test("preserves readable HTML when Chromium fails to launch", async () => {
-        const browser = { withPage: vi.fn().mockRejectedValue(new AIError("Chromium could not start")) };
+        const { browser, spy } = createBrowser(() => Promise.reject(new AIError("Chromium could not start")));
         const reader = readerFor("text/html", "<title>Notes</title><main>A short note.</main>", browser);
 
         await expect(reader.read(url, { timeout: 1000 })).resolves.toEqual({ title: "Notes", text: "A short note." });
-        expect(browser.withPage).toHaveBeenCalledOnce();
+        expect(spy).toHaveBeenCalledOnce();
     });
 
     test("reads rendered text when HTTP gets blocked", async () => {
@@ -38,7 +54,7 @@ describe("PageReader", () => {
                 .fn()
                 .mockResolvedValue({ jsonValue: vi.fn().mockResolvedValue(rendered), dispose: vi.fn() })
         };
-        const browser = { withPage: callback => callback(page) };
+        const { browser } = createBrowser(callback => callback(page));
         const reader = readerFor("text/html", "Blocked", browser, 403);
 
         await expect(reader.read(url, { timeout: 1000 })).resolves.toEqual(rendered);
@@ -46,15 +62,15 @@ describe("PageReader", () => {
     });
 
     test("rejects images without opening Chromium", async () => {
-        const browser = { withPage: vi.fn() };
+        const { browser, spy } = createBrowser();
         const reader = readerFor("image/png", "", browser);
 
         await expect(reader.read(url, { timeout: 1000 })).rejects.toThrow("use inspect_image");
-        expect(browser.withPage).not.toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
     });
 
     test("extracts resolved non-tracking image URLs from HTML pages", async () => {
-        const browser = { withPage: vi.fn() },
+        const { browser, spy } = createBrowser(),
             html = [
                 '<head><meta property="og:image" content="/hero.png"></head>',
                 "<main><p>".concat("word ".repeat(60), "</p>"),
@@ -66,12 +82,12 @@ describe("PageReader", () => {
         const page = await reader.read("https://example.com/wiki/EBF", { timeout: 1000 });
 
         expect(page.images).toEqual(["https://example.com/hero.png", "https://cdn.example.com/diagram.webp?size=lg"]);
-        expect(browser.withPage).not.toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
     });
 
     test("honors an exhausted deadline passed into browser.withPage", async () => {
         const page = { goto: vi.fn() };
-        const browser = { withPage: callback => callback(page, Date.now() - 10) };
+        const { browser } = createBrowser(callback => callback(page, Date.now() - 10));
         const reader = readerFor("text/html", "Blocked", browser, 403);
 
         await expect(reader.read(url, { timeout: 1000 })).rejects.toThrow("Timed out opening the page");
@@ -117,10 +133,10 @@ describe("PageReader", () => {
                 return Promise.reject(abortErr);
             })
         };
-        const browser = { withPage: vi.fn() };
+        const { browser, spy } = createBrowser();
         const reader = new PageReader(http, browser);
 
         await expect(reader.read(url, { timeout: 1000, signal: controller.signal })).rejects.toThrow("canceled");
-        expect(browser.withPage).not.toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
     });
 });

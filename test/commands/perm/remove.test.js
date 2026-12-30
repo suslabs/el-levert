@@ -59,21 +59,28 @@ describe("perm remove command", () => {
 
     test("defaults prompt options and rejects closed sessions", async () => {
         const { default: ConfirmationPrompt } = await import("../../../src/structures/views/ConfirmationPrompt.js");
+        const { default: ComponentSession } = await import("../../../src/structures/interaction/ComponentSession.js");
+        const { default: InteractionContext } =
+            await import("../../../src/structures/interaction/InteractionContext.js");
+
         const prompt = new ConfirmationPrompt(ctx.command, { ok: true });
         expect(prompt._args).toBe("");
         expect(prompt._label).toBe("Confirm");
 
         const message = await ctx.send("remove mods alice");
         const confirmId = getButton(message, "confirm");
-        const sessionId = confirmId.split(":")[2].split("?")[0];
-        const session = handler.getSession(sessionId);
+        const componentId = ComponentSession.parseCustomId(confirmId);
+        const session = handler.getSession(componentId.sessionId);
+
+        const interactionContext = new InteractionContext({
+            interaction: ctx.click(message, confirmId),
+            componentId,
+            session,
+            delivery: runtime.client.replyDelivery
+        });
+        const actionCtx = session.context.clone({ interactionContext });
 
         session.close();
-        await expect(
-            session.view.confirm(
-                { interactionContext: { session, componentId: { action: "confirm" } } },
-                session.view._command
-            )
-        ).resolves.toBeNull();
+        await expect(session.view.confirm(actionCtx, session.view._command)).resolves.toBeNull();
     });
 });

@@ -10,13 +10,26 @@ import {
 import { createDiscordInteraction, createDiscordUser } from "../../helpers/discordStubs.js";
 
 let runtime, ctx, handler;
-let CancelControl, CommandOperation, ComponentSession, InteractionModes, HandlerError;
+let CancelControl, CommandOperation, ComponentSession, InteractiveView, InteractionModes, HandlerError;
+
+function createActionView(action) {
+    class ActionView extends InteractiveView {
+        static customIdPrefix = CancelControl.customIdPrefix;
+
+        handleInteraction(actionCtx) {
+            return action(actionCtx);
+        }
+    }
+
+    return new ActionView();
+}
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
     CancelControl = (await import("../../../src/structures/components/CancelControl.js")).default;
     CommandOperation = (await import("../../../src/structures/command/CommandOperation.js")).default;
     ComponentSession = (await import("../../../src/structures/interaction/ComponentSession.js")).default;
+    InteractiveView = (await import("../../../src/structures/views/InteractiveView.js")).default;
     InteractionModes = (await import("../../../src/structures/interaction/InteractionModes.js")).default;
     HandlerError = (await import("../../../src/errors/HandlerError.js")).default;
     handler = runtime.client.interactionHandler;
@@ -40,10 +53,12 @@ describe("CancelControl", () => {
     test("renders a danger cancel button only while the bound operation can cancel", () => {
         const control = new CancelControl(() => true, { label: "Stop", style: ButtonStyle.Secondary });
         const operation = new CommandOperation(ctx.author.id);
-        const session = new ComponentSession(ctx, { view: { handleInteraction: vi.fn() }, operation });
+        const view = createActionView(vi.fn());
+        const session = new ComponentSession(ctx, { view, operation });
+        const idleSession = new ComponentSession(ctx, { view });
 
         expect(control.renderRows(null)).toEqual([]);
-        expect(control.renderRows({ operation: null })).toEqual([]);
+        expect(control.renderRows(idleSession)).toEqual([]);
         expect(control.renderRows(session)).toEqual([]);
 
         operation.run(() => {
@@ -65,7 +80,7 @@ describe("CancelControl", () => {
         const onCancel = vi.fn(() => true),
             control = new CancelControl(onCancel);
 
-        const view = { handleInteraction: actionCtx => control.handleInteraction(actionCtx) },
+        const view = createActionView(actionCtx => control.handleInteraction(actionCtx)),
             operation = new CommandOperation(ctx.author.id),
             session = new ComponentSession(ctx, {
                 view,

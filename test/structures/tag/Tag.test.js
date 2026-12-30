@@ -16,10 +16,10 @@ beforeEach(async () => {
         loadVMs: false
     });
 
-    runtime.client.tagManager = {
-        fetchUsage: vi.fn().mockResolvedValue(0),
-        fetchAliases: vi.fn().mockResolvedValue([])
-    };
+    const TagManager = (await import("../../../src/managers/database/TagManager.js")).default;
+    runtime.client.tagManager = new TagManager(true);
+    vi.spyOn(runtime.client.tagManager, "fetchUsage").mockResolvedValue(0);
+    vi.spyOn(runtime.client.tagManager, "fetchAliases").mockResolvedValue([]);
 
     ({ default: Tag } = await import("../../../src/structures/tag/Tag.js"));
     ({ TagTypes } = await import("../../../src/structures/tag/TagTypes.js"));

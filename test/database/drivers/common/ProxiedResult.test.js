@@ -24,17 +24,15 @@ describe("ProxiedResult", () => {
         });
         expect(result.toJSON()).toBe('{"alpha":1}');
 
+        class FakeResult extends ProxiedResult {}
+
         result._data = {
             beta: 2
         };
         result._info = {
             changes: 9
         };
-        result._obj = {
-            constructor: {
-                name: "FakeResult"
-            }
-        };
+        result._obj = new FakeResult();
 
         expect(result.toJSON()).toBe('{"beta":2}');
         expect(result[Symbol.for("nodejs.util.inspect.custom")]()).toContain("FakeResult");

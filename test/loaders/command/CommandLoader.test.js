@@ -9,20 +9,37 @@ import "../../../setupGlobals.js";
 import { LoadStatus } from "../../../src/loaders/LoadStatus.js";
 import CommandLoader from "../../../src/loaders/command/CommandLoader.js";
 import TextCommand from "../../../src/structures/command/TextCommand.js";
+import { createSilentLogger } from "../../helpers/runtimeHarness.js";
 
 let tempDir;
+const loggers = [];
+
+function createSpiedLogger() {
+    const logger = createSilentLogger();
+    loggers.push(logger);
+
+    vi.spyOn(logger, "debug");
+    vi.spyOn(logger, "log");
+    vi.spyOn(logger, "info");
+
+    return logger;
+}
 
 beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-tests-"));
 });
 
 afterEach(async () => {
+    for (const logger of loggers.splice(0)) {
+        logger.end();
+    }
+
     await fs.rm(tempDir, { recursive: true, force: true });
 });
 
 describe("CommandLoader", () => {
     test("keeps loader identities, paths and shared arrays consistent across individual removal and reuse", async () => {
-        const logger = { debug: vi.fn(), log: vi.fn(), info: vi.fn() },
+        const logger = createSpiedLogger(),
             loader = new CommandLoader(tempDir, logger, { commandClass: TextCommand });
 
         for (const name of ["first", "second", "third"]) {
@@ -116,13 +133,7 @@ describe("CommandLoader", () => {
 
     test("loads command modules from disk and ignores commands that opt out during load", async () => {
         const nestedDir = path.join(tempDir, "nested");
-        const logger = {
-            debug: () => {},
-            info: () => {},
-            error: () => {},
-            warn: () => {},
-            log: () => {}
-        };
+        const logger = createSpiedLogger();
 
         await fs.mkdir(nestedDir);
         await fs.writeFile(

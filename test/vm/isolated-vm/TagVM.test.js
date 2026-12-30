@@ -385,7 +385,7 @@ describe("TagVM", () => {
             const result = originalConnect.call(this, options, cb);
             setTimeout(() => {
                 this.destroy(new Error("Connection allowed"));
-            }, 50);
+            }, 5);
             return result;
         });
 
@@ -1036,18 +1036,22 @@ describe("TagVM unlimited timeLimit", () => {
         await expect(vm.runScript("util.delay(Infinity)", { msg })).rejects.toThrow("Delay must be a finite number");
 
         const { default: FakeUtil } = await import("../../../src/vm/isolated-vm/classes/FakeUtil.js"),
-            aborter = new AbortController(),
-            pendingDelay = FakeUtil.delay({ abortSignal: aborter.signal, timeRemaining: NaN }, 60000);
+            { default: EvalContext } = await import("../../../src/vm/isolated-vm/context/EvalContext.js"),
+            aborter = new AbortController();
+
+        const makeDelayContext = (timeRemaining, signal = new AbortController().signal) => {
+            const ctx = new EvalContext({ signal });
+            vi.spyOn(ctx, "timeRemaining", "get").mockReturnValue(timeRemaining);
+            return ctx;
+        };
+
+        const pendingDelay = FakeUtil.delay(makeDelayContext(NaN, aborter.signal), 60000);
 
         aborter.abort();
         await expect(pendingDelay).rejects.toThrow(VMErrors.timeout.out);
 
-        await expect(
-            FakeUtil.delay({ abortSignal: new AbortController().signal, timeRemaining: 10 }, 500)
-        ).rejects.toThrow(VMErrors.timeout.out);
-        expect(() => FakeUtil.delay({ abortSignal: new AbortController().signal, timeRemaining: 0 }, 500)).toThrow(
-            VMErrors.timeout.out
-        );
+        await expect(FakeUtil.delay(makeDelayContext(10), 500)).rejects.toThrow(VMErrors.timeout.out);
+        expect(() => FakeUtil.delay(makeDelayContext(0), 500)).toThrow(VMErrors.timeout.out);
     });
 
     test("aborts running scripts via options.signal through EvalContext and disposes context state", async () => {

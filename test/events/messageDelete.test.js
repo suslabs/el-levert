@@ -7,11 +7,10 @@ let runtime;
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
-        loadVMs: false
+        loadVMs: false,
+        loadHandlers: true
     });
-    runtime.client.messageDispatcher = {
-        processDelete: vi.fn()
-    };
+    vi.spyOn(runtime.client.messageDispatcher, "processDelete").mockResolvedValue(undefined);
 });
 
 afterEach(async () => {

@@ -8,8 +8,11 @@ import MessageLimitTypes from "../../../src/client/reply/MessageLimitTypes.js";
 import TextAttachment from "../../../src/client/reply/TextAttachment.js";
 import AttachmentComponent from "../../../src/structures/components/AttachmentComponent.js";
 import ContentComponent from "../../../src/structures/components/ContentComponent.js";
+import CommandContext from "../../../src/structures/command/context/CommandContext.js";
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import ReplyView from "../../../src/structures/views/ReplyView.js";
+
+import { createDiscordUser } from "../../helpers/discordStubs.js";
 
 import Util from "../../../src/util/Util.js";
 
@@ -267,7 +270,12 @@ describe("DiscordReplySender", () => {
         const beforeSend = vi.fn();
         const data = "x".repeat(2001);
 
-        for (const options of [{ throwOnFailure: true }, { session: { id: "session" } }]) {
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "owner" }) }), {
+            id: "session",
+            timeout: 0
+        });
+
+        for (const options of [{ throwOnFailure: true }, { session }]) {
             await expect(sender.sendTo(recipient, data, { ...options, beforeSend })).rejects.toBeInstanceOf(
                 HandlerError
             );
@@ -346,9 +354,14 @@ describe("DiscordReplySender", () => {
         await expect(sender.replyToMessage(strictMsg, "", { throwOnFailure: true })).rejects.toBeInstanceOf(
             HandlerError
         );
-        await expect(
-            sender.replyToMessage(strictMsg, "", { session: { id: "s1" }, beforeSend: register })
-        ).rejects.toBeInstanceOf(HandlerError);
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "owner" }) }), {
+            id: "s1",
+            timeout: 0
+        });
+
+        await expect(sender.replyToMessage(strictMsg, "", { session, beforeSend: register })).rejects.toBeInstanceOf(
+            HandlerError
+        );
         expect(register).not.toHaveBeenCalled();
         expect(strictMsg.reply).not.toHaveBeenCalled();
 
@@ -489,7 +502,9 @@ describe("DiscordReplySender", () => {
 
     test("ephemeral batch editors target the current reply and preserve edit defaults", async () => {
         const sender = createSender();
-        const session = new ComponentSession({ author: { id: "owner" } }, { timeout: 0 });
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "owner" }) }), {
+            timeout: 0
+        });
         const interaction = {
             deferred: true,
             replied: false,

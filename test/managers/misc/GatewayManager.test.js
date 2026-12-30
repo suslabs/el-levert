@@ -1,49 +1,53 @@
-import { EventEmitter } from "node:events";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-const mockServerManager = {
-    create: vi.fn(),
-    destroy: vi.fn()
-};
+let runtime, GatewayServer, GatewayManager, ServerManager;
 
-const mockLogger = {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn()
-};
+beforeEach(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false,
+        config: {
+            enableWebsocket: true,
+            websocketPort: 0
+        }
+    });
 
-vi.mock("../../../src/LevertClient.js", () => ({
-    getClient: () => ({ serverManager: mockServerManager }),
-    getLogger: () => mockLogger
-}));
+    GatewayServer = (await import("../../../src/gateway/GatewayServer.js")).default;
+    GatewayManager = (await import("../../../src/managers/misc/GatewayManager.js")).default;
+    ServerManager = (await import("../../../src/managers/misc/ServerManager.js")).default;
 
-import GatewayServer from "../../../src/gateway/GatewayServer.js";
-import GatewayManager from "../../../src/managers/misc/GatewayManager.js";
+    await runtime.client.loadComponents(
+        "managers",
+        { serverManager: ServerManager },
+        { serverManager: [true] },
+        { showLogMessages: false, showLoadingMessages: false }
+    );
+}, 30000);
 
-afterEach(() => {
+afterEach(async () => {
     vi.useRealTimers();
-    vi.clearAllMocks();
-});
+    await cleanupRuntime(runtime);
+}, 30000);
 
 describe("GatewayManager lifecycle", () => {
     test("creates, binds, and destroys its gateway server through ServerManager", () => {
         vi.useFakeTimers();
 
-        const server = Object.assign(new EventEmitter(), {
-            name: "gateway",
-            sockets: new Set(),
-            start: vi.fn(),
-            stop: vi.fn()
-        });
-
-        mockServerManager.create.mockReturnValue(server);
+        const serverManager = runtime.client.serverManager,
+            createSpy = vi.spyOn(serverManager, "create"),
+            destroySpy = vi.spyOn(serverManager, "destroy"),
+            startSpy = vi.spyOn(GatewayServer.prototype, "start").mockImplementation(() => {}),
+            stopSpy = vi.spyOn(GatewayServer.prototype, "stop").mockImplementation(() => {});
 
         const manager = new GatewayManager(true, "127.0.0.1", 0);
 
         manager.active = true;
-        expect(mockServerManager.create).toHaveBeenCalledWith(GatewayServer, ["127.0.0.1", 0, manager.options]);
-        expect(server.start).toHaveBeenCalledOnce();
+        const server = manager.gatewayServer;
+
+        expect(createSpy).toHaveBeenCalledWith(GatewayServer, ["127.0.0.1", 0, manager.options]);
+        expect(startSpy).toHaveBeenCalledOnce();
         expect(server.listenerCount("connection")).toBe(1);
         expect(server.listenerCount("message")).toBe(1);
         expect(server.listenerCount("close")).toBe(1);
@@ -62,7 +66,8 @@ describe("GatewayManager lifecycle", () => {
         expect(socket.identifyTimeout).toBeDefined();
 
         manager.active = false;
-        expect(mockServerManager.destroy).toHaveBeenCalledWith(server);
+        expect(destroySpy).toHaveBeenCalledWith(server);
+        expect(stopSpy).toHaveBeenCalledOnce();
         expect(manager.gatewayServer).toBeNull();
         expect(socket.identifyTimeout).toBeNull();
         expect(server.listenerCount("connection")).toBe(0);
@@ -72,8 +77,8 @@ describe("GatewayManager lifecycle", () => {
         expect(server.listenerCount("server_error")).toBe(0);
 
         manager.active = true;
-        expect(server.listenerCount("connection")).toBe(1);
-        expect(server.listenerCount("server_error")).toBe(1);
+        expect(manager.gatewayServer.listenerCount("connection")).toBe(1);
+        expect(manager.gatewayServer.listenerCount("server_error")).toBe(1);
 
         manager.active = false;
     });

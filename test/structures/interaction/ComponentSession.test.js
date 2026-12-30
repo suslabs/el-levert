@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
+import CommandContext from "../../../src/structures/command/context/CommandContext.js";
+
+import { createDiscordUser } from "../../helpers/discordStubs.js";
 
 describe("ComponentSession", () => {
     test("creates and parses component routes with named query parameters", () => {
@@ -46,7 +49,10 @@ describe("ComponentSession", () => {
     });
 
     test("acknowledges a queued action synchronously and waits for the previous action", async () => {
-        const session = new ComponentSession({ author: { id: "owner" } }, { message: null, timeout: 0 });
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "owner" }) }), {
+            message: null,
+            timeout: 0
+        });
         const order = [];
         let resume;
         const pending = new Promise(resolve => {

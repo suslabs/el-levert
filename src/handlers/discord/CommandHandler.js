@@ -336,7 +336,7 @@ class CommandHandler extends MessageHandler {
             outErr = err;
 
             if (err === timeoutError) {
-                context.operation?.abort();
+                context.operation.abort();
             }
         } finally {
             context.setDisableTimeoutHook();

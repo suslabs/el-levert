@@ -42,7 +42,7 @@ class PermissionRevisionManager {
     }
 
     get enabled() {
-        return getConfig()?.enableAuditLog ?? true;
+        return getConfig().enableAuditLog;
     }
 
     async recordGroupCreate(group, tx, options) {

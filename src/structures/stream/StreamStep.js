@@ -103,11 +103,10 @@ class StreamStep extends BaseStructure {
         const opName = this.name.toLowerCase(),
             opArgs = this.args;
 
-        const msg = options.values?.msg ?? options.msg ?? null;
+        const msg = options.values?.msg ?? null;
 
-        const descriptor = StreamOperatorRegistry.getDescriptor(opName);
-
-        let opInput = input;
+        let descriptor = StreamOperatorRegistry.getDescriptor(opName),
+            opInput = input;
 
         if (descriptor?.argsAsInput !== false && stepIndex === 0 && Util.empty(initialInput)) {
             opInput = this.args;

@@ -7,19 +7,22 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "../../../setupGlobals.js";
 
 import MigrationLoader from "../../../src/loaders/migration/MigrationLoader.js";
-
 import { LoadStatus } from "../../../src/loaders/LoadStatus.js";
+import { createSilentLogger } from "../../helpers/runtimeHarness.js";
 
-let tempDir;
+let tempDir,
+    logger = null;
 
-function createLogger() {
-    return {
-        debug: vi.fn(),
-        info: vi.fn(),
-        error: vi.fn(),
-        warn: vi.fn(),
-        log: vi.fn()
-    };
+function createSpiedLogger() {
+    logger = createSilentLogger();
+
+    vi.spyOn(logger, "debug");
+    vi.spyOn(logger, "info");
+    vi.spyOn(logger, "error");
+    vi.spyOn(logger, "warn");
+    vi.spyOn(logger, "log");
+
+    return logger;
 }
 
 beforeEach(async () => {
@@ -27,13 +30,16 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    logger?.end();
+    logger = null;
+
     vi.restoreAllMocks();
     await fs.rm(tempDir, { recursive: true, force: true });
 });
 
 describe("MigrationLoader", () => {
     test("loads and sorts parsed migrations from disk", async () => {
-        const logger = createLogger();
+        const spiedLogger = createSpiedLogger();
 
         await fs.writeFile(
             path.join(tempDir, "002-more.sql"),
@@ -56,7 +62,7 @@ describe("MigrationLoader", () => {
             `
         );
 
-        const loader = new MigrationLoader(tempDir, logger);
+        const loader = new MigrationLoader(tempDir, spiedLogger);
         const [migrations, status] = await loader.load();
 
         expect(status).toBe(LoadStatus.successful);
@@ -77,12 +83,12 @@ describe("MigrationLoader", () => {
             }
         ]);
         expect(loader.migrations).toEqual(migrations);
-        expect(logger.log).toHaveBeenCalledWith("info", "Loaded migration: 001-initial");
-        expect(logger.log).toHaveBeenCalledWith("info", "Loaded migration: 002-more");
+        expect(spiedLogger.log).toHaveBeenCalledWith("info", "Loaded migration: 001-initial");
+        expect(spiedLogger.log).toHaveBeenCalledWith("info", "Loaded migration: 002-more");
     });
 
     test("rejects malformed migration files", async () => {
-        const logger = createLogger();
+        const spiedLogger = createSpiedLogger();
 
         await fs.writeFile(
             path.join(tempDir, "001-bad.sql"),
@@ -91,7 +97,7 @@ describe("MigrationLoader", () => {
             `
         );
 
-        const loader = new MigrationLoader(tempDir, logger);
+        const loader = new MigrationLoader(tempDir, spiedLogger);
 
         await expect(loader.load()).rejects.toThrow("must contain '-- up' and '-- down' labels");
     });

@@ -1,9 +1,29 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-import CommandOperation from "../../../../src/structures/command/CommandOperation.js";
-import BaseCommandContext from "../../../../src/structures/command/context/BaseCommandContext.js";
-import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
-import InteractionContext from "../../../../src/structures/interaction/InteractionContext.js";
+import { cleanupRuntime, createRuntime } from "../../../helpers/runtimeHarness.js";
+
+let runtime, CommandOperation, BaseCommandContext, CommandContext, InteractionContext;
+
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false,
+        loadHandlers: true
+    });
+
+    CommandOperation = (await import("../../../../src/structures/command/CommandOperation.js")).default;
+    BaseCommandContext = (await import("../../../../src/structures/command/context/BaseCommandContext.js")).default;
+    CommandContext = (await import("../../../../src/structures/command/context/CommandContext.js")).default;
+    InteractionContext = (await import("../../../../src/structures/interaction/InteractionContext.js")).default;
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
+});
 
 describe("BaseCommandContext vs CommandContext separation", () => {
     test("BaseCommandContext does not define Discord-specific fields", () => {
@@ -27,22 +47,20 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(cmdCtx.previousContext).toBeNull();
     });
 
-    test("getReply distinguishes a missing handler method from an empty method result", () => {
-        const message = { id: "m1" };
-        const handler = {
-            getReply(msg) {
-                expect(this).toBe(handler);
-                expect(msg).toBe(message);
-                return this.reply;
-            }
-        };
+    test("getReply delegates to handler when present and returns null without a handler", () => {
+        const message = { id: "m1" },
+            handler = runtime.client.commandHandler,
+            reply = { id: "r1" },
+            getReplySpy = vi.spyOn(handler, "getReply").mockReturnValueOnce(null).mockReturnValueOnce(reply);
+
         const ctx = new CommandContext({ handler, message });
 
         expect(new CommandContext({}).getReply()).toBeNull();
-        expect(new CommandContext({ handler: {} }).getReply()).toBeNull();
-        expect(ctx.getReply()).toBeUndefined();
-        handler.reply = { id: "r1" };
-        expect(ctx.getReply()).toBe(handler.reply);
+        expect(ctx.getReply()).toBeNull();
+        expect(ctx.getReply()).toBe(reply);
+        expect(getReplySpy).toHaveBeenCalledTimes(2);
+        expect(getReplySpy).toHaveBeenNthCalledWith(1, message);
+        expect(getReplySpy.mock.contexts).toEqual([handler, handler]);
     });
 
     test("CommandContext sets Discord-specific fields when provided", () => {
@@ -195,19 +213,20 @@ describe("BaseCommandContext vs CommandContext separation", () => {
     });
 
     test("defaults reply visibility without modifying caller options", async () => {
-        const message = { id: "msg-123" };
-        const handler = { contextReply: vi.fn() };
+        const message = { id: "msg-123" },
+            handler = runtime.client.commandHandler,
+            contextReply = vi.spyOn(handler, "contextReply").mockResolvedValue(undefined);
         const ctx = new CommandContext({ message, handler, ephemeral: true });
 
         const options = Object.freeze({ fetchMessage: true });
         await ctx.reply("private", options);
         await ctx.reply("public", { ephemeral: false });
 
-        expect(handler.contextReply).toHaveBeenNthCalledWith(1, ctx, "private", {
+        expect(contextReply).toHaveBeenNthCalledWith(1, ctx, "private", {
             fetchMessage: true,
             ephemeral: true
         });
-        expect(handler.contextReply).toHaveBeenNthCalledWith(2, ctx, "public", { ephemeral: false });
+        expect(contextReply).toHaveBeenNthCalledWith(2, ctx, "public", { ephemeral: false });
     });
 
     test("preserves replyMsg in constructor and clone without mutating message", () => {
@@ -230,14 +249,13 @@ describe("BaseCommandContext vs CommandContext separation", () => {
     });
 
     test("manages processing reply lifecycle and abort controller", async () => {
-        const replyMock = vi.fn(async () => ({ id: "proc-reply" }));
-
-        const mockHandler = { reply: replyMock };
+        const handler = runtime.client.commandHandler,
+            replyMock = vi.spyOn(handler, "reply").mockResolvedValue({ id: "proc-reply" });
 
         const mockMsg = { id: "msg-1" };
 
         const ctx = new CommandContext({
-            handler: mockHandler,
+            handler,
             message: mockMsg
         });
 
@@ -265,7 +283,7 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         expect(ctx.processingSignal.aborted).toBe(true);
 
         const freshCtx = new CommandContext({
-            handler: mockHandler,
+            handler,
             message: mockMsg
         });
 
@@ -274,19 +292,18 @@ describe("BaseCommandContext vs CommandContext separation", () => {
     });
 
     test("passes the timeout response to the reply or edit pipeline based on replied state", async () => {
-        const message = { id: "msg-1" };
-        const handler = {
-            contextReply: vi.fn(async () => "replied"),
-            editFromContext: vi.fn(async () => "edited")
-        };
+        const message = { id: "msg-1" },
+            handler = runtime.client.commandHandler,
+            contextReply = vi.spyOn(handler, "contextReply").mockResolvedValue("replied"),
+            editFromContext = vi.spyOn(handler, "editFromContext").mockResolvedValue("edited");
 
         const ctx = new CommandContext({ message, handler });
         await expect(ctx.sendTimeoutReply("Timed out")).resolves.toBe("replied");
-        expect(handler.contextReply).toHaveBeenCalledWith(ctx, "Timed out", {});
-        expect(handler.editFromContext).not.toHaveBeenCalled();
+        expect(contextReply).toHaveBeenCalledWith(ctx, "Timed out", {});
+        expect(editFromContext).not.toHaveBeenCalled();
 
         await expect(ctx.sendTimeoutReply("Timed out again")).resolves.toBe("edited");
-        expect(handler.editFromContext).toHaveBeenCalledExactlyOnceWith(ctx, "Timed out again", {});
+        expect(editFromContext).toHaveBeenCalledExactlyOnceWith(ctx, "Timed out again", {});
     });
 
     test("disableTimeout disables the active operation and timeout hook", () => {

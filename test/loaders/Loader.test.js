@@ -1,6 +1,25 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import Loader from "../../src/loaders/Loader.js";
 import { LoadStatus } from "../../src/loaders/LoadStatus.js";
+import { createSilentLogger } from "../helpers/runtimeHarness.js";
+
+const loggers = [];
+
+function createSpiedLogger() {
+    const logger = createSilentLogger();
+    loggers.push(logger);
+
+    vi.spyOn(logger, "debug");
+    vi.spyOn(logger, "log");
+
+    return logger;
+}
+
+afterEach(() => {
+    for (const logger of loggers.splice(0)) {
+        logger.end();
+    }
+});
 
 class TestLoader extends Loader {
     load() {}
@@ -95,9 +114,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("handles failure modes with thrown errors and logger fallback", () => {
-            const logger = {
-                log: vi.fn()
-            };
+            const logger = createSpiedLogger();
 
             const throwingLoader = new SyncLoader("config", logger);
             expect(() => throwingLoader.failure("Failed badly.")).toThrow("Failed badly");
@@ -120,10 +137,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers synchronous and asynchronous load paths, including ignored and failed states", async () => {
-            const logger = {
-                debug: vi.fn(),
-                log: vi.fn()
-            };
+            const logger = createSpiedLogger();
 
             const syncLoader = new SyncLoader("config", logger);
             expect(syncLoader.result).toEqual({});
@@ -163,10 +177,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers write, dispose, and null-data edge cases", async () => {
-            const logger = {
-                debug: vi.fn(),
-                log: vi.fn()
-            };
+            const logger = createSpiedLogger();
 
             const syncLoader = new SyncLoader("config", logger);
             syncLoader.data = {

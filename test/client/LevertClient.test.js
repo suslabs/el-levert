@@ -1,21 +1,8 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { LevertClient } from "../../src/LevertClient.js";
+import { cleanupRuntime, createRuntime } from "../helpers/runtimeHarness.js";
 
-function createClient() {
-    return Object.assign(Object.create(LevertClient.prototype), {
-        _lifecycle: {
-            startLock: false,
-            stopLock: false,
-            restartLock: false
-        },
-        _started: false,
-        _startedAt: -1,
-        _startBot: vi.fn(),
-        _stopBot: vi.fn(),
-        _restartBot: vi.fn()
-    });
-}
+let runtime;
 
 function createGate() {
     let release;
@@ -25,64 +12,76 @@ function createGate() {
     return { pending, release };
 }
 
+beforeEach(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+});
+
+afterEach(async () => {
+    await cleanupRuntime(runtime);
+});
+
 describe("LevertClient", () => {
     test("lifecycle calls noop when already locked or in the wrong state", async () => {
-        const client = createClient();
+        const client = runtime.client,
+            startBot = vi.spyOn(client, "_startBot").mockResolvedValue(0),
+            stopBot = vi.spyOn(client, "_stopBot").mockResolvedValue(0),
+            restartBot = vi.spyOn(client, "_restartBot").mockResolvedValue(0);
 
         client._lifecycle.startLock = true;
 
         await expect(client.start()).resolves.toBeUndefined();
-        expect(client._startBot).not.toHaveBeenCalled();
+        expect(startBot).not.toHaveBeenCalled();
 
         await expect(client.stop()).resolves.toBeUndefined();
-        expect(client._stopBot).not.toHaveBeenCalled();
+        expect(stopBot).not.toHaveBeenCalled();
 
         await expect(client.restart()).resolves.toBeUndefined();
-        expect(client._restartBot).not.toHaveBeenCalled();
+        expect(restartBot).not.toHaveBeenCalled();
     });
 
     test("loads the handler group and builds both dispatchers synchronously", () => {
-        const order = [];
-        const client = Object.assign(Object.create(LevertClient.prototype), {
-            config: {},
-            reactions: {},
-            loadComponents: () => order.push("handlers"),
-            _loadMessageDispatcher: () => order.push("message"),
-            _loadInteractionDispatcher: () => order.push("interaction")
-        });
+        const client = runtime.client,
+            order = [];
+
+        vi.spyOn(client, "loadComponents").mockImplementation(() => order.push("handlers"));
+        vi.spyOn(client, "_loadMessageDispatcher").mockImplementation(() => order.push("message"));
+        vi.spyOn(client, "_loadInteractionDispatcher").mockImplementation(() => order.push("interaction"));
 
         expect(client._loadHandlers()).toBeUndefined();
         expect(order).toEqual(["handlers", "message", "interaction"]);
     });
 
     test("waits for the managers and Discord login in startup order", async () => {
-        const managers = createGate();
-        const login = createGate();
-        const order = [];
+        const ReminderManager = (await import("../../src/managers/database/ReminderManager.js")).default,
+            client = runtime.client;
 
-        const client = Object.assign(Object.create(LevertClient.prototype), {
-            _started: false,
-            config: {},
-            logger: { info: vi.fn() },
-            reminderManager: { startSendLoop: () => order.push("reminders") },
-            _setOtherConfigs: vi.fn(),
-            _loadManagers: () => {
-                order.push("managers");
-                return managers.pending;
-            },
-            _loadHandlers: () => order.push("handlers"),
-            _loadEvents: async () => order.push("events"),
-            _loadVMs: () => order.push("VMs"),
-            login: () => {
-                order.push("login");
-                return login.pending;
-            },
-            _setActivityFromConfig: async () => order.push("activity"),
-            _addDiscordTransports: vi.fn(),
-            _logStartedTime: () => 0,
-            _setupGatewayManager: vi.fn(),
-            _setupInputManager: vi.fn()
+        const managers = createGate(),
+            login = createGate(),
+            order = [];
+
+        client.reminderManager = new ReminderManager(true);
+        vi.spyOn(client.reminderManager, "startSendLoop").mockImplementation(() => order.push("reminders"));
+
+        vi.spyOn(client, "_setOtherConfigs").mockImplementation(() => {});
+        vi.spyOn(client, "_loadManagers").mockImplementation(() => {
+            order.push("managers");
+            return managers.pending;
         });
+        vi.spyOn(client, "_loadHandlers").mockImplementation(() => order.push("handlers"));
+        vi.spyOn(client, "_loadEvents").mockImplementation(async () => order.push("events"));
+        vi.spyOn(client, "_loadVMs").mockImplementation(() => order.push("VMs"));
+        vi.spyOn(client, "login").mockImplementation(() => {
+            order.push("login");
+            return login.pending;
+        });
+        vi.spyOn(client, "_setActivityFromConfig").mockImplementation(async () => order.push("activity"));
+        vi.spyOn(client, "_addDiscordTransports").mockImplementation(() => {});
+        vi.spyOn(client, "_logStartedTime").mockReturnValue(0);
+        vi.spyOn(client, "_setupGatewayManager").mockImplementation(() => {});
+        vi.spyOn(client, "_setupInputManager").mockImplementation(() => {});
 
         const started = client._startBot();
 
@@ -103,35 +102,30 @@ describe("LevertClient", () => {
     });
 
     test("awaits manager teardown and Discord logout around the synchronous stages", async () => {
-        const managers = createGate();
-        const logout = createGate();
-        const order = [];
+        const client = runtime.client,
+            managers = createGate(),
+            logout = createGate(),
+            order = [];
 
-        const client = Object.assign(Object.create(LevertClient.prototype), {
-            _started: true,
-            config: {},
-            logger: { info: vi.fn() },
-            _disableInputManager: vi.fn(),
-            _removeDiscordTransports: vi.fn(),
-            _unloadEvents: vi.fn(),
-            _unloadHandlers: () => {
-                order.push("handlers");
-            },
-            _unloadManagers: () => {
-                order.push("managers");
-                return managers.pending;
-            },
-            unloadComponents: type => {
-                order.push(type);
-            },
-            logout: () => {
-                order.push("logout");
-                return logout.pending;
-            },
-            _logStoppedTime: () => 0
+        client._started = true;
+        vi.spyOn(client, "_disableInputManager").mockImplementation(() => {});
+        vi.spyOn(client, "_disableGatewayManager").mockImplementation(() => {});
+        vi.spyOn(client, "_removeDiscordTransports").mockImplementation(() => {});
+        vi.spyOn(client, "_unloadEvents").mockImplementation(() => {});
+        vi.spyOn(client, "_unloadHandlers").mockImplementation(() => order.push("handlers"));
+        vi.spyOn(client, "_unloadManagers").mockImplementation(() => {
+            order.push("managers");
+            return managers.pending;
         });
+        vi.spyOn(client, "unloadComponents").mockImplementation(type => order.push(type));
+        vi.spyOn(client, "logout").mockImplementation(() => {
+            order.push("logout");
+            return logout.pending;
+        });
+        vi.spyOn(client, "_logStoppedTime").mockReturnValue(0);
 
         const stopped = client._stopBot();
+
         try {
             expect(order).toEqual(["handlers", "VMs", "managers"]);
             managers.release();
@@ -148,35 +142,60 @@ describe("LevertClient", () => {
     });
 
     test("resets the shared MessageHandler rate limiter when unloading handlers", async () => {
-        const { default: MessageHandler } = await import("../../src/handlers/discord/MessageHandler.js"),
+        const MessageHandler = (await import("../../src/handlers/discord/MessageHandler.js")).default,
+            client = runtime.client,
             resetSpy = vi.spyOn(MessageHandler, "resetRateLimiter");
 
-        const client = Object.assign(Object.create(LevertClient.prototype), {
-            unloadComponents: vi.fn(),
-            _unloadMessageDispatcher: vi.fn(),
-            _unloadInteractionDispatcher: vi.fn()
-        });
+        vi.spyOn(client, "unloadComponents").mockImplementation(() => {});
+        vi.spyOn(client, "_unloadMessageDispatcher").mockImplementation(() => {});
+        vi.spyOn(client, "_unloadInteractionDispatcher").mockImplementation(() => {});
 
         client._unloadHandlers();
         expect(resetSpy).toHaveBeenCalledOnce();
     });
 
-    test("unloads components in reverse priority order", () => {
-        const order = [],
-            groupInfo = {
-                collectionName: "managers",
-                orderedName: "managerList",
-                loaded: true
-            };
+    test("unloads components in reverse priority order", async () => {
+        const Manager = (await import("../../src/managers/Manager.js")).default,
+            client = runtime.client,
+            order = [];
 
-        const client = Object.assign(Object.create(LevertClient.prototype), {
-            components: new Map([["manager", groupInfo]]),
-            managers: {
-                serverManager: { unload: () => order.push("serverManager") },
-                gatewayManager: { unload: () => order.push("gatewayManager") }
+        class ServerStubManager extends Manager {
+            static $name = "serverStub";
+            static loadPriority = 1;
+
+            load() {}
+
+            unload() {
+                order.push("serverManager");
+            }
+        }
+
+        class GatewayStubManager extends Manager {
+            static $name = "gatewayStub";
+            static loadPriority = 2;
+
+            load() {}
+
+            unload() {
+                order.push("gatewayManager");
+            }
+        }
+
+        await client.loadComponents(
+            "managers",
+            {
+                serverStub: ServerStubManager,
+                gatewayStub: GatewayStubManager
             },
-            managerList: []
-        });
+            {
+                serverStub: [true],
+                gatewayStub: [true]
+            },
+            {
+                showLogMessages: false,
+                showLoadingMessages: false
+            }
+        );
 
         client.unloadComponents("managers", { showLogMessages: false });
         expect(order).toEqual(["gatewayManager", "serverManager"]);

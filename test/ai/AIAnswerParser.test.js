@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
 
 import AIAnswerParser from "../../src/ai/AIAnswerParser.js";
+import AISourceLedger from "../../src/structures/ai/AISourceLedger.js";
 
-const ledger = sources => ({ has: source => sources.includes(source) });
+function ledger(sources) {
+    const store = new AISourceLedger();
+    store.record(sources);
+    return store;
+}
 
 describe("AIAnswerParser", () => {
     test("splits the answer from its follow-ups and verified sources", () => {

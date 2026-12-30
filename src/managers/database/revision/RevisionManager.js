@@ -13,7 +13,7 @@ class RevisionManager {
     }
 
     get enabled() {
-        return getConfig()?.enableAuditLog ?? true;
+        return getConfig().enableAuditLog;
     }
 
     getKey(data) {

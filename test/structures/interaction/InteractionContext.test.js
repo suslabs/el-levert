@@ -1,5 +1,8 @@
 import { expect, test, vi } from "vitest";
 
+import DiscordReplySender from "../../../src/client/reply/DiscordReplySender.js";
+import CommandContext from "../../../src/structures/command/context/CommandContext.js";
+import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import InteractionContext from "../../../src/structures/interaction/InteractionContext.js";
 import InteractionModes from "../../../src/structures/interaction/InteractionModes.js";
 
@@ -9,7 +12,10 @@ test("keeps the actor and clicked message live while access follows the session 
     const ownerId = "owner";
     const message = await defaultReplyValue("Pick a page");
     const user = createDiscordUser({ id: "actor" });
-    const session = { ownerId, interactionMode: InteractionModes.ephemeralOthers };
+    const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: ownerId }) }), {
+        interactionMode: InteractionModes.ephemeralOthers,
+        timeout: 0
+    });
     const interaction = createDiscordInteraction("page:next:session", { user, message });
     const ctx = new InteractionContext({ interaction, session });
 
@@ -27,13 +33,15 @@ test("keeps the actor and clicked message live while access follows the session 
 });
 
 test("delivers the live interaction and keeps options intact", async () => {
-    const delivery = { replyToInteraction: vi.fn(), updateInteraction: vi.fn() };
+    const delivery = new DiscordReplySender(),
+        replySpy = vi.spyOn(delivery, "replyToInteraction").mockResolvedValue(undefined),
+        updateSpy = vi.spyOn(delivery, "updateInteraction").mockResolvedValue(undefined);
     const interaction = createDiscordInteraction("page:next:session");
     const ctx = new InteractionContext({ interaction, delivery });
 
     await ctx.reply("private", { ephemeral: true });
     await ctx.update("updated", { fetchMessage: true });
 
-    expect(delivery.replyToInteraction).toHaveBeenCalledWith(interaction, "private", { ephemeral: true });
-    expect(delivery.updateInteraction).toHaveBeenCalledWith(interaction, "updated", { fetchMessage: true });
+    expect(replySpy).toHaveBeenCalledWith(interaction, "private", { ephemeral: true });
+    expect(updateSpy).toHaveBeenCalledWith(interaction, "updated", { fetchMessage: true });
 });

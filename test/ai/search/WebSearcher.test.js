@@ -1,15 +1,54 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-import TavilySearch from "../../../src/ai/search/TavilySearch.js";
-import WebSearcher from "../../../src/ai/search/WebSearcher.js";
+import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-import AIError from "../../../src/errors/AIError.js";
+let runtime, StealthBrowser, PageReader, TavilySearch, WebSearcher, AIError;
 
-const mockLogger = { warn: vi.fn(), error: vi.fn() };
-vi.mock("../../../src/LevertClient.js", () => ({ getLogger: () => mockLogger }));
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+
+    StealthBrowser = (await import("../../../src/ai/browser/StealthBrowser.js")).default;
+    PageReader = (await import("../../../src/ai/search/PageReader.js")).default;
+    TavilySearch = (await import("../../../src/ai/search/TavilySearch.js")).default;
+    WebSearcher = (await import("../../../src/ai/search/WebSearcher.js")).default;
+    AIError = (await import("../../../src/errors/AIError.js")).default;
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
+});
 
 function createHttp(replies) {
     return { request: () => Promise.resolve(replies.shift()) };
+}
+
+function createReader(impl) {
+    const reader = new PageReader(createHttp([]), null),
+        spy = vi.spyOn(reader, "read");
+
+    if (impl != null) {
+        spy.mockImplementation(impl);
+    }
+
+    return { reader, spy };
+}
+
+function createBrowser(impl) {
+    const browser = new StealthBrowser(true),
+        spy = vi.spyOn(browser, "withPage");
+
+    if (impl != null) {
+        spy.mockImplementation(impl);
+    }
+
+    return { browser, spy };
 }
 
 describe("WebSearcher", () => {
@@ -23,7 +62,7 @@ describe("WebSearcher", () => {
                     data: { results: [{ title: "Page", url: "https://example.com/", content: "Tavily snippet" }] }
                 })
         };
-        const reader = { read: vi.fn().mockResolvedValue({ text: "Page text" }) };
+        const { reader } = createReader(() => Promise.resolve({ text: "Page text" }));
         const searcher = new WebSearcher(http, null, reader, { keenable: ["test-keen"], tavily: ["test-tavily"] });
 
         await expect(searcher.search("test", 4, { timeout: 1000 })).resolves.toMatchObject({
@@ -53,7 +92,7 @@ describe("WebSearcher", () => {
                     `<div class="result results_links"><a class="result__a" href="https://example.com/${i}">Page ${i}</a><a class="result__snippet">Snippet</a></div>`
             )
             .join("");
-        const reader = { read: url => Promise.resolve({ text: `Content ${url}` }) };
+        const { reader } = createReader(url => Promise.resolve({ text: `Content ${url}` }));
         const searcher = new WebSearcher(createHttp([{ status: 200, data: html }]), null, reader);
         const result = await searcher.search("test", 4, { timeout: 1000 });
         expect(result.results).toHaveLength(4);
@@ -76,8 +115,8 @@ describe("WebSearcher", () => {
                     }
                 ])
         };
-        const browser = { withPage: callback => callback(page) };
-        const reader = { read: vi.fn().mockResolvedValue({ text: "Example page text" }) };
+        const { browser } = createBrowser(callback => callback(page));
+        const { reader } = createReader(() => Promise.resolve({ text: "Example page text" }));
         const http = { request: vi.fn() };
         const searcher = new WebSearcher(http, browser, reader);
 
@@ -91,14 +130,10 @@ describe("WebSearcher", () => {
     });
 
     test("falls back to DuckDuckGo when the browser fails", async () => {
-        const browser = {
-            withPage: vi.fn().mockRejectedValue(new AIError("Browser failed"))
-        };
+        const { browser } = createBrowser(() => Promise.reject(new AIError("Browser failed")));
         const html =
             '<div class="result results_links"><a class="result__a" href="https://example.com">Example</a><a class="result__snippet">Snippet</a></div>';
-        const reader = {
-            read: vi.fn().mockRejectedValue(new AIError("Page failed"))
-        };
+        const { reader } = createReader(() => Promise.reject(new AIError("Page failed")));
         const searcher = new WebSearcher(createHttp([{ status: 200, data: html }]), browser, reader);
         const result = await searcher.search("test", 5, { timeout: 1000 });
         expect(result.results[0]).toMatchObject({ title: "Example", readError: "Page failed" });
@@ -114,20 +149,20 @@ describe("WebSearcher", () => {
     });
 
     test("logs missing-key startup errors when keyed search backends are unconfigured and skips logging when keys exist", () => {
-        mockLogger.error.mockClear();
+        const errorSpy = vi.spyOn(runtime.client.logger, "error");
 
         const withoutKeys = new WebSearcher(createHttp([]), null, null);
-        expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining("keenableKey"));
-        expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining("tavilyKey"));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("keenableKey"));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("tavilyKey"));
         withoutKeys.destroy();
 
-        mockLogger.error.mockClear();
+        errorSpy.mockClear();
 
         const withKeys = new WebSearcher(createHttp([]), null, null, {
             keenable: ["keen-key"],
             tavily: ["tavily-key"]
         });
-        expect(mockLogger.error).not.toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
         withKeys.destroy();
     });
 
@@ -145,7 +180,7 @@ describe("WebSearcher", () => {
                     data: '<div class="result results_links"><a class="result__a" href="/relative">Skip</a><a class="result__snippet">Bad</a></div><div class="result results_links"><a class="result__a" href="https://example.org/ok">Valid</a><a class="result__snippet">Snippet</a></div>'
                 })
         };
-        const reader = { read: vi.fn().mockResolvedValue({ text: "Fallback text" }) };
+        const { reader } = createReader(() => Promise.resolve({ text: "Fallback text" }));
         const searcher = new WebSearcher(http, null, reader, {
             keenable: ["keen-key"],
             tavily: ["tavily-key"]
@@ -176,13 +211,13 @@ describe("WebSearcher", () => {
                     }
                 })
         };
-        const reader = {
-            read: vi.fn().mockResolvedValue({
+        const { reader } = createReader(() =>
+            Promise.resolve({
                 title: "EBF",
                 text: "Guide body",
                 images: ["https://example.com/shared.png", "https://example.com/page.jpg"]
             })
-        };
+        );
         const searcher = new WebSearcher(http, null, reader, { tavily: ["tavily-key"] });
 
         expect(searcher.imageAvailable).toBe(true);
@@ -271,12 +306,10 @@ describe("WebSearcher", () => {
             }
         ]);
 
-        const reader = {
-            read: vi
-                .fn()
-                .mockResolvedValueOnce({ title: "Good", text: "Body", images: ["https://cdn.example.com/extra.png"] })
-                .mockRejectedValueOnce(new AIError("HTTP 403", 403))
-        };
+        const { reader, spy: readSpy } = createReader();
+        readSpy
+            .mockResolvedValueOnce({ title: "Good", text: "Body", images: ["https://cdn.example.com/extra.png"] })
+            .mockRejectedValueOnce(new AIError("HTTP 403", 403));
 
         const searcher = new WebSearcher(http, null, reader, { keenable: ["keen"], tavily: ["tavily"] });
 
@@ -314,14 +347,14 @@ describe("WebSearcher", () => {
             controller.abort();
             return Promise.reject(abortErr);
         });
-        const reader = { read: vi.fn() };
+        const { reader, spy: readSpy } = createReader();
         const searcher = new WebSearcher({ request }, null, reader, { keenable: ["keen"], tavily: ["tavily"] });
 
         await expect(searcher.search("slow query", 3, { timeout: 1000, signal: controller.signal })).rejects.toThrow(
             "aborted"
         );
         expect(request).toHaveBeenCalledOnce();
-        expect(reader.read).not.toHaveBeenCalled();
+        expect(readSpy).not.toHaveBeenCalled();
         expect(searcher.quotas.getActive("keenable:0")).toBeNull();
         searcher.destroy();
     });

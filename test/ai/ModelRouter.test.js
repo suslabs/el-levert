@@ -1,18 +1,29 @@
 import { Buffer } from "node:buffer";
 import { Readable } from "node:stream";
 
-import { describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-vi.mock("../../src/LevertClient.js", () => ({
-    getLogger: () => ({ warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn() })
-}));
-
-import ModelRouter from "../../src/ai/ModelRouter.js";
-import OpenRouterProvider from "../../src/ai/providers/OpenRouterProvider.js";
+import { cleanupRuntime, createRuntime } from "../helpers/runtimeHarness.js";
 
 import Util from "../../src/util/Util.js";
 
 const second = Util.durationMillis.second;
+
+let runtime, ModelRouter, OpenRouterProvider;
+
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+
+    ModelRouter = (await import("../../src/ai/ModelRouter.js")).default;
+    OpenRouterProvider = (await import("../../src/ai/providers/OpenRouterProvider.js")).default;
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
+});
 
 describe("ModelRouter", () => {
     test("retries an OpenRouter thinking rejection with model defaults for the rest of the request", async () => {

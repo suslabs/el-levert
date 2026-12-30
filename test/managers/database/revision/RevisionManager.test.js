@@ -1,68 +1,38 @@
-import { describe, expect, test } from "vitest";
+import path from "node:path";
 
-import "../../../../setupGlobals.js";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import RevisionManager from "../../../../src/managers/database/revision/RevisionManager.js";
-import RevisionTargetSpec from "../../../../src/structures/revision/RevisionTargetSpec.js";
+import { cleanupRuntime, createRuntime } from "../../../helpers/runtimeHarness.js";
 
-function createStore() {
-    const subjects = [],
-        revisions = [];
+let runtime, db, RevisionManager, RevisionTargetSpec, TagDatabase;
 
-    return {
-        createSubject(target, key, staticSnapshot) {
-            const subject = {
-                id: subjects.length + 1,
-                target,
-                key,
-                staticSnapshot
-            };
+beforeEach(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
 
-            subjects.push(subject);
-            return subject;
-        },
-        fetchSubject(target, key) {
-            return (
-                subjects.find(
-                    subject => subject.target === target && JSON.stringify(subject.key) === JSON.stringify(key)
-                ) ?? null
-            );
-        },
-        fetchSubjectByRevisionKey() {
-            return null;
-        },
-        fetchInactiveSubject() {
-            return null;
-        },
-        updateSubjectKey(subject, key) {
-            subject.key = key;
-        },
-        markSubjectDeleted(subject) {
-            subject.deleted = Date.now();
-        },
-        restoreSubject(subject, key) {
-            subject.key = key;
-            subject.deleted = null;
-        },
-        fetchLatest(target, subjectId) {
-            return (
-                revisions
-                    .slice()
-                    .reverse()
-                    .find(rev => rev.target === target && rev.subjectId === subjectId) ?? null
-            );
-        },
-        addRevision(data) {
-            const revision = {
-                id: revisions.length + 1,
-                ...data
-            };
+    RevisionManager = (await import("../../../../src/managers/database/revision/RevisionManager.js")).default;
+    RevisionTargetSpec = (await import("../../../../src/structures/revision/RevisionTargetSpec.js")).default;
+    TagDatabase = (await import("../../../../src/database/TagDatabase.js")).default;
 
-            revisions.push(revision);
-            return revision;
-        }
-    };
-}
+    const queryPath = path.resolve(projRoot, "src/database/query/tag"),
+        migrationsPath = path.resolve(projRoot, "src/database/migrations/tag"),
+        dbPath = path.join(runtime.tempDir, "tags.sqlite");
+
+    db = new TagDatabase(dbPath, queryPath, {
+        enableWAL: false,
+        migrationsPath
+    });
+    await db.create();
+    await db.load();
+}, 30000);
+
+afterEach(async () => {
+    await db?.close();
+    db = null;
+    await cleanupRuntime(runtime);
+}, 30000);
 
 describe("RevisionManager", () => {
     test("records create, update, delete, and computes diffs from specs", async () => {
@@ -72,8 +42,7 @@ describe("RevisionManager", () => {
                 staticFields: ["created"],
                 trackedFields: ["name", "body"]
             }),
-            store = createStore(),
-            manager = new RevisionManager(spec, store);
+            manager = new RevisionManager(spec, db);
 
         const create = await manager.recordCreate({ name: "alpha", body: "one", created: 1 }, { actor: "u1" });
         expect(create).toMatchObject({

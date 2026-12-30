@@ -61,10 +61,11 @@ const FakeHTTP = Object.freeze({
     },
 
     resetContext: context => {
-        if (context != null && rateLimiter !== null) {
-            const root = context.rootContext ?? context;
-            rateLimiter.reset(root);
+        if (context == null || rateLimiter === null) {
+            return;
         }
+
+        rateLimiter.reset(context.rootContext ?? context);
     },
 
     request: async (context, data) => {
@@ -72,9 +73,10 @@ const FakeHTTP = Object.freeze({
             throw new VMError("HTTP client is not initialized");
         }
 
-        const rootContext = context?.rootContext ?? context;
+        const rootContext = context?.rootContext ?? context,
+            abortSignal = context?.abortSignal ?? null;
 
-        if (context?.abortSignal?.aborted || context?.timeRemaining <= 0) {
+        if (abortSignal?.aborted || context?.timeRemaining <= 0) {
             throw new VMError(VMErrors.timeout.out);
         }
 
@@ -83,7 +85,10 @@ const FakeHTTP = Object.freeze({
         }
 
         const reqConfig = VMUtil.makeRequestConfig(data, context);
-        reqConfig.requestIdentity = context?.requestIdentity;
+
+        if (context?.requestIdentity != null) {
+            reqConfig.requestIdentity = context.requestIdentity;
+        }
 
         if (typeof reqConfig.headers !== "undefined") {
             reqConfig.headers = VMRequestAuth.stripHeaders(reqConfig.headers);
@@ -99,7 +104,7 @@ const FakeHTTP = Object.freeze({
                 throw err;
             }
 
-            if (context?.abortSignal?.aborted) {
+            if (abortSignal?.aborted) {
                 throw new VMError(VMErrors.timeout.out);
             }
 

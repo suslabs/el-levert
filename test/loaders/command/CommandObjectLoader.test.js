@@ -4,19 +4,25 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "../../../setupGlobals.js";
 import { LoadStatus } from "../../../src/loaders/LoadStatus.js";
+import CommandLoader from "../../../src/loaders/command/CommandLoader.js";
 import CommandObjectLoader from "../../../src/loaders/command/CommandObjectLoader.js";
 import TextCommand from "../../../src/structures/command/TextCommand.js";
+import { createSilentLogger } from "../../helpers/runtimeHarness.js";
 
 let tempDir;
+const loggers = [];
 
-function createLogger() {
-    return {
-        debug: vi.fn(),
-        error: vi.fn(),
-        info: vi.fn(),
-        log: vi.fn(),
-        warn: vi.fn()
-    };
+function createSpiedLogger() {
+    const logger = createSilentLogger();
+    loggers.push(logger);
+
+    vi.spyOn(logger, "debug");
+    vi.spyOn(logger, "error");
+    vi.spyOn(logger, "info");
+    vi.spyOn(logger, "log");
+    vi.spyOn(logger, "warn");
+
+    return logger;
 }
 
 class TestCommand extends TextCommand {}
@@ -26,6 +32,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    for (const logger of loggers.splice(0)) {
+        logger.end();
+    }
+
     await fs.rm(tempDir, { recursive: true, force: true });
 });
 
@@ -35,7 +45,8 @@ describe("CommandObjectLoader branches", () => {
         ["throw new TypeError('load failure');", LoadStatus.failed]
     ])("releases partial acquisitions once on %s and preserves the original result", async (action, status) => {
         const file = path.join(tempDir, "partial.js"),
-            logger = createLogger();
+            logger = createSpiedLogger(),
+            parent = new CommandLoader(tempDir, logger, { commandClass: TestCommand });
 
         await fs.writeFile(
             file,
@@ -47,7 +58,7 @@ describe("CommandObjectLoader branches", () => {
         }`
         );
 
-        const loader = new CommandObjectLoader(file, logger, { parent: { commandClass: TestCommand } });
+        const loader = new CommandObjectLoader(file, logger, { parent });
         const [result, actual] = await loader.load();
 
         expect(actual).toBe(status);
@@ -73,7 +84,10 @@ describe("CommandObjectLoader branches", () => {
     });
 
     test("reuses the file loader without retaining or releasing an instance twice", async () => {
-        const file = path.join(tempDir, "command.js");
+        const file = path.join(tempDir, "command.js"),
+            logger = createSpiedLogger(),
+            parent = new CommandLoader(tempDir, logger, { commandClass: TestCommand });
+
         await fs.writeFile(
             file,
             `export default class Example {
@@ -83,7 +97,7 @@ describe("CommandObjectLoader branches", () => {
             unload() { this.calls++; }
         }`
         );
-        const loader = new CommandObjectLoader(file, createLogger(), { parent: { commandClass: TestCommand } });
+        const loader = new CommandObjectLoader(file, logger, { parent });
         const [first] = await loader.load();
         const [second] = await loader.load();
         expect(first.calls).toBe(1);
@@ -94,20 +108,21 @@ describe("CommandObjectLoader branches", () => {
     });
 
     test("ignores commands that opt out during load and reports load failures", async () => {
-        const ignorePath = path.join(tempDir, "ignore.js");
+        const ignorePath = path.join(tempDir, "ignore.js"),
+            logger = createSpiedLogger();
+
         await fs.writeFile(
             ignorePath,
             'class IgnoreCommand { static info = { name: "ignore-me" }; load() { return false; } async handler() { return "ignore"; } }\n\nexport default IgnoreCommand;\n'
         );
 
-        const ignoreLoader = new CommandObjectLoader(ignorePath, createLogger(), {
-            parent: {
-                commandClass: TestCommand,
-                extraOptions: {
-                    description: "from-parent"
-                }
+        const ignoreParent = new CommandLoader(tempDir, logger, {
+            commandClass: TestCommand,
+            extraOptions: {
+                description: "from-parent"
             }
         });
+        const ignoreLoader = new CommandObjectLoader(ignorePath, logger, { parent: ignoreParent });
 
         await expect(ignoreLoader.load()).resolves.toEqual([expect.any(TestCommand), LoadStatus.ignore]);
         expect(ignoreLoader.data.description).toBe("from-parent");
@@ -119,12 +134,13 @@ describe("CommandObjectLoader branches", () => {
             'class ExplodeCommand { static info = { name: "explode" }; load() { throw new Error("boom"); } async handler() { return "explode"; } }\n\nexport default ExplodeCommand;\n'
         );
 
-        const errorLoader = new CommandObjectLoader(errorPath, createLogger(), {
+        const errorParent = new CommandLoader(tempDir, logger, {
+            commandClass: TestCommand,
+            extraOptions: {}
+        });
+        const errorLoader = new CommandObjectLoader(errorPath, logger, {
             throwOnFailure: false,
-            parent: {
-                commandClass: TestCommand,
-                extraOptions: {}
-            }
+            parent: errorParent
         });
 
         await expect(errorLoader.load()).resolves.toEqual([null, LoadStatus.failed]);

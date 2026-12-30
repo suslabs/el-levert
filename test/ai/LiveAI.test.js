@@ -343,7 +343,8 @@ describe("Live AI integration checks", () => {
                     return await manager.triage.classify(session, [{ role: "user", parts: [{ text }] }]);
                 };
 
-            const noCalls = { hasCalled: () => false };
+            const AICallLedger = (await import("../../src/structures/ai/AICallLedger.js")).default,
+                noCalls = new AICallLedger(runtime.client.aiManager.tools);
 
             const quick = await classify("hey there, how are you doing today?");
             expect(quick.privateInstructions).toBe(false);

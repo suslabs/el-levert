@@ -18,10 +18,6 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import EmulationCommandUtil from "../../util/commands/EmulationCommandUtil.js";
 
-const dummyMsg = {
-    attachments: new Map()
-};
-
 function formatTagType(tag) {
     if (tag.isBinary) {
         return "binary tag";
@@ -154,15 +150,15 @@ class TagCommand {
         return getClient().permManager.isOwner(ctx.author.id);
     }
 
-    async parseBase(t_args, contextOrMsg, options) {
+    async parseBase(t_args, ctx, options) {
         options = ObjectUtil.guaranteeObject(options);
 
         const [t_type, t_body] = PositionalCommandReader.split(t_args, {
             lowercase: true
         });
 
-        let msg = contextOrMsg?.msg ?? contextOrMsg ?? dummyMsg,
-            replyMsg = contextOrMsg?.replyMsg ?? options.replyMsg ?? null;
+        let msg = ctx.msg,
+            replyMsg = ctx.replyMsg;
 
         let type = null;
 
@@ -294,7 +290,7 @@ class TagCommand {
 
         let debug = false;
 
-        if (getClient().tagVM?.enableUserInspector && t_name === "debug") {
+        if (getClient().tagVM.enableUserInspector && t_name === "debug") {
             debug = true;
             [t_name, t_args] = PositionalCommandReader.split(t_args, {
                 lowercase: true

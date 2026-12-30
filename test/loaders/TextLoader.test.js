@@ -7,6 +7,7 @@ import "../../setupGlobals.js";
 import { LoadStatus } from "../../src/loaders/LoadStatus.js";
 import TextLoader from "../../src/loaders/TextLoader.js";
 import WriteModes from "../../src/loaders/WriteModes.js";
+import { createSilentLogger } from "../helpers/runtimeHarness.js";
 
 let tempDir;
 let filePath;
@@ -40,12 +41,17 @@ describe("Merged Branch Coverage", () => {
     let tempDir;
     let filePath;
 
-    function createLogger() {
-        return {
-            debug: vi.fn(),
-            error: vi.fn(),
-            log: vi.fn()
-        };
+    const loggers = [];
+
+    function createSpiedLogger() {
+        const logger = createSilentLogger();
+        loggers.push(logger);
+
+        vi.spyOn(logger, "debug");
+        vi.spyOn(logger, "error");
+        vi.spyOn(logger, "log");
+
+        return logger;
     }
 
     beforeEach(async () => {
@@ -55,13 +61,17 @@ describe("Merged Branch Coverage", () => {
     });
 
     afterEach(async () => {
+        for (const logger of loggers.splice(0)) {
+            logger.end();
+        }
+
         vi.restoreAllMocks();
         await fsPromises.rm(tempDir, { recursive: true, force: true });
     });
 
     describe("TextLoader branch coverage", () => {
         test("covers sync append, missing files, and temp-path helpers", () => {
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const loader = new TextLoader("text", filePath, logger, {
                 sync: true,
                 throwOnFailure: false
@@ -81,7 +91,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers delete-error branches for sync and async write failures", async () => {
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const syncLoader = new TextLoader("text", filePath, logger, {
                 sync: true,
                 throwOnFailure: false

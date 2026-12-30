@@ -1,14 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 
 import Picker from "../../../src/structures/components/Picker.js";
+import CommandContext from "../../../src/structures/command/context/CommandContext.js";
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import InteractionContext from "../../../src/structures/interaction/InteractionContext.js";
 
 import Util from "../../../src/util/Util.js";
 
-import { createDiscordInteraction } from "../../helpers/discordStubs.js";
+import { createDiscordInteraction, createDiscordMessage } from "../../helpers/discordStubs.js";
 
-const session = { id: "pick-session" };
+const session = new ComponentSession(new CommandContext({ message: createDiscordMessage("") }), {
+    id: "pick-session",
+    timeout: 0
+});
 
 function buttonsOf(rows) {
     return rows.flatMap(row => Util.first(row.render().components).toJSON().components);
@@ -18,7 +22,7 @@ function click(id) {
     const interaction = createDiscordInteraction(id);
     const componentId = ComponentSession.parseCustomId(id);
     const interactionContext = new InteractionContext({ interaction, componentId, session });
-    return { interactionContext, deferUpdate: () => interactionContext.deferUpdate() };
+    return new CommandContext({ interactionContext });
 }
 
 describe("Picker", () => {

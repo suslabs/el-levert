@@ -1,26 +1,26 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-
-import "../../../../setupGlobals.js";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import net from "node:net";
 
 import ivm from "isolated-vm";
 
-import InspectorModes from "../../../../src/vm/isolated-vm/inspector/InspectorModes.js";
 import createProtocolClient from "../../../helpers/inspectorHarness.js";
+import { cleanupRuntime, createRuntime } from "../../../helpers/runtimeHarness.js";
 
-const mocked = vi.hoisted(() => ({
-    logger: {
-        debug: vi.fn(),
-        error: vi.fn(),
-        info: vi.fn()
-    }
-}));
+let runtime, InspectorModes;
 
-vi.mock("../../../../src/LevertClient.js", () => ({
-    getConfig: () => ({ botName: "Test Bot" }),
-    getLogger: () => mocked.logger
-}));
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+    InspectorModes = (await import("../../../../src/vm/isolated-vm/inspector/InspectorModes.js")).default;
+});
+
+afterAll(async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    await cleanupRuntime(runtime);
+});
 
 function rawRequest(port, rawPayload) {
     return new Promise((resolve, reject) => {
@@ -105,10 +105,6 @@ async function createInspectorContext(label, sendReply) {
 
 afterEach(() => {
     vi.restoreAllMocks();
-
-    for (const method of Object.values(mocked.logger)) {
-        method.mockReset();
-    }
 });
 
 describe("InspectorServer", () => {

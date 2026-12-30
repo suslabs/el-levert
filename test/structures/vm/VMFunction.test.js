@@ -3,6 +3,18 @@ import { describe, expect, test, vi } from "vitest";
 import VMError from "../../../src/errors/VMError.js";
 import { ExecutionTypes, FuncTypes } from "../../../src/structures/vm/FuncTypes.js";
 import VMFunction from "../../../src/structures/vm/VMFunction.js";
+import EvalContext from "../../../src/vm/isolated-vm/context/EvalContext.js";
+
+function createEvalContext(evalClosure, id) {
+    const evalContext = new EvalContext();
+    evalContext.context = { evalClosure };
+
+    if (id !== undefined) {
+        evalContext.id = id;
+    }
+
+    return evalContext;
+}
 
 describe("VMFunction", () => {
     test("validates constructor options and resolves bot references", async () => {
@@ -33,31 +45,16 @@ describe("VMFunction", () => {
 
         expect(vmFunction.ref("ctx", "value")).toBe("svc:undefined:value");
 
-        await vmFunction.register(
-            {
-                id: "ctx",
-                context: {
-                    evalClosure
-                }
-            },
-            propertyMap
-        );
+        await vmFunction.register(createEvalContext(evalClosure, "ctx"), propertyMap);
 
         expect(evalClosure).toHaveBeenCalledWith(
             expect.any(String),
             [expect.any(Function)],
             VMFunction.registerOptions
         );
-        await expect(
-            vmFunction.register(
-                {
-                    context: {
-                        evalClosure
-                    }
-                },
-                propertyMap
-            )
-        ).rejects.toThrow("already been registered");
+        await expect(vmFunction.register(createEvalContext(evalClosure), propertyMap)).rejects.toThrow(
+            "already been registered"
+        );
     });
 
     test("resolves bound references and script helpers", () => {
@@ -120,7 +117,7 @@ describe("VMFunction", () => {
             propertyMap
         );
 
-        await syncFail.register({ context: { evalClosure } }, propertyMap);
+        await syncFail.register(createEvalContext(evalClosure), propertyMap);
         const wrappedSync = evalClosure.mock.calls[0][1][0];
 
         let caughtSync;
@@ -149,7 +146,7 @@ describe("VMFunction", () => {
             propertyMap
         );
 
-        await asyncFail.register({ context: { evalClosure } }, propertyMap);
+        await asyncFail.register(createEvalContext(evalClosure), propertyMap);
         const wrappedAsync = evalClosure.mock.calls[0][1][0];
 
         let caughtAsync;

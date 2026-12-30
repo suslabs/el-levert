@@ -7,6 +7,15 @@ import "../../setupGlobals.js";
 import DirectoryLoader from "../../src/loaders/DirectoryLoader.js";
 import Loader from "../../src/loaders/Loader.js";
 import { LoadStatus } from "../../src/loaders/LoadStatus.js";
+import { createSilentLogger } from "../helpers/runtimeHarness.js";
+
+const loggers = [];
+
+function makeLogger() {
+    const logger = createSilentLogger();
+    loggers.push(logger);
+    return logger;
+}
 
 class DummyFileLoader extends Loader {
     constructor(nameOrPath, filePathOrLogger, loggerOrOptions, maybeOptions) {
@@ -41,6 +50,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    for (const logger of loggers.splice(0)) {
+        logger.end();
+    }
+
     await fs.rm(tempDir, { recursive: true, force: true });
 });
 
@@ -49,12 +62,7 @@ describe("DirectoryLoader", () => {
         const files = DirectoryLoader.listFilesRecursiveSync(tempDir);
         expect(files).toHaveLength(2);
 
-        const logger = {
-            debug: () => {},
-            info: () => {},
-            warn: () => {},
-            log: () => {}
-        };
+        const logger = makeLogger();
         const loader = new DirectoryLoader("text", tempDir, logger, {
             sync: true,
             fileExtension: ".txt",
@@ -114,13 +122,15 @@ describe("Merged Branch Coverage", () => {
 
     let tempDir;
 
-    function createLogger() {
-        return {
-            debug: vi.fn(),
-            info: vi.fn(),
-            log: vi.fn(),
-            warn: vi.fn()
-        };
+    function createSpiedLogger() {
+        const logger = makeLogger();
+
+        vi.spyOn(logger, "debug");
+        vi.spyOn(logger, "info");
+        vi.spyOn(logger, "log");
+        vi.spyOn(logger, "warn");
+
+        return logger;
     }
 
     beforeEach(async () => {
@@ -163,7 +173,7 @@ describe("Merged Branch Coverage", () => {
                 ])
             );
 
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const loader = new DirectoryLoader("text", tempDir, logger, {
                 sync: false,
                 throwOnFailure: false,
@@ -182,7 +192,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers path validation, empty writes, missing loaders, and delete-data edge cases", () => {
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const invalidLoader = new DirectoryLoader("text", undefined, logger, {
                 sync: true,
                 throwOnFailure: false
@@ -207,20 +217,18 @@ describe("Merged Branch Coverage", () => {
             expect(loader.getLoader({}, true)).toBe(LoadStatus.failed);
             expect(loader.getPath({}, true)).toBe(LoadStatus.failed);
 
-            loader.loaders.set("alpha.txt", {
-                path: "alpha.txt",
-                getData: () => "alpha"
-            });
+            const alphaLoader = new BranchFileLoader("alpha.txt", logger, { sync: true });
+            alphaLoader.data = "alpha";
+            loader.loaders.set("alpha.txt", alphaLoader);
             loader.data.set("alpha.txt", "alpha");
 
             expect(loader.deleteData("alpha", true)).toBe(LoadStatus.successful);
             expect(loader.deleteData("alpha", true)).toBe(LoadStatus.failed);
 
             loader.data = ["beta"];
-            loader.loaders.set("beta.txt", {
-                path: "beta.txt",
-                getData: () => "beta"
-            });
+            const betaLoader = new BranchFileLoader("beta.txt", logger, { sync: true });
+            betaLoader.data = "beta";
+            loader.loaders.set("beta.txt", betaLoader);
             expect(loader.getPath("beta")).toBe("beta.txt");
 
             const syncThrowLoader = new DirectoryLoader("text", tempDir, logger, {

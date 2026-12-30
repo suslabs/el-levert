@@ -4,7 +4,6 @@ import InteractionCommandMessage from "../../interaction/InteractionCommandMessa
 import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 class CommandContext extends TextCommandContext {
     static defaultValues = {
@@ -130,7 +129,7 @@ class CommandContext extends TextCommandContext {
     }
 
     getReply() {
-        return FunctionUtil.applyOr(this.handler?.getReply, this.handler, [this.msg], null);
+        return this.handler?.getReply(this.msg) ?? null;
     }
 
     disableTimeout() {

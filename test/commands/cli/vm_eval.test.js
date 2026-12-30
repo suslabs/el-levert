@@ -14,22 +14,20 @@ let runtime;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
-        loadVMs: false,
+        loadVMs: true,
         config: {
             enableCliCommands: true
         }
     });
 
-    runtime.client.tagVM = {
-        runScript: vi.fn((code, values) => ({
-            code,
-            embed: values.msg.embeds[0]?.data.description ?? null,
-            msgId: values.msg.id,
-            everyone: values.msg.mentions?.everyone ?? false,
-            reactCount: values.msg.reactions?.length ?? 0,
-            url: values.msg.attachments.first()?.url ?? null
-        }))
-    };
+    vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation((code, values) => ({
+        code,
+        embed: values.msg.embeds[0]?.data.description ?? null,
+        msgId: values.msg.id,
+        everyone: values.msg.mentions?.everyone ?? false,
+        reactCount: values.msg.reactions?.length ?? 0,
+        url: values.msg.attachments.first()?.url ?? null
+    }));
 });
 
 afterEach(async () => {

@@ -1,24 +1,62 @@
-import { describe, expect, test, vi } from "vitest";
-
-import MessageDispatcher from "../../src/client/MessageDispatcher.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { addTag, cleanupRuntime, createCommandRuntime } from "../helpers/commandHarness.js";
 import { createDiscordMessage, defaultReplyValue } from "../helpers/discordStubs.js";
+import { createRuntime } from "../helpers/runtimeHarness.js";
 
 import Util from "../../src/util/Util.js";
 
-function createDispatcher(dispatch, isBridgeBot = () => false) {
-    return new MessageDispatcher({
-        isBridgeBot,
-        handlerList: [
-            {
-                handlesMessages: true,
-                execute: msg => dispatch("execute", msg),
-                delete: msg => dispatch("delete", msg),
-                resubmit: msg => dispatch("resubmit", msg)
-            }
-        ]
+let activeRuntime = null;
+
+beforeEach(async () => {
+    activeRuntime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
     });
+}, 30000);
+
+afterEach(async () => {
+    if (activeRuntime !== null) {
+        const runtime = activeRuntime;
+        activeRuntime = null;
+        await cleanupRuntime(runtime);
+    }
+}, 30000);
+
+async function createDispatcher(dispatch, options = {}) {
+    if (options.bridgeBotIds != null) {
+        activeRuntime.client.config.useBridgeBot = true;
+        activeRuntime.client.config.bridgeBotIds = options.bridgeBotIds;
+    }
+
+    activeRuntime.client._setOtherConfigs();
+
+    const MessageDispatcher = (await import("../../src/client/MessageDispatcher.js")).default,
+        MessageHandler = (await import("../../src/handlers/discord/MessageHandler.js")).default;
+
+    class TestMessageHandler extends MessageHandler {
+        static $name = "testMessageHandler";
+
+        async execute(msg) {
+            return await dispatch("execute", msg);
+        }
+
+        async delete(msg) {
+            return await dispatch("delete", msg);
+        }
+
+        async resubmit(msg) {
+            return await dispatch("resubmit", msg);
+        }
+    }
+
+    const handler = new TestMessageHandler(activeRuntime.client.config, activeRuntime.client.reactions);
+    activeRuntime.client.handlerList = [handler];
+
+    return {
+        MessageDispatcher,
+        dispatcher: new MessageDispatcher(activeRuntime.client)
+    };
 }
 
 function createGate() {
@@ -32,7 +70,7 @@ function createGate() {
 describe("MessageDispatcher", () => {
     test("skips non-bridge bot messages", async () => {
         const dispatch = vi.fn();
-        const dispatcher = createDispatcher(dispatch);
+        const { dispatcher } = await createDispatcher(dispatch);
 
         const msg = { author: { id: "bot-1", bot: true } };
 
@@ -44,7 +82,7 @@ describe("MessageDispatcher", () => {
 
     test("routes create, delete, and edit events through the message handlers", async () => {
         const dispatch = vi.fn();
-        const dispatcher = createDispatcher(dispatch, id => id === "bridge-bot");
+        const { dispatcher } = await createDispatcher(dispatch, { bridgeBotIds: ["bridge-bot"] });
 
         const bridgeMsg = { id: "bridge-msg", author: { id: "bridge-bot", bot: true } };
         const userMsg = {
@@ -71,7 +109,7 @@ describe("MessageDispatcher", () => {
     });
 
     test("guards against ghost/partial message edits via shouldProcessEdit", async () => {
-        const dispatcher = createDispatcher(vi.fn());
+        const { MessageDispatcher, dispatcher } = await createDispatcher(vi.fn());
 
         const now = Date.now();
 
@@ -142,7 +180,7 @@ describe("MessageDispatcher", () => {
 
     test("handles partial newMsg fetch resolution and rejection in processEdit", async () => {
         const dispatch = vi.fn();
-        const dispatcher = createDispatcher(dispatch);
+        const { dispatcher } = await createDispatcher(dispatch);
 
         const now = Date.now();
 
@@ -174,15 +212,38 @@ describe("MessageDispatcher", () => {
     });
 
     test("keeps the first successful message handler and skips other handler types", async () => {
-        const skipped = { handlesMessages: false, execute: vi.fn() };
-        const first = { handlesMessages: true, execute: vi.fn().mockResolvedValue(false) };
-        const second = { handlesMessages: true, execute: vi.fn().mockResolvedValue(true) };
-        const last = { handlesMessages: true, execute: vi.fn() };
+        const MessageDispatcher = (await import("../../src/client/MessageDispatcher.js")).default,
+            Handler = (await import("../../src/handlers/Handler.js")).default,
+            MessageHandler = (await import("../../src/handlers/discord/MessageHandler.js")).default;
 
-        const dispatcher = new MessageDispatcher({
-            isBridgeBot: () => false,
-            handlerList: [skipped, first, second, last]
-        });
+        class NonMessageHandler extends Handler {
+            static $name = "nonMessage";
+
+            execute() {}
+        }
+
+        class TestMessageHandler extends MessageHandler {
+            static $name = "testMessage";
+
+            constructor(result) {
+                super(activeRuntime.client.config, activeRuntime.client.reactions);
+                vi.spyOn(this, "execute").mockResolvedValue(result);
+            }
+
+            async execute() {
+                return false;
+            }
+        }
+
+        const skipped = new NonMessageHandler(),
+            first = new TestMessageHandler(false),
+            second = new TestMessageHandler(true),
+            last = new TestMessageHandler(true);
+
+        vi.spyOn(skipped, "execute");
+
+        activeRuntime.client.handlerList = [skipped, first, second, last];
+        const dispatcher = new MessageDispatcher(activeRuntime.client);
 
         const msg = createDiscordMessage("command");
         await dispatcher.processCreate(msg);
@@ -196,7 +257,7 @@ describe("MessageDispatcher", () => {
     test("keeps the latest eligible pending edit even if its queue wait exceeds the edit delay", async () => {
         const active = createGate();
         const dispatch = vi.fn().mockReturnValueOnce(active.promise);
-        const dispatcher = createDispatcher(dispatch);
+        const { dispatcher } = await createDispatcher(dispatch);
 
         const msg = createDiscordMessage("original");
         const firstEdit = { ...msg, content: "first", editedTimestamp: Date.now() };
@@ -229,7 +290,7 @@ describe("MessageDispatcher", () => {
     test("lets a deletion supersede an edit waiting on a partial fetch", async () => {
         const fetch = createGate();
         const dispatch = vi.fn();
-        const dispatcher = createDispatcher(dispatch);
+        const { dispatcher } = await createDispatcher(dispatch);
 
         const msg = createDiscordMessage("old");
         const partial = { id: msg.id, partial: true, fetch: vi.fn(() => fetch.promise) };
@@ -250,7 +311,7 @@ describe("MessageDispatcher", () => {
             await active.promise;
             throw new Error("handler failed");
         });
-        const dispatcher = createDispatcher(dispatch);
+        const { dispatcher } = await createDispatcher(dispatch);
 
         const msg = createDiscordMessage("original");
         const other = createDiscordMessage("other", { id: "other-msg" });
@@ -271,6 +332,9 @@ describe("MessageDispatcher", () => {
     });
 
     test("deletes the reply tracked by a command whose send was in flight at deletion", async () => {
+        await cleanupRuntime(activeRuntime);
+        activeRuntime = null;
+
         const runtime = await createCommandRuntime({
             loadHandlers: true,
             config: { commandWaitTime: -1 }

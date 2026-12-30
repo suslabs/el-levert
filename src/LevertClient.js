@@ -117,7 +117,7 @@ class LevertClient extends DiscordClient {
         token = auth.token;
         this.owner = auth.owner;
 
-        aiKeys = Managers.aiManager?.getKeys(auth) ?? {};
+        aiKeys = Managers.aiManager.getKeys(auth);
         vmHttpPrivateKey = auth.httpPrivateKey;
     }
 

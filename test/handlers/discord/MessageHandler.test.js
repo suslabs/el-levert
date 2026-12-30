@@ -416,10 +416,11 @@ describe("MessageHandler", () => {
         const msg = {
             id: "msg-1"
         };
-        const context = {
-            msg,
+        const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
+        const context = new CommandContext({
+            message: msg,
             processingReplySent: false
-        };
+        });
 
         handler.reply = vi.fn().mockResolvedValue("reply");
         handler.editReply = vi.fn().mockResolvedValue("edit");
@@ -613,7 +614,7 @@ describe("MessageHandler", () => {
         expect(await handler.checkRateLimit(modMsg)).toBe(false);
 
         runtime.client.permManager.enabled = false;
-        runtime.client.permManager.isOwner = id => id === "owner-789";
+        runtime.client.permManager.owner = "owner-789";
         expect(await handler.checkRateLimit(userMsg)).toBe(true);
         expect(await handler.checkRateLimit({ author: { id: "owner-789" } })).toBe(false);
 
@@ -1141,8 +1142,15 @@ describe("MessageHandler", () => {
         const button = new ButtonComponent({ id: "page:next:owned", label: "Next" });
         const row = new ControlRowComponent([button]);
 
+        const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
+        const ComponentSession = (await import("../../../src/structures/interaction/ComponentSession.js")).default;
+        const otherSession = new ComponentSession(new CommandContext({ author: { id: "owner" } }), {
+            id: "other",
+            timeout: 0
+        });
+
         expect(() => renderer.render(new ReplyView([row, row]))).toThrow("more than once");
-        expect(() => renderer.render(new ReplyView([row]), { session: { id: "other" } })).toThrow(
+        expect(() => renderer.render(new ReplyView([row]), { session: otherSession })).toThrow(
             "belong to its view session"
         );
     });

@@ -1,20 +1,30 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import axios from "axios";
 
-import "../../../setupGlobals.js";
+import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-vi.mock("../../../src/LevertClient.js", () => ({
-    getConfig: () => ({
-        otherMemLimit: 64,
-        otherTimeLimit: 5
-    })
-}));
+let runtime, ExternalVM, VMError;
 
-import ExternalVM from "../../../src/vm/judge0/ExternalVM.js";
-import VMError from "../../../src/errors/VMError.js";
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false,
+        config: {
+            otherMemLimit: 64,
+            otherTimeLimit: 5
+        }
+    });
+
+    ExternalVM = (await import("../../../src/vm/judge0/ExternalVM.js")).default;
+    VMError = (await import("../../../src/errors/VMError.js")).default;
+});
 
 afterEach(() => {
     vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+    await cleanupRuntime(runtime);
 });
 
 describe("ExternalVM", () => {

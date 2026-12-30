@@ -1,18 +1,8 @@
-import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
-import "../../../../setupGlobals.js";
+import { describe, expect, test, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import dns from "node:dns";
 import net from "node:net";
 
-vi.mock("../../../../src/LevertClient.js", () => {
-    return {
-        getLogger: () => ({
-            error: () => {},
-            info: () => {},
-            warn: () => {}
-        }),
-        getClient: () => null
-    };
-});
+import { cleanupRuntime, createRuntime } from "../../../helpers/runtimeHarness.js";
 
 vi.mock("isolated-vm", () => {
     const ExternalCopy = class {
@@ -31,7 +21,28 @@ vi.mock("isolated-vm", () => {
     };
 });
 
-import { FakeHTTP, initFakeAxios, resetFakeAxios } from "../../../../src/vm/isolated-vm/classes/FakeHTTP.js";
+let runtime, FakeHTTP, initFakeAxios, resetFakeAxios, EvalContext;
+
+function createContext(options, timeRemaining = NaN) {
+    const ctx = new EvalContext(options);
+    vi.spyOn(ctx, "timeRemaining", "get").mockReturnValue(timeRemaining);
+    return ctx;
+}
+
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+
+    ({ FakeHTTP, initFakeAxios, resetFakeAxios } = await import("../../../../src/vm/isolated-vm/classes/FakeHTTP.js"));
+    EvalContext = (await import("../../../../src/vm/isolated-vm/context/EvalContext.js")).default;
+});
+
+afterAll(async () => {
+    resetFakeAxios();
+    await cleanupRuntime(runtime);
+});
 
 describe("FakeHTTP security checks", () => {
     let lookupSpy;
@@ -57,6 +68,7 @@ describe("FakeHTTP security checks", () => {
     afterEach(() => {
         lookupSpy.mockRestore();
         socketConnectSpy.mockRestore();
+        vi.restoreAllMocks();
     });
 
     const localIPv4s = [
@@ -97,7 +109,7 @@ describe("FakeHTTP security checks", () => {
                 url: `http://${ip}`,
                 errorType: "value"
             };
-            const res = await FakeHTTP.request(undefined, data);
+            const res = await FakeHTTP.request(createContext(), data);
             expect(res.error).toBeDefined();
             expect(res.error.message).toContain("Access to local/private IP addresses is blocked");
         }
@@ -110,7 +122,7 @@ describe("FakeHTTP security checks", () => {
                 url,
                 errorType: "value"
             };
-            const res = await FakeHTTP.request(undefined, data);
+            const res = await FakeHTTP.request(createContext(), data);
             expect(res.error).toBeDefined();
             expect(res.error.message).toContain("Access to local/private IP addresses is blocked");
         }
@@ -141,14 +153,14 @@ describe("FakeHTTP security checks", () => {
             }
         });
 
-        const res1 = await FakeHTTP.request(undefined, {
+        const res1 = await FakeHTTP.request(createContext(), {
             url: "http://attacker-domain.com",
             errorType: "value"
         });
         expect(res1.error).toBeDefined();
         expect(res1.error.message).toContain("Access to local/private IP addresses is blocked");
 
-        const res2 = await FakeHTTP.request(undefined, {
+        const res2 = await FakeHTTP.request(createContext(), {
             url: "http://attacker-ipv6.com",
             errorType: "value"
         });
@@ -172,7 +184,7 @@ describe("FakeHTTP security checks", () => {
             }
         });
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: "http://attacker-mixed.com",
             errorType: "value"
         });
@@ -197,7 +209,7 @@ describe("FakeHTTP security checks", () => {
             }
         });
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: "http://safe.com",
             errorType: "value"
         });
@@ -223,7 +235,7 @@ describe("FakeHTTP security checks", () => {
             }
         });
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: "http://safe.com/a/",
             method: true,
             headers: true,
@@ -246,7 +258,7 @@ describe("FakeHTTP security checks", () => {
     test("is null before initialization and throws if not initialized", async () => {
         resetFakeAxios();
         expect(FakeHTTP.client).toBeNull();
-        await expect(FakeHTTP.request(undefined, { url: "http://example.com" })).rejects.toThrow(
+        await expect(FakeHTTP.request(createContext(), { url: "http://example.com" })).rejects.toThrow(
             "HTTP client is not initialized"
         );
 
@@ -266,7 +278,7 @@ describe("FakeHTTP security checks", () => {
             allowFilesystemRequests: false
         });
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: "http://127.0.0.1",
             errorType: "value"
         });
@@ -282,7 +294,7 @@ describe("FakeHTTP security checks", () => {
             allowFilesystemRequests: true
         });
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: "file:///C:/does_not_exist_test_file.txt",
             errorType: "value"
         });
@@ -298,7 +310,7 @@ describe("FakeHTTP security checks", () => {
             maxUploadSize: 50
         });
 
-        const context = { id: "test-upload-ctx" };
+        const context = createContext();
 
         await expect(
             FakeHTTP.request(context, {
@@ -318,7 +330,7 @@ describe("FakeHTTP security checks", () => {
 
         const thisFileUrl = new URL(import.meta.url).href;
 
-        const res = await FakeHTTP.request(undefined, {
+        const res = await FakeHTTP.request(createContext(), {
             url: thisFileUrl,
             errorType: "value"
         });
@@ -336,11 +348,11 @@ describe("FakeHTTP security checks", () => {
             rateLimitWindow: 2000
         });
 
-        const rootA = { id: "exec-A" };
-        const contextA = { rootContext: rootA };
+        const rootA = createContext();
+        const contextA = createContext({ parent: rootA });
 
-        const rootB = { id: "exec-B" };
-        const contextB = { rootContext: rootB };
+        const rootB = createContext();
+        const contextB = createContext({ parent: rootB });
 
         // 1st and 2nd requests for context A pass rate limit check
         const resA1 = await FakeHTTP.request(contextA, { url: "http://127.0.0.1", errorType: "value" });
@@ -376,22 +388,19 @@ describe("FakeHTTP security checks", () => {
         aborter.abort();
 
         await expect(
-            FakeHTTP.request(
-                { rootContext: { id: "aborted-ctx" }, abortSignal: aborter.signal },
-                { url: "http://127.0.0.1" }
-            )
+            FakeHTTP.request(createContext({ signal: aborter.signal }), { url: "http://127.0.0.1" })
         ).rejects.toThrow("Script execution timed out");
 
-        const sharedRoot = { id: "exhausted-ctx" };
+        const sharedRoot = createContext();
         await expect(
-            FakeHTTP.request({ rootContext: sharedRoot, timeRemaining: 0 }, { url: "http://127.0.0.1" })
+            FakeHTTP.request(createContext({ parent: sharedRoot }, 0), { url: "http://127.0.0.1" })
         ).rejects.toThrow("Script execution timed out");
 
         // Fresh request with remaining time on same root was not blocked by rate limiter
-        const okRes = await FakeHTTP.request(
-            { rootContext: sharedRoot, timeRemaining: 25 },
-            { url: "http://127.0.0.1", errorType: "value" }
-        );
+        const okRes = await FakeHTTP.request(createContext({ parent: sharedRoot }, 25), {
+            url: "http://127.0.0.1",
+            errorType: "value"
+        });
         expect(okRes).toBeDefined();
     });
 });

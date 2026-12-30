@@ -29,11 +29,27 @@ afterEach(async () => {
 
 describe("WebsocketCommandHandler", () => {
     test("serializes formatted human-readable replies as plain text", async () => {
-        const { bold, fmt } = await import("../../../src/structures/text/format.js");
-        const handler = new WebsocketCommandHandler(true);
-        const socket = { send: vi.fn() };
-        const context = { socket, id: "text", commandName: "notice" };
-        const data = fmt`Hello ${bold("_alex_")}.`;
+        const { bold, fmt } = await import("../../../src/structures/text/format.js"),
+            WebsocketCommandContext = (
+                await import("../../../src/structures/command/context/WebsocketCommandContext.js")
+            ).default;
+
+        class NoticeCommand extends WebsocketCommand {
+            handler() {}
+        }
+
+        const handler = new WebsocketCommandHandler(true),
+            socket = { send: vi.fn() },
+            command = new NoticeCommand({ name: "notice" }),
+            context = new WebsocketCommandContext({
+                command,
+                handler,
+                socket,
+                id: "text",
+                commandName: "notice",
+                args: {}
+            }),
+            data = fmt`Hello ${bold("_alex_")}.`;
 
         handler.contextReply(context, "success", data);
 

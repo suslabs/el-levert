@@ -7,11 +7,10 @@ let runtime;
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
-        loadVMs: false
+        loadVMs: false,
+        loadHandlers: true
     });
-    runtime.client.messageDispatcher = {
-        processCreate: vi.fn()
-    };
+    vi.spyOn(runtime.client.messageDispatcher, "processCreate").mockResolvedValue(undefined);
 });
 
 afterEach(async () => {

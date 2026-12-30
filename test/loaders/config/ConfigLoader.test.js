@@ -1,5 +1,5 @@
 import Ajv from "ajv";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import "../../../setupGlobals.js";
 
@@ -7,6 +7,14 @@ import Util from "../../../src/util/Util.js";
 import ConfigLoader from "../../../src/loaders/config/ConfigLoader.js";
 import config from "../../../config/config.json" assert { type: "json" };
 import configSchema from "../../../src/config/schemas/config.schema.json" assert { type: "json" };
+import { createSilentLogger } from "../../helpers/runtimeHarness.js";
+
+let logger = null;
+
+afterEach(() => {
+    logger?.end();
+    logger = null;
+});
 
 describe("ConfigLoader", () => {
     test("enables the shipped shared bridge format when a bot is configured", async () => {
@@ -186,9 +194,8 @@ describe("ConfigLoader", () => {
     });
 
     test("normalizes bridge bot formats into runtime regex config", async () => {
-        const logger = {
-            warn: vi.fn()
-        };
+        logger = createSilentLogger();
+        vi.spyOn(logger, "warn");
         const loader = new ConfigLoader(logger);
 
         const config = {

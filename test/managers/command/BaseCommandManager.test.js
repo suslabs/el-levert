@@ -297,17 +297,16 @@ describe("Merged Branch Coverage", () => {
     });
 
     describe("BaseCommandManager branch coverage", () => {
-        test("covers command deletion and subcommand binding edge cases", () => {
-            const manager = new TestManager(true, runtime.tempDir);
+        test("covers command deletion and subcommand binding edge cases", async () => {
+            const CommandLoader = (await import("../../../src/loaders/command/CommandLoader.js")).default,
+                manager = new TestManager(true, runtime.tempDir);
 
-            const partial = {
-                loaded: false,
-                deleteCommands: vi.fn(() => 0)
-            };
+            const partial = new CommandLoader(runtime.tempDir, runtime.client.logger, { commandClass: TextCommand }),
+                deleteSpy = vi.spyOn(partial, "deleteCommands");
             manager._commandLoader = partial;
 
             expect(manager.deleteCommands()).toBe(0);
-            expect(partial.deleteCommands).toHaveBeenCalledOnce();
+            expect(deleteSpy).toHaveBeenCalledOnce();
             expect("_commandLoader" in manager).toBe(false);
             expect(manager.getCommands()).toEqual([]);
             expect(manager.searchCommands("missing")).toBeNull();
@@ -364,13 +363,16 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers duplicate pruning, empty subcommand loads, and failed command loads", async () => {
-            const manager = new TestManager(true, runtime.tempDir);
+            const CommandLoader = (await import("../../../src/loaders/command/CommandLoader.js")).default,
+                manager = new TestManager(true, runtime.tempDir);
 
-            manager._commandLoader = {
-                loaded: true,
-                deleteData: vi.fn(command => Util.first(ArrayUtil.removeItem(manager.commands, command))),
-                getPath: vi.fn(() => "duplicate.js")
-            };
+            const loader = new CommandLoader(runtime.tempDir, runtime.client.logger, { commandClass: TextCommand });
+            loader.loaded = true;
+            vi.spyOn(loader, "deleteData").mockImplementation(command =>
+                Util.first(ArrayUtil.removeItem(manager.commands, command))
+            );
+            vi.spyOn(loader, "getPath").mockReturnValue("duplicate.js");
+            manager._commandLoader = loader;
 
             const alpha = createCommand("alpha"),
                 duplicateAlpha = createCommand("alpha"),

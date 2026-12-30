@@ -76,12 +76,12 @@ describe("RevisionUtil", () => {
     });
 
     test("restores snapshots combining static and revision snapshot", () => {
-        const subject = {
+        const subject = new RevisionSubject({
             staticSnapshot: { registered: 100 }
-        };
-        const revision = {
+        });
+        const revision = new Revision({
             snapshot: { name: "alpha", body: "hello" }
-        };
+        });
 
         const restored = RevisionUtil.restoreSnapshot(subject, revision);
         expect(restored).toEqual({
@@ -99,6 +99,6 @@ describe("RevisionUtil", () => {
             body: "HELLO"
         });
 
-        expect(RevisionUtil.restoreSnapshot(subject, { snapshot: null })).toBeNull();
+        expect(RevisionUtil.restoreSnapshot(subject, new Revision({ snapshot: null }))).toBeNull();
     });
 });

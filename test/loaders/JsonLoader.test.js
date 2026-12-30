@@ -7,6 +7,7 @@ import "../../setupGlobals.js";
 import JsonLoader from "../../src/loaders/JsonLoader.js";
 import { LoadStatus } from "../../src/loaders/LoadStatus.js";
 import WriteModes from "../../src/loaders/WriteModes.js";
+import { createSilentLogger } from "../helpers/runtimeHarness.js";
 
 class TestJsonLoader extends JsonLoader {
     validate(data) {
@@ -57,13 +58,18 @@ describe("Merged Branch Coverage", () => {
     let filePath;
     let schemaDir;
 
-    function createLogger() {
-        return {
-            debug: vi.fn(),
-            error: vi.fn(),
-            log: vi.fn(),
-            warn: vi.fn()
-        };
+    const loggers = [];
+
+    function createSpiedLogger() {
+        const logger = createSilentLogger();
+        loggers.push(logger);
+
+        vi.spyOn(logger, "debug");
+        vi.spyOn(logger, "error");
+        vi.spyOn(logger, "log");
+        vi.spyOn(logger, "warn");
+
+        return logger;
     }
 
     beforeEach(async () => {
@@ -89,6 +95,10 @@ describe("Merged Branch Coverage", () => {
     });
 
     afterEach(async () => {
+        for (const logger of loggers.splice(0)) {
+            logger.end();
+        }
+
         await fsPromises.rm(tempDir, { recursive: true, force: true });
     });
 
@@ -100,7 +110,7 @@ describe("Merged Branch Coverage", () => {
                 "Property prop.value is invalid"
             );
 
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const invalidPath = path.join(tempDir, "invalid.json");
             fs.writeFileSync(invalidPath, "{invalid");
 
@@ -128,7 +138,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("covers forced and skipped schema validation as well as custom stringify", async () => {
-            const logger = createLogger();
+            const logger = createSpiedLogger();
             const skipSchemaLoader = new TestJsonLoader("json", filePath, logger, {
                 sync: true,
                 throwOnFailure: false,

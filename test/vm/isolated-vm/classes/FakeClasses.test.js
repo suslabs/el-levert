@@ -5,6 +5,7 @@ import "../../../../setupGlobals.js";
 import FakeMsg from "../../../../src/vm/isolated-vm/classes/FakeMsg.js";
 import FakeTag from "../../../../src/vm/isolated-vm/classes/FakeTag.js";
 import FakeUser from "../../../../src/vm/isolated-vm/classes/FakeUser.js";
+import Tag from "../../../../src/structures/tag/Tag.js";
 
 describe("isolated-vm fake classes", () => {
     test("covers FakeUser and FakeTag edge cases", () => {
@@ -53,7 +54,7 @@ describe("isolated-vm fake classes", () => {
             roles: ["role-1"]
         });
 
-        expect(new FakeTag({ name: "alpha", body: "body", owner: "owner" }, "  args  ").fixedTag).toEqual({
+        expect(new FakeTag(new Tag({ name: "alpha", body: "body", owner: "owner" }), "  args  ").fixedTag).toEqual({
             args: "args",
             body: "body",
             name: "alpha",
@@ -224,14 +225,12 @@ describe("isolated-vm fake classes", () => {
         expect(fakeMsg.fixedMsg.replyMsg).toBeNull();
         expect(fakeMsg.fixedMsg.referencedMessage).toBeNull();
 
-        const fakeWithReply = new FakeMsg({
+        const replyMsg = {
             ...msg,
-            replyMsg: {
-                ...msg,
-                id: "message-reply",
-                content: "replied content"
-            }
-        });
+            id: "message-reply",
+            content: "replied content"
+        };
+        const fakeWithReply = new FakeMsg(msg, false, replyMsg);
 
         expect(fakeWithReply.fixedMsg.replyMsg).toMatchObject({
             id: "message-reply",
@@ -239,6 +238,16 @@ describe("isolated-vm fake classes", () => {
             replyMsg: null
         });
         expect(fakeWithReply.fixedMsg.referencedMessage).toBe(fakeWithReply.fixedMsg.replyMsg);
+
+        const fakeWithReferenced = new FakeMsg({
+            ...msg,
+            referencedMessage: replyMsg
+        });
+        expect(fakeWithReferenced.fixedMsg.replyMsg).toMatchObject({
+            id: "message-reply",
+            content: "replied content",
+            replyMsg: null
+        });
 
         expect(JSON.parse(FakeMsg.reply({ content: "reply" }, msg))).toEqual({
             content: "reply"

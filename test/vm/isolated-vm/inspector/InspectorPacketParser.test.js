@@ -2,17 +2,20 @@ import { describe, expect, test, vi } from "vitest";
 
 import InspectorPacketParser from "../../../../src/vm/isolated-vm/inspector/InspectorPacketParser.js";
 import InspectorPacketDispatcher from "../../../../src/vm/isolated-vm/inspector/InspectorPacketDispatcher.js";
+import InspectorSession from "../../../../src/vm/isolated-vm/inspector/InspectorSession.js";
 
 import PendingStore from "../../../../src/util/misc/PendingStore.js";
 
 function createContext() {
+    const session = new InspectorSession(null, { title: "test" });
+
+    vi.spyOn(session, "clearActionTimeout").mockImplementation(() => {});
+    vi.spyOn(session, "markDebuggerReady").mockImplementation(() => {});
+    vi.spyOn(session, "resetActionTimeout").mockImplementation(() => {});
+    vi.spyOn(session, "startActionTimeout").mockImplementation(() => {});
+
     return {
-        session: {
-            clearActionTimeout: vi.fn(),
-            markDebuggerReady: vi.fn(),
-            resetActionTimeout: vi.fn(),
-            startActionTimeout: vi.fn()
-        },
+        session,
         state: new PendingStore()
     };
 }

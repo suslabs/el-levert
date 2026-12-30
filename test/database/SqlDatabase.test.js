@@ -38,16 +38,6 @@ class SetupSqlDatabase extends SqlDatabase {
 let tempDir;
 let db;
 
-function createLogger() {
-    return {
-        debug: vi.fn(),
-        info: vi.fn(),
-        error: vi.fn(),
-        warn: vi.fn(),
-        log: vi.fn()
-    };
-}
-
 beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-sql-base-"));
 });

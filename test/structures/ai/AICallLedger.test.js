@@ -1,10 +1,23 @@
 import { describe, expect, test, vi } from "vitest";
 
+import AIToolRegistry from "../../../src/ai/AIToolRegistry.js";
 import AICallLedger from "../../../src/structures/ai/AICallLedger.js";
+
+function createTools(overrides = {}) {
+    const tools = new AIToolRegistry();
+
+    vi.spyOn(tools, "getMaxCalls").mockReturnValue(Infinity);
+
+    if (typeof overrides.hasFindings === "function") {
+        vi.spyOn(tools, "hasFindings").mockImplementation(overrides.hasFindings);
+    }
+
+    return tools;
+}
 
 describe("AICallLedger", () => {
     test("reuses search results across whitespace, case, and argument order", async () => {
-        const ledger = new AICallLedger({ getMaxCalls: () => Infinity, hasFindings: () => true });
+        const ledger = new AICallLedger(createTools({ hasFindings: () => true }));
         const result = { results: [{ title: "Steel Age" }] };
         const execute = vi.fn().mockResolvedValue(result);
 
@@ -21,10 +34,7 @@ describe("AICallLedger", () => {
     });
 
     test("tracks found and foundNothing via tool registry findings checks", async () => {
-        const ledger = new AICallLedger({
-            getMaxCalls: () => Infinity,
-            hasFindings: (name, res) => (name === "search_web" ? res.results.length > 0 : false)
-        });
+        const ledger = new AICallLedger(createTools());
 
         expect(ledger.foundNothing).toBe(false);
 
@@ -38,7 +48,7 @@ describe("AICallLedger", () => {
     });
 
     test("runs distinct calls for case-sensitive scripts, paths, and attachment contents", async () => {
-        const ledger = new AICallLedger({ getMaxCalls: () => Infinity, hasFindings: () => true });
+        const ledger = new AICallLedger(createTools({ hasFindings: () => true }));
         const execute = vi.fn().mockResolvedValue({ ok: true });
 
         const pairs = [

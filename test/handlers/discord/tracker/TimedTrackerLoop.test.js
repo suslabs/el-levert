@@ -2,6 +2,10 @@ import { describe, expect, test, vi } from "vitest";
 
 import "../../../../src/LevertClient.js";
 import InteractionTracker from "../../../../src/handlers/discord/tracker/InteractionTracker.js";
+import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
+import ComponentSession from "../../../../src/structures/interaction/ComponentSession.js";
+
+import { createDiscordUser } from "../../../helpers/discordStubs.js";
 
 import Util from "../../../../src/util/Util.js";
 
@@ -19,12 +23,17 @@ describe("TimedTracker sweep loop", () => {
             notifyStart = resolve;
         });
 
-        const destroy = vi.fn(async () => {
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "user-1" }) }), {
+            id: "session",
+            timeout: interval
+        });
+        const destroy = vi.spyOn(session, "destroy").mockImplementation(async () => {
             notifyStart();
             await pending;
         });
         const tracker = new InteractionTracker(interval);
-        tracker.addSession({ id: "session", timestamp: Date.now() - 10 * interval, timeout: interval, destroy });
+        tracker.addSession(session);
+        session.timestamp = Date.now() - 10 * interval;
 
         await started;
         await Util.delay(5 * interval);

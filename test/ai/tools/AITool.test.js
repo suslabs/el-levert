@@ -1,67 +1,35 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { mockClient, mockConfig, mockLogger } = vi.hoisted(() => ({
-    mockClient: {
-        knowledgeManager: {
-            sources: {
-                get: () => null
-            }
-        },
-        aiManager: {
-            maxToolOutput: 200,
-            formatLog: value => JSON.stringify(value),
-            redactLogText: text => text,
-            prompt: {
-                buildPreLookupNote: (header, data) => ({ header, ...data })
-            },
-            webSearcher: {
-                available: true,
-                imageAvailable: true,
-                search: vi.fn(),
-                searchImages: vi.fn()
-            }
-        }
-    },
-    mockConfig: {
-        enableEval: false
-    },
-    mockLogger: {
-        debug: vi.fn(),
-        error: vi.fn(),
-        isDebugEnabled: vi.fn(() => false)
-    }
-}));
+import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-vi.mock("../../../src/LevertClient.js", () => ({
-    getClient: () => mockClient,
-    getConfig: () => mockConfig,
-    getLogger: () => mockLogger
-}));
-
-import AITool from "../../../src/ai/tools/AITool.js";
-import AIToolRegistry from "../../../src/ai/AIToolRegistry.js";
-import OverclockTool from "../../../src/ai/tools/misc/OverclockTool.js";
-import HttpRequestTool from "../../../src/ai/tools/web/HttpRequestTool.js";
-import FindUsersTool from "../../../src/ai/tools/discord/FindUsersTool.js";
-import SearchMessagesTool from "../../../src/ai/tools/discord/SearchMessagesTool.js";
-import SearchGameDocsTool from "../../../src/ai/tools/sources/docs/SearchGameDocsTool.js";
-import ReadQuestTool from "../../../src/ai/tools/sources/questbook/ReadQuestTool.js";
-import SearchQuestsTool from "../../../src/ai/tools/sources/questbook/SearchQuestsTool.js";
-import SearchRecipesTool from "../../../src/ai/tools/sources/recipes/SearchRecipesTool.js";
-import SearchTagsTool from "../../../src/ai/tools/tag/SearchTagsTool.js";
-import WebSearchBase from "../../../src/ai/tools/web/search/WebSearchBase.js";
-import SearchImagesTool from "../../../src/ai/tools/web/search/SearchImagesTool.js";
-import SearchWebTool from "../../../src/ai/tools/web/search/SearchWebTool.js";
-
-import AICallLedger from "../../../src/structures/ai/AICallLedger.js";
-import AIEfforts from "../../../src/structures/ai/AIEfforts.js";
-import AIPhases from "../../../src/structures/ai/AIPhases.js";
-
-import ToolParams from "../../../src/util/ai/ToolParams.js";
-import AbortContext from "../../../src/util/misc/AbortContext.js";
-import Util from "../../../src/util/Util.js";
-
-import AIError from "../../../src/errors/AIError.js";
+let runtime;
+let AITool,
+    AIToolRegistry,
+    OverclockTool,
+    HttpRequestTool,
+    FindUsersTool,
+    SearchMessagesTool,
+    SearchGameDocsTool,
+    ReadQuestTool,
+    SearchQuestsTool,
+    SearchRecipesTool,
+    SearchTagsTool,
+    WebSearchBase,
+    SearchImagesTool,
+    SearchWebTool,
+    AISession,
+    AIRequest,
+    AICallLedger,
+    AIEfforts,
+    AIPhases,
+    AIToolPolicy,
+    AIToolScopes,
+    Modpack,
+    ToolParams,
+    AbortContext,
+    Util,
+    AIError;
+let errorSpy, searchSpy, searchImagesSpy;
 
 function createToolClass(overrides = {}) {
     return class SampleTool extends AITool {
@@ -87,29 +55,86 @@ function createToolClass(overrides = {}) {
 }
 
 function createSession(overrides = {}) {
-    return {
-        effort: AIEfforts.research,
-        request: { hasMessage: false, guild: null },
-        modpack: null,
-        toolPolicy: { allows: () => true },
-        toolTimeout: () => 5000,
-        runToolCalls: vi.fn().mockResolvedValue([{ results: [] }]),
-        ...overrides
-    };
+    const { effort, modpack, toolPolicy, stepController, runToolCalls, toolTimeout, ...rest } = overrides;
+
+    const session = new AISession(new AIRequest({}), {
+        timeLimit: typeof toolTimeout === "number" ? toolTimeout : 5000
+    });
+
+    session.effort = effort ?? AIEfforts.research;
+
+    if (modpack !== undefined) {
+        session.modpack = modpack;
+    }
+
+    if (toolPolicy != null) {
+        session.toolPolicy = toolPolicy;
+    }
+
+    if (stepController != null) {
+        session._stepController = stepController;
+    }
+
+    if (typeof runToolCalls === "function") {
+        vi.spyOn(session, "runToolCalls").mockImplementation(runToolCalls);
+    } else {
+        vi.spyOn(session, "runToolCalls").mockResolvedValue([{ results: [] }]);
+    }
+
+    if (typeof toolTimeout === "function") {
+        vi.spyOn(session, "toolTimeout").mockImplementation(toolTimeout);
+    } else {
+        vi.spyOn(session, "toolTimeout").mockReturnValue(5000);
+    }
+
+    return Object.assign(session, rest);
 }
 
-beforeEach(() => {
-    mockClient.aiManager.maxToolOutput = 200;
-    mockClient.aiManager.webSearcher = {
-        available: true,
-        imageAvailable: true,
-        search: vi.fn().mockResolvedValue({ query: "q", results: [] }),
-        searchImages: vi.fn().mockResolvedValue({ query: "q", results: [], images: ["https://example.com/a.png"] })
-    };
-    mockLogger.debug.mockReset();
-    mockLogger.error.mockReset();
-    mockLogger.isDebugEnabled.mockReturnValue(false);
-});
+beforeEach(async () => {
+    runtime = await createRuntime({
+        loadVMs: false,
+        config: { enableAI: true, enableEval: false },
+        auth: { geminiKey: "test-key", tavilyKey: "tavily-key" }
+    });
+
+    ({ default: AITool } = await import("../../../src/ai/tools/AITool.js"));
+    ({ default: AIToolRegistry } = await import("../../../src/ai/AIToolRegistry.js"));
+    ({ default: OverclockTool } = await import("../../../src/ai/tools/misc/OverclockTool.js"));
+    ({ default: HttpRequestTool } = await import("../../../src/ai/tools/web/HttpRequestTool.js"));
+    ({ default: FindUsersTool } = await import("../../../src/ai/tools/discord/FindUsersTool.js"));
+    ({ default: SearchMessagesTool } = await import("../../../src/ai/tools/discord/SearchMessagesTool.js"));
+    ({ default: SearchGameDocsTool } = await import("../../../src/ai/tools/sources/docs/SearchGameDocsTool.js"));
+    ({ default: ReadQuestTool } = await import("../../../src/ai/tools/sources/questbook/ReadQuestTool.js"));
+    ({ default: SearchQuestsTool } = await import("../../../src/ai/tools/sources/questbook/SearchQuestsTool.js"));
+    ({ default: SearchRecipesTool } = await import("../../../src/ai/tools/sources/recipes/SearchRecipesTool.js"));
+    ({ default: SearchTagsTool } = await import("../../../src/ai/tools/tag/SearchTagsTool.js"));
+    ({ default: WebSearchBase } = await import("../../../src/ai/tools/web/search/WebSearchBase.js"));
+    ({ default: SearchImagesTool } = await import("../../../src/ai/tools/web/search/SearchImagesTool.js"));
+    ({ default: SearchWebTool } = await import("../../../src/ai/tools/web/search/SearchWebTool.js"));
+    ({ default: AISession } = await import("../../../src/ai/AISession.js"));
+    ({ default: AIRequest } = await import("../../../src/structures/ai/AIRequest.js"));
+    ({ default: AICallLedger } = await import("../../../src/structures/ai/AICallLedger.js"));
+    ({ default: AIEfforts } = await import("../../../src/structures/ai/AIEfforts.js"));
+    ({ default: AIPhases } = await import("../../../src/structures/ai/AIPhases.js"));
+    ({ default: AIToolPolicy } = await import("../../../src/ai/AIToolPolicy.js"));
+    ({ default: AIToolScopes } = await import("../../../src/structures/ai/AIToolScopes.js"));
+    ({ default: Modpack } = await import("../../../src/structures/modpack/Modpack.js"));
+    ({ default: ToolParams } = await import("../../../src/util/ai/ToolParams.js"));
+    ({ default: AbortContext } = await import("../../../src/util/misc/AbortContext.js"));
+    ({ default: Util } = await import("../../../src/util/Util.js"));
+    ({ default: AIError } = await import("../../../src/errors/AIError.js"));
+
+    runtime.client.aiManager.maxToolOutput = 200;
+    searchSpy = vi.spyOn(runtime.client.aiManager.webSearcher, "search").mockResolvedValue({ query: "q", results: [] });
+    searchImagesSpy = vi
+        .spyOn(runtime.client.aiManager.webSearcher, "searchImages")
+        .mockResolvedValue({ query: "q", results: [], images: ["https://example.com/a.png"] });
+    errorSpy = vi.spyOn(runtime.client.logger, "error");
+}, 30000);
+
+afterEach(async () => {
+    await cleanupRuntime(runtime);
+}, 30000);
 
 describe("AITool", () => {
     test("validates required metadata and methods on construction", () => {
@@ -216,10 +241,10 @@ describe("AITool", () => {
 
         const fresh = new GatedTool();
         await expect(fresh.execute({ failExpected: true }, research)).resolves.toEqual({ error: "Expected failure" });
-        expect(mockLogger.error).not.toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
 
         await expect(fresh.execute({ failUnexpected: true }, research)).resolves.toEqual({ error: "Bug in tool" });
-        expect(mockLogger.error).toHaveBeenCalledOnce();
+        expect(errorSpy).toHaveBeenCalledOnce();
 
         const huge = await fresh.execute({ out: { results: ["x".repeat(300)] } }, research);
         expect(huge.truncated).toBe(true);
@@ -272,15 +297,20 @@ describe("AITool", () => {
         expect(readQuest.hasFindings({ truncated: true, found: true, partial: "{}" })).toBe(true);
 
         const searchRecipes = new SearchRecipesTool();
+        const modpack = new Modpack("test", { title: "Test Pack" });
+        vi.spyOn(modpack.sources, "get").mockImplementation(type =>
+            type === SearchRecipesTool.sourceType ? {} : null
+        );
         const session = createSession({
-            modpack: { sources: new Map([[SearchRecipesTool.sourceType, {}]]) },
+            modpack,
             getPendingTools: () => [],
             runToolCalls: vi
                 .fn()
                 .mockResolvedValue([{ repeated: true, result: { recipes: [{ role: "make" }] } }, { recipes: [] }])
         });
         const lookup = await searchRecipes.preLookup([{ query: "steel" }, { query: "missing" }], session);
-        expect(lookup.note.missing).toEqual(["missing"]);
+        expect(lookup.note).toContain(SearchRecipesTool.preLookupNote);
+        expect(lookup.note).toContain('"missing"');
         expect(AICallLedger.unwrap({ repeated: true, result: { recipes: [] } })).toEqual({ recipes: [] });
     });
 
@@ -335,7 +365,7 @@ describe("AIToolRegistry", () => {
         const registry = new AIToolRegistry();
         expect(registry.getRegisteredNames()).toContain("search_images");
 
-        await registry.load(mockClient.aiManager);
+        await registry.load(runtime.client.aiManager);
 
         expect(registry.hasFindings("search_web", { results: [] })).toBe(false);
         expect(registry.hasFindings("search_images", { results: [], images: ["https://cdn.example.com/a.webp"] })).toBe(
@@ -350,7 +380,7 @@ describe("AIToolRegistry", () => {
         const session = createSession({
             effort: AIEfforts.research,
             modpack: null,
-            toolPolicy: { allows: name => name !== "search_images" }
+            toolPolicy: new AIToolPolicy(AIToolScopes.auto, [], ["search_images"])
         });
 
         expect(registry.get("search_images", session)).toBeNull();
@@ -389,15 +419,11 @@ describe("WebSearchBase hierarchy", () => {
         await expect(searchImages.execute({ query: "" }, session)).resolves.toEqual({ error: "query is required" });
 
         const webOut = await searchWeb.execute({ query: "gregtech", limit: 99 }, session);
-        expect(mockClient.aiManager.webSearcher.search).toHaveBeenCalledWith(
-            "gregtech",
-            WebSearchBase.maxLimit,
-            undefined
-        );
+        expect(searchSpy).toHaveBeenCalledWith("gregtech", WebSearchBase.maxLimit, undefined);
         expect(Util.empty(webOut.images)).toBe(true);
 
         const imgOut = await searchImages.execute({ query: "gregtech", limit: 0 }, session);
-        expect(mockClient.aiManager.webSearcher.searchImages).toHaveBeenCalledWith("gregtech", 1, undefined);
+        expect(searchImagesSpy).toHaveBeenCalledWith("gregtech", 1, undefined);
         expect(imgOut.images).toEqual(["https://example.com/a.png"]);
 
         const lookup = await searchWeb.preLookup("Ada Lovelace", session);
@@ -405,11 +431,11 @@ describe("WebSearchBase hierarchy", () => {
         expect(lookup).toEqual({ web: { results: [] } });
         expect(typeof searchImages.preLookup).toBe("undefined");
 
-        mockClient.aiManager.webSearcher.imageAvailable = false;
-        expect(await searchImages.load(mockClient.aiManager)).toBe(false);
+        vi.spyOn(runtime.client.aiManager.webSearcher, "imageAvailable", "get").mockReturnValue(false);
+        expect(await searchImages.load(runtime.client.aiManager)).toBe(false);
         expect(searchImages.enabled).toBe(false);
         expect(searchImages.isAvailable(session)).toBe(false);
-        expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining("web image search backend"));
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("web image search backend"));
     });
 
     test("propagates timeout and stepSignal automatically via AbortContext for execute and preLookup", async () => {
@@ -433,7 +459,7 @@ describe("WebSearchBase hierarchy", () => {
 
         const tool = new AbortableTool(),
             controller = new AbortController(),
-            session = createSession({ stepSignal: controller.signal });
+            session = createSession({ stepController: controller });
 
         runSpy.mockReturnValue(new Promise(() => {}));
         const pendingRun = tool.execute({ extra: 1 }, session);
@@ -441,7 +467,7 @@ describe("WebSearchBase hierarchy", () => {
 
         controller.abort();
         await expect(pendingRun).resolves.toEqual({ error: AITool.abortedMessage });
-        expect(mockLogger.error).not.toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
 
         runSpy.mockClear();
         await expect(tool.execute({ extra: 2 }, session)).resolves.toEqual({ error: AITool.abortedMessage });
@@ -451,7 +477,7 @@ describe("WebSearchBase hierarchy", () => {
         expect(lookupSpy).not.toHaveBeenCalled();
 
         const liveController = new AbortController(),
-            liveSession = createSession({ stepSignal: liveController.signal });
+            liveSession = createSession({ stepController: liveController });
 
         lookupSpy.mockImplementation(
             () =>

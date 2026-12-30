@@ -189,24 +189,23 @@ describe("Merged Branch Coverage", () => {
             }
         });
 
-        runtime.client.tagVM = {
-            runScript: async body => body
-        };
-        runtime.client.tagVM2 = {
-            runScript: async body => `vm2:${body}`
-        };
-        runtime.client.externalVM = {
-            codes: {
-                1: "General error"
+        const TagVM = (await import("../../../src/vm/isolated-vm/TagVM.js")).default,
+            TagVM2 = (await import("../../../src/vm/vm2/TagVM2.js")).default,
+            ExternalVM = (await import("../../../src/vm/judge0/ExternalVM.js")).default;
+
+        runtime.client.tagVM = new TagVM(true);
+        runtime.client.tagVM2 = new TagVM2(true);
+        runtime.client.externalVM = new ExternalVM();
+
+        vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation(async body => body);
+        vi.spyOn(runtime.client.tagVM2, "runScript").mockImplementation(async body => `vm2:${body}`);
+        vi.spyOn(runtime.client.externalVM, "runScript").mockResolvedValue([
+            {
+                stdout: "alpha",
+                stderr: "beta"
             },
-            runScript: async () => [
-                {
-                    stdout: "alpha",
-                    stderr: "beta"
-                },
-                3
-            ]
-        };
+            3
+        ]);
         const downloadBody = runtime.client.tagManager.downloadBody.bind(runtime.client.tagManager);
         runtime.client.tagManager.downloadBody = async (args, msg, type) => {
             if (Util.empty(msg.attachments)) {
@@ -260,11 +259,12 @@ describe("Merged Branch Coverage", () => {
 
             runtime.client.tagManager.downloadBody = async () => null;
 
-            runtime.client.tagVM.runScript = async () => {
+            vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation(async () => {
                 const err = new Error("Stopped");
                 err.name = "VMError";
+                err.stack = "VMError: Stopped";
                 throw err;
-            };
+            });
 
             await expect(
                 renderCommandReply(runtime, command, "```js\n1 + 1\n```", { msg: createCommandMessage("%eval") })
@@ -281,7 +281,7 @@ describe("Merged Branch Coverage", () => {
             await fs.writeFile(filePath, "from file");
             await addAdmin(runtime, "admin-user");
 
-            runtime.client.tagVM.runScript = async body => body;
+            vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation(async body => body);
 
             await expect(
                 executeCommand(command, filePath, {
@@ -324,30 +324,32 @@ describe("Merged Branch Coverage", () => {
                 loadHandlers: true,
                 config: {
                     enableEval: true,
-                    enableInspector: true,
-                    enableUserInspector: true
+                    vmInspector: {
+                        enable: true,
+                        enableUser: true
+                    }
                 }
             });
 
-            runtime.client.tagVM = {
-                enableUserInspector: true,
-                runScript: vi.fn(async (_body, _values, options) => {
-                    expect(options.signal).toBeInstanceOf(AbortSignal);
-                    await options.onInspectorReady({
-                        devtoolsUrl: "devtools://debug",
-                        launchConfig: {
-                            request: "attach",
-                            type: "node",
-                            websocketAddress: "ws://127.0.0.1:8080/uuid"
-                        },
-                        listUrl: "http://127.0.0.1:8080/uuid/json/list",
-                        uuid: "uuid",
-                        websocketUrl: "ws://127.0.0.1:8080/uuid"
-                    });
+            const TagVM = (await import("../../../src/vm/isolated-vm/TagVM.js")).default;
+            runtime.client.tagVM = new TagVM(true);
 
-                    return "debug-result";
-                })
-            };
+            vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation(async (_body, _values, options) => {
+                expect(options.signal).toBeInstanceOf(AbortSignal);
+                await options.onInspectorReady({
+                    devtoolsUrl: "devtools://debug",
+                    launchConfig: {
+                        request: "attach",
+                        type: "node",
+                        websocketAddress: "ws://127.0.0.1:8080/uuid"
+                    },
+                    listUrl: "http://127.0.0.1:8080/uuid/json/list",
+                    uuid: "uuid",
+                    websocketUrl: "ws://127.0.0.1:8080/uuid"
+                });
+
+                return "debug-result";
+            });
 
             const command = getCommand(runtime, "eval");
             const edits = [];
@@ -426,12 +428,12 @@ describe("Merged Branch Coverage", () => {
             const vm2Command = command.getSubcmd("vm2");
             const msg = createCommandMessage("%eval c");
 
-            runtime.client.externalVM.runScript = async () => [
+            vi.spyOn(runtime.client.externalVM, "runScript").mockResolvedValue([
                 {
                     compileOutput: "bad syntax"
                 },
                 6
-            ];
+            ]);
 
             await expect(
                 renderCommandReply(runtime, cCommand, "```c\nint main(){}\n```", { msg })
@@ -440,38 +442,38 @@ describe("Merged Branch Coverage", () => {
                 embeds: expect.any(Array)
             });
 
-            runtime.client.externalVM.runScript = async () => {
+            vi.spyOn(runtime.client.externalVM, "runScript").mockImplementation(async () => {
                 const err = new Error(JSON.stringify({ stderr: ["bad stream"], compile_output: "bad code" }));
                 err.name = "ExternalVMError";
                 throw err;
-            };
+            });
 
             await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toContain(
                 "Bad stream\nBad code"
             );
 
-            runtime.client.externalVM.runScript = async () => {
+            vi.spyOn(runtime.client.externalVM, "runScript").mockImplementation(async () => {
                 const err = new Error("service unavailable");
                 err.name = "ExternalVMError";
                 throw err;
-            };
+            });
 
             await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toContain(
                 "Unexpected token"
             );
 
-            runtime.client.externalVM.runScript = async () => [{}, 1];
+            vi.spyOn(runtime.client.externalVM, "runScript").mockResolvedValue([{}, 13]);
             await expect(renderCommandContent(runtime, cCommand, "```c\nbad\n```", { msg })).resolves.toBe(
-                ":no_entry_sign: General error."
+                ":no_entry_sign: Internal Error."
             );
 
-            runtime.client.externalVM.runScript = async () => [
+            vi.spyOn(runtime.client.externalVM, "runScript").mockResolvedValue([
                 {
                     stdout: "alpha",
                     stderr: "beta"
                 },
                 3
-            ];
+            ]);
 
             await expect(executeCommand(cCommand, "```c\nok\n```", { msg })).resolves.toContain("stderr:\nbeta");
             await expect(executeCommand(vm2Command, "```js\n2 + 2\n```", { msg })).resolves.toBe("vm2:2 + 2");

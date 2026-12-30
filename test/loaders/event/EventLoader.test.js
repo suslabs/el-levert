@@ -1,35 +1,50 @@
-import { describe, expect, test, vi } from "vitest";
-import EventLoader from "../../../src/loaders/event/EventLoader.js";
+import { EventEmitter } from "node:events";
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+
 import "../../../setupGlobals.js";
-import { LoadStatus } from "../../../src/loaders/LoadStatus.js";
+
 import DirectoryLoader from "../../../src/loaders/DirectoryLoader.js";
+import EventLoader from "../../../src/loaders/event/EventLoader.js";
+import { LoadStatus } from "../../../src/loaders/LoadStatus.js";
+import BotEvent from "../../../src/structures/BotEvent.js";
+import { createSilentLogger } from "../../helpers/runtimeHarness.js";
+
+let logger = null;
+
+afterEach(() => {
+    logger?.end();
+    logger = null;
+    vi.restoreAllMocks();
+});
 
 describe("EventLoader", () => {
     test("wraps, registers, and removes event listeners", () => {
-        const event = {
-            name: "ready",
-            listener: () => {},
-            register: vi.fn(),
-            unregister: vi.fn()
-        };
-        const loader = Object.create(EventLoader.prototype);
+        logger = createSilentLogger();
+
+        const client = new EventEmitter(),
+            event = new BotEvent({
+                name: "ready",
+                listener: () => {}
+            }),
+            registerSpy = vi.spyOn(event, "register"),
+            unregisterSpy = vi.spyOn(event, "unregister");
+
+        const loader = new EventLoader(".", client, logger, {
+            wrapEvents: true,
+            wrapFunc: listener => listener
+        });
+
         loader.data = new Map([["ready", event]]);
-        loader.client = {};
-        loader.logger = {
-            info: vi.fn(),
-            warn: vi.fn()
-        };
-        loader.deleteAllData = vi.fn();
-        loader.shouldWrap = true;
-        loader.wrapFunc = listener => listener;
+        vi.spyOn(loader, "deleteAllData").mockImplementation(() => {});
 
         expect(loader._getEvents()).toEqual([event]);
         loader._wrapEvents();
         loader._registerEvents();
         loader.removeListeners();
 
-        expect(event.register).toHaveBeenCalledWith(loader.client);
-        expect(event.unregister).toHaveBeenCalled();
+        expect(registerSpy).toHaveBeenCalledWith(client);
+        expect(unregisterSpy).toHaveBeenCalled();
     });
 });
 
@@ -47,22 +62,25 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("reuses cached events and warns when wrapping is misconfigured", () => {
-            const event = {
+            logger = createSilentLogger();
+
+            const event = new BotEvent({
                 name: "ready",
                 listener: () => "listener"
-            };
+            });
 
-            const loader = Object.create(EventLoader.prototype);
-            loader.name = "event";
+            const loader = new EventLoader(".", new EventEmitter(), logger, {
+                wrapEvents: true
+            });
+
             loader.events = [event];
-            loader.shouldWrap = true;
-            loader.failure = vi.fn();
+            const failureSpy = vi.spyOn(loader, "failure").mockImplementation(() => {});
 
             expect(loader._getEvents()).toBe(loader.events);
 
             loader._wrapEvent(event);
 
-            expect(loader.failure).toHaveBeenCalledWith("Couldn't wrap event: ready", undefined, "warn");
+            expect(failureSpy).toHaveBeenCalledWith("Couldn't wrap event: ready", undefined, "warn");
             expect(event.listener()).toBe("listener");
         });
     });

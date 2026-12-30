@@ -35,10 +35,23 @@ beforeEach(async () => {
     managers = [];
     servers = [];
 
-    runtime.client.checkComponent = (_family, name) => ({
-        runScript: (body, values, options) =>
-            `${name}:${body}:${values.args}:${values.tag.name}:${options?.language ?? "none"}`
-    });
+    const TagVM = (await import("../../../src/vm/isolated-vm/TagVM.js")).default,
+        TagVM2 = (await import("../../../src/vm/vm2/TagVM2.js")).default;
+
+    vi.spyOn(TagVM2.prototype, "load").mockImplementation(() => {});
+    await runtime.client.loadComponents(
+        "VMs",
+        { tagVM: TagVM, tagVM2: TagVM2 },
+        { tagVM: [true], tagVM2: [true] },
+        { showLogMessages: false, showLoadingMessages: false }
+    );
+
+    vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation(
+        (body, values, options) => `tagVM:${body}:${values.args}:${values.tag.name}:${options?.language ?? "none"}`
+    );
+    vi.spyOn(runtime.client.tagVM2, "runScript").mockImplementation(
+        (body, values, options) => `tagVM2:${body}:${values.args}:${values.tag.name}:${options?.language ?? "none"}`
+    );
     runtime.client.findUserById = id => {
         if (id === "u9") {
             return Promise.reject(new Error("missing"));

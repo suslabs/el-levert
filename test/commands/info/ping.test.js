@@ -12,7 +12,8 @@ let runtime;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
-        loadVMs: false
+        loadVMs: false,
+        loadHandlers: true
     });
 });
 
@@ -32,23 +33,22 @@ describe("ping command", () => {
             id: "reply-1",
             createdTimestamp: 1123
         };
-        const handler = {
-            contextReply: vi.fn(async () => sentMessage),
-            editFromContext: vi.fn(async (_context, data) => data)
-        };
+        const handler = runtime.client.commandHandler,
+            contextReply = vi.spyOn(handler, "contextReply").mockResolvedValue(sentMessage),
+            editFromContext = vi.spyOn(handler, "editFromContext").mockImplementation(async (_context, data) => data);
 
         vi.spyOn(performance, "now").mockReturnValueOnce(2000).mockReturnValueOnce(2012);
 
         await expect(executeCommand(command, "", { msg, handler })).resolves.toBeUndefined();
 
-        expect(handler.contextReply).toHaveBeenCalledWith(
+        expect(contextReply).toHaveBeenCalledWith(
             expect.objectContaining({
                 msg
             }),
             expect.anything(),
             {}
         );
-        expect(handler.editFromContext).toHaveBeenCalledWith(
+        expect(editFromContext).toHaveBeenCalledWith(
             expect.objectContaining({
                 msg
             }),
@@ -57,8 +57,8 @@ describe("ping command", () => {
         );
 
         const renderer = runtime.client.replyDelivery.renderer;
-        const [, sending] = handler.contextReply.mock.calls[0];
-        const [, sent] = handler.editFromContext.mock.calls[0];
+        const [, sending] = contextReply.mock.calls[0];
+        const [, sent] = editFromContext.mock.calls[0];
         expect(renderer.render(sending).content).toBe(":information_source: Pinging...");
         expect(renderer.render(sent).content).toBe(
             ":white_check_mark: Pong!\n**Total latency:** `123ms`\n**Server latency:** `12ms`"

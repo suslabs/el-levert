@@ -1,13 +1,25 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import InteractionDispatcher from "../../src/client/InteractionDispatcher.js";
+import { cleanupRuntime, createRuntime } from "../helpers/runtimeHarness.js";
+
+let runtime;
+
+beforeEach(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false,
+        loadHandlers: true
+    });
+});
+
+afterEach(async () => {
+    await cleanupRuntime(runtime);
+});
 
 describe("InteractionDispatcher", () => {
     test("skips bot interactions", async () => {
-        const execute = vi.fn();
-        const dispatcher = new InteractionDispatcher({
-            interactionHandler: { execute }
-        });
+        const execute = vi.spyOn(runtime.client.interactionHandler, "execute").mockResolvedValue(false);
+        const dispatcher = runtime.client.interactionDispatcher;
 
         const interaction = { user: { id: "bot-1", bot: true } };
 
@@ -18,10 +30,8 @@ describe("InteractionDispatcher", () => {
     });
 
     test("routes interaction event to interaction handler", async () => {
-        const execute = vi.fn().mockResolvedValue(true);
-        const dispatcher = new InteractionDispatcher({
-            interactionHandler: { execute }
-        });
+        const execute = vi.spyOn(runtime.client.interactionHandler, "execute").mockResolvedValue(true);
+        const dispatcher = runtime.client.interactionDispatcher;
 
         const interaction = { user: { id: "user-1", bot: false } };
 

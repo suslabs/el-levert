@@ -1,35 +1,28 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import "../../../../setupGlobals.js";
-import IsolateInspector from "../../../../src/vm/isolated-vm/inspector/IsolateInspector.js";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-const mocked = vi.hoisted(() => ({
-    addDebuggerStmt: vi.fn(code => `debugger;\n${code}`),
-    logger: {
-        debug: vi.fn(),
-        error: vi.fn(),
-        info: vi.fn()
-    }
-}));
+import { cleanupRuntime, createRuntime } from "../../../helpers/runtimeHarness.js";
 
-vi.mock("../../../../src/LevertClient.js", () => ({
-    getLogger: () => mocked.logger
-}));
+let runtime, IsolateInspector, InspectorSession, InspectorModes, VMUtil;
 
-vi.mock("../../../../src/util/vm/VMUtil.js", () => ({
-    default: {
-        addDebuggerStmt: mocked.addDebuggerStmt
-    }
-}));
+beforeAll(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+
+    IsolateInspector = (await import("../../../../src/vm/isolated-vm/inspector/IsolateInspector.js")).default;
+    InspectorSession = (await import("../../../../src/vm/isolated-vm/inspector/InspectorSession.js")).default;
+    InspectorModes = (await import("../../../../src/vm/isolated-vm/inspector/InspectorModes.js")).default;
+    VMUtil = (await import("../../../../src/util/vm/VMUtil.js")).default;
+});
 
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+});
 
-    for (const method of Object.values(mocked.logger)) {
-        method.mockReset();
-    }
-
-    mocked.addDebuggerStmt.mockClear();
+afterAll(async () => {
+    await cleanupRuntime(runtime);
 });
 
 describe("IsolateInspector branch coverage", () => {
@@ -69,9 +62,10 @@ describe("IsolateInspector branch coverage", () => {
             connectTimeout: 150
         });
 
+        const errorSpy = vi.spyOn(runtime.client.logger, "error");
+
         inspector.create(isolate);
-        expect(inspector.getDebuggerCode("2 + 2")).toBe("debugger;\n2 + 2");
-        expect(mocked.addDebuggerStmt).toHaveBeenCalledWith("2 + 2");
+        expect(inspector.getDebuggerCode("2 + 2")).toBe(VMUtil.addDebuggerStmt("2 + 2"));
 
         channel.onResponse(null, "alpha");
         channel.onNotification("beta");
@@ -115,7 +109,7 @@ describe("IsolateInspector branch coverage", () => {
         failing.create(isolate);
         failing._channel.onNotification("boom");
 
-        expect(mocked.logger.error).toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalled();
         expect(failing._channel).toBeNull();
 
         const disposeError = new IsolateInspector(true, {
@@ -148,15 +142,13 @@ describe("IsolateInspector branch coverage", () => {
     });
 
     test("delegates user mode waitForConnection to session.waitForAttach without polling", async () => {
-        const waitForAttach = vi.fn(async () => {}),
+        const session = new InspectorSession(null, { mode: InspectorModes.user, title: "test" }),
+            waitForAttach = vi.spyOn(session, "waitForAttach").mockResolvedValueOnce(undefined),
             controller = new AbortController();
 
         const inspector = new IsolateInspector(true, {
             sendReply: vi.fn(),
-            inspectorSession: {
-                mode: "user",
-                waitForAttach
-            }
+            inspectorSession: session
         });
 
         await inspector.waitForConnection(controller.signal);

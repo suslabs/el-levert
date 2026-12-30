@@ -13,6 +13,7 @@ import {
     ScriptCommandType
 } from "../../../../src/parsers/command/type/index.js";
 import CommandQuotedValue from "../../../../src/parsers/command/structs/CommandQuotedValue.js";
+import CommandParseSession from "../../../../src/parsers/command/structs/CommandParseSession.js";
 
 describe("CommandTypeClasses", () => {
     test("IntegerCommandType coerces valid integers and rejects invalid ones", () => {
@@ -171,7 +172,7 @@ describe("CommandTypeClasses", () => {
         }
 
         const inspector = new SessionInspectType();
-        const session = { context: { id: 7 } };
+        const session = new CommandParseSession({ id: 7 });
         const quoted = new CommandQuotedValue("hello", '"');
 
         expect(inspector.coerce(quoted, session).value).toEqual({

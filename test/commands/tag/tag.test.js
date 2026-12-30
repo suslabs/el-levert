@@ -3,6 +3,7 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
+    createDiscordCommandContext,
     getCommand,
     getButton,
     addAdmin,
@@ -39,7 +40,9 @@ describe("tag command", () => {
     test("runs through the real command and preview path", async () => {
         const command = getCommand(runtime, "tag");
 
-        expect(await command.parseBase("ivm ```js\nreturn 1;\n```", null)).toMatchObject({
+        expect(
+            await command.parseBase("ivm ```js\nreturn 1;\n```", createDiscordCommandContext(command, "", { msg }))
+        ).toMatchObject({
             body: "return 1;",
             meta: {
                 type: "ivm",
@@ -172,7 +175,8 @@ describe("Merged Branch Coverage", () => {
 
     describe("tag command branches", () => {
         test("covers parseBase text, empty, and attachment error branches", async () => {
-            const empty = await command.parseBase("", null);
+            const ctx = createDiscordCommandContext(command, "", { msg });
+            const empty = await command.parseBase("", ctx);
             expect(empty).toMatchObject({
                 body: null,
                 meta: null,
@@ -180,7 +184,7 @@ describe("Merged Branch Coverage", () => {
             });
             expect(empty.err.render(true)).toBe(":warning: Tag body is empty.");
 
-            expect(await command.parseBase("ivm ```js\nreturn 1;\n```", null)).toMatchObject({
+            expect(await command.parseBase("ivm ```js\nreturn 1;\n```", ctx)).toMatchObject({
                 body: "return 1;",
                 meta: {
                     type: "ivm",
@@ -190,7 +194,7 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
-            expect(await command.parseBase("script ```js\nreturn 2;\n```", null)).toMatchObject({
+            expect(await command.parseBase("script ```js\nreturn 2;\n```", ctx)).toMatchObject({
                 body: "return 2;",
                 meta: {
                     type: "ivm",
@@ -200,7 +204,7 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
-            expect(await command.parseBase("```ts\nconst x: number = 1;\n```", null)).toMatchObject({
+            expect(await command.parseBase("```ts\nconst x: number = 1;\n```", ctx)).toMatchObject({
                 body: "const x: number = 1;",
                 meta: {
                     type: "ivm",
@@ -210,7 +214,7 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
-            expect(await command.parseBase("vm2 ```typescript\nconst x: number = 1;\n```", null)).toMatchObject({
+            expect(await command.parseBase("vm2 ```typescript\nconst x: number = 1;\n```", ctx)).toMatchObject({
                 body: "const x: number = 1;",
                 meta: {
                     type: "vm2",
@@ -220,14 +224,14 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
-            expect(await command.parseBase("ts ```ts\nconst x: number = 1;\n```", null)).toMatchObject({
+            expect(await command.parseBase("ts ```ts\nconst x: number = 1;\n```", ctx)).toMatchObject({
                 body: "ts ```ts\nconst x: number = 1;\n```",
                 meta: {},
                 attachment: false,
                 err: null
             });
 
-            expect(await command.parseBase("script return 3;", null)).toMatchObject({
+            expect(await command.parseBase("script return 3;", ctx)).toMatchObject({
                 body: "return 3;",
                 meta: {
                     type: "ivm",
@@ -237,19 +241,23 @@ describe("Merged Branch Coverage", () => {
                 err: null
             });
 
-            expect(await command.parseBase("https://cdn.discordapp.com/attachments/1/2/file.png", null)).toMatchObject({
+            expect(await command.parseBase("https://cdn.discordapp.com/attachments/1/2/file.png", ctx)).toMatchObject({
                 body: "https://cdn.discordapp.com/attachments/1/2/file.png",
                 meta: {},
                 attachment: true,
                 err: null
             });
 
+            const attachCtx = createDiscordCommandContext(command, "", {
+                msg: createCommandMessage("%tag", {
+                    attachments: new Map([["file", {}]])
+                })
+            });
+
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockRejectedValueOnce(
                 new TagError("Attachment rejected")
             );
-            const rejected = await command.parseBase("ignored", {
-                attachments: new Map([["file", {}]])
-            });
+            const rejected = await command.parseBase("ignored", attachCtx);
             expect(rejected.attachment).toBe(false);
             expect(rejected.err.render(true)).toBe(":warning: Attachment rejected.");
 
@@ -258,9 +266,7 @@ describe("Merged Branch Coverage", () => {
 
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockRejectedValueOnce(downloadErr);
 
-            const failed = await command.parseBase("ignored", {
-                attachments: new Map([["file", {}]])
-            });
+            const failed = await command.parseBase("ignored", attachCtx);
             expect(failed.attachment).toBe(false);
             expect(runtime.client.replyDelivery.renderer.render(failed.err).content).toBe(
                 ":no_entry_sign: Downloading attachment failed:"
@@ -272,11 +278,7 @@ describe("Merged Branch Coverage", () => {
                 isFile: true
             });
 
-            expect(
-                await command.parseBase("ignored", {
-                    attachments: new Map([["file", {}]])
-                })
-            ).toMatchObject({
+            expect(await command.parseBase("ignored", attachCtx)).toMatchObject({
                 body: "downloaded body",
                 meta: {},
                 attachment: false,
@@ -286,15 +288,12 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("pulls body from reply message when body is empty", async () => {
-            const replyMsg = {
-                content: "```js\nreturn 42;\n```",
-                attachments: new Map()
-            };
+            const replyMsg = createCommandMessage("```js\nreturn 42;\n```");
 
-            const ctx = {
-                msg: { attachments: new Map() },
+            const ctx = createDiscordCommandContext(command, "", {
+                msg: createCommandMessage("%tag"),
                 replyMsg
-            };
+            });
 
             const parsed = await command.parseBase("", ctx);
             expect(parsed).toMatchObject({
@@ -318,15 +317,14 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("anchors onto reply message attachments when body is empty", async () => {
-            const replyMsg = {
-                content: "",
+            const replyMsg = createCommandMessage("", {
                 attachments: new Map([["file", { url: "https://example.com/file.png" }]])
-            };
+            });
 
-            const ctx = {
-                msg: { attachments: new Map() },
+            const ctx = createDiscordCommandContext(command, "", {
+                msg: createCommandMessage("%tag"),
                 replyMsg
-            };
+            });
 
             vi.spyOn(runtime.client.tagManager, "downloadBody").mockResolvedValueOnce({
                 body: "https://example.com/file.png",
@@ -345,15 +343,12 @@ describe("Merged Branch Coverage", () => {
         });
 
         test("does not pull from reply message when body is provided", async () => {
-            const replyMsg = {
-                content: "reply text",
-                attachments: new Map()
-            };
+            const replyMsg = createCommandMessage("reply text");
 
-            const ctx = {
-                msg: { attachments: new Map() },
+            const ctx = createDiscordCommandContext(command, "", {
+                msg: createCommandMessage("%tag"),
                 replyMsg
-            };
+            });
 
             const parsed = await command.parseBase("command text", ctx);
             expect(parsed).toMatchObject({
@@ -430,10 +425,15 @@ describe("Merged Branch Coverage", () => {
                 loadVMs: false,
                 loadHandlers: true,
                 config: {
-                    enableInspector: true,
-                    enableUserInspector: true
+                    vmInspector: {
+                        enable: true,
+                        enableUser: true
+                    }
                 }
             });
+
+            const TagVM = (await import("../../../src/vm/isolated-vm/TagVM.js")).default;
+            runtime.client.tagVM = new TagVM(true);
 
             command = getCommand(runtime, "tag");
             const textTag = await addTag(runtime, "texttag", "hello", "user-1", { type: "text" });
@@ -442,10 +442,6 @@ describe("Merged Branch Coverage", () => {
             const ivmTag = await addTag(runtime, "ivmtag", "1 + 1", "user-1", { type: "ivm" });
             await runtime.client.tagManager.alias(null, textTag, "", { name: "textalias", owner: "user-1" });
             await runtime.client.tagManager.alias(null, ivmTag, "arg1", { name: "ivmalias", owner: "user-1" });
-
-            runtime.client.tagVM = {
-                enableUserInspector: true
-            };
 
             const executeSpy = vi.spyOn(runtime.client.tagManager, "execute");
 

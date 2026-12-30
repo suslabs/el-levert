@@ -4,22 +4,10 @@ import { createDiscordInteraction, createDiscordMessage, createDiscordUser } fro
 import { cleanupRuntime, createCommandRuntime, getButton } from "../../helpers/commandHarness.js";
 
 let runtime;
-let AITool, ScheduleReminderTool, AISession, AIConversation, AIReplyView, CommandContext, AIError;
+let AITool, ScheduleReminderTool, AISession, AIRequest, AIConversation, AIReplyView, CommandContext;
 
-function createSessionStub() {
-    const reminders = [];
-
-    return {
-        reminders,
-        toolTimeout: () => -1,
-        proposeReminder(proposal) {
-            if (reminders.length >= AISession.maxReminders) {
-                throw new AIError(`Maximum of ${AISession.maxReminders} reminder proposals per answer reached.`);
-            }
-
-            reminders.push({ ...proposal, created: false });
-        }
-    };
+function createSession() {
+    return new AISession(new AIRequest({}), { timeLimit: -1 });
 }
 
 function makeResult(reminders = [], followUps = []) {
@@ -48,10 +36,10 @@ beforeEach(async () => {
     ({ default: AITool } = await import("../../../src/ai/tools/AITool.js"));
     ({ default: ScheduleReminderTool } = await import("../../../src/ai/tools/misc/ScheduleReminderTool.js"));
     ({ default: AISession } = await import("../../../src/ai/AISession.js"));
+    ({ default: AIRequest } = await import("../../../src/structures/ai/AIRequest.js"));
     ({ default: AIConversation } = await import("../../../src/structures/ai/AIConversation.js"));
     ({ default: AIReplyView } = await import("../../../src/structures/views/AIReplyView.js"));
     ({ default: CommandContext } = await import("../../../src/structures/command/context/CommandContext.js"));
-    ({ default: AIError } = await import("../../../src/errors/AIError.js"));
 }, 30000);
 
 afterEach(async () => {
@@ -69,14 +57,14 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
         try {
             runtime.client.config.enableReminders = true;
             runtime.client.reminderManager.enabled = true;
-            expect(tool.isAvailable(createSessionStub())).toBe(true);
+            expect(tool.isAvailable(createSession())).toBe(true);
 
             runtime.client.config.enableReminders = false;
-            expect(tool.isAvailable(createSessionStub())).toBe(false);
+            expect(tool.isAvailable(createSession())).toBe(false);
 
             runtime.client.config.enableReminders = true;
             runtime.client.reminderManager.enabled = false;
-            expect(tool.isAvailable(createSessionStub())).toBe(false);
+            expect(tool.isAvailable(createSession())).toBe(false);
         } finally {
             runtime.client.config.enableReminders = prevConfig;
             runtime.client.reminderManager.enabled = prevEnabled;
@@ -85,7 +73,7 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
 
     test("proposes valid reminders without writing to DB, rejects invalid inputs silently, and caps proposals", async () => {
         const tool = new ScheduleReminderTool(),
-            session = createSessionStub(),
+            session = createSession(),
             manager = runtime.client.reminderManager;
 
         const addSpy = vi.spyOn(manager, "add"),
@@ -124,13 +112,13 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
 
     test("renders owner-only Set reminder button, enforces ownership under followUpsAnyone, and persists state", async () => {
         const tool = new ScheduleReminderTool(),
-            sessionStub = createSessionStub(),
+            session = createSession(),
             owner = createDiscordUser({ id: "owner-1" }),
             visitor = createDiscordUser({ id: "visitor-2" }),
             handler = runtime.client.interactionHandler,
             manager = runtime.client.reminderManager;
 
-        await tool.execute({ when: "in 15m", message: "Pull bread" }, sessionStub);
+        await tool.execute({ when: "in 15m", message: "Pull bread" }, session);
 
         const prevAnyone = runtime.client.config.ai.followUpsAnyone;
         runtime.client.config.ai.followUpsAnyone = true;
@@ -141,7 +129,7 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
                 message: createDiscordMessage("%ask remind me", { author: owner }),
                 handler: runtime.client.commandHandler
             });
-            const result = makeResult(sessionStub.reminders);
+            const result = makeResult(session.reminders);
 
             const sent = await view.publish(ctx, () => view.renderResult(result));
             view.controls.recordCompletion("remind me", null, result, new AIConversation(), sent);
@@ -165,7 +153,7 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
             const ownerInteraction = makeClick("int-owner", owner);
             await handler.execute(ownerInteraction);
             expect((await manager.list({ user: owner.id })).totalCount).toBe(1);
-            expect(sessionStub.reminders[0].created).toBe(true);
+            expect(session.reminders[0].created).toBe(true);
 
             const followUpReply = ownerInteraction.calls.find(([kind]) => kind === "followUp")?.[1];
             expect(followUpReply.content).toContain("Pull bread");

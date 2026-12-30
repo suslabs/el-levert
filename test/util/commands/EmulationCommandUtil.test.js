@@ -4,28 +4,28 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const mocked = vi.hoisted(() => ({
-    client: {
-        owner: "owner-id",
-        emulateMessage: vi.fn().mockImplementation(async (_content, override) => ({
-            id: "msg-1",
-            author: {
-                id: override.author?.id ?? override.member?.id ?? "owner-id"
-            }
-        }))
-    }
-}));
+import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
-vi.mock("../../../src/LevertClient.js", () => ({
-    getClient: () => mocked.client
-}));
-
-import EmulationCommandUtil from "../../../src/util/commands/EmulationCommandUtil.js";
-
+let runtime, EmulationCommandUtil, TextCommand, TextCommandContext, emulateSpy;
 let tempDir;
 let oldProjRoot;
 
 beforeEach(async () => {
+    runtime = await createRuntime({
+        loadManagers: false,
+        loadVMs: false
+    });
+    EmulationCommandUtil = (await import("../../../src/util/commands/EmulationCommandUtil.js")).default;
+    TextCommand = (await import("../../../src/structures/command/TextCommand.js")).default;
+    TextCommandContext = (await import("../../../src/structures/command/context/TextCommandContext.js")).default;
+
+    emulateSpy = vi.spyOn(runtime.client, "emulateMessage").mockImplementation(async (_content, override) => ({
+        id: "msg-1",
+        author: {
+            id: override.author?.id ?? override.member?.id ?? "owner-id"
+        }
+    }));
+
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "el-levert-emulation-util-"));
     oldProjRoot = globalThis.projRoot;
     globalThis.projRoot = tempDir;
@@ -34,6 +34,7 @@ beforeEach(async () => {
 afterEach(async () => {
     globalThis.projRoot = oldProjRoot;
     await fs.rm(tempDir, { recursive: true, force: true });
+    await cleanupRuntime(runtime);
 });
 
 describe("EmulationCommandUtil", () => {
@@ -69,13 +70,17 @@ describe("EmulationCommandUtil", () => {
     });
 
     test("returns tag emulation state and options together", () => {
-        expect(
-            EmulationCommandUtil.getCliTagOptions({
-                arg: () => ({
-                    tagName: "faux"
-                })
-            })
-        ).toEqual([
+        class TagCliFixture extends TextCommand {
+            handler() {}
+        }
+
+        const command = new TagCliFixture({
+                name: "exec",
+                arguments: EmulationCommandUtil.getTagCliArguments()
+            }),
+            ctx = new TextCommandContext({ command, argsText: "--tag-name faux" });
+
+        expect(EmulationCommandUtil.getCliTagOptions(ctx)).toEqual([
             true,
             {
                 name: "faux"
@@ -244,7 +249,7 @@ describe("EmulationCommandUtil", () => {
                 }
             }
         });
-        expect(mocked.client.emulateMessage).toHaveBeenCalledWith("fallback content", {
+        expect(emulateSpy).toHaveBeenCalledWith("fallback content", {
             member: {
                 id: "22222"
             },

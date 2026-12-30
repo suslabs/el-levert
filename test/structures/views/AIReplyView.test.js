@@ -9,7 +9,7 @@ import DiscordUtil from "../../../src/util/DiscordUtil.js";
 import { cleanupRuntime, createCommandRuntime } from "../../helpers/commandHarness.js";
 import { createDiscordMessage } from "../../helpers/discordStubs.js";
 
-let runtime, view, AIReplyView, AIAnswerParser;
+let runtime, view, AIReplyView, AIAnswerParser, AISession, AIRequest;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({
@@ -18,6 +18,8 @@ beforeEach(async () => {
         auth: { geminiKey: "test-key" }
     });
     ({ default: AIAnswerParser } = await import("../../../src/ai/AIAnswerParser.js"));
+    ({ default: AISession } = await import("../../../src/ai/AISession.js"));
+    ({ default: AIRequest } = await import("../../../src/structures/ai/AIRequest.js"));
 
     const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
     AIReplyView = (await import("../../../src/structures/views/AIReplyView.js")).default;
@@ -38,13 +40,24 @@ afterEach(async () => {
 const render = reply => runtime.client.replyDelivery.renderer.render(reply);
 const embedOf = reply => render(reply).embeds[0];
 
-const session = (steps, text = "", finishing = false) => ({
-    phase: steps.at(-1)?.phase ?? AIPhases.thinking,
-    steps,
-    text,
-    finishing,
-    images: []
-});
+function session(steps, text = "", finishing = false, options = {}) {
+    const inst = new AISession(new AIRequest({}));
+
+    inst.steps = steps;
+    inst.text = text;
+    inst.finishing = finishing;
+    inst.images = [];
+
+    if (options.canAnswerNow) {
+        inst._stepController = new AbortController();
+    }
+
+    if (options.answerNowRequested) {
+        inst.answerNow();
+    }
+
+    return inst;
+}
 
 describe("AIReplyView", () => {
     test("shows the current phase in the header and each tool status", () => {
@@ -362,7 +375,7 @@ describe("AIReplyView", () => {
 
             expect(initialButtons.map(button => button.label)).toEqual(["Cancel"]);
 
-            const interruptible = render(activeView.renderProgress({ ...session([], ""), canAnswerNow: true })),
+            const interruptible = render(activeView.renderProgress(session([], "", false, { canAnswerNow: true }))),
                 buttons = interruptible.components[0].toJSON().components;
 
             expect(buttons.map(button => button.label)).toEqual(["Answer now", "Cancel"]);
@@ -375,11 +388,11 @@ describe("AIReplyView", () => {
                 custom_id: `cancel:stop:now-1?scope=${operation.id}`
             });
 
-            const finalPass = render(activeView.renderProgress({ ...session([], ""), canAnswerNow: false }));
+            const finalPass = render(activeView.renderProgress(session([], "", false, { canAnswerNow: false })));
             expect(finalPass.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
 
             const wrapping = render(
-                activeView.renderProgress({ ...session([], ""), canAnswerNow: true, answerNowRequested: true })
+                activeView.renderProgress(session([], "", false, { canAnswerNow: true, answerNowRequested: true }))
             );
             expect(wrapping.components[0].toJSON().components.map(button => button.label)).toEqual(["Cancel"]);
             expect(wrapping.embeds[0].description).toContain("*Wrapping up with what I found...*");

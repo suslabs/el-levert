@@ -12,7 +12,7 @@ function getResponse(socket, idx = 0) {
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: true,
-        loadVMs: false,
+        loadVMs: true,
         config: {
             enableWebsocket: true,
             websocketPort: 0
@@ -21,17 +21,15 @@ beforeEach(async () => {
 
     ({ default: WebsocketCommandHandler } = await import("../../../src/handlers/misc/WebsocketCommandHandler.js"));
 
-    runtime.client.tagVM = {
-        runScript: vi.fn((code, values) => ({
-            code,
-            embed: values.msg.embeds[0]?.data.description ?? null,
-            msgId: values.msg.id,
-            ref: values.msg.reference?.messageId ?? null,
-            reactCount: values.msg.reactions?.length ?? 0,
-            everyone: values.msg.mentions?.everyone ?? false,
-            url: values.msg.attachments.first()?.url ?? null
-        }))
-    };
+    vi.spyOn(runtime.client.tagVM, "runScript").mockImplementation((code, values) => ({
+        code,
+        embed: values.msg.embeds[0]?.data.description ?? null,
+        msgId: values.msg.id,
+        ref: values.msg.reference?.messageId ?? null,
+        reactCount: values.msg.reactions?.length ?? 0,
+        everyone: values.msg.mentions?.everyone ?? false,
+        url: values.msg.attachments.first()?.url ?? null
+    }));
 });
 
 afterEach(async () => {

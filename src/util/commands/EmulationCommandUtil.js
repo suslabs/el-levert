@@ -206,7 +206,7 @@ const EmulationCommandUtil = Object.freeze({
         override = EmulationCommandUtil.normalizeMessageOptions(override);
 
         const emulatedMsg = await getClient().emulateMessage(content, override),
-            user_id = emulatedMsg.author?.id ?? getClient().owner ?? "0";
+            user_id = emulatedMsg.author.id;
 
         return {
             override,

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { vi } from "vitest";
 
+import createLogger from "../../src/logger/createLogger.js";
 import Util from "../../src/util/Util.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
@@ -170,6 +171,17 @@ function silenceLogger(logger) {
     }
 }
 
+function createSilentLogger(level = "debug") {
+    const logger = createLogger({
+        consoleOutput: true,
+        consoleFormat: "simple",
+        level
+    });
+
+    silenceLogger(logger);
+    return logger;
+}
+
 function buildDefaultDiscordFns(tempDir) {
     return {
         botId: "900000000000000001",
@@ -201,30 +213,6 @@ function buildDefaultDiscordFns(tempDir) {
             ];
         },
         _attachmentRoot: tempDir
-    };
-}
-
-function buildDefaultManagers() {
-    return {
-        permManager: {
-            enabled: false,
-            getLevels: () => ({ default: 0, mod: 5, admin: 8, owner: 2 ** 31 - 1 }),
-            isOwner: () => false,
-            allowed() {
-                return !this.enabled;
-            },
-            maxLevel: async () => 0,
-            async hasLevel(id, level) {
-                const required = typeof level === "string" ? this.getLevels()[level] : level;
-                return this.isOwner(id) || (this.enabled && (await this.maxLevel(id)) >= required);
-            },
-            async isMod(id) {
-                return await this.hasLevel(id, "mod");
-            },
-            async isAdmin(id) {
-                return await this.hasLevel(id, "admin");
-            }
-        }
     };
 }
 
@@ -316,18 +304,29 @@ async function createRuntime(options = {}) {
         modpacks
     });
 
+    const loadManagers = options.loadManagers ?? true,
+        loadVMs = options.loadVMs ?? (config.enableEval || config.enableVM2 || config.enableOtherLangs);
+
     silenceLogger(client.logger);
-    Object.assign(client, buildDefaultManagers(), buildDefaultDiscordFns(tempDir), options.discordOverrides);
+    Object.assign(client, buildDefaultDiscordFns(tempDir), options.discordOverrides);
+
+    if (!loadManagers) {
+        client.permManager = new Managers.permManager(false);
+    }
+
+    if (!loadVMs) {
+        client.tagVM = new VMs.tagVM(false);
+    }
 
     if (options.clientOverrides != null) {
         Object.assign(client, options.clientOverrides);
     }
 
-    if (options.loadManagers ?? true) {
+    if (loadManagers) {
         await loadRuntimeManagers(client, Managers, config, auth);
     }
 
-    if (options.loadVMs ?? (config.enableEval || config.enableVM2 || config.enableOtherLangs)) {
+    if (loadVMs) {
         await ModuleUtil.resolveBarrel(VMs);
         client._loadVMs();
     }
@@ -401,4 +400,4 @@ async function writeConfigFiles(runtime, configs = {}) {
     return configDir;
 }
 
-export { buildDefaultConfig, cleanupRuntime, createRuntime, repoRoot, writeConfigFiles };
+export { buildDefaultConfig, cleanupRuntime, createRuntime, createSilentLogger, repoRoot, writeConfigFiles };

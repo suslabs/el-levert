@@ -13,17 +13,30 @@ import {
 import { createDiscordInteraction, createDiscordUser } from "../../helpers/discordStubs.js";
 
 let runtime, handler, ctx;
-let ComponentSession, PageView;
+let ComponentSession, InteractiveView, PageView;
 
 beforeEach(async () => {
     runtime = await createCommandRuntime({ loadHandlers: true });
     ComponentSession = (await import("../../../src/structures/interaction/ComponentSession.js")).default;
+    InteractiveView = (await import("../../../src/structures/views/InteractiveView.js")).default;
     PageView = (await import("../../../src/structures/views/PageView.js")).default;
     handler = runtime.client.interactionHandler;
 
     const command = getCommand(runtime, "tag").getSubcmd("list");
     ctx = createDiscordCommandContext(command, "", { handler: runtime.client.commandHandler });
 });
+
+function createActionView(action) {
+    class ActionView extends InteractiveView {
+        static customIdPrefix = "test";
+
+        handleInteraction(actionCtx) {
+            return action(actionCtx);
+        }
+    }
+
+    return new ActionView();
+}
 
 afterEach(async () => {
     vi.restoreAllMocks();
@@ -41,7 +54,7 @@ function createPager(timeout) {
 }
 
 function createCommandClick(action, user, message) {
-    const view = { handleInteraction: action };
+    const view = createActionView(action);
     const session = new ComponentSession(ctx, { view, message, interactionMode: InteractionModes.anyone });
     handler.registerSession(session);
 
@@ -204,30 +217,28 @@ describe("InteractionHandler", () => {
         const pending = new Promise(resolve => {
             release = resolve;
         });
-        const view = {
-            async handleInteraction(actionCtx) {
-                switch (actionCtx.interactionContext.componentId.action) {
-                    case "shared":
-                        return await actionCtx.runInteractionCommand(sharedWork);
-                    case "independent":
-                        return await actionCtx.runIndependentInteraction(async () => {
-                            independentOperation = actionCtx.operation;
-                            const { session } = actionCtx.interactionContext;
-                            session.bindOperation(independentOperation);
-                            await pending;
-                            session.releaseOperation();
-                            return true;
-                        });
-                    case "cancel":
-                        return await actionCtx.runInteractionCancellation(() => {
-                            release();
-                            return true;
-                        });
-                    default:
-                        return false;
-                }
+        const view = createActionView(async actionCtx => {
+            switch (actionCtx.interactionContext.componentId.action) {
+                case "shared":
+                    return await actionCtx.runInteractionCommand(sharedWork);
+                case "independent":
+                    return await actionCtx.runIndependentInteraction(async () => {
+                        independentOperation = actionCtx.operation;
+                        const { session } = actionCtx.interactionContext;
+                        session.bindOperation(independentOperation);
+                        await pending;
+                        session.releaseOperation();
+                        return true;
+                    });
+                case "cancel":
+                    return await actionCtx.runInteractionCancellation(() => {
+                        release();
+                        return true;
+                    });
+                default:
+                    return false;
             }
-        };
+        });
         const session = new ComponentSession(ctx, { view, timeout: 100 });
         handler.registerSession(session);
         const interact = (action, params) =>
@@ -348,16 +359,14 @@ describe("InteractionHandler", () => {
             release = resolve;
         });
 
-        const view = {
-            handleInteraction(actionCtx) {
-                return actionCtx.runInteractionCommand(async () => {
-                    activeOp = actionCtx.operation;
-                    actionCtx.disableTimeout();
-                    await gate;
-                    return true;
-                });
-            }
-        };
+        const view = createActionView(actionCtx =>
+            actionCtx.runInteractionCommand(async () => {
+                activeOp = actionCtx.operation;
+                actionCtx.disableTimeout();
+                await gate;
+                return true;
+            })
+        );
 
         const session = new ComponentSession(ctx, { view, timeout: 100 });
         handler.registerSession(session);

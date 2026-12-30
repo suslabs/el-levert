@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import "../../../../src/LevertClient.js";
 import InteractionTracker from "../../../../src/handlers/discord/tracker/InteractionTracker.js";
+import CommandContext from "../../../../src/structures/command/context/CommandContext.js";
+import ComponentSession from "../../../../src/structures/interaction/ComponentSession.js";
+
+import { createDiscordUser } from "../../../helpers/discordStubs.js";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -18,12 +22,11 @@ describe("InteractionTracker", () => {
         expect(tracker.getSession("missing")).toBeNull();
         expect(tracker.hasSession("1")).toBe(false);
 
-        const destroyMock = vi.fn().mockResolvedValue(true);
-        const session = {
+        const session = new ComponentSession(new CommandContext({ author: createDiscordUser({ id: "user-1" }) }), {
             id: "1",
-            timeout: 10,
-            destroy: destroyMock
-        };
+            timeout: 10
+        });
+        const destroyMock = vi.spyOn(session, "destroy").mockResolvedValue(true);
 
         expect(tracker.addSession(session)).toBe(true);
         expect(tracker.hasSession("1")).toBe(true);

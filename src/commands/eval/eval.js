@@ -225,7 +225,7 @@ class EvalCommand {
     }
 
     async handler(ctx) {
-        const debug = (ctx.arg("debug") ?? false) && (getClient().tagVM?.enableUserInspector ?? false),
+        const debug = (ctx.arg("debug") ?? false) && getClient().tagVM.enableUserInspector,
             argsText = ctx.arg("script") ?? "";
 
         const parsed = await this.evalBase(argsText, ctx.msg, {
