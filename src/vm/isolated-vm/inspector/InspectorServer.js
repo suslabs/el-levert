@@ -76,14 +76,14 @@ class InspectorServer extends HTTPWebSocketServer {
         const url = this._parseReqURL(req);
 
         if (url === null) {
-            HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.BAD_REQUEST);
+            this._writeHTTPRejection(res, httpStatusCodes.BAD_REQUEST);
             return;
         }
 
         const session = this._getSessionForHTTP(url.pathname);
 
         if (session === null || !session.isTicketEligible()) {
-            HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
+            this._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
             return;
         }
 
@@ -99,7 +99,7 @@ class InspectorServer extends HTTPWebSocketServer {
                 this._writeJSON(res, httpStatusCodes.OK, [session.getTargetInfo(host)]);
                 break;
             default:
-                HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
+                this._writeHTTPRejection(res, httpStatusCodes.NOT_FOUND);
                 break;
         }
     }
@@ -108,14 +108,14 @@ class InspectorServer extends HTTPWebSocketServer {
         const url = this._parseReqURL(req);
 
         if (url === null) {
-            HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.BAD_REQUEST);
+            this._writeUpgradeRejection(socket, httpStatusCodes.BAD_REQUEST);
             return;
         }
 
         const session = this._getSessionForWS(url.pathname);
 
         if (session === null || !session.isTicketEligible()) {
-            HTTPWebSocketServer._writeUpgradeRejection(socket, httpStatusCodes.NOT_FOUND);
+            this._writeUpgradeRejection(socket, httpStatusCodes.NOT_FOUND);
             return;
         }
 

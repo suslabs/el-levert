@@ -54,7 +54,7 @@ class GatewayServer extends HTTPWebSocketServer {
     }
 
     handleRequest(req, res) {
-        HTTPWebSocketServer._writeHTTPRejection(res, httpStatusCodes.UPGRADE_REQUIRED, {
+        this._writeHTTPRejection(res, httpStatusCodes.UPGRADE_REQUIRED, {
             headers: { Upgrade: "websocket" }
         });
     }
