@@ -10,38 +10,7 @@ import {
 } from "../../helpers/commandHarness.js";
 import PermissionError from "../../../src/errors/PermissionError.js";
 
-let runtime;
-let adminMsg;
-
-beforeEach(async () => {
-    runtime = await createCommandRuntime({
-        loadVMs: false
-    });
-    await addAdmin(runtime);
-
-    adminMsg = createCommandMessage("%perm", {
-        author: {
-            id: "admin-user",
-            username: "admin"
-        }
-    });
-});
-
-afterEach(async () => {
-    await cleanupRuntime(runtime);
-});
-
 describe("perm command", () => {
-    test("shows the real permission subcommand help", async () => {
-        const command = getCommand(runtime, "perm");
-        const out = await renderCommandReply(runtime, command, "", { msg: adminMsg });
-
-        expect(out.content).toContain("add_group");
-        expect(out.content).toContain("remove_all");
-    });
-});
-
-describe("Merged Branch Coverage", () => {
     let runtime;
     let command;
     let adminMsg;
@@ -86,6 +55,13 @@ describe("Merged Branch Coverage", () => {
         vi.restoreAllMocks();
         await cleanupRuntime(runtime);
     }, 30000);
+
+    test("shows the real permission subcommand help", async () => {
+        const out = await renderCommandReply(runtime, command, "", { msg: adminMsg });
+
+        expect(out.content).toContain("add_group");
+        expect(out.content).toContain("remove_all");
+    });
 
     describe("perm command branches", () => {
         test("covers add_group validation, permission, success, and manager failures", async () => {
@@ -166,7 +142,11 @@ describe("Merged Branch Coverage", () => {
             expect(listed.content).toContain("Registered permissions");
             expect(listed.embeds).toHaveLength(1);
 
-            vi.spyOn(runtime.client.permManager, "listGroups").mockResolvedValueOnce(null);
+            const manager = runtime.client.permManager;
+            manager.owner = "0";
+            await manager.removeGroup(await manager.fetchGroup("admins"), true);
+            await manager.removeGroup(mods, true);
+            await manager.removeGroup(helpers, true);
             expect(await run("list")).toContain("**No** permissions are registered");
         });
 

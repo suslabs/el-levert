@@ -10,6 +10,8 @@ import {
     renderCommandReply
 } from "../../helpers/commandHarness.js";
 
+import PermissionRevisionTargets from "../../../src/managers/database/revision/PermissionRevisionTargets.js";
+
 let runtime;
 let command;
 let adminMsg;
@@ -57,11 +59,9 @@ describe("permission revert command", () => {
 
         await run("remove moderators alice --skip");
 
-        const membershipRevision = (
-            await runtime.client.permManager.audit({
-                subject: "alice-id/moderators"
-            })
-        ).items.find(revision => revision.operation === "create").id;
+        const subject = { target: PermissionRevisionTargets.user, user: "alice-id", group: "moderators" };
+        const history = await runtime.client.permManager.audit({ subject });
+        const membershipRevision = history.items.find(revision => revision.operation === "create").id;
 
         expect((await runtime.client.permManager.revisions.fetchRevision(membershipRevision)).snapshot).toEqual({
             user: "alice-id",
@@ -72,6 +72,13 @@ describe("permission revert command", () => {
             "Reverted permission subject"
         );
         expect(await runtime.client.permManager.isInGroup("moderators", "alice-id")).toBeTruthy();
+        const reverted = await runtime.client.permManager.audit({ subject });
+        expect(reverted.items[0]).toMatchObject({
+            operation: "revert",
+            actor: "admin-user",
+            revertOf: membershipRevision,
+            restores: membershipRevision
+        });
         expect(await run(`revert membership alice-id/moderators ${membershipRevision}`)).toContain(
             "already in the requested state"
         );
@@ -106,9 +113,10 @@ describe("permission revert command", () => {
     test("disallows permission revert when enableAuditLog is false", async () => {
         runtime.client.config.enableAuditLog = false;
 
-        await expect(
-            runtime.client.permManager.revert({ target: "group", name: "moderators" }, 1, "admin-user")
-        ).rejects.toThrow("Permission revisions are disabled");
+        const subject = { target: PermissionRevisionTargets.group, name: "moderators" };
+        await expect(runtime.client.permManager.revert(subject, 1, { actor: "admin-user" })).rejects.toThrow(
+            "Permission revisions are disabled"
+        );
     });
 
     test("enforces owner protection, tier hierarchy, self-administration, and mention normalization on revert", async () => {
@@ -129,9 +137,9 @@ describe("permission revert command", () => {
         expect(await run("revert group bosses")).toContain("higher than or equal to your own");
         expect(await run("revert membership bob/bosses")).toContain("higher than or equal to your own");
 
-        const highRev = (await permManager.audit({ subject: "escalated" })).items.find(
-            rev => rev.subjectIndex === 2
-        ).id;
+        const subject = { target: PermissionRevisionTargets.group, name: "escalated" };
+        const history = await permManager.audit({ subject });
+        const highRev = history.items.find(rev => rev.subjectIndex === 2).id;
         expect((await permManager.revisions.fetchRevision(highRev)).snapshot.level).toBe(9);
         expect(await run(`revert group escalated ${highRev}`)).toContain("higher than or equal to your own");
 

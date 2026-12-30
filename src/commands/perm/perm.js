@@ -1,8 +1,9 @@
+import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
 import { PermissionManageModes } from "../../structures/permission/PermissionManageModes.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -12,6 +13,25 @@ import PermissionError from "../../errors/PermissionError.js";
 
 function formatSelfWarning(action) {
     return fmt`${configEmoji("warn")} Can't ${action}.`;
+}
+
+async function resolveMembershipUser(ctx, text) {
+    const id = DiscordUtil.parseUserToken(text);
+
+    if (id !== null) {
+        return id;
+    }
+
+    if (/[<>]/.test(text)) {
+        return null;
+    }
+
+    const name = text.toLowerCase(),
+        matches = await getClient().findUsers(text, { sv_id: ctx.guildId });
+
+    // A fuzzy result must never redirect a clear or revert to another membership.
+    const exact = matches.filter(match => match.id === text || match.user.username.toLowerCase() === name);
+    return Util.single(exact) ? Util.first(exact).id : null;
 }
 
 class PermCommand {
@@ -65,13 +85,51 @@ class PermCommand {
             return null;
         }
 
-        const mention = Util.first(DiscordUtil.findMentions(text));
+        return DiscordUtil.parseUserToken(text) ?? text;
+    }
 
-        if (typeof mention !== "undefined" && (text === `<@${mention}>` || text === `<@!${mention}>`)) {
-            return mention;
+    async resolveSubject(ctx, text, type) {
+        const parts = text.split("/");
+        type ??= Util.single(parts) ? "group" : "membership";
+
+        if (type !== "group" && type !== "membership") {
+            return { error: fmt`Target must be ${bold("group")} or ${bold("membership")}.` };
         }
 
-        return text;
+        if (type === "membership") {
+            if (parts.length !== 2 || parts.some(part => Util.empty(part.trim()))) {
+                return { error: fmt`Membership must use the form ${bold("user/group_name")}.` };
+            }
+        }
+
+        const manager = getClient().permManager;
+
+        const groupName = type === "group" ? text : parts[1],
+            [name, groupError] = manager.checkName(groupName, false, false);
+
+        if (groupError !== null) {
+            return { error: fmt`${groupError}.` };
+        }
+
+        if (type === "group") {
+            const subject = { target: PermissionRevisionTargets.group, name };
+            return { subject };
+        }
+
+        const [key, userError] = manager.checkUserId(parts[0], false);
+
+        if (userError !== null) {
+            return { error: fmt`${userError}.` };
+        }
+
+        const user = await resolveMembershipUser(ctx, key);
+
+        if (user === null) {
+            return { error: fmt`Could not identify ${code(key)}. Supply a user ID or mention.` };
+        }
+
+        const subject = { target: PermissionRevisionTargets.user, user, group: name };
+        return { subject };
     }
 
     checkLevel(ctx, level, action, options) {

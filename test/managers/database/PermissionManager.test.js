@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
+import PermissionRevisionTargets from "../../../src/managers/database/revision/PermissionRevisionTargets.js";
+
 let runtime;
 let PermissionManager;
 let DisabledGroup;
@@ -83,18 +85,18 @@ describe("PermissionManager", () => {
         expect(await manager.isInGroup("mods", "owner-id")).toBe(false);
         expect(await manager.isInGroup(OwnerGroup.name, "123")).toBe(false);
 
-        const users = await manager.listUsers(true);
-        expect(users.find(user => user.user === "123").username).toBe("name-123");
-        expect(users.find(user => user.user === "404").username).toBe("NOT FOUND");
-
         const { items: groups } = await manager.listGroups({ fetchUsernames: true }, { all: true });
-        expect(
-            groups
-                .find(group => group.name === "mods")
-                .users.map(user => user.user)
-                .sort()
-        ).toEqual(["123", "404"]);
-        expect(groups.find(group => group.name === "admins").users.map(user => user.user)).toEqual(["123"]);
+        expect(groups).toMatchObject([
+            { name: "owner", users: [{ user: "owner-id", username: "name-owner-id" }] },
+            { name: "admins", users: [{ user: "123", username: "name-123" }] },
+            {
+                name: "mods",
+                users: [
+                    { user: "123", username: "name-123" },
+                    { user: "404", username: "NOT FOUND" }
+                ]
+            }
+        ]);
 
         const renamed = await manager.updateGroup(mods, "helpers", 6, true);
         expect(renamed).toMatchObject({ name: "helpers", level: 6 });
@@ -107,6 +109,51 @@ describe("PermissionManager", () => {
 
         await manager.removeGroup(renamed, true);
         expect(await manager.fetchGroup("helpers")).toBeNull();
+    });
+
+    test("loads only the page's memberships and resolves each visible account once", async () => {
+        const manager = await createManager();
+        const admins = await manager.addGroup("admins", 8, true);
+        const mods = await manager.addGroup("mods", 5, true);
+        const helpers = await manager.addGroup("helpers", 5, true);
+        await manager.addGroup("empty", 2, true);
+        await manager.add(admins, "off-page", true);
+        await manager.add(mods, "shared", true);
+        await manager.add(helpers, "shared", true);
+
+        const lookup = vi.spyOn(runtime.client, "findUserById");
+        const list = vi.spyOn(manager.perm_db, "listUsers");
+        const options = { fetchUsernames: true };
+
+        const first = await manager.listGroups(options, 1);
+        expect(first.totalCount).toBe(5);
+        expect(first.items).toMatchObject([{ name: "owner", users: [{ username: "name-owner-id" }] }]);
+        expect(first.items[0]).not.toBe(OwnerGroup);
+        expect(first.items[0].users[0]).not.toBe(manager.owner);
+        expect(manager.owner.username).toBe("");
+        expect(list).not.toHaveBeenCalled();
+        expect(lookup.mock.calls).toEqual([["owner-id"]]);
+        lookup.mockClear();
+
+        const page = await manager.listGroups(options, { page: 2, limit: 2 });
+        expect(page.totalCount).toBe(5);
+        expect(page.items).toMatchObject([
+            { name: "helpers", users: [{ user: "shared", username: "name-shared" }] },
+            { name: "mods", users: [{ user: "shared", username: "name-shared" }] }
+        ]);
+        expect(page.items[0].users[0].id).not.toBe(page.items[1].users[0].id);
+        expect(list.mock.calls).toEqual([[["helpers", "mods"]]]);
+        expect(lookup.mock.calls).toEqual([["shared"]]);
+
+        expect(await manager.listGroups(options, { offset: 5 })).toEqual({ totalCount: 5, items: [] });
+        expect(list).toHaveBeenCalledTimes(1);
+        expect((await manager.listGroups(options, { offset: 4 })).items).toMatchObject([{ name: "empty", users: [] }]);
+
+        manager.owner = OwnerUser.user;
+        const unnamed = await manager.listGroups({}, 1);
+        expect(unnamed.totalCount).toBe(4);
+        expect(unnamed.items).toMatchObject([{ name: "admins", users: [{ user: "off-page", username: "" }] }]);
+        expect(lookup).toHaveBeenCalledTimes(1);
     });
 
     test("checks stored permission existence for groups and users", async () => {
@@ -157,12 +204,19 @@ describe("PermissionManager", () => {
         expect(renamed).toMatchObject({ name: "guides", level: 4 });
         expect(await manager.isInGroup("guides", "123")).toBe(true);
 
-        const subject = await manager.revisions.findGroupSubject("guides");
+        const subject = await manager.revisions.findSubject({
+            target: PermissionRevisionTargets.group,
+            name: "guides"
+        });
         const latest = await manager.revisions.fetchLatest(subject);
         expect(latest.snapshot).toMatchObject({ name: "guides", level: 4 });
         expect(latest.changed).toEqual(["name"]);
 
-        const user = await manager.revisions.findUserSubject("123", "guides");
+        const user = await manager.revisions.findSubject({
+            target: PermissionRevisionTargets.user,
+            user: "123",
+            group: "guides"
+        });
         const membership = await manager.revisions.fetchLatest(user);
         expect(membership.snapshot).toMatchObject({ user: "123", group: "guides" });
     });

@@ -13,10 +13,10 @@ class PermAuditClearCommand {
         subcommand: true,
         allowed: "owner",
         ownerOnly: true,
-        args: "[group_name|user] [revision_id] [end_revision_id] [--options]",
+        args: "[subject] [revision_id] [end_revision_id] [--options]",
         description:
             "Clear permission audit history as the bot owner. Wipes revision entries matching the given criteria and resets the autoincrement sequence on a full wipe.",
-        usage: "- [group_name|user]: Filter revision wipe to this subject.\n- [revision_id]: Specific revision ID or start of range.\n- [end_revision_id]: End of revision ID range.\n- --from <date>: Clear revisions created on or after date.\n- --to <date>: Clear revisions created on or before date.",
+        usage: "Supply a group name or user/group with an exact username, mention or ID. Give one revision number, two inclusive bounds, or --from and --to dates. With no arguments this clears all permission history.",
         arguments: [
             {
                 name: "from",
@@ -28,7 +28,8 @@ class PermAuditClearCommand {
             },
             {
                 name: "scopeArgs",
-                kind: "rest"
+                kind: "list",
+                type: "string"
             }
         ]
     };
@@ -38,18 +39,24 @@ class PermAuditClearCommand {
     }
 
     async handler(ctx) {
-        const result = await RevisionAuditUtil.clearAudit(
-            ctx,
-            getClient().permManager,
-            getClient().permManager.isOwner(ctx.author.id),
-            null
-        );
+        const scope = RevisionAuditUtil.parseClearScope(ctx);
 
-        if (result.error) {
-            return fmt`${configEmoji("warn")} ${result.error}`;
+        if (scope.error) {
+            return fmt`${configEmoji("warn")} ${scope.error}`;
         }
 
-        return fmt`${configEmoji("ok")} Cleared ${bold(result.count)} permission audit revision${Util.s(result.count)}.`;
+        if (scope.subject !== null) {
+            const { subject, error } = await this.parentCmd.resolveSubject(ctx, scope.subject);
+
+            if (error) {
+                return fmt`${configEmoji("warn")} ${error}`;
+            }
+
+            scope.subject = subject;
+        }
+
+        const count = await getClient().permManager.clearAudit(scope);
+        return fmt`${configEmoji("ok")} Cleared ${bold(count)} permission audit revision${Util.s(count)}.`;
     }
 }
 

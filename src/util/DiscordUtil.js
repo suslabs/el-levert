@@ -66,6 +66,11 @@ let DiscordUtil = {
 
     parseUserId: value => Util.first(DiscordUtil.findUserIds(String(value ?? ""))) ?? null,
 
+    parseUserToken: text => {
+        const id = DiscordUtil.parseUserId(text);
+        return id !== null && [id, `<@${id}>`, `<@!${id}>`].includes(text) ? id : null;
+    },
+
     formatUser: (user, id = null, options) => {
         options = ObjectUtil.guaranteeObject(options);
 

@@ -1,2 +1,1 @@
-SELECT * FROM Groups ORDER BY level DESC LIMIT $limit OFFSET $offset;
-
+SELECT * FROM Groups ORDER BY level DESC, name LIMIT $limit OFFSET $offset;

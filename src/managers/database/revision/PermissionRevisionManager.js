@@ -7,7 +7,6 @@ import User from "../../../structures/permission/User.js";
 
 import { getConfig } from "../../../LevertClient.js";
 
-import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
@@ -85,12 +84,11 @@ class PermissionRevisionManager {
         return await manager.recordRevert(subject, snapshot, changed, options);
     }
 
-    async findGroupSubject(name, tx = this.permissionManager.perm_db) {
-        return await this._manager(this.groupSpec, tx).findSubject({ name });
-    }
+    async findSubject(data, tx = this.permissionManager.perm_db) {
+        const spec = this._getSpec(data.target),
+            key = spec.getKey(data);
 
-    async findUserSubject(user, group, tx = this.permissionManager.perm_db) {
-        return await this._manager(this.userSpec, tx).findSubject({ user, group });
+        return await this._manager(spec, tx).findSubject(key);
     }
 
     async fetchRevision(id, tx = this.permissionManager.perm_db) {
@@ -114,32 +112,30 @@ class PermissionRevisionManager {
     }
 
     async list(options, pagination, tx = this.permissionManager.perm_db) {
-        options = ObjectUtil.guaranteeObject(options, "subject");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
-
-        let subjectId = options.subjectId;
-
-        if (Util.nonemptyString(options.subject)) {
-            const { subject } = await this._resolveSubjectTarget(options.subject, tx);
-            subjectId = subject?.id ?? -1;
-        }
+        options = ObjectUtil.guaranteeObject(options);
 
         const queryOpts = {
             target: options.target ?? null,
             actor: options.actor ?? null,
             operation: options.operation ?? null,
             from: options.from ?? null,
-            to: options.to ?? null,
-            subjectId
+            to: options.to ?? null
         };
+
+        if (options.subject != null) {
+            const subject = await this.findSubject(options.subject, tx);
+
+            if (subject === null) {
+                return { items: [], totalCount: 0 };
+            }
+
+            queryOpts.subjectId = subject.id;
+        }
 
         const totalCount = await tx.countRevisions(queryOpts);
 
         if (totalCount === 0) {
-            return {
-                items: [],
-                totalCount: 0
-            };
+            return { items: [], totalCount };
         }
 
         const { limit, offset } = DatabaseUtil.resolvePagination(
@@ -153,25 +149,24 @@ class PermissionRevisionManager {
             offset
         });
 
-        return {
-            items,
-            totalCount
-        };
+        return { items, totalCount };
     }
 
     async clear(options, tx = this.permissionManager.perm_db) {
         options = ObjectUtil.guaranteeObject(options);
 
-        if (Util.nonemptyString(options.subject)) {
-            const { subject, target } = await this._resolveSubjectTarget(options.subject, tx);
+        if (options.subject != null) {
+            const subject = await this.findSubject(options.subject, tx);
 
-            options = {
-                ...options,
-                subjectId: subject?.id ?? -1
-            };
+            if (subject === null) {
+                return 0;
+            }
 
-            const manager = this._manager(this.specs.get(target), tx);
-            return (await manager.clear(options)).changes;
+            const spec = this._getSpec(subject.target),
+                manager = this._manager(spec, tx),
+                result = await manager.clear({ ...options, subjectId: subject.id });
+
+            return result.changes;
         }
 
         const groupResult = await this._manager(this.groupSpec, tx).clear(options),
@@ -180,19 +175,31 @@ class PermissionRevisionManager {
         return groupResult.changes + userResult.changes;
     }
 
-    async getDetail(id, tx = this.permissionManager.perm_db) {
-        const revision = await this.fetchRevision(id, tx);
+    getLabel(target, key) {
+        return this._getSpec(target).getLabel(key);
+    }
 
-        if (revision === null || !this.specs.has(revision.target)) {
+    async getDetail(id, data, tx = this.permissionManager.perm_db) {
+        const subject = await this.findSubject(data, tx);
+
+        if (subject === null) {
+            throw new PermissionError("Permission revision history doesn't exist");
+        }
+
+        let revision = await this.fetchRevisionByIndex(subject, id, tx);
+
+        if (revision === null) {
+            revision = await this.fetchRevision(id, tx);
+        }
+
+        if (revision === null || revision.subjectId !== subject.id) {
             throw new PermissionError("Revision doesn't exist", id);
         }
 
-        const spec = this.specs.get(revision.target);
+        const previous = await this.fetchPrevious(revision, tx);
 
-        const subject = await tx.fetchSubjectById(revision.subjectId),
-            previous = await this.fetchPrevious(revision, tx);
-
-        const manager = this._manager(spec, tx);
+        const spec = this._getSpec(subject.target),
+            manager = this._manager(spec, tx);
 
         const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
             after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
@@ -234,26 +241,6 @@ class PermissionRevisionManager {
         }
 
         return spec;
-    }
-
-    async _resolveSubjectTarget(subjectText, tx) {
-        const parts = subjectText.split("/");
-
-        if (parts.length === 2) {
-            const [user, group] = parts;
-
-            if (!Util.empty(user) && !Util.empty(group)) {
-                return {
-                    subject: await this.findUserSubject(user, group, tx),
-                    target: this.constructor.userTarget
-                };
-            }
-        }
-
-        return {
-            subject: await this.findGroupSubject(subjectText, tx),
-            target: this.constructor.groupTarget
-        };
     }
 
     _groupData(group) {

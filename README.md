@@ -523,7 +523,7 @@ Base usage:
 
 Main actions:
 
-- `list` shows groups and levels
+- `list [--page <number>] [--limit <number>] [--all]` shows groups, levels and members. An oversized page is attached as a file. Use `--all` for the whole list.
 - `check (user)` shows a user's permissions
 - `add (group_name) (user)` adds a user to a group
 - `remove (group_name) (user)` removes a user from a group
@@ -534,16 +534,21 @@ Main actions:
 - `audit [subject] [revision_id] [--options]` shows permission group and membership changes or a full revision diff for permission admins
 - `audit_clear [subject] [revision_id] [end_revision_id] [--options]` clears permission audit history for the bot owner
 - `revert group (group_name) [revision_id]` restores a group revision for permission admins
-- `revert membership (user_id/group_name) [revision_id]` restores a membership revision for permission admins
+- `revert membership (user/group_name) [revision_id]` restores a membership revision for permission admins
+
+For `audit`, `audit_clear` and `revert`, a subject is a group name or a membership written as `user/group_name`. Use a Discord ID, mention or exact username. Use an ID or mention for a departed user or when the name cannot be uniquely identified. A failed username lookup leaves history unchanged.
+
+A subject list numbers its own changes from 1. Audit details use that number first and accept a global ID only when it belongs to the same subject and no local number matches. Revert checks global IDs first. A scoped clear matches either numbering system within that subject, so check both before clearing a range. A numeric first argument to `audit_clear` starts a global revision range.
 
 Examples:
 
 - `%perm audit moderators` lists revisions for the `moderators` group
 - `%perm audit moderators 12345` shows the before/after diff for revision `12345`
-- `%perm audit user-id/moderators` lists revisions for one membership
+- `%perm audit alice/moderators` lists revisions for one membership
 - `%perm audit --target permission_group --operation update` lists group updates
 - `%perm audit_clear` clears all permission audit history (bot owner only)
-- `%perm audit_clear moderators` clears history for one group or membership
+- `%perm audit_clear moderators` clears the group history
+- `%perm audit_clear 123456789012345678/moderators` clears one membership's history
 - `%perm audit_clear moderators 42 45` clears an inclusive revision-ID range for one subject
 - `%perm audit_clear --from "last week" --to "yesterday"` clears a date range
 

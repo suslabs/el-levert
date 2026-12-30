@@ -127,22 +127,85 @@ const RevisionAuditUtil = Object.freeze({
         return Number.isInteger(value) && value > 0 ? value : null;
     },
 
-    clearAudit: async (ctx, manager, isOwner, subjectText) => {
-        if (!isOwner) {
-            return {
-                error: "Only the bot owner can clear audit history."
-            };
+    parseDates: ctx => {
+        const from = ctx.arg("from")?.trim(),
+            to = ctx.arg("to")?.trim();
+
+        if ([from, to].some(date => typeof date !== "undefined" && Util.empty(date))) {
+            return { error: "Supply a date for each date filter." };
         }
 
-        const scope = RevisionAuditUtil._parseClearScope(ctx, subjectText);
+        try {
+            return DateUtil.parseRange(from, to, { complete: true, now: Date.now() });
+        } catch (err) {
+            if (err.name !== "UtilError") {
+                throw err;
+            }
 
-        if (scope.error) {
-            return scope;
+            return { error: err.message };
+        }
+    },
+
+    parseClearScope: ctx => {
+        if (!getClient().permManager.isOwner(ctx.author.id)) {
+            return { error: "Only the bot owner can clear audit history." };
         }
 
-        return {
-            count: await manager.clearAudit(scope)
-        };
+        if (Util.empty(ctx.argsText)) {
+            return { subject: null };
+        }
+
+        if (!ctx.parseArgs().valid) {
+            return { error: "Invalid audit scope." };
+        }
+
+        const dates = RevisionAuditUtil.parseDates(ctx);
+
+        if (dates.error) {
+            return dates;
+        }
+
+        const tokens = ctx.arg("scopeArgs"),
+            hasDates = dates.from !== null || dates.to !== null;
+
+        if (Util.empty(tokens)) {
+            return hasDates ? { subject: null, ...dates } : { error: "Supply an audit filter." };
+        }
+
+        if (tokens.some(token => Util.empty(token.trim()))) {
+            return { error: "Audit arguments cannot be empty." };
+        }
+
+        const [first, ...rest] = tokens,
+            firstId = RevisionAuditUtil.parseRevisionId(first),
+            subject = firstId === null ? first : null;
+
+        const ids = subject === null ? tokens : rest;
+
+        if (Util.empty(ids)) {
+            return { subject, ...dates };
+        }
+
+        if (hasDates) {
+            return { error: "Revision IDs and date filters can't be combined." };
+        }
+
+        if (ids.length > 2) {
+            return { error: "Supply at most two revision IDs." };
+        }
+
+        let fromId = firstId ?? RevisionAuditUtil.parseRevisionId(ids[0]),
+            toId = Util.single(ids) ? fromId : RevisionAuditUtil.parseRevisionId(ids[1]);
+
+        if (fromId === null || toId === null) {
+            return { error: "Invalid revision range." };
+        }
+
+        if (fromId > toId) {
+            [fromId, toId] = [toId, fromId];
+        }
+
+        return { subject, fromId, toId };
     },
 
     _formatDiffValue: async (field, value) => {
@@ -163,69 +226,6 @@ const RevisionAuditUtil = Object.freeze({
             default:
                 return typeof value === "string" ? value : JSON.stringify(value);
         }
-    },
-
-    _parseClearScope: (ctx, subjectText) => {
-        const scopeArgs = String(ctx.arg("scopeArgs") ?? "").trim(),
-            tokens = Util.empty(scopeArgs) ? [] : scopeArgs.split(/\s+/),
-            dates = DateUtil.parseRange(ctx.arg("from"), ctx.arg("to"));
-
-        let subject = null,
-            fromId = null,
-            toId = null;
-
-        if (!Util.empty(subjectText)) {
-            subject = subjectText;
-        }
-
-        if (subject === null && !Util.empty(tokens) && RevisionAuditUtil.parseRevisionId(Util.first(tokens)) === null) {
-            subject = tokens.shift();
-        }
-
-        if (!Util.empty(tokens)) {
-            fromId = RevisionAuditUtil.parseRevisionId(tokens.shift());
-            toId = fromId;
-
-            if (fromId === null) {
-                return {
-                    error: fmt`Invalid revision ID: ${code(scopeArgs)}.`
-                };
-            }
-
-            if (!Util.empty(tokens)) {
-                toId = RevisionAuditUtil.parseRevisionId(tokens.shift());
-
-                if (toId === null) {
-                    return {
-                        error: fmt`Invalid revision range: ${code(scopeArgs)}.`
-                    };
-                }
-            }
-
-            if (!Util.empty(tokens)) {
-                return {
-                    error: fmt`Invalid revision range: ${code(scopeArgs)}.`
-                };
-            }
-        }
-
-        if (fromId !== null && toId !== null && fromId > toId) {
-            [fromId, toId] = [toId, fromId];
-        }
-
-        if ((fromId !== null || toId !== null) && (dates.from !== null || dates.to !== null)) {
-            return {
-                error: "Revision IDs and date filters can't be combined."
-            };
-        }
-
-        return {
-            subject,
-            fromId,
-            toId,
-            from: dates.from,
-            to: dates.to
-        };
     }
 });
 

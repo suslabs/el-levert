@@ -29,7 +29,8 @@ class TagAuditClearCommand {
             },
             {
                 name: "scopeArgs",
-                kind: "rest"
+                kind: "list",
+                type: "string"
             }
         ]
     };
@@ -39,18 +40,14 @@ class TagAuditClearCommand {
     }
 
     async handler(ctx) {
-        const result = await RevisionAuditUtil.clearAudit(
-            ctx,
-            getClient().tagManager,
-            getClient().permManager.isOwner(ctx.author.id),
-            null
-        );
+        const scope = RevisionAuditUtil.parseClearScope(ctx);
 
-        if (result.error) {
-            return fmt`${configEmoji("warn")} ${result.error}`;
+        if (scope.error) {
+            return fmt`${configEmoji("warn")} ${scope.error}`;
         }
 
-        return fmt`${configEmoji("ok")} Cleared ${bold(result.count)} tag audit revision${Util.s(result.count)}.`;
+        const count = await getClient().tagManager.clearAudit(scope);
+        return fmt`${configEmoji("ok")} Cleared ${bold(count)} tag audit revision${Util.s(count)}.`;
     }
 }
 

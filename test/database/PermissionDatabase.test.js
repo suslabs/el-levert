@@ -77,7 +77,11 @@ describe("PermissionDatabase", () => {
         expect(await db.isInGroup("mod", "42")).toBe(false);
         expect(await db.isInGroup("member", "missing")).toBe(false);
         expect((await db.fetch("42")).map(group => group.name)).toEqual(["member"]);
-        expect(await db.listUsers()).toEqual([expect.objectContaining({ id: 1, user: "42", group: "member" })]);
+        expect(await db.listUsers([])).toEqual([]);
+        expect(await db.listUsers(["mod"])).toEqual([]);
+        expect(await db.listUsers(["member", "member"])).toEqual([
+            expect.objectContaining({ id: 1, user: "42", group: "member" })
+        ]);
 
         const helper = new Group({ name: "helper", level: 2 });
         await db.updateGroup(member, helper);
@@ -152,7 +156,7 @@ describe("PermissionDatabase", () => {
 
         await loadedDb.load();
 
-        const users = await loadedDb.listUsers();
+        const users = await loadedDb.listUsers(["member", "mod", "missing_group"]);
         expect(users).toHaveLength(2);
         expect(users.map(u => ({ user: u.user, group: u.group }))).toEqual([
             { user: "42", group: "member" },

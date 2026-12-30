@@ -4,32 +4,18 @@ import Paginator from "../../structures/components/Paginator.js";
 import PageView from "../../structures/views/PageView.js";
 import ReplyView from "../../structures/views/ReplyView.js";
 
-import PermissionRevisionTargets from "../../managers/database/revision/PermissionRevisionTargets.js";
-
 import { getClient, getConfig } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
 
-function getLabel(revision) {
-    switch (revision.target) {
-        case PermissionRevisionTargets.group:
-            return revision.key.name ?? "unknown";
-        case PermissionRevisionTargets.user:
-            return `${revision.key.user ?? "unknown"} in ${revision.key.group ?? "unknown"}`;
-        default:
-            return "unknown";
-    }
-}
-
-async function getDetail(revisionId) {
+async function getDetail(id, subject) {
     let detail;
 
     try {
-        detail = await getClient().permManager.auditDetail(revisionId);
+        detail = await getClient().permManager.auditDetail(id, subject);
     } catch (err) {
         if (err.name !== "PermissionError") {
             throw err;
@@ -40,25 +26,46 @@ async function getDetail(revisionId) {
 
     return await RevisionAuditUtil.createDetailResponse(detail, {
         filePrefix: "permission-revision",
-        label: detail.label ?? getLabel(detail.revision)
+        label: detail.label,
+        perSubject: true
+    });
+}
+
+function createView(filters, text) {
+    const perSubject = filters.subject !== null,
+        scope = perSubject ? fmt` for ${bold(text)}` : "";
+
+    const getLabel = revision => getClient().permManager.revisions.getLabel(revision.target, revision.key);
+
+    return new PageView({
+        defaultLimit: PermissionRevisionManager.defaultListLimit,
+        maxLimit: 20,
+        fetch: page => getClient().permManager.audit(filters, page),
+        render: async (items, { page }) => {
+            const header = fmt`${configEmoji("info")} Permission audit page ${bold(page)}${scope}:`;
+
+            const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, { perSubject });
+            return ReplyView.withEmbed(header, embed);
+        },
+        emptyMessage: fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`,
+        dumpHeader: fmt`${configEmoji("info")} Permission audit${scope}:`,
+        formatDump: items => RevisionAuditUtil.formatRevisionList(items, getLabel, { perSubject }),
+        filename: "permission_audit.txt"
     });
 }
 
 class PermAuditCommand {
-    static defaultLimit = PermissionRevisionManager.defaultListLimit;
-    static maxLimit = 20;
-
     static info = {
         name: "audit",
         parent: "perm",
         subcommand: true,
         allowed: "admin",
-        args: "[group_name|user] [revision_id] [--options]",
-        description:
-            "View permission revisions or inspect a specific revision diff. Calling without a target shows the full audit log across all permission operations.",
-        usage: `- [group_name|user]: Filter revisions by group name, user mention, or ID.
-- [revision_id]: Specific revision ID to inspect diff.
-- --user, --actor <user>: Filter revisions by author.
+        args: "[subject] [revision_id] [--options]",
+        description: "View permission revisions or inspect a revision diff. Use --all to list all changes.",
+        usage: `- [subject]: A group name or user/group with an exact username, mention or ID.
+- [revision_id]: The number in the subject list, or a global ID for that subject if no local number matches.
+- --user, --actor <id>: Filter by author ID.
+- --target <type>: Filter by permission_group or permission_user.
 - --op, --operation <op>: Filter by operation.
 - --from <date>, --to <date>: Filter by date range.
 - --page <number>: Page number of results (default: 1).
@@ -66,39 +73,12 @@ class PermAuditCommand {
 - --all: Dump all matching revisions.`,
         arguments: [
             ...Paginator.getArguments(),
-            {
-                name: "user",
-                kind: "option",
-                aliases: ["actor"]
-            },
-            {
-                name: "operation",
-                kind: "option",
-                aliases: ["op"],
-                lowercase: true
-            },
-            {
-                name: "target",
-                kind: "option",
-                lowercase: true
-            },
-            {
-                name: "from",
-                kind: "option"
-            },
-            {
-                name: "to",
-                kind: "option"
-            },
-            {
-                name: "subject",
-                kind: "positional",
-                index: 0
-            },
-            {
-                name: "scopeArgs",
-                kind: "rest"
-            }
+            { name: "user", kind: "option", aliases: ["actor"] },
+            { name: "operation", kind: "option", aliases: ["op"], lowercase: true },
+            { name: "target", kind: "option", lowercase: true },
+            { name: "from", kind: "option" },
+            { name: "to", kind: "option" },
+            { name: "scopeArgs", kind: "list", type: "string" }
         ]
     };
 
@@ -107,123 +87,55 @@ class PermAuditCommand {
     }
 
     async handler(ctx) {
-        if (Util.empty(ctx.argsText)) {
-            return this.formatUsageReply("[subject] [revision_id] [--options]");
+        if (Util.empty(ctx.argsText) || !ctx.parseArgs().valid) {
+            return this.formatUsageReply();
         }
 
-        let subject = ctx.arg("subject"),
-            scopeArgs = ctx.arg("scopeArgs");
+        const args = ctx.arg("scopeArgs");
 
-        if (!Util.empty(scopeArgs)) {
-            const detailId = RevisionAuditUtil.parseRevisionId(scopeArgs);
+        if (args.length > 2) {
+            return this.formatUsageReply();
+        }
 
-            if (detailId === null) {
-                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(scopeArgs)}.`;
+        const [text, revision] = args,
+            id = RevisionAuditUtil.parseRevisionId(revision);
+
+        if (typeof revision !== "undefined" && id === null) {
+            return fmt`${configEmoji("warn")} Invalid revision ID: ${code(revision)}.`;
+        }
+
+        let subject = null;
+
+        if (typeof text !== "undefined") {
+            const result = await this.parentCmd.resolveSubject(ctx, text);
+
+            if (result.error) {
+                return fmt`${configEmoji("warn")} ${result.error}`;
             }
 
-            return await getDetail(detailId);
+            subject = result.subject;
         }
 
-        if (Util.nonemptyString(subject) && subject.includes("/")) {
-            const parts = subject.split("/");
-
-            if (parts.length === 2) {
-                const [userText, group] = parts;
-
-                if (!Util.empty(userText) && !Util.empty(group)) {
-                    const targetUser = await this.parentCmd.findTargetUser(ctx, userText),
-                        userId = targetUser?.id ?? this.parentCmd.parseFallbackUserId(userText);
-
-                    if (userId !== null) {
-                        subject = `${userId}/${group}`;
-                    }
-                }
-            }
+        if (id !== null) {
+            return await getDetail(id, subject);
         }
 
-        const dates = DateUtil.parseRange(ctx.arg("from"), ctx.arg("to"));
+        const dates = RevisionAuditUtil.parseDates(ctx);
 
         if (dates.error) {
             return fmt`${configEmoji("warn")} ${dates.error}`;
         }
 
-        const { from, to } = dates;
-
-        const filterOpts = {
+        const filters = {
             subject,
-            target: ctx.arg("target") ?? null,
-            actor: ctx.arg("user") ?? null,
-            operation: ctx.arg("operation") ?? null,
-            from,
-            to
+            target: ctx.arg("target"),
+            actor: ctx.arg("user"),
+            operation: ctx.arg("operation"),
+            ...dates
         };
 
-        const paginationOpts = Paginator.getOptions(ctx, {
-            defaultLimit: PermAuditCommand.defaultLimit,
-            maxLimit: PermAuditCommand.maxLimit
-        });
-
-        const isPerSubject = Util.nonemptyString(subject),
-            scopeLabel = isPerSubject ? fmt` for ${bold(subject)}` : "";
-
-        const dumpHeader = fmt`${configEmoji("info")} Permission audit${scopeLabel}:`;
-
-        if (paginationOpts.all) {
-            const { items: allRevisions } = await getClient().permManager.audit(filterOpts, { all: true });
-
-            if (Util.empty(allRevisions)) {
-                return fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
-            }
-
-            return await Paginator.dumpAll(ctx, {
-                items: allRevisions,
-                dumpHeader,
-                formatDump: items =>
-                    RevisionAuditUtil.formatRevisionList(items, getLabel, {
-                        perSubject: isPerSubject
-                    }),
-                filename: "permission_audit.txt"
-            });
-        }
-
-        const initialRes = await getClient().permManager.audit(filterOpts, paginationOpts);
-
-        if (initialRes.totalCount === 0) {
-            return fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`;
-        }
-
-        return await new PageView({
-            initialData: {
-                items: initialRes.items,
-                totalCount: initialRes.totalCount,
-                page: paginationOpts.page ?? 1
-            },
-            defaultLimit: PermAuditCommand.defaultLimit,
-            maxLimit: PermAuditCommand.maxLimit,
-
-            fetch: async ({ page, limit, offset }) => {
-                return await getClient().permManager.audit(filterOpts, { page, limit, offset });
-            },
-
-            render: async (items, { page }) => {
-                const header = fmt`${configEmoji("info")} Permission audit page ${bold(page)}${scopeLabel}:`;
-
-                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                    perSubject: isPerSubject
-                });
-
-                return ReplyView.withEmbed(header, embed);
-            },
-
-            dumpHeader,
-            formatDump: async () => {
-                const { items: allRevisions } = await getClient().permManager.audit(filterOpts, { all: true });
-                return RevisionAuditUtil.formatRevisionList(allRevisions, getLabel, {
-                    perSubject: isPerSubject
-                });
-            },
-            filename: "permission_audit.txt"
-        }).send(ctx, { pageOptions: paginationOpts });
+        const view = createView(filters, text);
+        return await view.send(ctx);
     }
 }
 

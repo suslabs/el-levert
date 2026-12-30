@@ -25,11 +25,6 @@ function parseId(text) {
     return Number.isSafeInteger(id) ? id : null;
 }
 
-function parseUser(text) {
-    const id = DiscordUtil.parseUserId(text);
-    return id !== null && [id, `<@${id}>`, `<@!${id}>`].includes(text) ? id : null;
-}
-
 function parseFilters(args) {
     const { user, owner, reminder, operation } = args;
 
@@ -38,7 +33,7 @@ function parseFilters(args) {
     const filters = {};
 
     if (typeof user !== "undefined") {
-        filters.actor = parseUser(user);
+        filters.actor = DiscordUtil.parseUserToken(user);
 
         if (filters.actor === null) {
             return null;
@@ -46,7 +41,7 @@ function parseFilters(args) {
     }
 
     if (typeof owner !== "undefined") {
-        filters.owner = parseUser(owner);
+        filters.owner = DiscordUtil.parseUserToken(owner);
 
         if (filters.owner === null) {
             return null;

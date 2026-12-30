@@ -67,6 +67,19 @@ describe("DiscordUtil", () => {
         ]);
     });
 
+    test("distinguishes a complete user token from an ID embedded in text", () => {
+        const id = "123456789012345678";
+
+        for (const token of [id, `<@${id}>`, `<@!${id}>`]) {
+            expect(DiscordUtil.parseUserToken(token)).toBe(id);
+        }
+
+        for (const text of [`x${id}`, `<#${id}>`, `<@&${id}>`, `<@${id}`, `${id}!`]) {
+            expect(DiscordUtil.parseUserId(text)).toBe(id);
+            expect(DiscordUtil.parseUserToken(text)).toBeNull();
+        }
+    });
+
     test("identifies and parses attachment URLs", () => {
         const url = "https://cdn.discordapp.com/attachments/123456789/987654321/image.png?ex=6500&is=6400&hm=abcd",
             bareUrl = "https://cdn.discordapp.com/attachments/123456789/987654321/image.png",
