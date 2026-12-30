@@ -281,7 +281,7 @@ class Paginator {
     }
 
     static _readOption(ctx, name) {
-        return ctx.command?.parser?.hasArgument(name) ? ctx.arg(name) : undefined;
+        return ctx.command?.parser.hasArgument(name) ? ctx.arg(name) : undefined;
     }
 
     static _requireRenderer(spec) {

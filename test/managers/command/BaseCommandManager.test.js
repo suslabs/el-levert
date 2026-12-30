@@ -254,38 +254,20 @@ describe("Merged Branch Coverage", () => {
     let TestManager;
 
     function createCommand(name, options = {}) {
-        const command = {
-            info: {
-                name,
-                subcommands: options.subcommands ?? [],
-                parent: options.parent ?? null
-            },
+        class StubTextCommand extends TextCommand {
+            handler() {}
+        }
+
+        const command = new StubTextCommand({
             name,
-            parent: options.parent ?? null,
             subcommands: options.subcommands ?? [],
             subcommand: options.subcommand ?? false,
-            subcmds: options.subcmds ?? [],
-            parentCmd: options.parentCmd ?? null,
-            bound: options.bound ?? false,
-            matches: other => other === name,
-            equivalent: other => other.name === name,
-            subcmdOf: (parent, subName) =>
-                command.subcommand && (command.parentCmd?.name ?? command.parent) === parent.name && subName === name,
-            addSubcommand: vi.fn(subcmd => {
-                command.subcmds.push(subcmd);
-                subcmd.bound = true;
-                subcmd.parentCmd = command;
-            }),
-            removeSubcommand: vi.fn(subcmd => {
-                command.subcmds = command.subcmds.filter(other => other !== subcmd);
-            }),
-            removeSubcommands: vi.fn(() => {
-                command.subcmds = [];
-            }),
-            getSubcmds: () => command.subcmds.slice(),
-            getName: (_full = true, sep = " ") =>
-                command.subcommand ? `${command.parentCmd?.name ?? command.parent ?? "parent"}${sep}${name}` : name
-        };
+            parent: options.parent ?? ""
+        });
+
+        if (options.parentCmd) {
+            command.bind(options.parentCmd);
+        }
 
         return command;
     }
@@ -342,11 +324,14 @@ describe("Merged Branch Coverage", () => {
                     parent: "ghost"
                 });
 
+            const addSpy = vi.spyOn(parent, "addSubcommand"),
+                removeSpy = vi.spyOn(parent, "removeSubcommand");
+
             manager.commands = [parent, subcmd, orphan];
 
             expect(manager.bindSubcommand(parent, "missing")).toBe(false);
             expect(manager._bindSubcommands()).toBe(1);
-            expect(parent.addSubcommand).toHaveBeenCalledWith(subcmd);
+            expect(addSpy).toHaveBeenCalledWith(subcmd);
             expect(manager.commands).not.toContain(orphan);
             expect(manager.getCommands()).toEqual([parent]);
             expect(manager.getCommands(true)).toContain(subcmd);
@@ -361,17 +346,18 @@ describe("Merged Branch Coverage", () => {
 
             const missingSubcmd = createCommand("gone", {
                 subcommand: true,
+                parent: parent.name,
                 parentCmd: parent
             });
 
             expect(() => manager.deleteSubcommand(missingSubcmd, parent, true)).toThrow(
-                `Couldn't delete ${parent.name} gone`
+                `Couldn't delete subcommand "gone" of parent command "${parent.name}"`
             );
             expect(manager.deleteSubcommand(subcmd, parent)).toBe(true);
-            expect(parent.removeSubcommand).toHaveBeenCalledWith(subcmd);
+            expect(removeSpy).toHaveBeenCalledWith(subcmd);
 
             manager.commands = [parent];
-            parent.subcmds = [];
+            parent.removeSubcommands();
 
             expect(manager.deleteCommand(parent, false)).toBe(true);
             expect(manager.commands).toEqual([]);
@@ -391,8 +377,7 @@ describe("Merged Branch Coverage", () => {
                 parent = createCommand("parent"),
                 orphan = createCommand("child", {
                     subcommand: true,
-                    parent: "parent",
-                    parentCmd: parent
+                    parent: "parent"
                 });
 
             manager.commands = [alpha, duplicateAlpha, parent, orphan];

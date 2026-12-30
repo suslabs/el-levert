@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { EmbedBuilder } from "discord.js";
 
+import TextCommand from "../../../src/structures/command/TextCommand.js";
 import ComponentSession from "../../../src/structures/interaction/ComponentSession.js";
 import InteractionModes from "../../../src/structures/interaction/InteractionModes.js";
 
@@ -108,7 +109,13 @@ describe("Paginator", () => {
             offset: 0,
             all: false
         });
-        expect(Paginator.getOptions(context().clone({ command: {} }), { limit: 4 })).toEqual({
+        class PlainCommand extends TextCommand {
+            handler() {}
+        }
+
+        expect(
+            Paginator.getOptions(context().clone({ command: new PlainCommand({ name: "plain" }) }), { limit: 4 })
+        ).toEqual({
             page: 1,
             limit: 4,
             offset: 0,

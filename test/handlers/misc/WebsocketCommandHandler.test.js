@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import WebsocketCommand from "../../../src/structures/command/WebsocketCommand.js";
+
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
 import CommandError from "../../../src/errors/CommandError.js";
@@ -134,16 +136,15 @@ describe("WebsocketCommandHandler", () => {
         };
 
         let resolveSlow;
-        const slowCommand = {
-            name: "slow_cmd",
-            arguments: {},
-            response: {},
-            parseArguments: () => ({}),
-            execute: () =>
-                new Promise(resolve => {
+        class SlowCommand extends WebsocketCommand {
+            handler() {
+                return new Promise(resolve => {
                     resolveSlow = resolve;
-                })
-        };
+                });
+            }
+        }
+
+        const slowCommand = new SlowCommand({ name: "slow_cmd" });
 
         vi.spyOn(runtime.client.websocketCommandManager, "searchCommands").mockReturnValue(slowCommand);
 
@@ -186,16 +187,14 @@ describe("WebsocketCommandHandler", () => {
             clientId: "test_client_timeout"
         };
 
-        const slowCommand = {
-            name: "slow_timeout_cmd",
-            arguments: {},
-            response: {},
-            parseArguments: () => ({}),
-            execute: async () => {
+        class SlowTimeoutCommand extends WebsocketCommand {
+            async handler() {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 return {};
             }
-        };
+        }
+
+        const slowCommand = new SlowTimeoutCommand({ name: "slow_timeout_cmd" });
 
         vi.spyOn(runtime.client.websocketCommandManager, "searchCommands").mockReturnValue(slowCommand);
 

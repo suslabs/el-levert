@@ -7,7 +7,18 @@ import Util from "../../../src/util/Util.js";
 
 let runtime;
 let CommandHandler;
+let Command;
 let handler;
+
+function createTestCommand(info, fn) {
+    class TestCommand extends Command {
+        handler(context) {
+            return fn(context);
+        }
+    }
+
+    return new TestCommand(typeof info === "string" ? { name: info } : info);
+}
 
 beforeEach(async () => {
     runtime = await createRuntime({
@@ -18,6 +29,7 @@ beforeEach(async () => {
     });
 
     ({ default: CommandHandler } = await import("../../../src/handlers/discord/CommandHandler.js"));
+    ({ default: Command } = await import("../../../src/structures/command/Command.js"));
     handler = runtime.client.commandHandler;
 });
 
@@ -105,14 +117,10 @@ describe("CommandHandler", () => {
     test("continues opted-in commands through reply chains with prior contexts", async () => {
         const contexts = [];
 
-        const command = {
-            name: "conversation",
-            continueOnReply: true,
-            async execute(context) {
-                contexts.push(context);
-                return `answer: ${context.argsText}`;
-            }
-        };
+        const command = createTestCommand({ name: "conversation", continueOnReply: true }, async context => {
+            contexts.push(context);
+            return `answer: ${context.argsText}`;
+        });
 
         const { messages, createMessage } = createReplyCommandHarness(runtime, command, "channel-conversation");
 
@@ -140,31 +148,28 @@ describe("CommandHandler", () => {
     test("requires command opt-in and rejects replies after their reply window", async () => {
         expect(runtime.client.commandManager.searchCommands("ping").continueOnReply).toBe(false);
 
-        const command = {
-            name: "conversation",
-            continueOnReply: true,
-            execute: vi.fn(() => "answer")
-        };
+        const execSpy = vi.fn(() => "answer");
+        const command = createTestCommand({ name: "conversation", continueOnReply: true }, execSpy);
         const { messages, createMessage } = createReplyCommandHarness(runtime, command, "channel-expiry");
 
         const question = createMessage("%conversation start", "question-opt-out");
         await expect(handler.execute(question)).resolves.toBe(true);
 
         const answer = messages.get("answer-question-opt-out"),
-            beforeReplyCount = command.execute.mock.calls.length;
-        command.continueOnReply = false;
+            beforeReplyCount = execSpy.mock.calls.length;
+        command.info.continueOnReply = false;
 
         const optOutReply = createMessage("continue?", "question-opt-out-reply", answer);
         await expect(handler.execute(optOutReply)).resolves.toBe(false);
-        expect(command.execute).toHaveBeenCalledTimes(beforeReplyCount);
+        expect(execSpy).toHaveBeenCalledTimes(beforeReplyCount);
 
-        command.continueOnReply = true;
+        command.info.continueOnReply = true;
         handler.replyTimeout = 10;
         answer.createdTimestamp = Date.now() - handler.replyTimeout - 1;
 
         const expiredReply = createMessage("too late", "question-expired-reply", answer);
         await expect(handler.execute(expiredReply)).resolves.toBe(false);
-        expect(command.execute).toHaveBeenCalledTimes(beforeReplyCount);
+        expect(execSpy).toHaveBeenCalledTimes(beforeReplyCount);
     });
 
     test("ignores non-commands and executes real commands through the reply path", async () => {
@@ -218,10 +223,8 @@ describe("CommandHandler", () => {
         const secondGate = new Promise(resolve => {
             releaseSecond = resolve;
         });
-        const command = {
-            name: "hold",
-            execute: vi.fn(context => (context.argsText === "first" ? firstGate : secondGate))
-        };
+        const execSpy = vi.fn(context => (context.argsText === "first" ? firstGate : secondGate));
+        const command = createTestCommand("hold", execSpy);
         const { createMessage } = createReplyCommandHarness(runtime, command, "channel-hold");
         const firstMsg = createMessage("%hold first", "first");
         const first = handler.execute(firstMsg);
@@ -230,7 +233,7 @@ describe("CommandHandler", () => {
         let second;
 
         try {
-            await vi.waitFor(() => expect(command.execute).toHaveBeenCalledOnce());
+            await vi.waitFor(() => expect(execSpy).toHaveBeenCalledOnce());
             const expired = tracker.getUser(userId).operation;
             expect(expired.active).toBe(true);
 
@@ -239,7 +242,7 @@ describe("CommandHandler", () => {
             expect(expired.active).toBe(false);
 
             second = handler.execute(createMessage("%hold second", "second"));
-            await vi.waitFor(() => expect(command.execute).toHaveBeenCalledTimes(2));
+            await vi.waitFor(() => expect(execSpy).toHaveBeenCalledTimes(2));
             const replacement = tracker.getUser(userId).operation;
 
             releaseFirst("first");
@@ -291,13 +294,10 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "stateful",
-                    async execute(context) {
-                        await context.reply("First reply");
-                        await context.edit("Second reply");
-                    }
-                },
+                createTestCommand("stateful", async context => {
+                    await context.reply("First reply");
+                    await context.edit("Second reply");
+                }),
                 "stateful",
                 "",
                 {
@@ -343,13 +343,10 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "slow",
-                    async execute() {
-                        await new Promise(resolve => setTimeout(resolve, 10));
-                        return "Done";
-                    }
-                },
+                createTestCommand("slow", async () => {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                    return "Done";
+                }),
                 "slow",
                 "",
                 {
@@ -397,14 +394,11 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "slow-timeout",
-                    async execute(context) {
-                        operation = context.operation;
-                        await new Promise(resolve => setTimeout(resolve, 20));
-                        return "Too late";
-                    }
-                },
+                createTestCommand("slow-timeout", async context => {
+                    operation = context.operation;
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                    return "Too late";
+                }),
                 "slow-timeout",
                 "",
                 {
@@ -463,20 +457,17 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "live-timeout",
-                    async execute(context) {
-                        view = new LiveView({ title: "Live Job", renderResult: () => "unused" });
-                        const live = new LiveReply(context, view, { minInterval: 5000 });
-                        updater = live.updater;
+                createTestCommand("live-timeout", async context => {
+                    view = new LiveView({ title: "Live Job", renderResult: () => "unused" });
+                    const live = new LiveReply(context, view, { minInterval: 5000 });
+                    updater = live.updater;
 
-                        await live.run(async () => {
-                            live.update("Working");
-                            await gate;
-                            return "done";
-                        });
-                    }
-                },
+                    await live.run(async () => {
+                        live.update("Working");
+                        await gate;
+                        return "done";
+                    });
+                }),
                 "live-timeout",
                 "",
                 {
@@ -609,13 +600,10 @@ describe("CommandHandler", () => {
                 const argsText = content.split(" ").slice(1).join(" ");
 
                 return [
-                    {
-                        name: "demo",
-                        async execute(context) {
-                            executionFlags.push(context.isEdit);
-                            return context.isEdit ? "Edited" : "Initial";
-                        }
-                    },
+                    createTestCommand("demo", async context => {
+                        executionFlags.push(context.isEdit);
+                        return context.isEdit ? "Edited" : "Initial";
+                    }),
                     "demo",
                     argsText,
                     {
@@ -658,12 +646,7 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(content => typeof content === "string" && content.startsWith("%")),
             getCommand: vi.fn(content => [
-                {
-                    name: "demo",
-                    async execute() {
-                        return "Initial";
-                    }
-                },
+                createTestCommand("demo", async () => "Initial"),
                 "demo",
                 "",
                 {
@@ -702,13 +685,10 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(content => [
-                {
-                    name: "testref",
-                    async execute(ctx) {
-                        capturedContext = ctx;
-                        return "ok";
-                    }
-                },
+                createTestCommand("testref", async ctx => {
+                    capturedContext = ctx;
+                    return "ok";
+                }),
                 "testref",
                 "",
                 {
@@ -784,12 +764,7 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "fast",
-                    async execute() {
-                        return "Fast result";
-                    }
-                },
+                createTestCommand("fast", async () => "Fast result"),
                 "fast",
                 "",
                 {
@@ -840,13 +815,10 @@ describe("CommandHandler", () => {
         runtime.client.commandManager = {
             isCommand: vi.fn(() => true),
             getCommand: vi.fn(() => [
-                {
-                    name: "race",
-                    async execute() {
-                        await new Promise(resolve => setTimeout(resolve, 10));
-                        return "Race finished";
-                    }
-                },
+                createTestCommand("race", async () => {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                    return "Race finished";
+                }),
                 "race",
                 "",
                 {

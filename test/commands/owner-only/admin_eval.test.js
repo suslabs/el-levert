@@ -42,11 +42,9 @@ describe("admin_eval command", () => {
             }
         });
 
-        vi.spyOn(runtime.client.commandManager, "searchCommands").mockReturnValueOnce({
-            evalBase: vi.fn().mockResolvedValue({
-                body: null,
-                err: ":warning: parse failed"
-            })
+        vi.spyOn(getCommand(runtime, "eval"), "evalBase").mockResolvedValueOnce({
+            body: null,
+            err: ":warning: parse failed"
         });
 
         await expect(executeCommand(command, "broken", { msg })).resolves.toBe(":warning: parse failed");

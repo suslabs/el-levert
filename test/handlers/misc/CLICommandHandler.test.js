@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import CLICommand from "../../../src/structures/command/CLICommand.js";
+
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
 let runtime;
@@ -73,13 +75,14 @@ describe("CLICommandHandler", () => {
 
         handler.globalTimeLimit = 10;
 
-        const slowCommand = {
-            name: "slow",
-            execute: async () => {
+        class SlowCommand extends CLICommand {
+            async handler() {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 return "done";
             }
-        };
+        }
+
+        const slowCommand = new SlowCommand({ name: "slow" });
 
         vi.spyOn(runtime.client.cliCommandManager, "isCommand").mockReturnValue(true);
         vi.spyOn(runtime.client.cliCommandManager, "getCommand").mockReturnValue([
