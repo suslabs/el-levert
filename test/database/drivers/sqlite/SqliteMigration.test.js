@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import "../../../../setupGlobals.js";
 
+import { DatabaseEvents } from "../../../../src/database/drivers/sqlite/DatabaseEvents.js";
 import SqliteDatabase from "../../../../src/database/drivers/sqlite/SqliteDatabase.js";
 
 let tempDir;
@@ -213,5 +214,59 @@ describe("Sqlite migrations", () => {
 
         await db.open();
         await expect(db.migrate({ migrationsPath })).rejects.toThrow("Duplicate migration ID: 1");
+    });
+
+    test("rejects migration ID 0", async () => {
+        const migrationsPath = path.join(tempDir, "zero-migrations");
+        const dbPath = path.join(tempDir, "zero.sqlite");
+
+        await fs.mkdir(migrationsPath, { recursive: true });
+        await fs.writeFile(
+            path.join(migrationsPath, "000-zero.sql"),
+            `
+            -- up
+            CREATE TABLE Items (value TEXT);
+            -- down
+            DROP TABLE Items;
+            `
+        );
+
+        db = new SqliteDatabase(dbPath, undefined, {
+            enableWALMode: false
+        });
+
+        await db.open();
+        await expect(db.migrate({ migrationsPath })).rejects.toThrow("Invalid migration ID in filename: 000-zero");
+    });
+
+    test("rolls back failing migration cleanly under throwErrors: false", async () => {
+        const migrationsPath = path.join(tempDir, "soft-fail-migrations");
+        const dbPath = path.join(tempDir, "soft-fail.sqlite");
+        const errors = [];
+
+        await fs.mkdir(migrationsPath, { recursive: true });
+        await fs.writeFile(
+            path.join(migrationsPath, "001-fail.sql"),
+            `
+            -- up
+            CREATE TABLE Items (value TEXT);
+            INVALID SQL SYNTAX;
+            -- down
+            DROP TABLE Items;
+            `
+        );
+
+        db = new SqliteDatabase(dbPath, undefined, {
+            enableWALMode: false,
+            throwErrors: false
+        });
+
+        await db.open();
+        db.on(DatabaseEvents.promiseError, err => errors.push(err.message));
+
+        expect(await db.migrate({ migrationsPath })).toBeUndefined();
+        expect(errors).toHaveLength(1);
+        expect(await db.tableExists("Items")).toBe(false);
+        expect(await db.tableExists("migrations")).toBe(false);
     });
 });

@@ -22,14 +22,23 @@ class SqlitePool extends EventEmitter {
         this._createPool();
     }
 
+    async open() {
+        const readyPromise = this.pool.ready();
+        this.pool.start();
+
+        await readyPromise;
+    }
+
     applyConfig(config) {
         config = ObjectUtil.guaranteeObject(config);
 
         this._setConfig(config);
-        this._setOptions();
+        Object.assign(this.config, config);
+
+        const connConfig = this._getConnectionConfig();
 
         for (const conn of this.connections) {
-            conn._setConfig(this._getConnectionConfig());
+            conn._setConfig(connConfig);
         }
     }
 
@@ -47,12 +56,12 @@ class SqlitePool extends EventEmitter {
 
     releaseConnection(connection) {
         this.emit(PoolEvents.release, connection);
-        return this.pool.release(connection);
-    }
 
-    destroyConnection(connection) {
-        this.emit(PoolEvents.destroy, connection);
-        return this.pool.destroy(connection);
+        if (connection.db === null || connection.inTransaction) {
+            return this.pool.destroy(connection);
+        }
+
+        return this.pool.release(connection);
     }
 
     async empty() {
@@ -61,34 +70,6 @@ class SqlitePool extends EventEmitter {
 
         await this.pool.clear();
         this.emit(PoolEvents.clear);
-    }
-
-    createFunction(name, callback, argc = -1, deterministic = false) {
-        const key = `${name}:${argc}`;
-
-        this.customFunctions.set(key, {
-            name,
-            callback,
-            argc,
-            deterministic
-        });
-
-        this.config.customFunctions = this.customFunctions;
-
-        for (const conn of this.connections) {
-            conn._setConfig(this._getConnectionConfig());
-            conn.createFunction(name, callback, argc, deterministic);
-        }
-    }
-
-    defaultSafeIntegers(enabled = true) {
-        this.safeIntegers = enabled;
-        this.config.safeIntegers = enabled;
-
-        for (const conn of this.connections) {
-            conn._setConfig(this._getConnectionConfig());
-            conn.defaultSafeIntegers(enabled);
-        }
     }
 
     _setConfig(config) {
@@ -111,7 +92,6 @@ class SqlitePool extends EventEmitter {
         this.safeIntegers = config.safeIntegers ?? this.safeIntegers ?? false;
         this.transactionMode = config.transactionMode ?? this.transactionMode ?? "immediate";
 
-        this.verbose = config.verbose ?? this.verbose ?? false;
         this.throwErrors = config.throwErrors ?? this.throwErrors ?? true;
         this.autoRollback = config.autoRollback ?? this.autoRollback ?? false;
     }
@@ -125,7 +105,9 @@ class SqlitePool extends EventEmitter {
         this.options = {
             min,
             max,
-            acquireTimeoutMillis: this.acquireTimeout
+            acquireTimeoutMillis: this.acquireTimeout,
+            testOnBorrow: true,
+            autostart: false
         };
     }
 
@@ -147,7 +129,6 @@ class SqlitePool extends EventEmitter {
             safeIntegers: this.safeIntegers,
             transactionMode: this.transactionMode,
 
-            verbose: this.verbose,
             throwErrors: this.throwErrors,
             autoRollback: this.autoRollback,
 
@@ -161,7 +142,7 @@ class SqlitePool extends EventEmitter {
         return {
             create: async () => {
                 const conn = new SqlitePoolConnection(this);
-                await conn.open();
+                await conn._openRaw();
 
                 this.connections.add(conn);
                 return conn;
@@ -169,11 +150,14 @@ class SqlitePool extends EventEmitter {
 
             destroy: async conn => {
                 this.connections.delete(conn);
-                await conn.close();
+
+                if (conn.db !== null) {
+                    await conn.close();
+                }
             },
 
             validate: conn => {
-                return conn.db !== null;
+                return conn.db !== null && !conn.inTransaction;
             }
         };
     }

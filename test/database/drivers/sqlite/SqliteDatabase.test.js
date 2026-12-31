@@ -2,12 +2,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import sqlite from "sqlite3";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import "../../../../setupGlobals.js";
 
 import { DatabaseEvents } from "../../../../src/database/drivers/sqlite/DatabaseEvents.js";
 import { PoolEvents } from "../../../../src/database/drivers/sqlite/PoolEvents.js";
+import OpenModes from "../../../../src/database/drivers/sqlite/OpenModes.js";
 import SqliteDatabase from "../../../../src/database/drivers/sqlite/SqliteDatabase.js";
 
 let tempDir;
@@ -29,6 +31,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    vi.restoreAllMocks();
+
     for (const db of dbs) {
         if (db.db != null) {
             await db.close();
@@ -51,7 +55,7 @@ describe("SqliteDatabase", () => {
 
         await expect(db.get("SELECT 1")).rejects.toThrow("The database is not open");
         await db.open();
-        expect(() => db.open()).toThrow("The database is open");
+        await expect(db.open()).rejects.toThrow("The database is open");
 
         expect(db.db).toBe(db.pool);
         expect(db.configure("busyTimeout", 50)).toBe(db);
@@ -173,5 +177,140 @@ describe("SqliteDatabase", () => {
         expect(poolEvents).toContain("release");
         expect(errors.some(message => message.includes("UNIQUE"))).toBe(true);
         expect((await db.get("SELECT COUNT(*) AS count FROM Items")).count).toBe(0);
+    });
+
+    test("rejects use() asynchronously when root db or session is closed", async () => {
+        const db = createDb("use_closed.sqlite", {
+            min: 1,
+            max: 1
+        });
+
+        await expect(db.use(async () => {})).rejects.toThrow("The database is not open");
+
+        await db.open();
+        const session = await db.beginTransaction();
+        await session.rollback();
+
+        await expect(session.use(async () => {})).rejects.toThrow("The database session is not open");
+    });
+
+    test("disposes closeOnEnd sessions when rollback() or commit() fails", async () => {
+        const db = createDb("end_fail.sqlite", {
+            min: 1,
+            max: 1
+        });
+
+        await db.open();
+
+        const txRollback = await db.beginTransaction();
+        vi.spyOn(txRollback._conn, "rollback").mockRejectedValueOnce(new Error("rollback failed"));
+        await expect(txRollback.rollback()).rejects.toThrow("rollback failed");
+        expect(txRollback._open).toBe(false);
+        expect(db.pool.pool.borrowed).toBe(0);
+
+        const txCommit = await db.beginTransaction();
+        vi.spyOn(txCommit._conn, "commit").mockRejectedValueOnce(new Error("commit failed"));
+        await expect(txCommit.commit()).rejects.toThrow("commit failed");
+        expect(txCommit._open).toBe(false);
+        expect(db.pool.pool.borrowed).toBe(0);
+    });
+
+    test("handles loadExtension failures under throwErrors: false and syncs lazily on borrow", async () => {
+        const badPath = path.resolve(path.join(tempDir, "bad-ext"));
+        const goodPath = path.resolve(path.join(tempDir, "good-ext"));
+        const calledWith = [];
+
+        vi.spyOn(sqlite.Database.prototype, "loadExtension").mockImplementation(function (extPath, callback) {
+            calledWith.push({ db: this, extPath });
+
+            if (extPath === badPath) {
+                callback(new Error("ext boom"));
+                return this;
+            }
+
+            callback(null);
+            return this;
+        });
+
+        const db = createDb("ext_lazy.sqlite", {
+            min: 1,
+            max: 2,
+            throwErrors: false
+        });
+        const errors = [];
+
+        await db.open();
+        db.on(DatabaseEvents.promiseError, err => errors.push(err.message));
+
+        expect(await db.loadExtension(badPath)).toBeUndefined();
+        expect(db._extensionPaths.has(badPath)).toBe(false);
+        expect(errors).toEqual(["ext boom"]);
+
+        const tx = await db.beginTransaction("deferred");
+        const busyConn = tx._conn;
+
+        expect(await db.loadExtension(goodPath)).toBe(db);
+        expect(db._extensionPaths.has(goodPath)).toBe(true);
+        expect(busyConn._loadedExtensions.has(goodPath)).toBe(false);
+        expect(calledWith.filter(entry => entry.extPath === goodPath)).toHaveLength(1);
+
+        await tx.rollback();
+
+        await db.use(async session => {
+            expect(session._conn._loadedExtensions.has(goodPath)).toBe(true);
+        });
+    });
+
+    test("fails cleanly in enableWALMode() and tableDetails() under throwErrors: false", async () => {
+        const db = createDb("soft_composite.sqlite", {
+            min: 1,
+            max: 1,
+            throwErrors: false
+        });
+        const errors = [];
+
+        await db.open();
+        db.on(DatabaseEvents.promiseError, err => errors.push(err.message));
+
+        const originalAll = sqlite.Database.prototype.all;
+        vi.spyOn(sqlite.Database.prototype, "all").mockImplementation(function (sql, ...args) {
+            if (typeof sql === "string" && sql.includes("journal_mode=WAL")) {
+                const callback = args.at(-1);
+                callback(new Error("wal denied"));
+                return this;
+            }
+
+            return originalAll.call(this, sql, ...args);
+        });
+
+        expect(await db.enableWALMode()).toBeUndefined();
+        expect(db.WALMode).toBe(false);
+
+        expect(await db.tableDetails("")).toBeUndefined();
+        expect(errors).toEqual(["wal denied", "Table name must be a non-empty string"]);
+    });
+
+    test("rejects open() immediately on missing file and cleans up pool", async () => {
+        const missingDb = new SqliteDatabase(path.join(tempDir, "missing.sqlite"), OpenModes.OPEN_READWRITE, {
+            enableWALMode: false
+        });
+        dbs.push(missingDb);
+
+        await expect(missingDb.open()).rejects.toThrow("SQLITE_CANTOPEN");
+        expect(missingDb.pool).toBeNull();
+
+        const softMissingDb = new SqliteDatabase(path.join(tempDir, "missing-soft.sqlite"), OpenModes.OPEN_READWRITE, {
+            enableWALMode: false,
+            throwErrors: false
+        });
+        const errors = [];
+        dbs.push(softMissingDb);
+
+        softMissingDb.on(DatabaseEvents.promiseError, err => errors.push(err.message));
+
+        expect(await softMissingDb.open()).toBeUndefined();
+        expect(softMissingDb.pool).toBeNull();
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toContain("SQLITE_CANTOPEN");
     });
 });

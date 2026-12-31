@@ -16,6 +16,7 @@ class SqliteStatement {
         this.defaultParam = defaultParam;
 
         this.finalized = false;
+        this._finalizing = null;
         this._safeIntegers = null;
 
         this._conn = conn;
@@ -29,21 +30,13 @@ class SqliteStatement {
                 return;
             }
 
-            this.defaultParam = param;
-
-            try {
-                param = this._normalizeArgs(param);
-            } catch (err) {
-                DatabaseUtil.settleSyncError(this, resolve, reject, err);
-                return;
-            }
-
             try {
                 this._rawSt.bind(...param, err => {
                     if (this._throwErrorAsync(resolve, reject, err)) {
                         return;
                     }
 
+                    this.defaultParam = param;
                     resolve();
                 });
             } catch (err) {
@@ -57,18 +50,22 @@ class SqliteStatement {
             return;
         }
 
-        this._safeIntegers = enabled;
-
         try {
             this._rawSt.safeIntegers(enabled);
+            this._safeIntegers = enabled;
+
             return this;
         } catch (err) {
             return this._throwErrorSync(err);
         }
     }
 
-    finalize(removeEntry = true) {
-        return new Promise((resolve, reject) => {
+    finalize() {
+        if (this._finalizing !== null) {
+            return this._finalizing;
+        }
+
+        const promise = new Promise((resolve, reject) => {
             if (
                 !this._checkFinalizedAsync(
                     resolve,
@@ -80,17 +77,15 @@ class SqliteStatement {
                 return;
             }
 
+            const rawSt = this._rawSt;
+
+            this.finalized = true;
+            this._rawSt = null;
+            this._template?._removeStatement(this._conn, this);
+            this._conn.statements.delete(this);
+
             try {
-                this._rawSt.finalize(err => {
-                    this.finalized = true;
-                    this._template?._removeStatement(this._conn, this);
-
-                    if (removeEntry) {
-                        this._conn.removeStatement(this);
-                    }
-
-                    this._rawSt = null;
-
+                rawSt.finalize(err => {
                     if (this._throwErrorAsync(resolve, reject, err)) {
                         return;
                     }
@@ -101,6 +96,9 @@ class SqliteStatement {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);
             }
         });
+
+        this._finalizing = promise;
+        return promise;
     }
 
     reset() {
@@ -141,39 +139,26 @@ class SqliteStatement {
                 return;
             }
 
-            let eachArgs,
-                args = [];
+            let params, callback;
 
             try {
-                eachArgs = this._conn._extractEachArgs(param);
+                ({ params, callback } = this._conn._extractEachArgs(param));
             } catch (err) {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);
                 return;
             }
 
-            const normalized = this._normalizeArgs(eachArgs.param, true);
+            const rawSt = this._rawSt,
+                args = Util.empty(params) ? this.defaultParam : params;
 
-            if (normalized !== null) {
-                args.push(normalized);
-            }
-
-            args.push(eachArgs.callback);
-            args.push((err, nrows) => {
-                if (this._errorRollbackAsync(resolve, reject, err)) {
-                    return;
-                }
-
-                this._rawSt.reset(err2 => {
-                    if (this._throwErrorAsync(resolve, reject, err2)) {
+            try {
+                rawSt.each(...args, callback, (err, nrows) => {
+                    if (this._errorRollbackAsync(resolve, reject, err)) {
                         return;
                     }
 
-                    resolve(new SqliteResult(nrows, this._rawSt));
+                    this._resetAfterExecution(rawSt, new SqliteResult(nrows, rawSt), resolve, reject);
                 });
-            });
-
-            try {
-                this._rawSt.each(...args);
             } catch (err) {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);
             }
@@ -212,16 +197,19 @@ class SqliteStatement {
         );
     }
 
-    _normalizeArgs(args, eachMode = false) {
-        if (Util.empty(args)) {
-            args = this.defaultParam;
+    _resetAfterExecution(rawSt, result, resolve, reject) {
+        if (this.finalized || this._rawSt === null) {
+            resolve(result);
+            return;
         }
 
-        if (Util.empty(args) && eachMode) {
-            return null;
-        }
+        rawSt.reset(err => {
+            if (this._throwErrorAsync(resolve, reject, err)) {
+                return;
+            }
 
-        return args.map(arg => this._conn._normalizeParam(arg));
+            resolve(result);
+        });
     }
 
     _executeStatement(method, param, callback) {
@@ -230,28 +218,16 @@ class SqliteStatement {
                 return;
             }
 
-            let args;
+            const rawSt = this._rawSt,
+                args = Util.empty(param) ? this.defaultParam : param;
 
             try {
-                args = this._normalizeArgs(param);
-            } catch (err) {
-                DatabaseUtil.settleSyncError(this, resolve, reject, err);
-                return;
-            }
-
-            try {
-                this._rawSt[method](...args, (err, data) => {
+                rawSt[method](...args, (err, data) => {
                     if (this._errorRollbackAsync(resolve, reject, err)) {
                         return;
                     }
 
-                    this._rawSt.reset(err2 => {
-                        if (this._throwErrorAsync(resolve, reject, err2)) {
-                            return;
-                        }
-
-                        resolve(callback(data, this._rawSt));
-                    });
+                    this._resetAfterExecution(rawSt, callback(data, rawSt), resolve, reject);
                 });
             } catch (err) {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);

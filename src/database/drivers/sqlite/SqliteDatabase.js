@@ -1,9 +1,10 @@
 import path from "node:path";
 import EventEmitter from "node:events";
 
-import StatementDatabase from "../common/StatementDatabase.js";
+import StatementRegistry from "../common/StatementRegistry.js";
 
 import SqlitePool from "./SqlitePool.js";
+import SqliteConnection from "./SqliteConnection.js";
 import SqliteStatementContainer from "./SqliteStatementContainer.js";
 
 import MigrationLoader from "../../../loaders/migration/MigrationLoader.js";
@@ -21,7 +22,7 @@ import RegexUtil from "../../../util/misc/RegexUtil.js";
 
 import DatabaseError from "../../../errors/DatabaseError.js";
 
-class SqliteDatabase extends StatementDatabase(EventEmitter) {
+class SqliteDatabase extends EventEmitter {
     static migrationSql = Object.freeze({
         createTable:
             "CREATE TABLE IF NOT EXISTS {{tableName}} " +
@@ -30,6 +31,19 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         deleteApplied: "DELETE FROM {{tableName}} WHERE id = $id",
         insertApplied: "INSERT INTO {{tableName}} (id, name, up, down) VALUES ($id, $name, $up, $down)"
     });
+
+    static getMigrationSql(table = "migrations") {
+        const tableName = DatabaseUtil.quoteIdentifier(table, "Migration table name");
+
+        return Object.freeze(
+            Object.fromEntries(
+                Object.entries(this.migrationSql).map(([name, sql]) => [
+                    name,
+                    RegexUtil.templateReplace(sql, { tableName })
+                ])
+            )
+        );
+    }
 
     constructor(filename, mode, config, session) {
         super();
@@ -45,15 +59,17 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         this.pool = null;
         this.inTransaction = false;
+        this.statements = new StatementRegistry();
 
         this._root = null;
         this._conn = null;
 
         this._released = false;
+        this._opening = null;
+        this._disposePromise = null;
         this._closeOnEnd = false;
         this._autoRollbackListener = null;
         this._connectionListeners = new WeakMap();
-        this._sessionStatements = new Set();
 
         if (session != null) {
             this._initSession(session.root, session.conn, session.options);
@@ -64,19 +80,29 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return this._inSession ? this._conn : this.pool;
     }
 
-    open() {
-        if (
-            !this._checkSessionClosedSync() ||
-            !this._checkDatabaseClosedSync(`Cannot open database. ${SqliteDatabase._dbOpenMsg}`)
-        ) {
+    async open() {
+        if (this._opening !== null) {
+            return await this._opening;
+        }
+
+        if (!(await this._checkSessionClosedPromise())) {
             return;
         }
 
-        const pool = new SqlitePool(this._getPoolConfig());
-        DatabaseUtil.registerPrefixedEvents(pool, this, EventPrefixes.pool, PoolEvents);
-        this.pool = pool;
+        if (!(await this._checkDatabaseClosedPromise(`Cannot open database. ${SqliteDatabase._dbOpenMsg}`))) {
+            return;
+        }
 
-        return this;
+        const promise = this._openInternal();
+        this._opening = promise;
+
+        try {
+            return await promise;
+        } finally {
+            if (this._opening === promise) {
+                this._opening = null;
+            }
+        }
     }
 
     async close() {
@@ -88,11 +114,18 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             return;
         }
 
-        await this.finalizeAll();
-
-        await this.pool.empty();
-        DatabaseUtil.removePrefixedEvents(this.pool, this, EventPrefixes.pool, PoolEvents);
+        const pool = this.pool;
         this.pool = null;
+
+        try {
+            await this.statements.finalizeAll();
+        } finally {
+            try {
+                await pool.empty();
+            } finally {
+                DatabaseUtil.removePrefixedEvents(pool, this, EventPrefixes.pool, PoolEvents);
+            }
+        }
     }
 
     configure(...args) {
@@ -108,14 +141,11 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             }
         }
 
-        if (args[0] === "busyTimeout") {
+        if (args[0] === "busyTimeout" && !this._inSession) {
             this._setBusyTimeout(args[1]);
-
-            if (!this._inSession) {
-                this._applyConfig({
-                    busyTimeout: args[1]
-                });
-            }
+            this._applyConfig({
+                busyTimeout: args[1]
+            });
         }
 
         return this;
@@ -141,16 +171,16 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return this._callConnection("exec", sql);
     }
 
-    use(callback) {
-        if (this._inSession) {
-            return callback(this);
-        }
-
-        if (!this._checkDatabaseOpenSync()) {
+    async use(callback) {
+        if (!(await this._checkDatabaseOpenPromise())) {
             return;
         }
 
-        return this._useManagedSession(callback);
+        if (this._inSession) {
+            return await callback(this);
+        }
+
+        return await this._useManagedSession(callback);
     }
 
     async prepare(sql, ...param) {
@@ -160,7 +190,12 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         if (this._inSession) {
             const st = await this._conn.prepare(sql, ...param);
-            return this._trackSessionStatement(st);
+
+            if (typeof st !== "undefined") {
+                this.statements.add(st);
+            }
+
+            return st;
         }
 
         return await this._prepareStatementContainer(sql, param);
@@ -184,8 +219,11 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
     async commit() {
         if (this._inSession) {
-            await this._commitTransaction();
-            return await this._finalizeTransactionEnd();
+            try {
+                return await this._commitTransaction();
+            } finally {
+                await this._finalizeTransactionEnd();
+            }
         }
 
         if (!(await this._checkDatabaseOpenPromise())) {
@@ -193,14 +231,18 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         }
 
         return await this._throwErrorPromise(
-            new DatabaseError("Cannot commit the pooled root database. Commit the session instead.")
+            new DatabaseError("Cannot commit the pooled root database; commit the session instead"),
+            this
         );
     }
 
     async rollback() {
         if (this._inSession) {
-            await this._rollbackTransaction();
-            return await this._finalizeTransactionEnd();
+            try {
+                return await this._rollbackTransaction();
+            } finally {
+                await this._finalizeTransactionEnd();
+            }
         }
 
         if (!(await this._checkDatabaseOpenPromise())) {
@@ -208,7 +250,8 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         }
 
         return await this._throwErrorPromise(
-            new DatabaseError("Cannot roll back the pooled root database. Roll back the session instead.")
+            new DatabaseError("Cannot roll back the pooled root database; roll back the session instead"),
+            this
         );
     }
 
@@ -233,20 +276,32 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     }
 
     async loadExtension(extensionPath) {
-        const resolved = path.resolve(extensionPath);
-
-        if (this._inSession) {
-            await this._conn.loadExtension(resolved);
-            return this;
-        }
-
-        const conn = await this._useConnection(activeConnection => activeConnection.loadExtension(resolved));
-
-        if (conn === null) {
+        if (!(await this._checkDatabaseOpenPromise())) {
             return;
         }
 
-        this._addExtensionPath(resolved);
+        extensionPath = path.resolve(extensionPath);
+
+        if (this._inSession) {
+            try {
+                await this._conn._loadExtensionRaw(extensionPath);
+                return this;
+            } catch (err) {
+                return await this._throwErrorPromise(err);
+            }
+        }
+
+        try {
+            const loaded = await this._useConnection(conn => conn._loadExtensionRaw(extensionPath));
+
+            if (loaded === null) {
+                return;
+            }
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+
+        this._addExtensionPath(extensionPath);
         this._applyConfig({
             loadExtensions: this._getExtensionPaths()
         });
@@ -264,6 +319,10 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             return this;
         }
 
+        for (const conn of this.pool.connections) {
+            conn.createFunction(name, callback, argc, deterministic);
+        }
+
         const key = `${name}:${argc}`;
 
         this._customFunctions.set(key, {
@@ -273,9 +332,9 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             deterministic
         });
 
-        for (const conn of this.pool.connections) {
-            conn.createFunction(name, callback, argc, deterministic);
-        }
+        this._applyConfig({
+            customFunctions: this._customFunctions
+        });
 
         return this;
     }
@@ -342,40 +401,12 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return this._callConnection("tableDetails", table);
     }
 
-    async enableWALMode() {
-        const conn = await this._useConnection(activeConnection => activeConnection.enableWALMode());
-
-        if (conn === null) {
-            return;
-        }
-
-        this._setWALMode(true);
-
-        if (!this._inSession) {
-            this._applyConfig({
-                enableWALMode: true
-            });
-        }
-
-        return this;
+    enableWALMode() {
+        return this._setWALModeState(true);
     }
 
-    async disableWALMode() {
-        const conn = await this._useConnection(activeConnection => activeConnection.disableWALMode());
-
-        if (conn === null) {
-            return;
-        }
-
-        this._setWALMode(false);
-
-        if (!this._inSession) {
-            this._applyConfig({
-                enableWALMode: false
-            });
-        }
-
-        return this;
+    disableWALMode() {
+        return this._setWALModeState(false);
     }
 
     interrupt() {
@@ -400,28 +431,40 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     }
 
     async migrate(options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const force = options.force,
-            table = options.table ?? "migrations",
-            migrationsPath = options.migrationsPath ?? "./migrations";
-
-        const tableName = this._quoteIdentifier(table, "Migration table name");
-
-        if (tableName === null) {
+        if (!(await this._checkDatabaseOpenPromise())) {
             return;
         }
 
-        const sql = this._getMigrationSql(tableName),
-            location = path.resolve(migrationsPath),
-            migrations = await this._getMigrations(location);
+        options = ObjectUtil.guaranteeObject(options);
 
-        await this.transactionImmediate(async tx => {
+        const force = options.force,
+            table = options.table ?? "migrations";
+
+        let migrationsPath = options.migrationsPath ?? "./migrations",
+            sql;
+
+        try {
+            sql = SqliteDatabase.getMigrationSql(table);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+
+        migrationsPath = path.resolve(migrationsPath);
+
+        const migrations = await this._getMigrations(migrationsPath);
+
+        const migrated = await this._runMigrationTransaction(async tx => {
             await this._withMigrationStatements(tx, sql, async sts => {
                 const appliedRows = await sts.selectApplied.all();
                 await this._syncMigrations(tx, sts, migrations, appliedRows, force);
             });
+
+            return true;
         });
+
+        if (migrated !== true) {
+            return;
+        }
 
         return this;
     }
@@ -429,6 +472,54 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     static _dbOpenMsg = "The database is open";
     static _dbNotOpenMsg = "The database is not open";
     static _sessionNotOpenMsg = "The database session is not open";
+
+    get _inSession() {
+        return this._root !== null;
+    }
+
+    get _open() {
+        if (this._inSession) {
+            return this._conn !== null && !this._released && this._conn.db !== null;
+        }
+
+        return this.pool !== null;
+    }
+
+    get _state() {
+        return this._root ?? this;
+    }
+
+    async _setWALModeState(enabled) {
+        if (!(await this._checkDatabaseOpenPromise())) {
+            return;
+        }
+
+        const pragma = enabled ? SqliteConnection.pragmaSql.enableWALMode : SqliteConnection.pragmaSql.disableWALMode;
+
+        try {
+            const applied = await this._useConnection(async conn => {
+                await conn._pragmaRaw(pragma);
+                conn.WALMode = enabled;
+
+                return true;
+            });
+
+            if (applied === null) {
+                return;
+            }
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+
+        if (!this._inSession) {
+            this._setWALMode(enabled);
+            this._applyConfig({
+                enableWALMode: enabled
+            });
+        }
+
+        return this;
+    }
 
     _setConfig(config) {
         this.WALMode = config.enableWALMode ?? false;
@@ -446,7 +537,6 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         this.safeIntegers = config.safeIntegers ?? false;
         this.transactionMode = config.transactionMode ?? "immediate";
 
-        this.verbose = config.verbose ?? false;
         this.throwErrors = config.throwErrors ?? true;
         this.autoRollback = config.autoRollback ?? false;
     }
@@ -512,7 +602,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         const listeners = this._connectionListeners.get(conn),
             targetListeners = listeners?.get(target);
 
-        if (targetListeners != null) {
+        if (typeof targetListeners !== "undefined") {
             for (const [event, listener] of targetListeners.prefixedListeners) {
                 conn.removeListener(event, listener);
             }
@@ -521,43 +611,45 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             listeners.delete(target);
         }
 
-        if (listeners != null && Util.empty(listeners)) {
+        if (typeof listeners !== "undefined" && Util.empty(listeners)) {
             this._connectionListeners.delete(conn);
         }
 
         conn.release();
     }
 
-    async _dispose() {
-        if (!this._inSession || this._released) {
-            return;
+    _dispose() {
+        if (!this._inSession) {
+            return Promise.resolve();
+        }
+
+        if (this._disposePromise !== null) {
+            return this._disposePromise;
         }
 
         this._released = true;
+        this._disposePromise = this._disposeInternal();
 
-        await this._finalizeSessionStatements().catch(_ => {});
+        return this._disposePromise;
+    }
+
+    async _disposeInternal() {
+        await this.statements.finalizeAll().catch(() => {});
 
         if (this._conn.inTransaction) {
-            await this._conn.rollback().catch(_ => {});
+            await this._conn.rollback().catch(() => {});
         }
 
         this._conn.removeListener(ConnectionEvents.autoRollback, this._autoRollbackListener);
         this._autoRollbackListener = null;
 
-        await this._root._releaseConnection(this._conn, this);
+        this._conn.throwErrors = this._prevConnThrowErrors;
 
-        this._sessionStatements.clear();
-        this._conn = null;
-        this.inTransaction = false;
-    }
-
-    async _finalizeSessionStatements() {
-        for (const st of this._sessionStatements) {
-            if (st.finalized) {
-                continue;
-            }
-
-            await st.finalize().catch(_ => {});
+        try {
+            await this._root._releaseConnection(this._conn, this);
+        } finally {
+            this._conn = null;
+            this.inTransaction = false;
         }
     }
 
@@ -582,19 +674,14 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         this._setOptions(this.options);
         this._setConnection(conn);
 
-        this._setAutoRollbackHandler();
-    }
+        this._prevConnThrowErrors = conn.throwErrors;
 
-    get _inSession() {
-        return this._root !== null;
-    }
-
-    get _open() {
-        if (this._inSession) {
-            return this._conn !== null && !this._released && this._conn.db !== null;
+        if (typeof this.options.throwErrors === "boolean") {
+            this.throwErrors = this.options.throwErrors;
+            conn.throwErrors = this.options.throwErrors;
         }
 
-        return this.pool !== null;
+        this._setAutoRollbackHandler();
     }
 
     _getPoolConfig() {
@@ -616,7 +703,6 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             safeIntegers: this.safeIntegers,
             transactionMode: this.transactionMode,
 
-            verbose: this.verbose,
             throwErrors: this.throwErrors,
             autoRollback: this.autoRollback,
 
@@ -624,10 +710,6 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             mode: this.mode,
             eventPrefix: EventPrefixes.connection
         };
-    }
-
-    get _state() {
-        return this._root ?? this;
     }
 
     _applyConfig(config) {
@@ -658,17 +740,12 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
     async _prepareStatementContainer(sql, param) {
         const st = new SqliteStatementContainer(this, sql, param);
-        this.addStatement(st);
+        this.statements.add(st);
 
         for (const conn of this.pool.connections) {
             await st.bindToConnection(conn);
         }
 
-        return st;
-    }
-
-    _trackSessionStatement(st) {
-        this._sessionStatements.add(st);
         return st;
     }
 
@@ -694,7 +771,18 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         }
     }
 
+    async _syncConnectionExtensions(conn) {
+        for (const extensionPath of this._state._extensionPaths) {
+            if (conn._loadedExtensions.has(extensionPath)) {
+                continue;
+            }
+
+            await conn._loadExtensionRaw(extensionPath);
+        }
+    }
+
     async _syncConnectionState(conn) {
+        await this._syncConnectionExtensions(conn);
         this._syncConnectionFunctions(conn);
         await this._syncConnectionStatements(conn);
     }
@@ -702,11 +790,15 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     async _acquireConnection() {
         const conn = await this.pool.acquire();
 
+        if (typeof conn === "undefined") {
+            return null;
+        }
+
         try {
             this._registerConnection(conn, this);
             await this._syncConnectionState(conn);
         } catch (err) {
-            await this._releaseConnection(conn).catch(_ => {});
+            await this._releaseConnection(conn).catch(() => {});
             throw err;
         }
 
@@ -715,6 +807,10 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
     async _createSession(options = {}) {
         const conn = await this.pool.acquire();
+
+        if (typeof conn === "undefined") {
+            return null;
+        }
 
         let session;
 
@@ -727,8 +823,8 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
             await this._syncConnectionState(conn);
         } catch (err) {
-            if (session != null) {
-                await session.close().catch(_ => {});
+            if (typeof session !== "undefined") {
+                await session.close().catch(() => {});
             } else {
                 conn.release();
             }
@@ -742,10 +838,14 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     async _useManagedSession(callback, options = {}) {
         const session = await this._createSession(options);
 
+        if (session === null) {
+            return null;
+        }
+
         try {
             return await callback(session);
         } finally {
-            await session.close().catch(_ => {});
+            await session.close().catch(() => {});
         }
     }
 
@@ -755,11 +855,18 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
                 closeOnEnd: true
             });
 
+            if (session === null) {
+                return null;
+            }
+
             try {
-                return await session.beginTransaction(mode);
+                await session._conn._beginTransactionRaw(mode);
+                session.inTransaction = true;
+
+                return session;
             } catch (err) {
-                await session.close().catch(_ => {});
-                throw err;
+                await session.close().catch(() => {});
+                return await this._throwErrorPromise(err);
             }
         }
 
@@ -767,30 +874,48 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
             return this;
         }
 
-        await this._conn.beginTransaction(mode);
-        this.inTransaction = true;
+        try {
+            await this._conn._beginTransactionRaw(mode);
+            this.inTransaction = true;
 
-        return this;
+            return this;
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async _commitTransaction() {
-        if (!(await this._checkDatabaseOpenPromise()) || !this.inTransaction) {
+        if (!(await this._checkDatabaseOpenPromise())) {
             return;
         }
 
-        await this._conn.commit();
-        this.inTransaction = false;
+        if (!this.inTransaction) {
+            return this;
+        }
+
+        try {
+            await this._conn.commit();
+        } finally {
+            this.inTransaction = false;
+        }
 
         return this;
     }
 
     async _rollbackTransaction() {
-        if (!(await this._checkDatabaseOpenPromise()) || !this.inTransaction) {
+        if (!(await this._checkDatabaseOpenPromise())) {
             return;
         }
 
-        await this._conn.rollback();
-        this.inTransaction = false;
+        if (!this.inTransaction) {
+            return this;
+        }
+
+        try {
+            await this._conn.rollback();
+        } finally {
+            this.inTransaction = false;
+        }
 
         return this;
     }
@@ -811,6 +936,10 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
         const conn = this._inSession ? this._conn : await this._acquireConnection();
 
+        if (conn === null) {
+            return null;
+        }
+
         try {
             return await callback(conn);
         } finally {
@@ -827,38 +956,89 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
     async _useStatementContainer(container, callback) {
         return await this._useConnection(async conn => {
             const st = await container.bindToConnection(conn);
+
+            if (typeof st === "undefined") {
+                return;
+            }
+
             return await callback(st);
         });
     }
 
     async _runSessionTransaction(callback, mode) {
         try {
-            await this._beginTransaction(mode);
-            const result = await callback(this);
-            await this._commitTransaction();
+            await this._conn._beginTransactionRaw(mode);
+            this.inTransaction = true;
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+
+        let result;
+
+        try {
+            result = await callback(this);
+        } catch (err) {
+            await this._conn._rollbackRaw().catch(() => {});
+            this.inTransaction = false;
+
+            throw err;
+        }
+
+        if (!this.inTransaction) {
+            return result;
+        }
+
+        try {
+            await this._conn._commitRaw();
+            this.inTransaction = false;
 
             return result;
         } catch (err) {
-            await this._rollbackTransaction().catch(_ => {});
-            throw err;
+            this.inTransaction = false;
+            return await this._throwErrorPromise(err);
         }
     }
 
     async _runNestedTransaction(callback) {
         const savepoint = this._conn.nextSavepointName();
 
-        await this._conn.createSavepoint(savepoint);
+        try {
+            await this._conn._runSavepointRaw(SqliteConnection.transactionSql.createSavepoint, savepoint);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+
+        let result;
 
         try {
-            const result = await callback(this);
-            await this._conn.releaseSavepoint(savepoint);
-
-            return result;
+            result = await callback(this);
         } catch (err) {
-            await this._conn.rollbackToSavepoint(savepoint);
-            await this._conn.releaseSavepoint(savepoint);
+            await this._conn
+                ._runSavepointRaw(SqliteConnection.transactionSql.rollbackToSavepoint, savepoint)
+                .catch(() => {});
+            await this._conn
+                ._runSavepointRaw(SqliteConnection.transactionSql.releaseSavepoint, savepoint)
+                .catch(() => {});
 
             throw err;
+        }
+
+        if (!this.inTransaction) {
+            return result;
+        }
+
+        try {
+            await this._conn._runSavepointRaw(SqliteConnection.transactionSql.releaseSavepoint, savepoint);
+            return result;
+        } catch (err) {
+            await this._conn
+                ._runSavepointRaw(SqliteConnection.transactionSql.rollbackToSavepoint, savepoint)
+                .catch(() => {});
+            await this._conn
+                ._runSavepointRaw(SqliteConnection.transactionSql.releaseSavepoint, savepoint)
+                .catch(() => {});
+
+            return await this._throwErrorPromise(err);
         }
     }
 
@@ -874,22 +1054,40 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return await this._runNestedTransaction(callback);
     }
 
-    _quoteIdentifier(name, label) {
-        try {
-            return DatabaseUtil.quoteIdentifier(name, label);
-        } catch (err) {
-            this._throwErrorSync(err);
-            return null;
+    async _runMigrationTransaction(callback) {
+        if (!this._inSession) {
+            try {
+                return await this._useManagedSession(session => session.transactionImmediate(callback), {
+                    throwErrors: true
+                });
+            } catch (err) {
+                return await this._throwErrorPromise(err);
+            }
         }
-    }
 
-    _getMigrationSql(tableName) {
-        return Object.fromEntries(
-            Object.entries(SqliteDatabase.migrationSql).map(([name, sql]) => [
-                name,
-                RegexUtil.templateReplace(sql, { tableName })
-            ])
-        );
+        const prevThrowErrors = this.throwErrors,
+            prevConnThrowErrors = this._conn.throwErrors;
+
+        this.throwErrors = true;
+        this._conn.throwErrors = true;
+
+        let migrationErr = null;
+
+        try {
+            return await this.transactionImmediate(callback);
+        } catch (err) {
+            migrationErr = err;
+        } finally {
+            this.throwErrors = prevThrowErrors;
+
+            if (this._conn !== null) {
+                this._conn.throwErrors = prevConnThrowErrors;
+            }
+        }
+
+        if (migrationErr !== null) {
+            return await this._throwErrorPromise(migrationErr);
+        }
     }
 
     async _getMigrations(location) {
@@ -977,7 +1175,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         }
 
         const lastAppliedId = Util.empty(applied) ? 0 : applied.at(-1).id,
-            maxMigrationId = Number.isInteger(force) ? force : (lastMigration?.id ?? 0);
+            maxMigrationId = Number.isInteger(force) ? force : lastMigration.id;
 
         for (const migration of migrations) {
             if (migration.id <= lastAppliedId || migration.id > maxMigrationId) {
@@ -990,9 +1188,29 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
 
     async _syncMigrations(tx, sts, migrations, appliedRows, force) {
         const lastMigration = migrations.at(-1),
-            applied = await this._rollbackMigrations(tx, sts, migrations, Array.from(appliedRows), force);
+            applied = await this._rollbackMigrations(tx, sts, migrations, appliedRows, force);
 
         await this._applyMigrations(tx, sts, migrations, applied, force, lastMigration);
+    }
+
+    async _openInternal() {
+        const pool = new SqlitePool(this._getPoolConfig());
+        DatabaseUtil.registerPrefixedEvents(pool, this, EventPrefixes.pool, PoolEvents);
+
+        try {
+            await pool.open();
+            this.pool = pool;
+
+            return this;
+        } catch (err) {
+            try {
+                await pool.empty();
+            } finally {
+                DatabaseUtil.removePrefixedEvents(pool, this, EventPrefixes.pool, PoolEvents);
+            }
+
+            return await this._throwErrorPromise(err);
+        }
     }
 
     _checkDatabaseClosed(msg) {
@@ -1003,12 +1221,13 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return new DatabaseError(msg ?? SqliteDatabase._dbOpenMsg);
     }
 
-    _checkDatabaseClosedSync(msg) {
-        return DatabaseUtil.checkSync(
+    async _checkDatabaseClosedPromise(msg, resolveValue) {
+        return await DatabaseUtil.checkPromise(
             this,
             DatabaseEvents.promiseError,
             this.throwErrors,
-            this._checkDatabaseClosed(msg)
+            this._checkDatabaseClosed(msg),
+            resolveValue
         );
     }
 
@@ -1020,8 +1239,14 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return new DatabaseError("Cannot open a transaction session");
     }
 
-    _checkSessionClosedSync() {
-        return DatabaseUtil.checkSync(this, DatabaseEvents.promiseError, this.throwErrors, this._checkSessionClosed());
+    async _checkSessionClosedPromise(resolveValue) {
+        return await DatabaseUtil.checkPromise(
+            this,
+            DatabaseEvents.promiseError,
+            this.throwErrors,
+            this._checkSessionClosed(),
+            resolveValue
+        );
     }
 
     _checkDatabaseOpen(msg) {
@@ -1056,11 +1281,7 @@ class SqliteDatabase extends StatementDatabase(EventEmitter) {
         return DatabaseUtil.throwSync(this, DatabaseEvents.promiseError, this.throwErrors, err);
     }
 
-    _throwErrorAsync(resolve, reject, err) {
-        return DatabaseUtil.throwAsync(this, DatabaseEvents.promiseError, this.throwErrors, resolve, reject, err, this);
-    }
-
-    async _throwErrorPromise(err, resolveValue = this) {
+    async _throwErrorPromise(err, resolveValue) {
         return await DatabaseUtil.throwPromise(this, DatabaseEvents.promiseError, this.throwErrors, err, resolveValue);
     }
 }

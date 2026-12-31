@@ -1,9 +1,26 @@
 import { dataProps, infoProps, passthroughProps, targetProp } from "./ResultProperties.js";
 
 import Util from "../../../util/Util.js";
+import TypeTester from "../../../util/TypeTester.js";
 import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 const instances = new WeakMap();
+
+function isProtectedProp(prop) {
+    if (typeof prop !== "string") {
+        return false;
+    }
+
+    if (prop.startsWith("_")) {
+        const privProp = Util.after(prop, 0);
+
+        if (privProp === targetProp || dataProps.includes(privProp)) {
+            return true;
+        }
+    }
+
+    return infoProps.includes(prop);
+}
 
 const ResultProxyHandler = Object.freeze({
     registerTarget: (target, instance) => {
@@ -17,31 +34,31 @@ const ResultProxyHandler = Object.freeze({
             return FunctionUtil.bindIfFunction(instance[prop], instance);
         }
 
-        switch (typeof prop) {
-            case "symbol":
-                return target[prop] ?? instance[prop];
-            case "string":
-                if (prop.startsWith("_")) {
-                    const privProp = Util.after(prop, 0);
-
-                    if (privProp === targetProp) {
-                        return instance;
-                    } else if (dataProps.includes(privProp)) {
-                        return instance[privProp];
-                    }
-                }
-
-                if (infoProps.includes(prop)) {
-                    return instance.info[prop];
-                }
-            // eslint-disable-next-line no-fallthrough
-            default:
-                if (Array.isArray(target)) {
-                    return Reflect.get(target, prop);
-                }
-
-                return target.data?.[prop];
+        if (typeof prop === "symbol") {
+            return target[prop] ?? instance[prop];
         }
+
+        if (typeof prop === "string") {
+            if (prop.startsWith("_")) {
+                const privProp = Util.after(prop, 0);
+
+                if (privProp === targetProp) {
+                    return instance;
+                } else if (dataProps.includes(privProp)) {
+                    return instance[privProp];
+                }
+            }
+
+            if (infoProps.includes(prop)) {
+                return instance.info[prop];
+            }
+        }
+
+        if (Array.isArray(target)) {
+            return Reflect.get(target, prop);
+        }
+
+        return target.data?.[prop];
     },
 
     set: (target, prop, newVal) => {
@@ -51,42 +68,36 @@ const ResultProxyHandler = Object.freeze({
             return Reflect.set(instance, prop, newVal);
         }
 
-        switch (typeof prop) {
-            case "symbol":
-                if (Array.isArray(target)) {
-                    target[prop] = newVal;
-                    return true;
-                }
-
-                Object.defineProperty(target, prop, {
-                    configurable: true,
-                    writable: true,
-                    enumerable: false,
-                    value: newVal
-                });
-
+        if (typeof prop === "symbol") {
+            if (Array.isArray(target)) {
+                target[prop] = newVal;
                 return true;
-            case "string":
-                if (prop.startsWith("_")) {
-                    const privProp = Util.after(prop, 0);
+            }
 
-                    if (privProp === targetProp || dataProps.includes(privProp)) {
-                        return false;
-                    }
-                }
+            Object.defineProperty(target, prop, {
+                configurable: true,
+                writable: true,
+                enumerable: false,
+                value: newVal
+            });
 
-                if (infoProps.includes(prop)) {
-                    return false;
-                }
-            // eslint-disable-next-line no-fallthrough
-            default:
-                if (Array.isArray(target)) {
-                    return Reflect.set(target, prop, newVal);
-                }
-
-                target.data[prop] = newVal;
-                return true;
+            return true;
         }
+
+        if (isProtectedProp(prop)) {
+            return false;
+        }
+
+        if (Array.isArray(target)) {
+            return Reflect.set(target, prop, newVal);
+        }
+
+        if (!TypeTester.isObject(target.data)) {
+            return false;
+        }
+
+        target.data[prop] = newVal;
+        return true;
     },
 
     deleteProperty: (target, prop) => {
@@ -96,29 +107,19 @@ const ResultProxyHandler = Object.freeze({
             return Reflect.deleteProperty(instance, prop);
         }
 
-        switch (typeof prop) {
-            case "symbol":
-                return Reflect.deleteProperty(target, prop);
-            case "string":
-                if (prop.startsWith("_")) {
-                    const privProp = Util.after(prop, 0);
-
-                    if (privProp === targetProp || dataProps.includes(privProp)) {
-                        return false;
-                    }
-                }
-
-                if (infoProps.includes(prop)) {
-                    return false;
-                }
-            // eslint-disable-next-line no-fallthrough
-            default:
-                if (Array.isArray(target)) {
-                    return Reflect.deleteProperty(target, prop);
-                }
-
-                return delete target.data?.[prop];
+        if (typeof prop === "symbol") {
+            return Reflect.deleteProperty(target, prop);
         }
+
+        if (isProtectedProp(prop)) {
+            return false;
+        }
+
+        if (Array.isArray(target)) {
+            return Reflect.deleteProperty(target, prop);
+        }
+
+        return delete target.data?.[prop];
     },
 
     has: (target, prop) => {
@@ -132,7 +133,7 @@ const ResultProxyHandler = Object.freeze({
             return prop in target || prop in instance.info;
         }
 
-        return prop in instance.info || prop in target.data;
+        return prop in instance.info || (TypeTester.isObject(target.data) && prop in target.data);
     },
 
     ownKeys: target => {
@@ -140,12 +141,16 @@ const ResultProxyHandler = Object.freeze({
             return Reflect.ownKeys(target);
         }
 
-        return target.data ? Reflect.ownKeys(target.data) : [];
+        return TypeTester.isObject(target.data) ? Reflect.ownKeys(target.data) : [];
     },
 
     getOwnPropertyDescriptor: (target, prop) => {
         if (Array.isArray(target)) {
             return Reflect.getOwnPropertyDescriptor(target, prop);
+        }
+
+        if (!TypeTester.isObject(target.data)) {
+            return undefined;
         }
 
         const dataProp = Reflect.getOwnPropertyDescriptor(target.data, prop);

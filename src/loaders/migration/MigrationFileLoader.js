@@ -42,10 +42,16 @@ class MigrationFileLoader extends TextLoader {
             throw new DatabaseError(`Invalid migration filename: ${this._filename}`);
         }
 
+        const id = Number(match[1]);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+            throw new DatabaseError(`Invalid migration ID in filename: ${this._filename}`);
+        }
+
         const [up, down] = this._splitMigrationSql();
 
         return {
-            id: Number(match[1]),
+            id,
             name: match[2],
             filename: `${this._filename}.sql`,
             up: this._stripSqlComments(up),

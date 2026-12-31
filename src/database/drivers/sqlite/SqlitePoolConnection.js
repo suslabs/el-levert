@@ -13,16 +13,7 @@ class SqlitePoolConnection extends SqliteConnection {
         }
 
         this._released = true;
-        this.pool.releaseConnection(this);
-    }
-
-    async destroy() {
-        if (this._released) {
-            return;
-        }
-
-        this._released = true;
-        await this.pool.destroyConnection(this);
+        return this.pool.releaseConnection(this);
     }
 }
 

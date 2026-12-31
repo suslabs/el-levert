@@ -7,7 +7,8 @@ import ObjectUtil from "../ObjectUtil.js";
 
 import DatabaseError from "../../errors/DatabaseError.js";
 
-const eventValuesCache = new WeakMap();
+const eventValuesCache = new WeakMap(),
+    registeredListeners = new WeakMap();
 
 const DatabaseUtil = Object.freeze({
     rowEntity: (row, _class) => {
@@ -31,8 +32,10 @@ const DatabaseUtil = Object.freeze({
         }
 
         const limit = pagination.limit ?? defaultLimit,
-            page = pagination.page != null ? Math.max(1, pagination.page) : 1,
-            offset = pagination.offset ?? (page - 1) * limit;
+            page = pagination.page != null ? Math.max(1, pagination.page) : 1;
+
+        const defaultOffset = limit < 0 ? 0 : (page - 1) * limit,
+            offset = Math.max(0, pagination.offset ?? defaultOffset);
 
         return { limit, offset };
     },
@@ -48,13 +51,65 @@ const DatabaseUtil = Object.freeze({
         return values;
     },
 
-    registerEvent: (source, target, event) => {
-        source.on(event, (...args) => target.emit(event, ...args));
+    escapeLike: (str, escapeChar = "\\") => {
+        return String(str)
+            .replaceAll(escapeChar, escapeChar + escapeChar)
+            .replaceAll("%", escapeChar + "%")
+            .replaceAll("_", escapeChar + "_");
     },
 
-    removeEvent: (source, target, event) => {
-        source.removeAllListeners(event);
-        target.removeAllListeners(event);
+    _storeListener: (source, target, event, targetEvent, listener) => {
+        const key = `${event}\0${targetEvent}`;
+
+        let targets = registeredListeners.get(source);
+
+        if (typeof targets === "undefined") {
+            targets = new WeakMap();
+            registeredListeners.set(source, targets);
+        }
+
+        let events = targets.get(target);
+
+        if (typeof events === "undefined") {
+            events = new Map();
+            targets.set(target, events);
+        }
+
+        let listeners = events.get(key);
+
+        if (typeof listeners === "undefined") {
+            listeners = [];
+            events.set(key, listeners);
+        }
+
+        listeners.push(listener);
+    },
+
+    _takeListeners: (source, target, event, targetEvent) => {
+        const key = `${event}\0${targetEvent}`;
+
+        const events = registeredListeners.get(source)?.get(target),
+            listeners = events?.get(key);
+
+        if (typeof listeners === "undefined") {
+            return [];
+        }
+
+        events.delete(key);
+        return listeners;
+    },
+
+    registerEvent: (source, target, event, targetEvent = event) => {
+        const listener = (...args) => target.emit(targetEvent, ...args);
+
+        DatabaseUtil._storeListener(source, target, event, targetEvent, listener);
+        source.on(event, listener);
+    },
+
+    removeEvent: (source, target, event, targetEvent = event) => {
+        for (const listener of DatabaseUtil._takeListeners(source, target, event, targetEvent)) {
+            source.removeListener(event, listener);
+        }
     },
 
     registerEvents: (source, target, events) => {
@@ -73,15 +128,13 @@ const DatabaseUtil = Object.freeze({
 
     registerPrefixedEvents: (source, target, prefix, events) => {
         for (const event of DatabaseUtil.getEventValues(events)) {
-            const name = `${prefix}_${event}`;
-            DatabaseUtil.registerEvent(source, target, name);
+            DatabaseUtil.registerEvent(source, target, event, `${prefix}_${event}`);
         }
     },
 
     removePrefixedEvents: (source, target, prefix, events) => {
         for (const event of DatabaseUtil.getEventValues(events)) {
-            const name = `${prefix}_${event}`;
-            DatabaseUtil.removeEvent(source, target, name);
+            DatabaseUtil.removeEvent(source, target, event, `${prefix}_${event}`);
         }
     },
 

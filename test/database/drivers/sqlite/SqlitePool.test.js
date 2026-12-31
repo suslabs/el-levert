@@ -106,4 +106,28 @@ describe("SqlitePool", () => {
 
         expect(events.map(([name]) => name)).toEqual(["acquire", "release"]);
     });
+
+    test("destroys in-transaction connections on release instead of returning them to the idle pool", async () => {
+        const db = new SqliteDatabase(path.join(tempDir, "pool-tx.sqlite"), undefined, {
+            min: 1,
+            max: 1,
+            enableWALMode: false
+        });
+        dbs.push(db);
+
+        await db.open();
+
+        const first = await db.pool.acquire();
+        await first.beginTransaction();
+        expect(first.inTransaction).toBe(true);
+        expect(db.pool.pool._factory.validate(first)).toBe(false);
+
+        await first.release();
+        await vi.waitFor(() => expect(first.db).toBeNull());
+
+        const second = await db.pool.acquire();
+        expect(second).not.toBe(first);
+        expect(second.inTransaction).toBe(false);
+        second.release();
+    });
 });

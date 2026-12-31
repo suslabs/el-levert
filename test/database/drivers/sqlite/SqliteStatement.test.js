@@ -52,7 +52,7 @@ describe("SqliteStatement", () => {
         const insert = await db.prepare("INSERT INTO Items (value) VALUES (?)"),
             fetch = await db.prepare("SELECT value FROM Items WHERE value = ? LIMIT 1;");
 
-        expect(db.statements).toEqual([insert, fetch]);
+        expect(Array.from(db.statements)).toEqual([insert, fetch]);
         expect(insert._statements.size).toBe(1);
 
         await insert.run("alpha");
@@ -108,7 +108,7 @@ describe("SqliteStatement", () => {
 
         expect(insert.finalized).toBe(true);
         expect(txInsert.finalized).toBe(true);
-        expect(db.statements.includes(insert)).toBe(false);
+        expect(db.statements.has(insert)).toBe(false);
 
         await tx.rollback();
         expect(local.finalized).toBe(true);

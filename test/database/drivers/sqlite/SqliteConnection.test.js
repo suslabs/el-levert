@@ -38,4 +38,41 @@ describe("SqliteConnection", () => {
         expect(conn.db).toBeNull();
         expect(conn._registeredFunctions.size).toBe(0);
     });
+
+    test("passes positional parameters and binds statement context in each", async () => {
+        const conn = new SqliteConnection({
+            filename: ":memory:",
+            mode: sqlite.OPEN_READWRITE | sqlite.OPEN_CREATE
+        });
+
+        await conn.open();
+
+        try {
+            await conn.exec("CREATE TABLE Items (id INTEGER, label TEXT);");
+            await conn.run("INSERT INTO Items VALUES (1, 'a'), (2, 'b'), (3, 'c');");
+
+            const seen = [];
+            let hasStatementContext = false;
+
+            const result = await conn.each(
+                "SELECT id, label FROM Items WHERE id >= ? AND id <= ?;",
+                2,
+                3,
+                function (err, row) {
+                    expect(err).toBeNull();
+                    hasStatementContext = this != null && typeof this.sql === "string";
+                    seen.push(row);
+                }
+            );
+
+            expect(result._data).toBe(2);
+            expect(seen).toEqual([
+                { id: 2, label: "b" },
+                { id: 3, label: "c" }
+            ]);
+            expect(hasStatementContext).toBe(true);
+        } finally {
+            await conn.close();
+        }
+    });
 });

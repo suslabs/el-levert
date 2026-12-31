@@ -4,7 +4,7 @@ import EventEmitter from "node:events";
 
 import sqlite from "sqlite3";
 
-import StatementDatabase from "../common/StatementDatabase.js";
+import StatementRegistry from "../common/StatementRegistry.js";
 
 import SqliteResult from "./SqliteResult.js";
 import SqliteStatement from "./SqliteStatement.js";
@@ -20,7 +20,7 @@ import FunctionUtil from "../../../util/misc/FunctionUtil.js";
 
 import DatabaseError from "../../../errors/DatabaseError.js";
 
-class SqliteConnection extends StatementDatabase(EventEmitter) {
+class SqliteConnection extends EventEmitter {
     static transactionSql = Object.freeze({
         deferred: "BEGIN DEFERRED TRANSACTION;",
         immediate: "BEGIN IMMEDIATE TRANSACTION;",
@@ -61,8 +61,11 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this._setDatabase(db);
 
         this.inTransaction = false;
+        this.statements = new StatementRegistry();
 
         this._released = false;
+        this._opening = null;
+        this._closing = null;
         this._savepointId = 0;
 
         this._loadedExtensions = new Set();
@@ -72,45 +75,42 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this.eventName = `${this.eventPrefix}:${this._eventId}`;
     }
 
-    async open() {
-        const db = await new Promise((resolve, reject) => {
-            if (!this._checkOpenAsync(resolve, reject, false, "Cannot open connection. The database is already open")) {
-                return;
+    open() {
+        if (this._opening !== null) {
+            return this._opening;
+        }
+
+        const promise = this._openInternal();
+        this._opening = promise;
+
+        return promise.finally(() => {
+            if (this._opening === promise) {
+                this._opening = null;
             }
-
-            const handle = new sqlite.Database(this.filename, this.mode, err => {
-                if (this._throwErrorAsync(resolve, reject, err)) {
-                    return;
-                }
-
-                resolve(handle);
-            });
         });
-
-        if (typeof db === "undefined") {
-            return;
-        }
-
-        this._setDatabase(db);
-
-        try {
-            return await this._bootstrap();
-        } catch (err) {
-            // Close reports its own error through the connection events.
-            await this.close().catch(() => {});
-            throw err;
-        }
     }
 
     close() {
-        return new Promise((resolve, reject) => {
+        if (this._closing !== null) {
+            return this._closing;
+        }
+
+        const promise = new Promise((resolve, reject) => {
             if (!this._checkOpenAsync(resolve, reject, true, "Cannot close connection. The database is not open")) {
                 return;
             }
 
-            this.finalizeAll()
-                .then(_ => {
-                    this.db.close(err => {
+            this.statements
+                .finalizeAll()
+                .then(() => {
+                    const db = this.db;
+
+                    if (db === null) {
+                        resolve();
+                        return;
+                    }
+
+                    db.close(err => {
                         if (this._throwErrorAsync(resolve, reject, err)) {
                             return;
                         }
@@ -119,7 +119,15 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
                         resolve();
                     });
                 })
-                .catch(reject);
+                .catch(err => this._throwErrorAsync(resolve, reject, err));
+        });
+
+        this._closing = promise;
+
+        return promise.finally(() => {
+            if (this._closing === promise) {
+                this._closing = null;
+            }
         });
     }
 
@@ -160,22 +168,24 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
                 return;
             }
 
-            let param, callback;
+            let params, callback;
 
             try {
-                ({ param, callback } = this._extractEachArgs(args));
+                ({ params, callback } = this._extractEachArgs(args));
             } catch (err) {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);
                 return;
             }
 
+            const _this = this;
+
             try {
-                this.db.each(sql, param, callback, (err, nrows) => {
-                    if (this._errorRollbackAsync(resolve, reject, err)) {
+                this.db.each(sql, ...params, callback, function (err, nrows) {
+                    if (_this._errorRollbackAsync(resolve, reject, err)) {
                         return;
                     }
 
-                    resolve(new SqliteResult(nrows, this.db));
+                    resolve(new SqliteResult(nrows, this));
                 });
             } catch (err) {
                 DatabaseUtil.settleSyncError(this, resolve, reject, err);
@@ -189,13 +199,17 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
                 return;
             }
 
-            this.db.exec(sql, err => {
-                if (this._errorRollbackAsync(resolve, reject, err)) {
-                    return;
-                }
+            try {
+                this.db.exec(sql, err => {
+                    if (this._errorRollbackAsync(resolve, reject, err)) {
+                        return;
+                    }
 
-                resolve(this);
-            });
+                    resolve(this);
+                });
+            } catch (err) {
+                DatabaseUtil.settleSyncError(this, resolve, reject, err);
+            }
         });
     }
 
@@ -207,30 +221,16 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         return this._prepareStatement(sql, defaultParam, template);
     }
 
-    loadExtension(extensionPath) {
-        return new Promise((resolve, reject) => {
-            if (!this._checkOpenAsync(resolve, reject)) {
-                return;
-            }
+    async loadExtension(extensionPath) {
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
 
-            const resolved = path.resolve(extensionPath);
-
-            if (this._loadedExtensions.has(resolved)) {
-                resolve(this);
-                return;
-            }
-
-            this.db.loadExtension(resolved, err => {
-                if (this._throwErrorAsync(resolve, reject, err)) {
-                    return;
-                }
-
-                this._loadedExtensions.add(resolved);
-                this._extensionPaths.add(resolved);
-
-                resolve(this);
-            });
-        });
+        try {
+            return await this._loadExtensionRaw(extensionPath);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     createFunction(name, callback, argc = -1, deterministic = false) {
@@ -262,23 +262,15 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
     }
 
     async pragma(pragma, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const sql = RegexUtil.templateReplace(SqliteConnection.pragmaSql.run, { pragma }),
-            rows = await this.all(sql);
-
-        if (!options.simple) {
-            return rows;
+        if (!(await this._checkOpenPromise())) {
+            return;
         }
 
-        const firstRow = Util.first(rows);
-
-        if (!TypeTester.isObject(firstRow)) {
-            return undefined;
+        try {
+            return await this._pragmaRaw(pragma, options);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
         }
-
-        const firstKey = Util.first(Object.keys(firstRow));
-        return firstRow[firstKey];
     }
 
     tableInfo(table) {
@@ -302,52 +294,97 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
     }
 
     async tableExists(table) {
-        const row = await this.get(SqliteConnection.schemaSql.tableExists, { $name: table });
-        return typeof row._data !== "undefined";
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
+
+        try {
+            const row = await this._queryRaw("get", SqliteConnection.schemaSql.tableExists, [{ $name: table }]);
+            return typeof row._data !== "undefined";
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async tableSchema(table) {
-        const [base, extended] = await Promise.all([this.tableInfo(table), this.tableXInfo(table)]);
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
 
-        return {
-            base: new Set(base.map(row => row.name)),
-            extended: new Set(extended.map(row => row.name)),
-            baseColumns: new Map(base.map(row => [row.name, row])),
-            extendedColumns: new Map(extended.map(row => [row.name, row]))
-        };
+        try {
+            return await this._tableSchemaRaw(table);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async tableDetails(table) {
-        const [exists, schema, foreignKeys, indexes] = await Promise.all([
-            this.tableExists(table),
-            this.tableSchema(table),
-            this.foreignKeyList(table),
-            this.indexList(table)
-        ]);
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
 
-        const indexColumns = new Map(
-            await Promise.all(indexes.map(async index => [index.name, await this.indexInfo(index.name)]))
-        );
+        try {
+            const [existsRow, schema, foreignKeys, indexes] = await Promise.all([
+                this._queryRaw("get", SqliteConnection.schemaSql.tableExists, [{ $name: table }]),
+                this._tableSchemaRaw(table),
+                this._identifierPragmaRaw(SqliteConnection.pragmaSql.foreignKeyList, "tableName", table, "Table name"),
+                this._identifierPragmaRaw(SqliteConnection.pragmaSql.indexList, "tableName", table, "Table name")
+            ]);
 
-        return {
-            exists,
-            ...schema,
-            foreignKeys,
-            indexes,
-            indexColumns
-        };
+            const indexColumns = new Map(
+                await Promise.all(
+                    indexes.map(async index => [
+                        index.name,
+                        await this._identifierPragmaRaw(
+                            SqliteConnection.pragmaSql.indexInfo,
+                            "indexName",
+                            index.name,
+                            "Index name"
+                        )
+                    ])
+                )
+            );
+
+            return {
+                exists: typeof existsRow._data !== "undefined",
+                ...schema,
+                foreignKeys,
+                indexes,
+                indexColumns
+            };
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async enableWALMode() {
-        await this.pragma(SqliteConnection.pragmaSql.enableWALMode);
-        this.WALMode = true;
-        return this;
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
+
+        try {
+            await this._pragmaRaw(SqliteConnection.pragmaSql.enableWALMode);
+            this.WALMode = true;
+
+            return this;
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async disableWALMode() {
-        await this.pragma(SqliteConnection.pragmaSql.disableWALMode);
-        this.WALMode = false;
-        return this;
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
+
+        try {
+            await this._pragmaRaw(SqliteConnection.pragmaSql.disableWALMode);
+            this.WALMode = false;
+
+            return this;
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     interrupt() {
@@ -364,8 +401,16 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
     }
 
     async vacuum() {
-        await this.exec(SqliteConnection.vacuumSql);
-        return this;
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
+
+        try {
+            await this._execRaw(SqliteConnection.vacuumSql);
+            return this;
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     async beginTransaction(mode = this.transactionMode) {
@@ -373,20 +418,10 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             return;
         }
 
-        const original = this.throwErrors;
-        this.throwErrors = true;
-
-        const sql = SqliteConnection.transactionSql[mode] ?? SqliteConnection.transactionSql.immediate;
-
         try {
-            await this.exec(sql);
-            this.inTransaction = true;
+            await this._beginTransactionRaw(mode);
         } catch (err) {
-            if (original) {
-                throw err;
-            }
-        } finally {
-            this.throwErrors = original;
+            return await this._throwErrorPromise(err);
         }
     }
 
@@ -395,21 +430,10 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             return;
         }
 
-        const original = this.throwErrors;
-        this.throwErrors = true;
-
         try {
-            await this.exec(SqliteConnection.commitSql);
-            this.inTransaction = false;
+            await this._commitRaw();
         } catch (err) {
-            await this.exec(SqliteConnection.rollbackSql).catch(_ => {});
-            this.inTransaction = false;
-
-            if (original) {
-                throw err;
-            }
-        } finally {
-            this.throwErrors = original;
+            return await this._throwErrorPromise(err);
         }
     }
 
@@ -418,64 +442,23 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             return;
         }
 
-        const original = this.throwErrors;
-        this.throwErrors = true;
-
         try {
-            await this.exec(SqliteConnection.rollbackSql);
-            this.inTransaction = false;
+            await this._rollbackRaw();
         } catch (err) {
-            if (original) {
-                throw err;
-            }
-        } finally {
-            this.throwErrors = original;
+            return await this._throwErrorPromise(err);
         }
     }
 
-    async createSavepoint(name) {
-        const savepoint = this._quoteIdentifier(name, "Savepoint name");
-
-        if (savepoint === null) {
-            return;
-        }
-
-        const sql = RegexUtil.templateReplace(SqliteConnection.transactionSql.createSavepoint, {
-            name: savepoint
-        });
-
-        await this.exec(sql);
-        return this;
+    createSavepoint(name) {
+        return this._runSavepoint(SqliteConnection.transactionSql.createSavepoint, name);
     }
 
-    async releaseSavepoint(name) {
-        const savepoint = this._quoteIdentifier(name, "Savepoint name");
-
-        if (savepoint === null) {
-            return;
-        }
-
-        const sql = RegexUtil.templateReplace(SqliteConnection.transactionSql.releaseSavepoint, {
-            name: savepoint
-        });
-
-        await this.exec(sql);
-        return this;
+    releaseSavepoint(name) {
+        return this._runSavepoint(SqliteConnection.transactionSql.releaseSavepoint, name);
     }
 
-    async rollbackToSavepoint(name) {
-        const savepoint = this._quoteIdentifier(name, "Savepoint name");
-
-        if (savepoint === null) {
-            return;
-        }
-
-        const sql = RegexUtil.templateReplace(SqliteConnection.transactionSql.rollbackToSavepoint, {
-            name: savepoint
-        });
-
-        await this.exec(sql);
-        return this;
+    rollbackToSavepoint(name) {
+        return this._runSavepoint(SqliteConnection.transactionSql.rollbackToSavepoint, name);
     }
 
     nextSavepointName() {
@@ -489,17 +472,16 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         }
 
         options = ObjectUtil.guaranteeObject(options);
-
-        const filename = path.resolve(destination);
+        destination = path.resolve(destination);
 
         const attached = options.attached ?? "main",
             progress = options.progress ?? null;
 
-        const initialPages = Number.isInteger(options.pages) ? options.pages : 100,
+        const initialPages = Number.isInteger(options.pages) ? Math.max(1, options.pages) : 100,
             retryErrors = Array.isArray(options.retryErrors) ? options.retryErrors : null;
 
         try {
-            await fs.mkdir(path.dirname(filename), {
+            await fs.mkdir(path.dirname(destination), {
                 recursive: true
             });
         } catch (err) {
@@ -510,7 +492,7 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             let backupHandle = null;
 
             try {
-                backupHandle = this.db.backup(filename, "main", attached, true, err => {
+                backupHandle = this.db.backup(destination, "main", attached, true, err => {
                     if (this._throwErrorAsync(resolve, reject, err, null)) {
                         return;
                     }
@@ -530,59 +512,277 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
             backup.retryErrors = retryErrors;
         }
 
-        let pages = initialPages;
+        let pages = initialPages,
+            finished = false;
 
-        const finishBackup = () =>
-            new Promise((resolve, reject) => {
-                backup.finish(err => {
-                    if (this._throwErrorAsync(resolve, reject, err)) {
+        try {
+            while (!backup.completed && !backup.failed) {
+                const stepped = await this._stepBackup(backup, pages);
+
+                if (!stepped) {
+                    return;
+                }
+
+                if (typeof progress === "function") {
+                    try {
+                        const nextPages = progress({
+                            totalPages: backup.pageCount,
+                            remainingPages: backup.remaining
+                        });
+
+                        if (Number.isFinite(nextPages)) {
+                            pages = Math.max(1, Math.round(nextPages));
+                        }
+                    } catch (err) {
+                        return await this._throwErrorPromise(err);
+                    }
+                }
+            }
+
+            finished = true;
+            return await this._finishBackup(backup);
+        } finally {
+            if (!finished) {
+                await this._finishBackup(backup).catch(() => {});
+            }
+        }
+    }
+
+    async _openInternal() {
+        if (!(await this._checkOpenPromise(false, "Cannot open connection. The database is already open"))) {
+            return;
+        }
+
+        try {
+            return await this._openRaw();
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+    }
+
+    async _openRaw() {
+        const db = await new Promise((resolve, reject) => {
+            try {
+                const handle = new sqlite.Database(this.filename, this.mode, err => {
+                    if (err) {
+                        reject(DatabaseUtil.wrapError(err));
                         return;
                     }
 
-                    resolve({
-                        totalPages: backup.pageCount,
-                        remainingPages: backup.remaining
-                    });
+                    resolve(handle);
                 });
-            });
+            } catch (err) {
+                reject(DatabaseUtil.wrapError(err));
+            }
+        });
 
-        const stepBackup = () =>
-            new Promise((resolve, reject) => {
-                backup.step(pages, err => {
-                    if (this._throwErrorAsync(resolve, reject, err, false)) {
-                        return;
-                    }
+        this._setDatabase(db);
 
-                    resolve(true);
-                });
-            });
+        try {
+            return await this._bootstrap();
+        } catch (err) {
+            await this.close().catch(() => {});
+            throw DatabaseUtil.wrapError(err);
+        }
+    }
 
-        while (!backup.completed && !backup.failed) {
-            const stepped = await stepBackup();
-
-            if (!stepped) {
-                await finishBackup().catch(_ => {});
+    _execRaw(sql) {
+        return new Promise((resolve, reject) => {
+            if (this.db === null) {
+                reject(new DatabaseError("The database is not open"));
                 return;
             }
 
-            if (typeof progress === "function") {
-                try {
-                    const nextPages = progress({
-                        totalPages: backup.pageCount,
-                        remainingPages: backup.remaining
-                    });
-
-                    if (Number.isFinite(nextPages)) {
-                        pages = Math.max(0, Math.round(nextPages));
+            try {
+                this.db.exec(sql, err => {
+                    if (err) {
+                        reject(DatabaseUtil.wrapError(err));
+                        return;
                     }
-                } catch (err) {
-                    await finishBackup().catch(_ => {});
-                    return await this._throwErrorPromise(err);
-                }
+
+                    resolve(this);
+                });
+            } catch (err) {
+                reject(DatabaseUtil.wrapError(err));
             }
+        });
+    }
+
+    _queryRaw(method, sql, param = []) {
+        return new Promise((resolve, reject) => {
+            if (this.db === null) {
+                reject(new DatabaseError("The database is not open"));
+                return;
+            }
+
+            try {
+                this.db[method](sql, ...param, function (err, data) {
+                    if (err) {
+                        reject(DatabaseUtil.wrapError(err));
+                        return;
+                    }
+
+                    resolve(new SqliteResult(method === "run" ? undefined : data, this));
+                });
+            } catch (err) {
+                reject(DatabaseUtil.wrapError(err));
+            }
+        });
+    }
+
+    async _pragmaRaw(pragma, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        const sql = RegexUtil.templateReplace(SqliteConnection.pragmaSql.run, { pragma }),
+            rows = await this._queryRaw("all", sql);
+
+        if (!options.simple) {
+            return rows;
         }
 
-        return await finishBackup();
+        const firstRow = Util.first(rows);
+
+        if (!TypeTester.isObject(firstRow)) {
+            return undefined;
+        }
+
+        const firstKey = Util.first(Object.keys(firstRow));
+        return firstRow[firstKey];
+    }
+
+    async _identifierPragmaRaw(template, identifierName, identifierValue, label) {
+        const quotedIdentifier = DatabaseUtil.quoteIdentifier(identifierValue, label);
+
+        const pragma = RegexUtil.templateReplace(template, {
+            [identifierName]: quotedIdentifier
+        });
+
+        const rows = await this._pragmaRaw(pragma);
+
+        return Array.from(rows);
+    }
+
+    async _tableSchemaRaw(table) {
+        const [base, extended] = await Promise.all([
+            this._identifierPragmaRaw(SqliteConnection.pragmaSql.tableInfo, "tableName", table, "Table name"),
+            this._identifierPragmaRaw(SqliteConnection.pragmaSql.tableXInfo, "tableName", table, "Table name")
+        ]);
+
+        return {
+            base: new Set(base.map(row => row.name)),
+            extended: new Set(extended.map(row => row.name)),
+            baseColumns: new Map(base.map(row => [row.name, row])),
+            extendedColumns: new Map(extended.map(row => [row.name, row]))
+        };
+    }
+
+    _loadExtensionRaw(extensionPath) {
+        return new Promise((resolve, reject) => {
+            if (this.db === null) {
+                reject(new DatabaseError("The database is not open"));
+                return;
+            }
+
+            extensionPath = path.resolve(extensionPath);
+
+            if (this._loadedExtensions.has(extensionPath)) {
+                resolve(this);
+                return;
+            }
+
+            try {
+                this.db.loadExtension(extensionPath, err => {
+                    if (err) {
+                        reject(DatabaseUtil.wrapError(err));
+                        return;
+                    }
+
+                    this._loadedExtensions.add(extensionPath);
+                    this._extensionPaths.add(extensionPath);
+
+                    resolve(this);
+                });
+            } catch (err) {
+                reject(DatabaseUtil.wrapError(err));
+            }
+        });
+    }
+
+    async _beginTransactionRaw(mode = this.transactionMode) {
+        const sql = SqliteConnection.transactionSql[mode] ?? SqliteConnection.transactionSql.immediate;
+
+        await this._execRaw(sql);
+        this.inTransaction = true;
+    }
+
+    async _commitRaw() {
+        try {
+            await this._execRaw(SqliteConnection.commitSql);
+            this.inTransaction = false;
+        } catch (err) {
+            this.inTransaction = false;
+            await this._execRaw(SqliteConnection.rollbackSql).catch(() => {});
+
+            throw err;
+        }
+    }
+
+    async _rollbackRaw() {
+        try {
+            await this._execRaw(SqliteConnection.rollbackSql);
+        } finally {
+            this.inTransaction = false;
+        }
+    }
+
+    async _runSavepointRaw(template, name) {
+        const savepoint = DatabaseUtil.quoteIdentifier(name, "Savepoint name");
+
+        const sql = RegexUtil.templateReplace(template, {
+            name: savepoint
+        });
+
+        await this._execRaw(sql);
+        return this;
+    }
+
+    async _runSavepoint(template, name) {
+        if (!(await this._checkOpenPromise())) {
+            return;
+        }
+
+        try {
+            return await this._runSavepointRaw(template, name);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
+    }
+
+    _stepBackup(backup, pages) {
+        return new Promise((resolve, reject) => {
+            backup.step(pages, err => {
+                if (this._throwErrorAsync(resolve, reject, err, false)) {
+                    return;
+                }
+
+                resolve(true);
+            });
+        });
+    }
+
+    _finishBackup(backup) {
+        return new Promise((resolve, reject) => {
+            backup.finish(err => {
+                if (this._throwErrorAsync(resolve, reject, err)) {
+                    return;
+                }
+
+                resolve({
+                    totalPages: backup.pageCount,
+                    remainingPages: backup.remaining
+                });
+            });
+        });
     }
 
     _setConfig(config) {
@@ -600,7 +800,6 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this.safeIntegers = config.safeIntegers ?? this.safeIntegers ?? false;
         this.transactionMode = config.transactionMode ?? this.transactionMode ?? "immediate";
 
-        this.verbose = config.verbose ?? this.verbose ?? false;
         this.throwErrors = config.throwErrors ?? this.throwErrors ?? true;
         this.autoRollback = config.autoRollback ?? this.autoRollback ?? false;
     }
@@ -620,25 +819,26 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
 
     async _bootstrap() {
         if (this.busyTimeout !== null) {
-            this.configure("busyTimeout", this.busyTimeout);
+            this.db.configure("busyTimeout", this.busyTimeout);
         }
 
         for (const extensionPath of this._extensionPaths) {
-            await this.loadExtension(extensionPath);
+            await this._loadExtensionRaw(extensionPath);
         }
 
         for (const { name, callback, argc, deterministic } of this._customFunctions.values()) {
-            this.createFunction(name, callback, argc, deterministic);
+            this.db.createFunction(name, callback, argc, deterministic);
+            this._registeredFunctions.add(`${name}:${argc}`);
         }
 
         if (this.safeIntegers) {
-            this.defaultSafeIntegers(true);
+            this.db.defaultSafeIntegers(true);
         }
 
-        await this.pragma(SqliteConnection.pragmaSql.enableForeignKeys);
+        await this._pragmaRaw(SqliteConnection.pragmaSql.enableForeignKeys);
 
         if (this.WALMode) {
-            await this.pragma(SqliteConnection.pragmaSql.enableWALMode);
+            await this._pragmaRaw(SqliteConnection.pragmaSql.enableWALMode);
         }
 
         return this;
@@ -652,29 +852,15 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         this.db.configure = _ => {};
         DatabaseUtil.removeEvents(this.db, this, ConnectionEvents);
 
+        this._loadedExtensions.clear();
         this._registeredFunctions.clear();
         this.db = null;
         this.inTransaction = false;
     }
 
-    _normalizeParam(param) {
-        return param;
-    }
-
-    _normalizeParams(params) {
-        return params.map(param => this._normalizeParam(param));
-    }
-
     _prepareStatement(sql, defaultParam, template = null) {
         return new Promise((resolve, reject) => {
             if (!this._checkOpenAsync(resolve, reject)) {
-                return;
-            }
-
-            try {
-                defaultParam = this._normalizeParams(defaultParam);
-            } catch (err) {
-                DatabaseUtil.settleSyncError(this, resolve, reject, err);
                 return;
             }
 
@@ -690,7 +876,7 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
                         template
                     });
 
-                    this.addStatement(prepared);
+                    this.statements.add(prepared);
                     resolve(prepared);
                 });
             } catch (err) {
@@ -702,13 +888,6 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
     _executeSql(method, sql, param, callback) {
         return new Promise((resolve, reject) => {
             if (!this._checkOpenAsync(resolve, reject)) {
-                return;
-            }
-
-            try {
-                param = this._normalizeParams(param);
-            } catch (err) {
-                DatabaseUtil.settleSyncError(this, resolve, reject, err);
                 return;
             }
 
@@ -732,33 +911,21 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
         const callback = FunctionUtil.requireFunction(args.at(-1), DatabaseError, "Callback argument is required");
 
         return {
-            param: Util.multiple(args) ? this._normalizeParam(Util.first(args)) : [],
+            params: args.slice(0, -1),
             callback
         };
     }
 
-    _quoteIdentifier(name, label) {
-        try {
-            return DatabaseUtil.quoteIdentifier(name, label);
-        } catch (err) {
-            this._throwErrorSync(err);
-            return null;
-        }
-    }
-
     async _identifierPragma(template, identifierName, identifierValue, label) {
-        const quotedIdentifier = this._quoteIdentifier(identifierValue, label);
-
-        if (quotedIdentifier === null) {
+        if (!(await this._checkOpenPromise())) {
             return;
         }
 
-        const pragma = RegexUtil.templateReplace(template, {
-                [identifierName]: quotedIdentifier
-            }),
-            rows = await this.pragma(pragma);
-
-        return typeof rows === "undefined" ? rows : Array.from(rows);
+        try {
+            return await this._identifierPragmaRaw(template, identifierName, identifierValue, label);
+        } catch (err) {
+            return await this._throwErrorPromise(err);
+        }
     }
 
     _checkOpen(expected = true, msg) {
@@ -824,11 +991,11 @@ class SqliteConnection extends StatementDatabase(EventEmitter) {
 
         if (this.autoRollback && this.inTransaction) {
             this.rollback()
-                .then(_ => {
+                .catch(() => {})
+                .then(() => {
                     this.emit(ConnectionEvents.autoRollback);
                     this._throwErrorAsync(resolve, reject, err);
-                })
-                .catch(reject);
+                });
         } else {
             this._throwErrorAsync(resolve, reject, err);
         }

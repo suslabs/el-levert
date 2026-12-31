@@ -1,3 +1,5 @@
+import StatementRegistry from "../common/StatementRegistry.js";
+
 import { DatabaseEvents } from "./DatabaseEvents.js";
 
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
@@ -10,10 +12,12 @@ class SqliteStatementContainer {
         this.defaultParam = defaultParam;
 
         this.finalized = false;
+        this._finalizing = null;
         this._safeIntegers = null;
 
         this._db = db;
-        this._statements = new Map();
+        this._statements = new StatementRegistry();
+        this._pendingBinds = new Map();
     }
 
     async bind(...param) {
@@ -26,11 +30,11 @@ class SqliteStatementContainer {
             return;
         }
 
-        this.defaultParam = param;
-
         for (const st of this._getStatements()) {
             await st.bind(...param);
         }
+
+        this.defaultParam = param;
     }
 
     safeIntegers(enabled = true) {
@@ -47,26 +51,15 @@ class SqliteStatementContainer {
         return this;
     }
 
-    async finalize(removeEntry = true) {
-        if (
-            !(await this._checkFinalizedPromise(
-                false,
-                `Cannot finalize statement. ${SqliteStatementContainer._stFinalizedMsg}`
-            ))
-        ) {
-            return;
+    finalize() {
+        if (this._finalizing !== null) {
+            return this._finalizing;
         }
 
-        for (const st of this._getStatements()) {
-            await st.finalize();
-        }
+        const promise = this._finalizeInternal();
+        this._finalizing = promise;
 
-        this.finalized = true;
-        this._statements.clear();
-
-        if (removeEntry) {
-            this._db.removeStatement(this);
-        }
+        return promise;
     }
 
     async reset() {
@@ -106,7 +99,66 @@ class SqliteStatementContainer {
             return existing;
         }
 
-        const st = await conn.prepareTemplate(this.sql, this.defaultParam, this);
+        const pending = this._pendingBinds.get(conn);
+
+        if (typeof pending !== "undefined") {
+            return await pending;
+        }
+
+        const bindPromise = this._prepareForConnection(conn);
+        this._pendingBinds.set(conn, bindPromise);
+
+        try {
+            return await bindPromise;
+        } finally {
+            if (this._pendingBinds.get(conn) === bindPromise) {
+                this._pendingBinds.delete(conn);
+            }
+        }
+    }
+
+    static _stFinalizedMsg = "The statement is finalized";
+    static _stNotFinalizedMsg = "The statement is not finalized";
+
+    async _finalizeInternal() {
+        if (
+            !(await this._checkFinalizedPromise(
+                false,
+                `Cannot finalize statement. ${SqliteStatementContainer._stFinalizedMsg}`
+            ))
+        ) {
+            return;
+        }
+
+        this.finalized = true;
+
+        this._pendingBinds.clear();
+        this._db.statements.delete(this);
+        this._pruneStatements();
+
+        try {
+            await this._statements.finalizeAll();
+        } catch (err) {
+            return await this._db._throwErrorPromise(err);
+        }
+    }
+
+    async _prepareForConnection(conn) {
+        const paramSnapshot = this.defaultParam,
+            st = await conn.prepareTemplate(this.sql, paramSnapshot, this);
+
+        if (typeof st === "undefined") {
+            return;
+        }
+
+        if (this.finalized) {
+            await st.finalize().catch(() => {});
+            return;
+        }
+
+        if (this.defaultParam !== paramSnapshot) {
+            await st.bind(...this.defaultParam);
+        }
 
         if (this._safeIntegers !== null) {
             st.safeIntegers(this._safeIntegers);
@@ -116,13 +168,8 @@ class SqliteStatementContainer {
         return st;
     }
 
-    static _stFinalizedMsg = "The statement is finalized";
-    static _stNotFinalizedMsg = "The statement is not finalized";
-
     _removeStatement(conn, st) {
-        if (this._statements.get(conn) === st) {
-            this._statements.delete(conn);
-        }
+        this._statements.delete(conn, st);
     }
 
     _checkFinalized(expected = false, msg) {
@@ -155,19 +202,17 @@ class SqliteStatementContainer {
         );
     }
 
-    _getStatements() {
-        const sts = [];
-
-        for (const [conn, st] of this._statements) {
+    _pruneStatements() {
+        for (const [conn, st] of this._statements.entries()) {
             if (st.finalized || conn.db === null) {
                 this._statements.delete(conn);
-                continue;
             }
-
-            sts.push(st);
         }
+    }
 
-        return sts;
+    _getStatements() {
+        this._pruneStatements();
+        return Array.from(this._statements.values());
     }
 
     async _useStatement(callback) {

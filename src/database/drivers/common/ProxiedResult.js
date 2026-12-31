@@ -31,9 +31,8 @@ class ProxiedResult {
         });
     }
 
-    toJSON(spaces, replacer) {
-        const data = this._data ?? this.data;
-        return JSON.stringify(data, spaces, replacer);
+    toJSON() {
+        return this._data ?? this.data;
     }
 
     [util.inspect.custom](depth, options) {
@@ -46,7 +45,8 @@ class ProxiedResult {
             get: _ => (this._obj ?? this).constructor.name
         });
 
-        return util.inspect(obj, options, depth);
+        const inspectOptions = typeof depth === "number" ? { ...options, depth } : options;
+        return util.inspect(obj, inspectOptions);
     }
 }
 

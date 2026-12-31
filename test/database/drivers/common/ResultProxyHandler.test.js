@@ -9,7 +9,8 @@ describe("ResultProxyHandler", () => {
     test("binds a detached serializer to its result and passes through non-callable values", () => {
         const result = new SqliteResult({ value: "alpha" });
         const { toJSON } = result;
-        expect(toJSON()).toBe(JSON.stringify({ value: "alpha" }));
+        expect(toJSON()).toEqual({ value: "alpha" });
+        expect(JSON.stringify(result)).toBe(JSON.stringify({ value: "alpha" }));
 
         result.toJSON = null;
         expect(result.toJSON).toBeNull();
@@ -42,7 +43,8 @@ describe("ResultProxyHandler", () => {
 
         expect(Reflect.ownKeys(result)).toEqual(["value"]);
         expect(Object.getOwnPropertyDescriptor(result, "value").configurable).toBe(true);
-        expect(result.toJSON()).toBe(JSON.stringify({ value: "alpha" }));
+        expect(result.toJSON()).toEqual({ value: "alpha" });
+        expect(JSON.stringify(result)).toBe(JSON.stringify({ value: "alpha" }));
         expect(util.inspect(result)).toContain("SqliteResult");
     });
 
@@ -58,6 +60,23 @@ describe("ResultProxyHandler", () => {
         expect(result.changes).toBe(0);
         expect(result._data).toBe(rows);
         expect(result._obj).toBeInstanceOf(ProxiedResult);
-        expect(result.toJSON()).toBe(JSON.stringify(rows));
+        expect(result.toJSON()).toEqual(rows);
+        expect(JSON.stringify(result)).toBe(JSON.stringify(rows));
+    });
+
+    test("handles undefined and primitive data safely across proxy traps", () => {
+        const empty = new SqliteResult(undefined, { changes: 1 });
+        expect("missing" in empty).toBe(false);
+        expect("changes" in empty).toBe(true);
+        expect(Reflect.set(empty, "x", 1)).toBe(false);
+        expect(Reflect.ownKeys(empty)).toEqual([]);
+        expect(Object.getOwnPropertyDescriptor(empty, "x")).toBeUndefined();
+
+        const count = new SqliteResult(3, { changes: 0 });
+        expect("toFixed" in count).toBe(false);
+        expect("changes" in count).toBe(true);
+        expect(Reflect.set(count, "x", 1)).toBe(false);
+        expect(Reflect.ownKeys(count)).toEqual([]);
+        expect(Object.getOwnPropertyDescriptor(count, "x")).toBeUndefined();
     });
 });

@@ -28,14 +28,20 @@ describe("DatabaseUtil", () => {
 
         DatabaseUtil.registerPrefixedEvents(source, target, "db", { only: "ready" });
         target.on("db_ready", listener);
-        source.emit("db_ready", "x");
+        source.emit("ready", "x");
         expect(listener).toHaveBeenCalledWith("x");
+
+        const externalListener = vi.fn();
+        target.on("open", externalListener);
 
         DatabaseUtil.removePrefixedEvents(source, target, "db", { only: "ready" });
         DatabaseUtil.removeEvents(source, target, events);
         DatabaseUtil.removeEvent(source, target, "open");
 
         expect(source.listenerCount("open")).toBe(0);
+        expect(source.listenerCount("ready")).toBe(0);
+        expect(target.listenerCount("open")).toBe(2);
+        expect(DatabaseUtil.escapeLike("a_b%c\\d")).toBe("a\\_b\\%c\\\\d");
         expect(DatabaseUtil.getEventId()).toMatch(/^[0-9a-f]{8}$/);
     });
 
@@ -147,5 +153,31 @@ describe("DatabaseUtil", () => {
         expect(arrayEntities).toHaveLength(2);
         expect(arrayEntities[0].name).toBe("a1");
         expect(arrayEntities[1].name).toBe("a2");
+    });
+
+    test("scopes removePrefixedEvents by prefix and keeps resolvePagination offset non-negative", () => {
+        const source = new EventEmitter();
+        const target = new EventEmitter();
+        const plain = vi.fn();
+        const prefixA = vi.fn();
+        const prefixB = vi.fn();
+
+        target.on("ev", plain);
+        target.on("a_ev", prefixA);
+        target.on("b_ev", prefixB);
+
+        DatabaseUtil.registerEvent(source, target, "ev");
+        DatabaseUtil.registerPrefixedEvents(source, target, "a", { ev: "ev" });
+        DatabaseUtil.registerPrefixedEvents(source, target, "b", { ev: "ev" });
+
+        DatabaseUtil.removePrefixedEvents(source, target, "a", { ev: "ev" });
+        source.emit("ev", 42);
+
+        expect(plain).toHaveBeenCalledWith(42);
+        expect(prefixA).not.toHaveBeenCalled();
+        expect(prefixB).toHaveBeenCalledWith(42);
+
+        expect(DatabaseUtil.resolvePagination({ limit: -1, page: 3 })).toEqual({ limit: -1, offset: 0 });
+        expect(DatabaseUtil.resolvePagination({ limit: 5, offset: -4 })).toEqual({ limit: 5, offset: 0 });
     });
 });

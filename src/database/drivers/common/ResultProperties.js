@@ -1,6 +1,6 @@
-const dataProps = ["data", "info"],
-    infoProps = ["lastID", "changes"],
-    passthroughProps = ["toJSON"];
+const dataProps = Object.freeze(["data", "info"]),
+    infoProps = Object.freeze(["lastID", "changes"]),
+    passthroughProps = Object.freeze(["toJSON"]);
 
 const targetProp = "obj";
 

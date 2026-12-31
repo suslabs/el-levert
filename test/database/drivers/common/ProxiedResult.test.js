@@ -22,7 +22,8 @@ describe("ProxiedResult", () => {
             lastID: 0,
             changes: 3
         });
-        expect(result.toJSON()).toBe('{"alpha":1}');
+        expect(result.toJSON()).toEqual({ alpha: 1 });
+        expect(JSON.stringify(result)).toBe('{"alpha":1}');
 
         class FakeResult extends ProxiedResult {}
 
@@ -34,7 +35,8 @@ describe("ProxiedResult", () => {
         };
         result._obj = new FakeResult();
 
-        expect(result.toJSON()).toBe('{"beta":2}');
+        expect(result.toJSON()).toEqual({ beta: 2 });
+        expect(JSON.stringify(result)).toBe('{"beta":2}');
         expect(result[Symbol.for("nodejs.util.inspect.custom")]()).toContain("FakeResult");
     });
 });
@@ -50,7 +52,8 @@ describe("Merged Branch Coverage", () => {
                 }
             ]);
 
-            expect(result.toJSON(2)).toBe('[{"alpha":1}]');
+            expect(result.toJSON()).toEqual([{ alpha: 1 }]);
+            expect(JSON.stringify(result)).toBe('[{"alpha":1}]');
 
             const inspected = result[Symbol.for("nodejs.util.inspect.custom")]();
 
