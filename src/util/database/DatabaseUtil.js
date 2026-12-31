@@ -11,10 +11,12 @@ const eventValuesCache = new WeakMap(),
     registeredListeners = new WeakMap();
 
 const DatabaseUtil = Object.freeze({
-    rowEntity: (row, _class) => {
+    rowEntity: (row, _class, keyProp = null) => {
         if (Array.isArray(row)) {
-            return row.map(r => DatabaseUtil.rowEntity(r, _class));
-        } else if (row == null || Util.empty(Object.keys(row))) {
+            return row.map(r => DatabaseUtil.rowEntity(r, _class, keyProp));
+        } else if (row == null || Object.values(row).every(val => val == null)) {
+            return null;
+        } else if (keyProp !== null && row[keyProp] === null) {
             return null;
         } else {
             return new _class(row);

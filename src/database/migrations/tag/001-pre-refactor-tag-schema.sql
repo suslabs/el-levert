@@ -55,6 +55,14 @@ DROP TABLE Tags;
 ALTER TABLE Tags_new RENAME TO Tags;
 
 -- down
+CREATE TABLE 'Quotas_old' (
+    'user' TEXT,
+    'quota' REAL,
+    PRIMARY KEY('user')
+) STRICT;
+
+INSERT INTO Quotas_old ('user', 'quota') SELECT user, quota FROM Quotas;
+
 CREATE TABLE 'Tags_old' (
     'hops' TEXT,
     'name' TEXT,
@@ -65,7 +73,7 @@ CREATE TABLE 'Tags_old' (
     'lastEdited' INTEGER,
     'type' INTEGER,
     PRIMARY KEY('name'),
-    FOREIGN KEY('owner') REFERENCES Quotas('user')
+    FOREIGN KEY('owner') REFERENCES Quotas_old('user')
 ) STRICT;
 
 INSERT INTO Tags_old ('hops', 'name', 'body', 'owner', 'args', 'registered', 'lastEdited', 'type')
@@ -74,25 +82,11 @@ SELECT
         WHEN aliasName IS NULL OR aliasName = '' THEN name
         ELSE name || ',' || aliasName
     END,
-    name,
-    body,
-    owner,
-    args,
-    registered,
-    lastEdited,
-    type
+    name, body, owner, args, registered, lastEdited, type
 FROM Tags;
 
 DROP TABLE Tags;
 DROP TABLE Usage;
-
-CREATE TABLE 'Quotas_old' (
-    'user' TEXT,
-    'quota' REAL,
-    PRIMARY KEY('user')
-) STRICT;
-
-INSERT INTO Quotas_old ('user', 'quota') SELECT user, quota FROM Quotas;
 DROP TABLE Quotas;
 
 ALTER TABLE Quotas_old RENAME TO Quotas;

@@ -34,6 +34,7 @@ class Revision extends BaseStructure {
         "restores",
         "reason"
     ];
+
     static nullableDataProps = ["snapshot", "revertOf", "restores", "reason"];
 
     constructor(data) {

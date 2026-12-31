@@ -7,8 +7,8 @@ import ArrayUtil from "./ArrayUtil.js";
 import DatabaseUtil from "./database/DatabaseUtil.js";
 
 const RevisionUtil = Object.freeze({
-    subject: row => DatabaseUtil.rowEntity(row, RevisionSubject),
-    revision: row => DatabaseUtil.rowEntity(row, Revision),
+    subject: row => DatabaseUtil.rowEntity(row, RevisionSubject, "id"),
+    revision: row => DatabaseUtil.rowEntity(row, Revision, "id"),
 
     pickOptions: options => {
         options = ObjectUtil.guaranteeObject(options);

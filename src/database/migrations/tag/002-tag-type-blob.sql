@@ -65,17 +65,16 @@ SELECT
     args,
     registered,
     lastEdited,
-    CASE hex(type)
-        WHEN '01' THEN 1
-        WHEN '02' THEN 2
-        WHEN '03' THEN 3
-        WHEN '04' THEN 4
-        WHEN '05' THEN 5
-        WHEN '06' THEN 6
-        WHEN '07' THEN 7
-        ELSE 0
+    CASE
+        WHEN length(type) = 0 THEN 0
+        ELSE (instr('0123456789ABCDEF', substr(hex(type), 1, 1)) - 1) * 16 +
+            (instr('0123456789ABCDEF', substr(hex(type), 2, 1)) - 1)
     END
 FROM Tags;
 
 DROP TABLE Tags;
 ALTER TABLE Tags_old RENAME TO Tags;
+
+DROP INDEX IF EXISTS 'idx_Quotas_quota';
+DROP INDEX IF EXISTS 'idx_Quotas_count';
+DROP INDEX IF EXISTS 'idx_Usage_count_name';

@@ -250,4 +250,61 @@ describe("RevisionDatabase", () => {
             await db.close();
         }
     });
+
+    test("clears single subject revision by subjectIndex without deleting matching global id", async () => {
+        const db = createDb("single_clear.sqlite");
+        await db.create();
+        await db.load();
+
+        try {
+            const firstSubject = await db.createSubject("tag", { name: "first" }, {});
+            const firstRev = await db.addRevision({
+                target: "tag",
+                subjectId: firstSubject.id,
+                operation: "create",
+                key: { name: "first" },
+                changed: ["body"],
+                snapshot: { name: "first", body: "a" }
+            });
+
+            const secondSubject = await db.createSubject("tag", { name: "second" }, {});
+            const secondRev = await db.addRevision({
+                target: "tag",
+                subjectId: secondSubject.id,
+                operation: "create",
+                key: { name: "second" },
+                changed: ["body"],
+                snapshot: { name: "second", body: "b" }
+            });
+            await db.addRevision({
+                target: "tag",
+                subjectId: secondSubject.id,
+                operation: "update",
+                key: { name: "second" },
+                changed: ["body"],
+                snapshot: { name: "second", body: "b2" }
+            });
+
+            expect(secondRev.id).toBe(2);
+            expect(firstRev.id).toBe(1);
+
+            await db.clear("tag", {
+                subjectId: secondSubject.id,
+                id: 2
+            });
+
+            const remaining = await db.listRevisions({ target: "tag", subjectId: secondSubject.id, limit: 10 });
+            expect(remaining.map(r => r.subjectIndex)).toEqual([1]);
+
+            await db.clear("tag", {
+                subjectId: firstSubject.id,
+                id: 2
+            });
+
+            const stillThere = await db.listRevisions({ target: "tag", subjectId: firstSubject.id, limit: 10 });
+            expect(stillThere.map(r => r.subjectIndex)).toEqual([1]);
+        } finally {
+            await db.close();
+        }
+    });
 });

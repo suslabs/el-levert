@@ -16,7 +16,7 @@ class ReminderDatabase extends RevisionDatabase {
     constructor(dbPath, queryPath, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const customFunctions = new Map();
+        const customFunctions = new Map(options.customFunctions);
 
         super(dbPath, queryPath, {
             ...options,
@@ -30,9 +30,7 @@ class ReminderDatabase extends RevisionDatabase {
 
     async fetch(user, options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? -1,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, -1);
 
         const rows = await this.queries.fetch.all({ $user: user });
 

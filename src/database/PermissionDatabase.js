@@ -11,7 +11,7 @@ class PermissionDatabase extends RevisionDatabase {
     constructor(dbPath, queryPath, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const customFunctions = new Map();
+        const customFunctions = new Map(options.customFunctions);
 
         super(dbPath, queryPath, {
             ...options,
@@ -40,9 +40,7 @@ class PermissionDatabase extends RevisionDatabase {
     }
 
     async addGroup(group) {
-        return await this.groupQueries.add.run({
-            ...group.getData("$")
-        });
+        return await this.groupQueries.add.run(group.getData("$"));
     }
 
     async removeGroup(group) {
@@ -65,18 +63,14 @@ class PermissionDatabase extends RevisionDatabase {
     }
 
     async listGroups(options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? -1,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, -1);
 
         const rows = await this.groupQueries.list.all({
-                $limit: limit,
-                $offset: offset
-            }),
-            groups = DatabaseUtil.rowEntity(rows, Group);
+            $limit: limit,
+            $offset: offset
+        });
 
-        return groups;
+        return DatabaseUtil.rowEntity(rows, Group);
     }
 
     async userExists(id) {

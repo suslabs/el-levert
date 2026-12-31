@@ -130,6 +130,8 @@ describe("DatabaseUtil", () => {
         expect(DatabaseUtil.rowEntity(null, Entity)).toBeNull();
         expect(DatabaseUtil.rowEntity(undefined, Entity)).toBeNull();
         expect(DatabaseUtil.rowEntity({}, Entity)).toBeNull();
+        expect(DatabaseUtil.rowEntity({ id: null, name: null }, Entity)).toBeNull();
+        expect(DatabaseUtil.rowEntity({ id: null, name: "test" }, Entity, "id")).toBeNull();
 
         const entity = DatabaseUtil.rowEntity({ name: "test" }, Entity);
         expect(entity).toBeInstanceOf(Entity);

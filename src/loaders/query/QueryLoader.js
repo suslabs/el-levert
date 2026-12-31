@@ -74,19 +74,24 @@ class QueryLoader extends DirectoryLoader {
 
         const queries = {};
 
-        for (const category of Object.keys(this.queryStrings)) {
-            const categoryQueries = {},
-                strings = this.queryStrings[category];
+        try {
+            for (const category of Object.keys(this.queryStrings)) {
+                const categoryQueries = {},
+                    strings = this.queryStrings[category];
 
-            for (const query of Object.keys(strings)) {
-                const queryString = strings[query],
-                    st = await this.db.prepare(queryString);
+                for (const query of Object.keys(strings)) {
+                    const queryString = strings[query],
+                        st = await this.db.prepare(queryString);
 
-                categoryQueries[query] = st;
-                this.queryList.push(st);
+                    categoryQueries[query] = st;
+                    this.queryList.push(st);
+                }
+
+                queries[category] = categoryQueries;
             }
-
-            queries[category] = categoryQueries;
+        } catch (err) {
+            await this._finalizeQueries().catch(() => {});
+            throw err;
         }
 
         this.queries = queries;

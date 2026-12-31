@@ -4,26 +4,12 @@ import QueryLoader from "../loaders/query/QueryLoader.js";
 import MigrationLoader from "../loaders/migration/MigrationLoader.js";
 
 import OpenModes from "./drivers/sqlite/OpenModes.js";
-import { LoadStatus } from "../loaders/LoadStatus.js";
 
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
-import DatabaseUtil from "../util/database/DatabaseUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 class SqlDatabase {
-    static getMigrationSql(table = "migrations") {
-        const tableName = DatabaseUtil.quoteIdentifier(table, "Migration table name");
-
-        return Object.freeze({
-            createTable:
-                `CREATE TABLE IF NOT EXISTS ${tableName} ` +
-                "(id INTEGER PRIMARY KEY, name TEXT NOT NULL, up TEXT NOT NULL, down TEXT NOT NULL);",
-            selectIds: `SELECT id FROM ${tableName};`,
-            insertApplied: `INSERT INTO ${tableName} (id, name, up, down) VALUES ($id, $name, $up, $down);`
-        });
-    }
-
     constructor(dbPath, queryPath, options) {
         this.dbPath = dbPath;
         this.queryPath = queryPath;
@@ -38,7 +24,6 @@ class SqlDatabase {
         this._queryLoaders = new Map();
         this._createQueries = [];
         this._queryRoot = null;
-        this._migrations = new Map();
         this._loadedCategories = new Set();
 
         if (this.queryPath != null) {
@@ -54,21 +39,21 @@ class SqlDatabase {
         }
 
         const dbConfig = {
-                enableWALMode: this.enableWAL,
+            enableWALMode: this.enableWAL,
 
-                min: this.poolMin,
-                max: this.poolMax,
+            min: this.poolMin,
+            max: this.poolMax,
 
-                acquireTimeout: this.acquireTimeout,
-                busyTimeout: this.busyTimeout,
-                delayRelease: this.delayRelease,
+            acquireTimeout: this.acquireTimeout,
+            busyTimeout: this.busyTimeout,
+            delayRelease: this.delayRelease,
 
-                loadExtensions: this.loadExtensions,
-                customFunctions: this.customFunctions,
-                transactionMode: this.transactionMode
-            },
-            db = new SqliteDatabase(this.dbPath, mode, dbConfig);
+            loadExtensions: this.loadExtensions,
+            customFunctions: this.customFunctions,
+            transactionMode: this.transactionMode
+        };
 
+        const db = new SqliteDatabase(this.dbPath, mode, dbConfig);
         await db.open();
 
         this.db = db;
@@ -84,7 +69,7 @@ class SqlDatabase {
 
         if (this.migrationsPath != null) {
             const migrations = await this._loadMigrations();
-            await this._seedAppliedMigrations(migrations.map(m => m.id));
+            await this._seedAppliedMigrations(migrations);
         }
 
         await this.setup("create");
@@ -122,9 +107,12 @@ class SqlDatabase {
 
     async vacuum() {
         await this._unloadDatabase();
-        await this.db.vacuum();
 
-        return await this._loadDatabase();
+        try {
+            await this.db.vacuum();
+        } finally {
+            await this._loadDatabase();
+        }
     }
 
     async beginTransaction(mode) {
@@ -133,31 +121,29 @@ class SqlDatabase {
         try {
             return await this._createScopedDatabase(txDb);
         } catch (err) {
-            await txDb.rollback().catch(_ => {});
-            await txDb.close().catch(_ => {});
-
+            await txDb.rollback().catch(() => {});
             throw err;
         }
     }
 
     async commit() {
-        const res = await this.db.commit();
-
-        if (this._queryRoot !== null) {
-            this._unloadScopedDatabase();
+        try {
+            return await this.db.commit();
+        } finally {
+            if (this._queryRoot !== null) {
+                this._unloadScopedDatabase();
+            }
         }
-
-        return res;
     }
 
     async rollback() {
-        const res = await this.db.rollback();
-
-        if (this._queryRoot !== null) {
-            this._unloadScopedDatabase();
+        try {
+            return await this.db.rollback();
+        } finally {
+            if (this._queryRoot !== null) {
+                this._unloadScopedDatabase();
+            }
         }
-
-        return res;
     }
 
     transaction(callback, mode) {
@@ -272,12 +258,7 @@ class SqlDatabase {
                 loadQueries: false
             });
 
-            const [, status] = await loader.load();
-
-            if (status === LoadStatus.failed) {
-                return null;
-            }
-
+            await loader.load();
             this._createQueries.push(...loader.createQueries);
         }
 
@@ -351,12 +332,7 @@ class SqlDatabase {
                 loadQueries: true
             });
 
-            const [, status] = await loader.load();
-
-            if (status === LoadStatus.failed) {
-                return null;
-            }
-
+            await loader.load();
             this._assignQueries(loader.queries);
         }
 
@@ -376,30 +352,25 @@ class SqlDatabase {
     }
 
     async _loadMigrations(migrationsPath = this.migrationsPath) {
-        const resolvedPath = String(migrationsPath ?? "");
+        migrationsPath = String(migrationsPath ?? "");
 
-        if (!this._migrations.has(resolvedPath)) {
-            const loader = new MigrationLoader(resolvedPath, null),
-                [migrations] = await loader.load();
+        const loader = new MigrationLoader(migrationsPath, null),
+            [migrations] = await loader.load();
 
-            this._migrations.set(resolvedPath, migrations);
-        }
-
-        return this._migrations.get(resolvedPath);
+        return migrations;
     }
 
-    async _seedAppliedMigrations(ids, migrationsPath = this.migrationsPath, table = "migrations") {
-        const migrations = await this._loadMigrations(migrationsPath),
-            migrationSql = SqlDatabase.getMigrationSql(table);
+    async _seedAppliedMigrations(migrations, table = "migrations") {
+        const migrationSql = SqliteDatabase.getMigrationSql(table);
 
         await this.db.transactionImmediate(async tx => {
             await tx.run(migrationSql.createTable);
 
-            const rows = await tx.all(migrationSql.selectIds),
+            const rows = await tx.all(migrationSql.selectApplied),
                 existing = new Set(rows.map(row => row.id));
 
             for (const migration of migrations) {
-                if ((ids != null && !ids.includes(migration.id)) || existing.has(migration.id)) {
+                if (existing.has(migration.id)) {
                     continue;
                 }
 
@@ -415,6 +386,10 @@ class SqlDatabase {
 
     _copyScopedOverrides(scoped) {
         for (const key of Object.keys(this)) {
+            if (key === "setup" || key === "_childSetup") {
+                continue;
+            }
+
             const value = this[key];
 
             if (typeof value === "function") {

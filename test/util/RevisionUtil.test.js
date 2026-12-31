@@ -13,6 +13,8 @@ describe("RevisionUtil", () => {
     test("converts database rows to RevisionSubject and Revision", () => {
         expect(RevisionUtil.subject(null)).toBeNull();
         expect(RevisionUtil.revision(null)).toBeNull();
+        expect(RevisionUtil.subject({ id: null, target: "tag" })).toBeNull();
+        expect(RevisionUtil.revision({ id: null, key: null, operation: null, snapshot: null })).toBeNull();
 
         const subjectRow = new SqliteResult(
             {

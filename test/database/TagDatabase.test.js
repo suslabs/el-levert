@@ -626,4 +626,69 @@ describe("TagDatabase", () => {
             await db.close();
         }
     });
+
+    test("escapes LIKE wildcards in prefix search and keeps usage on same-name rename", async () => {
+        const db = createDb("escape_and_usage.sqlite");
+        await db.create();
+        await db.load();
+
+        try {
+            await db.quotaCreate("u1");
+            await db.add(new Tag({ name: "a_b", body: "exact", owner: "u1" }));
+            await db.add(new Tag({ name: "axb", body: "other", owner: "u1" }));
+            await db.usageIncrement("a_b");
+
+            expect(await db.searchWithPrefix("a_")).toEqual(["a_b"]);
+
+            await db.usageRename("a_b", "a_b");
+            expect(await db.usageFetch("a_b")).toBe(1);
+        } finally {
+            await db.close();
+        }
+    });
+
+    test("orders tied quota leaderboards deterministically and preserves high tag type bytes on 002 downgrade", async () => {
+        const db = createDb("leaderboard_and_down.sqlite");
+        await db.create();
+        await db.load();
+
+        try {
+            await db.quotaCreate("charlie");
+            await db.quotaCreate("alpha");
+            await db.quotaCreate("bravo");
+            await db.quotaSet("charlie", 10, 2);
+            await db.quotaSet("alpha", 10, 2);
+            await db.quotaSet("bravo", 10, 2);
+
+            expect((await db.countLeaderboard(10)).map(row => row.user)).toEqual(["alpha", "bravo", "charlie"]);
+            expect((await db.sizeLeaderboard(10)).map(row => row.user)).toEqual(["alpha", "bravo", "charlie"]);
+
+            await db.add(new Tag({ name: "ts_tag", body: "1", owner: "alpha", meta: { type: "ivm", language: "ts" } }));
+            await db.add(
+                new Tag({
+                    name: "bin_tag",
+                    bin: Buffer.from("hi"),
+                    owner: "alpha",
+                    meta: { type: "binary" }
+                })
+            );
+            const hiddenTag = new Tag({
+                name: "hid_tag",
+                body: "secret",
+                owner: "alpha"
+            });
+            hiddenTag.setHidden(true);
+            await db.add(hiddenTag);
+
+            await db.migrate({ force: 1 });
+            const rows = await db.db.all("SELECT name, type FROM Tags ORDER BY name ASC");
+            expect(rows).toEqual([
+                { name: "bin_tag", type: 0x31 },
+                { name: "hid_tag", type: 0x21 },
+                { name: "ts_tag", type: 0x0b }
+            ]);
+        } finally {
+            await db.close();
+        }
+    });
 });

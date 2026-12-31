@@ -14,12 +14,10 @@ function sortTags(tags) {
 }
 
 class TagDatabase extends RevisionDatabase {
-    static tagDataProps = ["aliasName", "name", "body", "bin", "owner", "args", "registered", "lastEdited", "type"];
-
     constructor(dbPath, queryPath, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const customFunctions = new Map();
+        const customFunctions = new Map(options.customFunctions);
 
         super(dbPath, queryPath, {
             ...options,
@@ -53,9 +51,7 @@ class TagDatabase extends RevisionDatabase {
             tag.setRegistered();
         }
 
-        const res = await this.tagQueries.add.run({
-            ...tag.getData("$", true, this.constructor.tagDataProps)
-        });
+        const res = await this.tagQueries.add.run(tag.getData("$", true, Tag.dataProps));
 
         if (res.changes > 0) {
             await this.usageCreate(tag.name);
@@ -67,7 +63,7 @@ class TagDatabase extends RevisionDatabase {
     async updateProps(name, tag) {
         const res = await this.tagQueries.updateProps.run({
             $tagName: name,
-            ...tag.getData("$", true, this.constructor.tagDataProps)
+            ...tag.getData("$", true, Tag.dataProps)
         });
 
         if (res.changes > 0 && name !== tag.name) {
@@ -132,7 +128,7 @@ class TagDatabase extends RevisionDatabase {
         try {
             yield* tx._iterateFullDump(flag);
         } finally {
-            await tx.rollback();
+            await tx.rollback().catch(() => {});
         }
     }
 
@@ -146,19 +142,17 @@ class TagDatabase extends RevisionDatabase {
 
     async searchWithPrefix(prefix) {
         const rows = await this.tagQueries.searchWithPrefix.all({
-                $prefix: `${prefix}%`
-            }),
-            tags = rows.map(row => row.name);
+            $prefix: `${DatabaseUtil.escapeLike(prefix)}%`
+        });
+
+        const tags = rows.map(row => row.name);
 
         sortTags(tags);
         return tags;
     }
 
     async list(user, flag = null, options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? -1,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, -1);
 
         const rows = await this.tagQueries.list.all({
             $user: user,
@@ -173,9 +167,7 @@ class TagDatabase extends RevisionDatabase {
     async topUserTags(user, options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
 
-        const limit = options.limit ?? 50,
-            offset = options.offset ?? 0;
-
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, 50);
         const onlyUsed = options.onlyUsed ? 1 : 0;
 
         const rows = await this.tagQueries.topUserTags.all({
@@ -248,10 +240,7 @@ class TagDatabase extends RevisionDatabase {
     }
 
     async sizeLeaderboard(options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? 20,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, 20);
 
         return await this.quotaQueries.sizeLeaderboard.all({
             $limit: limit,
@@ -265,10 +254,7 @@ class TagDatabase extends RevisionDatabase {
     }
 
     async countLeaderboard(options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? 20,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, 20);
 
         return await this.quotaQueries.countLeaderboard.all({
             $limit: limit,
@@ -329,18 +315,20 @@ class TagDatabase extends RevisionDatabase {
     }
 
     async usageRename(oldName, newName) {
+        if (oldName === newName) {
+            return;
+        }
+
         await this.usageQueries.rename.run({
             $oldName: oldName,
             $newName: newName
         });
+
         await this.usageDelete(oldName);
     }
 
     async usageLeaderboard(options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
-
-        const limit = options.limit ?? 20,
-            offset = options.offset ?? 0;
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, 20);
 
         const rows = await this.usageQueries.leaderboard.all({
             $limit: limit,

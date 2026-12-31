@@ -1,12 +1,13 @@
 import SqlDatabase from "./SqlDatabase.js";
 
+import dbFilenames from "./config/dbFilenames.json" assert { type: "json" };
+
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
 import ArrayUtil from "../util/ArrayUtil.js";
 import RevisionUtil from "../util/RevisionUtil.js";
+import DatabaseUtil from "../util/database/DatabaseUtil.js";
 import FileUtil from "../util/misc/FileUtil.js";
-
-import dbFilenames from "./config/dbFilenames.json" assert { type: "json" };
 
 import RevisionError from "../errors/RevisionError.js";
 
@@ -17,8 +18,6 @@ const revisionMigrationsTable = "revision_migrations";
 
 class RevisionDatabase extends SqlDatabase {
     constructor(dbPath, queryPath, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
         super(dbPath, queryPath, options);
 
         this._registerQueryPath(revisionQueryPath);
@@ -35,11 +34,7 @@ class RevisionDatabase extends SqlDatabase {
                 break;
             case "create":
                 const migrations = await this._loadMigrations(revisionMigrationsPath);
-                await this._seedAppliedMigrations(
-                    migrations.map(m => m.id),
-                    revisionMigrationsPath,
-                    revisionMigrationsTable
-                );
+                await this._seedAppliedMigrations(migrations, revisionMigrationsTable);
 
                 break;
         }
@@ -92,12 +87,10 @@ class RevisionDatabase extends SqlDatabase {
     }
 
     async updateSubjectKey(subject, key) {
-        const res = await this.subjectQueries.updateKey.run({
+        return await this.subjectQueries.updateKey.run({
             $id: subject.id,
             $key: JSON.stringify(key)
         });
-
-        return res;
     }
 
     async markSubjectDeleted(subject, deleted = Date.now()) {
@@ -117,8 +110,11 @@ class RevisionDatabase extends SqlDatabase {
     async addRevision(data) {
         data = ObjectUtil.guaranteeObject(data);
 
-        const rawActor = typeof data.actor === "string" ? data.actor.trim() : "",
-            actor = Util.empty(rawActor) ? "unknown" : rawActor;
+        let actor = typeof data.actor === "string" ? data.actor.trim() : "";
+
+        if (Util.empty(actor)) {
+            actor = "unknown";
+        }
 
         const changed = ArrayUtil.guaranteeArray(data.changed, null, true)
             .map(field => (typeof field === "string" ? field.trim() : field))
@@ -184,34 +180,18 @@ class RevisionDatabase extends SqlDatabase {
     }
 
     async countRevisions(options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const row = await this.revisionQueries.count.get({
-            $target: options.target ?? null,
-            $subjectId: options.subjectId ?? null,
-            $keyUser: options.keyUser ?? null,
-            $actor: options.actor ?? null,
-            $operation: options.operation ?? null,
-            $from: options.from ?? null,
-            $to: options.to ?? null
-        });
-
+        const row = await this.revisionQueries.count.get(RevisionDatabase._filterParams(options));
         return row.count;
     }
 
     async listRevisions(options) {
         options = ObjectUtil.guaranteeObject(options, "limit");
+        const { limit, offset } = DatabaseUtil.resolvePagination(options, 10);
 
         const rows = await this.revisionQueries.list.all({
-            $target: options.target ?? null,
-            $subjectId: options.subjectId ?? null,
-            $keyUser: options.keyUser ?? null,
-            $actor: options.actor ?? null,
-            $operation: options.operation ?? null,
-            $from: options.from ?? null,
-            $to: options.to ?? null,
-            $limit: options.limit ?? 10,
-            $offset: options.offset ?? 0
+            ...RevisionDatabase._filterParams(options),
+            $limit: limit,
+            $offset: offset
         });
 
         return RevisionUtil.revision(rows);
@@ -230,15 +210,16 @@ class RevisionDatabase extends SqlDatabase {
             $to: options.to ?? null
         });
 
-        const isFullClear =
-            options.subjectId == null &&
-            options.id == null &&
-            options.fromId == null &&
-            options.toId == null &&
-            options.from == null &&
-            options.to == null;
+        const isFullClear = [
+            options.subjectId,
+            options.id,
+            options.fromId,
+            options.toId,
+            options.from,
+            options.to
+        ].every(value => value == null);
 
-        if (isFullClear) {
+        if (isFullClear && (await this.countRevisions({})) === 0) {
             await this.revisionQueries.resetSequence.run();
         }
 
@@ -251,6 +232,20 @@ class RevisionDatabase extends SqlDatabase {
         });
 
         return row.count;
+    }
+
+    static _filterParams(options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        return {
+            $target: options.target ?? null,
+            $subjectId: options.subjectId ?? null,
+            $keyUser: options.keyUser ?? null,
+            $actor: options.actor ?? null,
+            $operation: options.operation ?? null,
+            $from: options.from ?? null,
+            $to: options.to ?? null
+        };
     }
 }
 

@@ -1,1 +1,1 @@
-SELECT * FROM Groups WHERE level = $level;
+SELECT * FROM Groups WHERE level = $level ORDER BY name COLLATE NOCASE ASC LIMIT 1;
