@@ -185,7 +185,6 @@ class RevisionDatabase extends SqlDatabase {
     }
 
     async listRevisions(options) {
-        options = ObjectUtil.guaranteeObject(options, "limit");
         const { limit, offset } = DatabaseUtil.resolvePagination(options, 10);
 
         const rows = await this.revisionQueries.list.all({

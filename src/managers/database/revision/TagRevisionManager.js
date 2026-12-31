@@ -13,6 +13,7 @@ import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import TypeTester from "../../../util/TypeTester.js";
+import RevisionUtil from "../../../util/RevisionUtil.js";
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
 import TagError from "../../../errors/TagError.js";
@@ -85,8 +86,8 @@ class TagRevisionManager {
     getChanges(before, after, tx) {
         const manager = this._manager(tx);
 
-        const oldSnapshot = before === null ? null : manager.getSnapshot(TagRevisionManager._data(before)),
-            newSnapshot = after === null ? null : manager.getSnapshot(TagRevisionManager._data(after));
+        const oldSnapshot = manager.getSnapshot(TagRevisionManager._data(before)),
+            newSnapshot = manager.getSnapshot(TagRevisionManager._data(after));
 
         return Object.keys(manager.diff(oldSnapshot, newSnapshot));
     }
@@ -124,8 +125,8 @@ class TagRevisionManager {
         const previous = await this.fetchPrevious(revision, tx);
         const manager = this._manager(tx);
 
-        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
-            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
+        const before = manager.restoreSnapshot(subject, previous),
+            after = manager.restoreSnapshot(subject, revision);
 
         const diff = manager.diff(before, after);
 
@@ -135,29 +136,32 @@ class TagRevisionManager {
             previous,
             before,
             after,
-            diff
+            diff,
+            label: this.spec.getLabel(revision.key)
         };
     }
 
     async recordCreate(tag, tx, options) {
-        return await this._manager(tx).recordCreate(TagRevisionManager._data(tag), options);
+        return await this._manager(tx).recordCreate(TagRevisionManager._data(tag), RevisionUtil.pickOptions(options));
     }
 
     async recordUpdate(before, after, tx, options) {
         return await this._manager(tx).recordUpdate(
             TagRevisionManager._data(before),
             TagRevisionManager._data(after),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
     async recordDelete(tag, tx, options) {
-        return await this._manager(tx).recordDelete(TagRevisionManager._data(tag), options);
+        return await this._manager(tx).recordDelete(TagRevisionManager._data(tag), RevisionUtil.pickOptions(options));
     }
 
     async recordRevert(subject, tag, changed, tx, options) {
-        const snapshot = tag === null ? null : this._manager(tx).getSnapshot(TagRevisionManager._data(tag));
-        return await this._manager(tx).recordRevert(subject, snapshot, changed, options);
+        const manager = this._manager(tx),
+            snapshot = manager.getSnapshot(TagRevisionManager._data(tag));
+
+        return await manager.recordRevert(subject, snapshot, changed, RevisionUtil.pickOptions(options));
     }
 
     async findSubject(name, tx = this.tagManager.tag_db) {
@@ -186,7 +190,6 @@ class TagRevisionManager {
 
     async list(options, pagination, tx = this.tagManager.tag_db) {
         options = ObjectUtil.guaranteeObject(options, "name");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
         let subjectId = options.subjectId;
 
@@ -257,7 +260,7 @@ class TagRevisionManager {
 
     makeTag(subject, revision, tx = this.tagManager.tag_db) {
         const data = this._manager(tx).restoreSnapshot(subject, revision);
-        return data === null ? null : new Tag(data);
+        return Tag.from(data, true);
     }
 
     validateUserRevert(actor, subject, latest, previous, restoredTag, tx = this.tagManager.tag_db) {
@@ -289,7 +292,12 @@ class TagRevisionManager {
     }
 
     static _data(tag) {
-        tag = Tag.from(tag);
+        tag = Tag.from(tag, true);
+
+        if (tag === null) {
+            return null;
+        }
+
         const data = tag.getData();
 
         if (tag.isBinary) {

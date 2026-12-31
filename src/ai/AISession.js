@@ -5,6 +5,7 @@ import AIPromptGuard from "./AIPromptGuard.js";
 import AITool from "./tools/AITool.js";
 import AIToolPolicy from "./AIToolPolicy.js";
 import ModelRouter from "./ModelRouter.js";
+import TextAttachment from "../client/reply/TextAttachment.js";
 import AISourceLedger from "../structures/ai/AISourceLedger.js";
 import AICallLedger from "../structures/ai/AICallLedger.js";
 
@@ -229,6 +230,10 @@ class AISession {
     }
 
     attachFile(name, content) {
+        if (content instanceof TextAttachment) {
+            content = content.text;
+        }
+
         let text = content;
 
         if (typeof content !== "string") {

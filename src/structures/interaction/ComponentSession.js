@@ -26,6 +26,10 @@ class ComponentSession {
     }
 
     static parseCustomId(customId) {
+        if (customId == null) {
+            return null;
+        }
+
         ComponentSession._checkCustomIdLength(customId);
 
         const [route, query] = Util.splitAt(customId, "?"),
@@ -190,7 +194,7 @@ class ComponentSession {
             return {
                 ...rawRow,
                 components: rawRow.components.map(comp => {
-                    const route = comp.custom_id == null ? null : ComponentSession.parseCustomId(comp.custom_id);
+                    const route = ComponentSession.parseCustomId(comp.custom_id);
                     return route?.sessionId === this.id ? { ...comp, disabled: true } : comp;
                 })
             };

@@ -19,7 +19,6 @@ import {
 
 import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-import RegexUtil from "../../util/misc/RegexUtil.js";
 import createuFuzzySearch from "../../util/search/uFuzzySearch.js";
 
 const unavailable = "No text available";
@@ -134,9 +133,6 @@ function buildPageWindow(sorted, startPage, pageSize, precomputePages, totalPage
     };
 }
 
-const separators = ",.;-",
-    splitRegex = new RegExp(RegexUtil.escapeCharClass(separators), "g");
-
 class TagFullSearchCommand {
     static defaultResultLimit = 8;
     static maxLimit = 50;
@@ -202,7 +198,6 @@ class TagFullSearchCommand {
         }
 
         const limit = customLimit ?? paginationOpts.limit ?? TagFullSearchCommand.defaultResultLimit;
-        query = query.split(splitRegex).join(" ");
 
         if (isAll) {
             const { results, ranges, other } = await getClient().tagManager.fullSearch(query, {
@@ -222,7 +217,7 @@ class TagFullSearchCommand {
                 return {
                     content: fmt`${header}\n`,
                     ...DiscordUtil.getFileAttach(
-                        formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext).render(false),
+                        formatSearchResults(this, results, ranges, TagFullSearchCommand.defaultContext),
                         "results.txt"
                     )
                 };

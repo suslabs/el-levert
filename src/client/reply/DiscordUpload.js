@@ -5,6 +5,8 @@ import { basename } from "node:path";
 
 import TextAttachment from "./TextAttachment.js";
 
+import FormattedText from "../../structures/text/FormattedText.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 
@@ -22,6 +24,8 @@ const DiscordUpload = Object.freeze({
     resolveData: data => {
         if (data instanceof TextAttachment) {
             return data;
+        } else if (data instanceof FormattedText) {
+            return new TextAttachment(data.render(false));
         }
 
         return typeof data === "string" ? new TextAttachment(data) : ArrayUtil.toBuffer(data);

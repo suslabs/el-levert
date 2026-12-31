@@ -122,7 +122,6 @@ class RevisionManager {
     }
 
     async clear(options) {
-        options = ObjectUtil.guaranteeObject(options);
         return await this.db.clear(this.spec.target, options);
     }
 

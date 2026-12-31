@@ -60,9 +60,7 @@ class BrowserSearch extends SearchBackend {
         }
 
         return this.formatResponse(
-            valid
-                .slice(0, limit)
-                .map(result => this.formatResult(result.title.trim(), result.url, result.snippet.trim()))
+            valid.slice(0, limit).map(result => this.formatResult(result.title, result.url, result.snippet))
         );
     }
 }

@@ -14,13 +14,18 @@ class TagBitField extends BitField {
         return super.from(data, options);
     }
 
-    static query(data = null) {
-        const flag = data === null || data instanceof TagBitField ? data : this.from(data);
+    static isEmpty(data = null) {
+        return data == null || this.from(data).isEmpty();
+    }
 
-        const types =
-            flag === null || flag.isEmpty()
-                ? this._getTypeData().map(type => Util.bytesToHex(type))
-                : this._getQueryTypes(flag);
+    static query(data = null) {
+        let types;
+
+        if (this.isEmpty(data)) {
+            types = this._getTypeData().map(type => Util.bytesToHex(type));
+        } else {
+            types = this._getQueryTypes(this.from(data));
+        }
 
         return { $types: JSON.stringify(types) };
     }

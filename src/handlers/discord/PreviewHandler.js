@@ -28,12 +28,7 @@ class PreviewHandler extends MessageHandler {
     }
 
     canPreview(str) {
-        if (!this.enabled || typeof str !== "string") {
-            return false;
-        }
-
-        DiscordUtil.msgUrlRegex.lastIndex = 0;
-        return DiscordUtil.msgUrlRegex.test(str);
+        return this.enabled && DiscordUtil.hasMessageUrls(str);
     }
 
     removeLink(str) {
@@ -88,11 +83,7 @@ class PreviewHandler extends MessageHandler {
         const suffix = Util.empty(suffixParts) ? null : paragraphs(suffixParts),
             description = new EmbedDescription(body, suffix);
 
-        let channel = DiscordUtil.formatChannelName(prevMsg.channel);
-
-        if (prevMsg.guild != null && prevMsg.guild.id !== msg.guild?.id) {
-            channel += ` in ${prevMsg.guild.name}`;
-        }
+        const channel = DiscordUtil.formatChannelName(prevMsg.channel, msg.guild ?? null);
 
         const username = prevMsg.author.displayName,
             avatar = prevMsg.author.displayAvatarURL();

@@ -45,7 +45,7 @@ class WebsocketCommand extends BaseCommand {
         context = this.createContext(context);
 
         const data = await super.execute(context);
-        return await this.parseResponse(data ?? {}, context);
+        return await this.parseResponse(data, context);
     }
 
     _assertValid(session) {

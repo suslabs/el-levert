@@ -52,6 +52,10 @@ class PermCommand {
         const parts = text.split("/");
         type ??= Util.single(parts) ? "group" : "membership";
 
+        if (typeof type === "string") {
+            type = type.toLowerCase();
+        }
+
         if (!["group", "membership"].includes(type)) {
             return { error: fmt`Target must be ${bold("group")} or ${bold("membership")}.` };
         }

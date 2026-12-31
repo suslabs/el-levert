@@ -343,6 +343,8 @@ class DiscordClient {
 
         if (guild !== null) {
             return guild;
+        } else if (sv_id === null) {
+            return null;
         }
 
         try {
@@ -431,6 +433,10 @@ class DiscordClient {
         [ch_id, channel] = DiscordClient._parseDiscordId(ch_id, "channel", BaseChannel);
 
         if (channel === null) {
+            if (ch_id === null) {
+                return null;
+            }
+
             try {
                 channel = await this.client.channels.fetch(ch_id, {
                     force: !options.cache
@@ -492,17 +498,19 @@ class DiscordClient {
         options = ObjectUtil.guaranteeObject(options);
         ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultMessageOptions);
 
-        const channel = await this.fetchChannel(ch_id, options);
-
-        if (channel === null || !channel.isTextBased()) {
-            return null;
-        }
-
         let message;
         [msg_id, message] = DiscordClient._parseDiscordId(msg_id, "message", Message);
 
         if (message !== null) {
             return message;
+        } else if (msg_id === null) {
+            return null;
+        }
+
+        const channel = await this.fetchChannel(ch_id, options);
+
+        if (channel === null || !channel.isTextBased()) {
+            return null;
         }
 
         try {
@@ -879,14 +887,7 @@ class DiscordClient {
         }
 
         const normalized = urls.map(url => DiscordUtil.normalizeAttachmentUrl(url)),
-            targets = ArrayUtil.unique(
-                normalized.filter(
-                    url =>
-                        Util.nonemptyString(url) &&
-                        DiscordUtil.isAttachmentUrl(url) &&
-                        DiscordUtil.isAttachmentExpired(url, now)
-                )
-            );
+            targets = ArrayUtil.unique(normalized.filter(url => DiscordUtil.isAttachmentExpired(url, now)));
 
         if (Util.empty(targets)) {
             return urls;
@@ -906,12 +907,7 @@ class DiscordClient {
     }
 
     async refreshAttachmentText(input, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const targets = DiscordUtil.collectAttachmentUrls(input, {
-            onlyExpired: options.onlyExpired ?? true,
-            now: options.now ?? Date.now()
-        });
+        const targets = DiscordUtil.collectAttachmentUrls(input, options);
 
         if (Util.empty(targets)) {
             return input;

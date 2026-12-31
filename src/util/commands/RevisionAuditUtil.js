@@ -16,7 +16,7 @@ const RevisionAuditUtil = Object.freeze({
 
         const filePrefix = options.filePrefix ?? "revision",
             titlePrefix = options.titlePrefix ?? "Revision",
-            label = options.label ?? "";
+            label = options.label ?? detail.label ?? "";
 
         const useSubjectIndex = options.perSubject ?? false;
 
@@ -133,8 +133,17 @@ const RevisionAuditUtil = Object.freeze({
     },
 
     parseRevisionId: value => {
-        value = typeof value === "number" ? value : Util.parseInt(value);
-        return Number.isInteger(value) && value > 0 ? value : null;
+        if (typeof value === "string") {
+            value = value.trim();
+
+            if (!/^\d+$/.test(value)) {
+                return null;
+            }
+
+            value = Number(value);
+        }
+
+        return Number.isSafeInteger(value) && value > 0 ? value : null;
     },
 
     parseDates: ctx => {

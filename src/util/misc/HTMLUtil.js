@@ -18,6 +18,10 @@ const HTMLUtil = Object.freeze({
 
     _entityRegex: /&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi,
     decodeEntities: str => {
+        if (str == null) {
+            return "";
+        }
+
         return String(str).replace(HTMLUtil._entityRegex, (match, code) => {
             if (!code.startsWith("#")) {
                 return HTMLUtil.entities[code.toLowerCase()] ?? match;
@@ -32,6 +36,10 @@ const HTMLUtil = Object.freeze({
 
     _tagRegex: /<[^>]+>/g,
     stripTags: html => {
+        if (html == null) {
+            return "";
+        }
+
         return HTMLUtil.decodeEntities(String(html).replace(HTMLUtil._tagRegex, "")).trim();
     },
 
@@ -127,7 +135,7 @@ const HTMLUtil = Object.freeze({
         html = String(html);
 
         const titleMatch = html.match(HTMLUtil._titleRegex),
-            title = titleMatch === null ? "" : HTMLUtil.stripTags(titleMatch[1]);
+            title = HTMLUtil.stripTags(titleMatch?.[1]);
 
         let body = html.replace(HTMLUtil._hiddenRegex, " ").replace(HTMLUtil._commentRegex, " ");
 

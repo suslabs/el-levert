@@ -94,10 +94,7 @@ class AskStatusCommand {
             return inspected.view;
         }
 
-        return new ReplyView([
-            new ContentComponent(header),
-            AttachmentComponent.fromText(layout.render(false), "ai-status.txt")
-        ]);
+        return new ReplyView([new ContentComponent(header), AttachmentComponent.fromText(layout, "ai-status.txt")]);
     }
 }
 

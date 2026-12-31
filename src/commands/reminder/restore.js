@@ -39,7 +39,7 @@ class ReminderRestoreCommand {
         }
 
         const now = Date.now(),
-            at = typeof date === "undefined" ? null : DateUtil.parse(date, { complete: true, now });
+            at = DateUtil.parse(date, { complete: true, now });
 
         if (typeof date !== "undefined" && at === null) {
             return fmt`${configEmoji("warn")} Invalid replacement time.`;

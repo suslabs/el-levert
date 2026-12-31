@@ -364,7 +364,7 @@ class AIReplyControls {
 
         const fileReply = new ReplyView([
             new ContentComponent(header),
-            AttachmentComponent.fromText(layout.render(false), "ai-trace.txt")
+            AttachmentComponent.fromText(layout, "ai-trace.txt")
         ]);
 
         await ctx.reply(fileReply, { ephemeral: true });

@@ -51,7 +51,7 @@ class TagMassAddCommand {
 
         {
             let err;
-            [tagPrefix, err] = getClient().tagManager.checkNew(tagPrefix, false);
+            [tagPrefix, err] = getClient().tagManager.checkName(tagPrefix, false);
 
             if (err !== null) {
                 return fmt`${configEmoji("warn")} ${err}.`;
@@ -72,8 +72,6 @@ class TagMassAddCommand {
                     tagName = `${tagPrefix}${i + 1}`,
                     contents = await fs.readFile(filePath, "utf8");
 
-                getClient().tagManager.checkBody(contents);
-
                 await getClient().tagManager.add(
                     tagName,
                     contents,
@@ -81,9 +79,7 @@ class TagMassAddCommand {
                     {
                         type: "text"
                     },
-                    {
-                        checkNew: false
-                    },
+                    undefined,
                     {
                         actor: ctx.author.id
                     }

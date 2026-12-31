@@ -17,7 +17,6 @@ import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import RevisionUtil from "../../util/RevisionUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import { BinaryExtensions, TextExtensions } from "../../util/misc/FileExtensions.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -274,7 +273,6 @@ class TagManager extends DBManager {
     }
 
     async resolveExecutionTag(tag) {
-        tag = Tag.from(tag, true);
         tag = await this.fetchAlias(tag);
 
         if (tag.isBinary) {
@@ -579,9 +577,6 @@ class TagManager extends DBManager {
     }
 
     async audit(options, pagination) {
-        options = ObjectUtil.guaranteeObject(options, "name");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
-
         return await this.revisions.list(options, pagination);
     }
 
@@ -655,12 +650,12 @@ class TagManager extends DBManager {
                 throw new TagError("Tag is already in the requested state", name);
             }
 
-            const revisionOptions = RevisionUtil.pickOptions({
+            const revisionOptions = {
                 ...options,
                 actor: options.actor ?? actor,
                 revertOf: target.id,
                 restores: restored === null ? null : (previous?.id ?? target.id)
-            });
+            };
 
             if (restored !== null && current === null) {
                 restored.setLastEdited();
@@ -689,15 +684,13 @@ class TagManager extends DBManager {
             tag: result.tag,
             current: result.current,
             target: result.target,
-            previous: result.previous
+            previous: result.previous,
+            revision: result.revision
         };
     }
 
     async dump(flags = [false, "hidden"]) {
-        const bitFlag = Tag.getFlag(flags),
-            flag = bitFlag.isEmpty() ? null : bitFlag;
-
-        return await this.tag_db.dump(flag);
+        return await this.tag_db.dump(Tag.getFlag(flags));
     }
 
     fullDump() {
@@ -730,13 +723,11 @@ class TagManager extends DBManager {
             user = null;
         }
 
-        const flag = Tag.getFlag(flags);
-        return await this.tag_db.count(user, flag.isEmpty() ? null : flag);
+        return await this.tag_db.count(user, Tag.getFlag(flags));
     }
 
     async search(query, options, pagination) {
         options = ObjectUtil.guaranteeObject(options);
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
         const validate = options.validate ?? false;
 
@@ -769,6 +760,8 @@ class TagManager extends DBManager {
             },
             { limit: maxResults, offset } = DatabaseUtil.resolvePagination(pagination, TagManager.defaultSearchLimit);
 
+        query = TagManager._normalizeFullSearchQuery(query);
+
         const flag = Tag.getFlag([false, "script", "hidden"]),
             tags = await this.tag_db.searchDump(flag);
 
@@ -788,6 +781,8 @@ class TagManager extends DBManager {
     }
 
     async fullSearchSort(query) {
+        query = TagManager._normalizeFullSearchQuery(query);
+
         const flag = Tag.getFlag([false, "script", "hidden"]),
             tags = await this.tag_db.searchDump(flag);
 
@@ -798,9 +793,7 @@ class TagManager extends DBManager {
 
     async random(prefix, validate = false) {
         if (!Util.nonemptyString(prefix)) {
-            const flag = Tag.getFlag(),
-                row = await this.tag_db.random(flag.isEmpty() ? null : flag);
-
+            const row = await this.tag_db.random();
             return row?.name ?? null;
         }
 
@@ -1048,6 +1041,12 @@ class TagManager extends DBManager {
         };
     }
 
+    static _fullSearchSplitRegex = /[,.;-]/g;
+
+    static _normalizeFullSearchQuery(query) {
+        return query.replace(this._fullSearchSplitRegex, " ");
+    }
+
     static _resolveUsageName(tag, rows, targetTag) {
         if (Util.nonemptyString(tag.args)) {
             return tag.name;
@@ -1267,10 +1266,10 @@ class TagManager extends DBManager {
     async _writeMutation(before, after, tx, options) {
         const aliases = await this._writeTag(before, after, tx);
 
-        const revision = RevisionUtil.pickOptions({
+        const revision = {
             ...options,
             actor: options.actor ?? (before ?? after).owner
-        });
+        };
 
         if (before === null) {
             await this.revisions.recordCreate(after, tx, revision);

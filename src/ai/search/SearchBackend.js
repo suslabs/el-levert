@@ -29,6 +29,9 @@ class SearchBackend {
     }
 
     formatResult(title, url, snippet) {
+        title = String(title ?? "").trim();
+        snippet = String(snippet ?? "").trim();
+
         return { title, url, snippet: Util.trimString(snippet, this.constructor.maxSnippetLength) };
     }
 

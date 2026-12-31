@@ -67,6 +67,12 @@ let DiscordUtil = {
     parseUserId: value => Util.first(DiscordUtil.findUserIds(String(value ?? ""))) ?? null,
 
     parseUserToken: text => {
+        if (!Util.nonemptyString(text)) {
+            return null;
+        }
+
+        text = text.trim();
+
         const id = DiscordUtil.parseUserId(text);
         return id !== null && [id, `<@${id}>`, `<@!${id}>`].includes(text) ? id : null;
     },
@@ -281,8 +287,21 @@ let DiscordUtil = {
     },
 
     parseAttachmentUrl: url => {
-        const match = url.match(DiscordUtil.singleAttachRegex);
+        if (!Util.nonemptyString(url)) {
+            return null;
+        }
+
+        const match = url.trim().match(DiscordUtil.singleAttachRegex);
         return DiscordUtil._attachUrlMatchResult(match);
+    },
+
+    hasMessageUrls: str => {
+        if (!Util.nonemptyString(str)) {
+            return false;
+        }
+
+        DiscordUtil.msgUrlRegex.lastIndex = 0;
+        return DiscordUtil.msgUrlRegex.test(str);
     },
 
     findAttachmentUrls: str => {
@@ -430,14 +449,16 @@ let DiscordUtil = {
             return "DMs";
         }
 
-        const inThread = DiscordUtil.isThreadChannel(channel),
-            hasGuild = [currentGuild, channel.guild].every(obj => obj != null);
+        const inThread = DiscordUtil.isThreadChannel(channel);
 
         const nameFormat = inThread
             ? `"${channel.name}" (thread of parent channel #${channel.parent?.name ?? "unknown"})`
             : `#${channel.name}`;
 
-        return hasGuild && channel.guild.id !== currentGuild.id ? `${nameFormat} in ${channel.guild.name}` : nameFormat;
+        const showGuild =
+            typeof currentGuild !== "undefined" && channel.guild != null && channel.guild.id !== currentGuild?.id;
+
+        return showGuild ? `${nameFormat} in ${channel.guild.name}` : nameFormat;
     },
 
     getEmbedData: EmbedMeasurer.getEmbedData,

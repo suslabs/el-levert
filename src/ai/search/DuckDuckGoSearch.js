@@ -82,11 +82,7 @@ class DuckDuckGoSearch extends SearchBackend {
 
         const snippet = block.match(DuckDuckGoSearch._resultSnippetRegex);
 
-        return this.formatResult(
-            HTMLUtil.stripTags(link[2]),
-            url,
-            snippet === null ? "" : HTMLUtil.stripTags(snippet[1])
-        );
+        return this.formatResult(HTMLUtil.stripTags(link[2]), url, HTMLUtil.stripTags(snippet?.[1]));
     }
 }
 

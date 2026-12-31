@@ -54,7 +54,7 @@ class WebTool extends AITool {
     }
 
     async resolveUrl(value) {
-        const url = DiscordUtil.normalizeAttachmentUrl(String(value ?? ""));
+        const url = DiscordUtil.normalizeAttachmentUrl(value);
 
         if (HTTPUtil.getHost(url) === null) {
             throw new AIError("Only absolute http(s) URLs are supported");
@@ -117,8 +117,7 @@ class WebTool extends AITool {
     }
 
     formatHost(value) {
-        const url = String(value ?? "");
-        return this.formatArg(HTTPUtil.getHost(url) ?? url);
+        return this.formatArg(HTTPUtil.getHost(value) ?? value);
     }
 
     attachImageFile(session, image, options) {

@@ -194,7 +194,7 @@ class TagDatabase extends RevisionDatabase {
     }
 
     async count(user = null, flag = null) {
-        if (user !== null && flag === null) {
+        if (user !== null && TagBitField.isEmpty(flag)) {
             const cached = await this.quotaFetch(user);
 
             if (cached !== null) {

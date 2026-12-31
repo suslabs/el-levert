@@ -292,8 +292,7 @@ class SedHandler extends MessageHandler {
         let sedMsg;
 
         if (isReply) {
-            const refId = msg.reference?.messageId;
-            sedMsg = Util.nonemptyString(refId) ? await getClient().fetchMessage(msg.channel.id, refId) : null;
+            sedMsg = await getClient().fetchMessage(msg.channel.id, msg.reference?.messageId);
         } else {
             sedMsg = await this._fetchMatch(msg.channel.id, rules, msg.id);
         }

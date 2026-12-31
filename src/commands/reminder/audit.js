@@ -16,15 +16,6 @@ import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
 import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
-function parseId(text) {
-    if (!/^\d+$/.test(text)) {
-        return null;
-    }
-
-    const id = RevisionAuditUtil.parseRevisionId(text);
-    return Number.isSafeInteger(id) ? id : null;
-}
-
 function parseFilters(ctx, args) {
     const { user, owner, reminder, operation } = args;
 
@@ -49,7 +40,7 @@ function parseFilters(ctx, args) {
     }
 
     if (typeof reminder !== "undefined") {
-        filters.reminder = parseId(reminder);
+        filters.reminder = RevisionAuditUtil.parseRevisionId(reminder);
 
         if (filters.owner == null || filters.reminder === null) {
             return null;
@@ -94,7 +85,6 @@ async function getDetail(id) {
     }
 
     return await RevisionAuditUtil.createDetailResponse(detail, {
-        label: detail.label,
         filePrefix: "reminder-revision",
         extraEntries
     });
@@ -199,7 +189,7 @@ class ReminderAuditCommand {
         const { id, ...args } = ctx.arg();
 
         if (!Util.empty(id)) {
-            const revision = parseId(id);
+            const revision = RevisionAuditUtil.parseRevisionId(id);
 
             if (revision === null || Object.values(args).some(value => typeof value !== "undefined")) {
                 return this.formatUsageReply();

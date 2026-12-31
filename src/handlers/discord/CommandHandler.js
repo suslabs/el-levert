@@ -206,7 +206,7 @@ class CommandHandler extends MessageHandler {
 
     async _fetchReplyTrigger(msg) {
         const triggerId = this.replyTracker.findTriggerId("reply", msg.reference?.messageId);
-        return triggerId === null ? null : await getClient().fetchMessage(msg.channelId, triggerId);
+        return await getClient().fetchMessage(msg.channelId, triggerId);
     }
 
     async _restoreContext(msg, visited = new Set()) {

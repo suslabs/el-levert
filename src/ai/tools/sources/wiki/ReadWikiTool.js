@@ -34,9 +34,7 @@ class ReadWikiTool extends SourceTool {
         const title = this.requireString(args, "title");
 
         const source = this.getSource(),
-            language = source.getLanguage(args.language);
-
-        const article = await source.read(title, { language });
+            article = await source.read(title, { language: args.language });
         return { source: article.url, title: article.title, ...AIUtil.pageText(article.text, args) };
     }
 }

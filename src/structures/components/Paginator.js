@@ -300,9 +300,7 @@ class Paginator {
     }
 
     static _createDumpFile(header, dump, filename) {
-        const text = FormattedText.materialize(dump, false),
-            file = AttachmentComponent.fromText(text, filename);
-
+        const file = AttachmentComponent.fromText(dump, filename);
         return new ReplyView([new ContentComponent(header), file]);
     }
 
@@ -344,7 +342,7 @@ class Paginator {
                 return null;
             }
 
-            const pageStr = interaction.fields.getTextInputValue("page_number").trim(),
+            const pageStr = interaction.fields.getTextInputValue("page_number"),
                 parsedPage = Util.parseInt(pageStr);
 
             if (Number.isNaN(parsedPage)) {

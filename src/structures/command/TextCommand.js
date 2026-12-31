@@ -34,7 +34,7 @@ function chunkHelpText(text, maxLen) {
     let current = "";
 
     for (const line of lines) {
-        const part = line.length > maxLen ? Util.trimString(line, maxLen) : line,
+        const part = Util.trimString(line, maxLen),
             next = Util.empty(current) ? part : `${current}\n${part}`;
 
         if (next.length > maxLen && !Util.empty(current)) {

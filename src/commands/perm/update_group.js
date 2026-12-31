@@ -114,14 +114,12 @@ class PermUpdateGroupCommand {
             return fmt`${configEmoji("warn")} No group changes provided.`;
         }
 
-        if (newLevel !== null) {
-            const err = this.parentCmd.checkLevel(ctx, newLevel, "update a group", {
-                connector: "to have"
-            });
+        const err = this.parentCmd.checkLevel(ctx, newLevel, "update a group", {
+            connector: "to have"
+        });
 
-            if (err !== null) {
-                return err;
-            }
+        if (err !== null) {
+            return err;
         }
 
         try {

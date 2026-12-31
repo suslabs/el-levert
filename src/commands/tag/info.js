@@ -132,11 +132,9 @@ class TagInfoCommand {
                 inspected = getClient().replyDelivery.renderer.inspectEmbeds(view);
 
             if (inspected.oversized) {
-                const plainText = desc.render(false);
-
                 return {
                     content: header,
-                    ...DiscordUtil.getFileAttach(plainText, "tag_info.txt")
+                    ...DiscordUtil.getFileAttach(desc, "tag_info.txt")
                 };
             }
 

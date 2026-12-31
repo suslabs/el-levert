@@ -373,14 +373,6 @@ class TagCommand {
             return;
         }
 
-        if (tag.isAlias) {
-            try {
-                tag = await getClient().tagManager.fetchAlias(tag);
-            } catch (err) {
-                return this.formatError(err, tag);
-            }
-        }
-
         let out;
 
         try {

@@ -6,10 +6,7 @@ class SqliteResult extends ProxiedResult {
         super();
 
         this.setData(data);
-        this.setInfo({
-            lastID: st?.lastID,
-            changes: st?.changes
-        });
+        this.setInfo(st);
 
         const isArray = Array.isArray(data),
             target = isArray ? data : this;

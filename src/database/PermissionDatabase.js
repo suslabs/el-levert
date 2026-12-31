@@ -145,6 +145,10 @@ class PermissionDatabase extends RevisionDatabase {
     }
 
     async listUsers(groups) {
+        if (Util.empty(groups)) {
+            return [];
+        }
+
         const rows = await this.userQueries.list.all({ $groups: JSON.stringify(groups) });
         return DatabaseUtil.rowEntity(rows, User);
     }

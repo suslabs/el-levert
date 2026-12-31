@@ -72,7 +72,7 @@ class PermRevertCommand {
             return this.formatUsageReply();
         }
 
-        const { subject, error } = await this.parentCmd.resolveSubject(ctx, text, type.toLowerCase());
+        const { subject, error } = await this.parentCmd.resolveSubject(ctx, text, type);
 
         if (error) {
             return fmt`${configEmoji("warn")} ${error}`;

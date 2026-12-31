@@ -7,6 +7,18 @@ version: 3.0.0
 
 # Workflow
 
+## Core Engineering Discipline — Think, Don't Run on Autopilot
+
+**Every rule below exists to support engineering judgment, never to replace it.**
+
+- **Own the root cause — never patch symptoms or settle for the minimum change.** Before writing a workaround, null check, or pre-normalization at a callsite, stop and ask *"why does the caller have to do this, and which layer actually owns this contract?"* Ad-hoc patches and minimum-possible tweaks around broken designs are strictly prohibited. When an underlying mechanism or architecture is flawed, step back and do the full rewrite at the rightful owning layer — building cleaner, properly separated OOP components following consecrated patterns (never god classes or hollowed no-op wrappers).
+- **Never pivot around old code or maintain legacy compatibility.** Nothing in this repo is sacred or needs backwards compatibility. Do not bend new designs around awkward existing code or leave old paths intact. Break internal APIs as much as needed for the cleanest architecture, migrate every caller, consumer, and persisted representation across the entire repo in the same change (no partial or half-converted migrations), and immediately delete dead functions, parameters, variables, aliases, and fallback paths.
+- **Use logic and common sense to distinguish error-tolerant vs. error-intolerant contracts.** Do NOT blindly sweep null/empty guards into every function, and do NOT panic-revert real fixes when narrowing scope. Judge each callee individually:
+  - *Accept null/empty/unmatched input* when absence is a normal part of its domain contract (DB row mappers, nullable snapshots, empty batch queries, parsers of optional fields, external API normalizers) — and stay type-strict against invalid non-matching types rather than swallowing garbage.
+  - *Stay error-intolerant* when a valid object, array, string, or ID is a core contract invariant (`AIUtil.getText(parts)`, `DiscordUtil.getAttachments(msg)`, `CommandParser.parseInvocation(raw, content)`). Do not offload clear caller control flow into small helpers.
+- **Review with genuinely fresh eyes — never confuse lint/tests with a review.** Passing Prettier, ESLint, and tests proves syntax and tested paths, not code quality. Before finishing any change, re-read the resulting code as if someone else wrote it: catch bloated `if` conditions, crammed/nested ternaries, redundant guards, dead variables, awkward splits, and caller-callee mismatches yourself instead of waiting for the user to point them out one by one.
+- **Never apply principles mechanically or swing between extremes.** Evaluate every site individually by readability, control flow, and actual ownership. Preserve clean idioms (`return foundName && match.groups[foundName];`) instead of churning sound code to satisfy a pattern sweep.
+
 ## Mandatory for every edit — edit the full affected context
 
 **Piecewise source edits are prohibited. Treat every change, including a one-line correction, as a full edit of the code it touches. The changed lines never define the review boundary.**

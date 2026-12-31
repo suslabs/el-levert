@@ -9,6 +9,7 @@ import PermissionRevisionTargets from "./PermissionRevisionTargets.js";
 import { getConfig } from "../../../LevertClient.js";
 
 import ObjectUtil from "../../../util/ObjectUtil.js";
+import RevisionUtil from "../../../util/RevisionUtil.js";
 import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
 import PermissionError from "../../../errors/PermissionError.js";
@@ -71,8 +72,8 @@ class PermissionRevisionManager {
         const spec = this._getSpec(subject.target),
             manager = this._manager(spec, tx);
 
-        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
-            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
+        const before = manager.restoreSnapshot(subject, previous),
+            after = manager.restoreSnapshot(subject, revision);
 
         return {
             subject,
@@ -87,8 +88,8 @@ class PermissionRevisionManager {
 
     getDiff(target, before, after, tx = this.permissionManager.perm_db) {
         const manager = this._manager(this._getSpec(target), tx),
-            beforeSnapshot = before === null ? null : manager.getSnapshot(before),
-            afterSnapshot = after === null ? null : manager.getSnapshot(after);
+            beforeSnapshot = manager.getSnapshot(before),
+            afterSnapshot = manager.getSnapshot(after);
 
         return manager.diff(beforeSnapshot, afterSnapshot);
     }
@@ -96,7 +97,7 @@ class PermissionRevisionManager {
     async recordGroupCreate(group, tx, options) {
         return await this._manager(this.groupSpec, tx).recordCreate(
             PermissionRevisionManager._groupData(group),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
@@ -104,21 +105,21 @@ class PermissionRevisionManager {
         return await this._manager(this.groupSpec, tx).recordUpdate(
             PermissionRevisionManager._groupData(before),
             PermissionRevisionManager._groupData(after),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
     async recordGroupDelete(group, tx, options) {
         return await this._manager(this.groupSpec, tx).recordDelete(
             PermissionRevisionManager._groupData(group),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
     async recordUserCreate(group, user, tx, options) {
         return await this._manager(this.userSpec, tx).recordCreate(
             PermissionRevisionManager._userData(group, user),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
@@ -126,23 +127,23 @@ class PermissionRevisionManager {
         return await this._manager(this.userSpec, tx).recordUpdate(
             PermissionRevisionManager._userData(before.group, before),
             PermissionRevisionManager._userData(after.group, after),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
     async recordUserDelete(group, user, tx, options) {
         return await this._manager(this.userSpec, tx).recordDelete(
             PermissionRevisionManager._userData(group, user),
-            options
+            RevisionUtil.pickOptions(options)
         );
     }
 
     async recordRevert(target, subject, data, changed, tx, options) {
         const spec = this._getSpec(target),
             manager = this._manager(spec, tx),
-            snapshot = data === null ? null : manager.getSnapshot(data);
+            snapshot = manager.getSnapshot(data);
 
-        return await manager.recordRevert(subject, snapshot, changed, options);
+        return await manager.recordRevert(subject, snapshot, changed, RevisionUtil.pickOptions(options));
     }
 
     async findSubject(data, tx = this.permissionManager.perm_db) {
@@ -234,12 +235,12 @@ class PermissionRevisionManager {
 
     makeGroup(subject, revision, tx = this.permissionManager.perm_db) {
         const data = this._manager(this.groupSpec, tx).restoreSnapshot(subject, revision);
-        return data === null ? null : new Group(data);
+        return Group.from(data, true);
     }
 
     makeUser(subject, revision, tx = this.permissionManager.perm_db) {
         const data = this._manager(this.userSpec, tx).restoreSnapshot(subject, revision);
-        return data === null ? null : new User(data);
+        return User.from(data, true);
     }
 
     static _groupData(group) {

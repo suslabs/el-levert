@@ -70,7 +70,7 @@ const ReminderSchedule = Object.freeze({
                 return null;
             }
         } else if (hasUntil) {
-            intent.end = ReminderSchedule._parseUntil(until.trim(), now);
+            intent.end = ReminderSchedule._parseUntil(until, now);
 
             if (intent.end === null) {
                 return null;
@@ -186,6 +186,8 @@ const ReminderSchedule = Object.freeze({
     _startSeparatorRegex: /^(at|from|starting|start|begins?|on)\s+/i,
 
     _parseUntil(value, now) {
+        value = value.trim();
+
         if (/^\d{4}$/.test(value)) {
             return new Date(Number(value), 11, 31, 23, 59, 59, 999).getTime();
         }

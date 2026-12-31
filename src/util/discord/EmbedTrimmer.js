@@ -82,9 +82,7 @@ const EmbedTrimmer = Object.freeze({
             });
         }
 
-        if (Util.overSizeLimits(description, descCharLimit, budget.lines)) {
-            description = Util.trimString(description, descCharLimit, budget.lines, { tight: true });
-        }
+        description = Util.trimString(description, descCharLimit, budget.lines, { tight: true });
 
         if (Util.empty(description)) {
             delete embedData.description;

@@ -41,17 +41,17 @@ class OverclockTool extends AITool {
 
     execute(args) {
         const oc = new Overclocking({
-            mode: args.mode ?? OverclockingModes.standard,
+            mode: args.mode,
             eu: args.eu,
             duration: args.duration,
-            recipeHeat: args.recipeHeat ?? null,
-            coilHeat: args.coilHeat ?? null,
-            chance: args.chance ?? 0,
-            chanceBonus: args.chanceBonus ?? 0,
-            parallel: args.parallel ?? 1,
-            amperage: args.amperage ?? 1,
+            recipeHeat: args.recipeHeat,
+            coilHeat: args.coilHeat,
+            chance: args.chance,
+            chanceBonus: args.chanceBonus,
+            parallel: args.parallel,
+            amperage: args.amperage,
             hasParallel: typeof args.parallel !== "undefined",
-            voltage: Util.nonemptyString(args.voltage) ? args.voltage : null
+            voltage: args.voltage
         });
 
         return {

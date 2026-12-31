@@ -27,7 +27,6 @@ async function getDetail(id, subject) {
 
     return await RevisionAuditUtil.createDetailResponse(detail, {
         filePrefix: "permission-revision",
-        label: detail.label,
         perSubject: true
     });
 }

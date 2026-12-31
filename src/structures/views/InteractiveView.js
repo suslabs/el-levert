@@ -90,13 +90,10 @@ class InteractiveView extends ReplyView {
     async fork(ctx, state) {
         FunctionUtil.requireFunction(this._cloneView, HandlerError, "This view does not support private forks");
 
-        const { interaction, user, deferredUpdate } = ctx.interactionContext;
+        const { user, deferredUpdate } = ctx.interactionContext;
 
         const clone = this._cloneView(ObjectUtil.guaranteeObject(state));
-
-        if (!interaction.deferred && !interaction.replied) {
-            await ctx.deferReply({ ephemeral: true });
-        }
+        await ctx.deferReply({ ephemeral: true });
 
         return await clone.send(ctx, {
             sessionOptions: { ownerId: user.id, interactionMode: InteractionModes.authorOnly, message: null },

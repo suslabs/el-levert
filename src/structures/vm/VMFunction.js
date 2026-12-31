@@ -154,7 +154,7 @@ class VMFunction extends BaseStructure {
     }
 
     static _takesContextArg(func) {
-        return typeof func === "function" && Util.first(FunctionUtil.functionArgumentNames(func)) === "context";
+        return Util.first(FunctionUtil.functionArgumentNames(func)) === "context";
     }
 
     static _resolveBinds(func, binds, propertyMap) {
@@ -245,7 +245,7 @@ class VMFunction extends BaseStructure {
                 func = FunctionUtil.bindArgs(func, evalContext);
             }
 
-            func = VMFunction._resolveBinds(func, ref.binds ?? [], propertyMap);
+            func = VMFunction._resolveBinds(func, ref.binds, propertyMap);
 
             return func;
         });

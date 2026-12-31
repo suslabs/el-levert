@@ -513,6 +513,14 @@ class Overclocking {
             );
         }
 
+        if (typeof this.voltage === "string") {
+            this.voltage = this.voltage.trim();
+
+            if (Util.empty(this.voltage)) {
+                this.voltage = null;
+            }
+        }
+
         if (this.voltage != null) {
             this.targetTier = this.constructor.resolveVoltage(this.voltage);
 

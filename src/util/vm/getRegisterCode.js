@@ -68,12 +68,8 @@ function refFuncBody(type, ret, errName, wrapperName) {
     return resultBody(call, ret, errName, true, wrapperName);
 }
 
-function resolveMemberName(objName, funcName) {
-    return Util.empty(objName) ? funcName : Codegen.access([objName, funcName]);
-}
-
 function refFuncDeclaration(objName, funcName, ret, errName, type) {
-    const name = resolveMemberName(objName, funcName);
+    const name = Codegen.access([objName, funcName]);
 
     const wrapperName = Codegen.isIdentifier(funcName) ? funcName : "__vmFn",
         body = refFuncBody(type, ret, errName, wrapperName),
@@ -88,7 +84,7 @@ function stringFuncBody(name, ret, errName) {
 }
 
 function stringFuncDeclaration(objName, funcName, ret, errName, func) {
-    const name = resolveMemberName(objName, funcName);
+    const name = Codegen.access([objName, funcName]);
 
     const funcBody = func.toString(),
         funcDecl = funcBody.startsWith("function") ? funcBody : Codegen.declaration(func.name, funcBody, true);
@@ -114,7 +110,7 @@ function getRegisterCode(options, funcOptions, errorOptions) {
     const errClass = errorOptions.class,
         useError = typeof errClass !== "undefined";
 
-    const errName = useError ? TypeTester.className(errClass) : "",
+    const errName = TypeTester.className(errClass),
         errAccessible = errorOptions.accessible ?? false;
 
     const commonArgs = [objName, funcName, !useError, errName];

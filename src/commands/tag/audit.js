@@ -31,7 +31,6 @@ async function getDetail(revisionId, tagName) {
 
     return await RevisionAuditUtil.createDetailResponse(detail, {
         filePrefix: "tag-revision",
-        label: detail.label ?? detail.revision.key.name ?? "unknown",
         perSubject: Util.nonemptyString(tagName)
     });
 }

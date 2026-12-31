@@ -72,7 +72,7 @@ class TagRevertCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
-        const { tag: restored, current, target, previous } = result;
+        const { tag: restored, current, revision } = result;
 
         if (restored === null) {
             return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} by deleting it.`;
@@ -81,10 +81,7 @@ class TagRevertCommand {
         } else if (restored.name !== t_name) {
             return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} to ${bold(restored.name)}.`;
         } else {
-            const restoredRev = previous ?? target,
-                revNum = restoredRev.subjectIndex ?? revisionId;
-
-            return fmt`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revNum)}.`;
+            return fmt`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revision)}.`;
         }
     }
 }

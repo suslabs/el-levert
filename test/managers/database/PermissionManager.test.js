@@ -133,7 +133,7 @@ describe("PermissionManager", () => {
         await manager.add(helpers, "shared", true);
 
         const lookup = vi.spyOn(runtime.client.userManager, "getUsers");
-        const list = vi.spyOn(manager.perm_db, "listUsers");
+        const list = vi.spyOn(manager.perm_db.userQueries.list, "all");
         const options = { fetchUsernames: true };
 
         const first = await manager.listGroups(options, 1);
@@ -153,7 +153,7 @@ describe("PermissionManager", () => {
             { name: "mods", users: [{ user: "shared", username: "name-shared" }] }
         ]);
         expect(page.items[0].users[0].id).not.toBe(page.items[1].users[0].id);
-        expect(list.mock.calls).toEqual([[["helpers", "mods"]]]);
+        expect(list.mock.calls).toEqual([[{ $groups: JSON.stringify(["helpers", "mods"]) }]]);
         expect(lookup.mock.calls).toEqual([[new Set(["shared"])]]);
 
         expect(await manager.listGroups(options, { offset: 5 })).toEqual({ totalCount: 5, items: [] });

@@ -54,7 +54,7 @@ class StreamStep extends BaseStructure {
     }
 
     isOperator() {
-        return StreamOperatorRegistry.has(this.name.toLowerCase());
+        return StreamOperatorRegistry.has(this.name);
     }
 
     getReferencedTag() {
@@ -100,7 +100,7 @@ class StreamStep extends BaseStructure {
     }
 
     async _executeOperator(input, options, stepIndex, initialInput) {
-        const opName = this.name.toLowerCase(),
+        const opName = this.name,
             opArgs = this.args;
 
         const msg = options.values?.msg ?? null;

@@ -164,10 +164,7 @@ class AIReplyHistory {
             return 0;
         }
 
-        return files.reduce((sum, file) => {
-            const bytes = typeof file.content === "string" ? Util.getByteLength(file.content) : file.content.byteLength;
-            return sum + bytes;
-        }, 0);
+        return files.reduce((sum, file) => sum + Util.getByteLength(file.content), 0);
     }
 
     _createNode(parentId, data) {

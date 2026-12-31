@@ -20,7 +20,7 @@ class KeenableSearch extends SearchBackend {
         );
 
         return this.formatResponse(
-            res.results.map(result => this.formatResult(result.title, result.url, result.snippet ?? ""))
+            res.results.map(result => this.formatResult(result.title, result.url, result.snippet))
         );
     }
 }

@@ -53,8 +53,7 @@ class TagCountCommand {
             }
         }
 
-        const flags = flag === null ? [] : [flag],
-            count = await getClient().tagManager.count(user?.id, flags);
+        const count = await getClient().tagManager.count(user?.id, flag);
 
         const registered = count > 0 ? number(count) : "no";
 

@@ -44,6 +44,10 @@ class RevisionTargetSpec extends BaseStructure {
     }
 
     getSnapshot(data) {
+        if (data == null) {
+            return null;
+        }
+
         return this._extract(data, this.trackedFields);
     }
 

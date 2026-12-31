@@ -39,7 +39,7 @@ class WikiClient {
     async search(query, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const language = options.language ?? this.language,
+        const language = this.getLanguage(options.language),
             limit = options.limit ?? WikiClient.defaultLimit;
 
         const timeout = options.timeout,
@@ -65,14 +65,14 @@ class WikiClient {
             .map(result => ({
                 title: result.title,
                 url: this._getArticleUrl(result.title, language),
-                snippet: HTMLUtil.stripTags(result.snippet ?? "")
+                snippet: HTMLUtil.stripTags(result.snippet)
             }));
     }
 
     async read(title, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const language = options.language ?? this.language,
+        const language = this.getLanguage(options.language),
             timeout = options.timeout,
             signal = options.signal;
 

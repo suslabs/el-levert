@@ -18,7 +18,6 @@ import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import RevisionUtil from "../../util/RevisionUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
 
 import PermissionError from "../../errors/PermissionError.js";
@@ -462,7 +461,6 @@ class PermissionManager extends DBManager {
     }
 
     async add(group, id, validate = false, options) {
-        options = ObjectUtil.guaranteeObject(options);
         group = this._resolveEditableGroup(group, `Can't add a user to the "${OwnerGroup.name}" group`, validate);
         id = this.checkUserId(id);
 
@@ -473,7 +471,7 @@ class PermissionManager extends DBManager {
                 res = await tx.add(current, user);
 
             if (res.changes > 0) {
-                await this.revisions.recordUserCreate(current, user, tx, RevisionUtil.pickOptions(options));
+                await this.revisions.recordUserCreate(current, user, tx, options);
             }
         });
 
@@ -507,7 +505,7 @@ class PermissionManager extends DBManager {
                 removed = res.changes > 0;
 
             if (removed) {
-                await this.revisions.recordUserDelete(current, user, tx, RevisionUtil.pickOptions(options));
+                await this.revisions.recordUserDelete(current, user, tx, options);
             }
 
             return removed;
@@ -526,7 +524,6 @@ class PermissionManager extends DBManager {
     }
 
     async removeAll(id, options) {
-        options = ObjectUtil.guaranteeObject(options);
         id = this.checkUserId(id);
 
         const user = new User({ user: id });
@@ -539,12 +536,7 @@ class PermissionManager extends DBManager {
 
             if (removed) {
                 for (const groupUser of groups) {
-                    await this.revisions.recordUserDelete(
-                        groupUser.group,
-                        groupUser,
-                        tx,
-                        RevisionUtil.pickOptions(options)
-                    );
+                    await this.revisions.recordUserDelete(groupUser.group, groupUser, tx, options);
                 }
             }
 
@@ -559,7 +551,6 @@ class PermissionManager extends DBManager {
     }
 
     async addGroup(name, level, validate, options) {
-        options = ObjectUtil.guaranteeObject(options);
         validate = ObjectUtil.getBooleanOptions(validate, false, {
             validateNew: true,
             checkExisting: true
@@ -584,7 +575,7 @@ class PermissionManager extends DBManager {
             const res = await tx.addGroup(group);
 
             if (res.changes > 0) {
-                await this.revisions.recordGroupCreate(group, tx, RevisionUtil.pickOptions(options));
+                await this.revisions.recordGroupCreate(group, tx, options);
             }
         });
 
@@ -593,16 +584,13 @@ class PermissionManager extends DBManager {
     }
 
     async removeGroup(group, validate = false, options) {
-        options = ObjectUtil.guaranteeObject(options);
         group = this._resolveEditableGroup(group, `Can't remove the "${OwnerGroup.name}" group`, validate);
 
         const removed = await this.perm_db.transactionImmediate(async tx => {
             const current = await this._requireStoredGroup(tx, group.name);
 
-            const revisions = RevisionUtil.pickOptions(options);
-
-            await this._writeGroup(current, null, tx, revisions);
-            await this.revisions.recordGroupDelete(current, tx, revisions);
+            await this._writeGroup(current, null, tx, options);
+            await this.revisions.recordGroupDelete(current, tx, options);
 
             return current;
         });
@@ -612,7 +600,6 @@ class PermissionManager extends DBManager {
     }
 
     async updateGroup(group, newName, newLevel, validate, options) {
-        options = ObjectUtil.guaranteeObject(options);
         group = this._resolveEditableGroup(group, `Can't update the "${OwnerGroup.name}" group`);
 
         validate = ObjectUtil.getBooleanOptions(validate, false, {
@@ -661,10 +648,8 @@ class PermissionManager extends DBManager {
 
             const next = new Group({ name: newName ?? current.name, level: newLevel ?? current.level });
 
-            const revisions = RevisionUtil.pickOptions(options);
-
-            await this._writeGroup(current, next, tx, revisions);
-            await this.revisions.recordGroupUpdate(current, next, tx, revisions);
+            await this._writeGroup(current, next, tx, options);
+            await this.revisions.recordGroupUpdate(current, next, tx, options);
 
             return next;
         });
@@ -699,7 +684,7 @@ class PermissionManager extends DBManager {
         const groups = dbLimit === 0 ? [] : await this.perm_db.listGroups({ limit: dbLimit, offset: dbOffset });
 
         const names = groups.map(group => group.name),
-            users = Util.empty(names) ? [] : await this.perm_db.listUsers(names);
+            users = await this.perm_db.listUsers(names);
 
         if (includeOwner) {
             groups.unshift(OwnerGroup.clone());
@@ -736,7 +721,7 @@ class PermissionManager extends DBManager {
     }
 
     async revert(targetData, revisionId, options) {
-        options = RevisionUtil.pickOptions(options);
+        options = ObjectUtil.guaranteeObject(options);
 
         return await this.perm_db.transactionImmediate(async tx => {
             const plan = await this._resolveRevertPlan(targetData, revisionId, tx),

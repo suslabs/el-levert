@@ -23,7 +23,7 @@ class TavilySearch extends SearchBackend {
         );
 
         return this.formatResponse(
-            results.map(result => this.formatResult(result.title, result.url, result.content ?? "")),
+            results.map(result => this.formatResult(result.title, result.url, result.content)),
             includeImages ? images : []
         );
     }

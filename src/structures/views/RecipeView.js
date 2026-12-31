@@ -23,7 +23,7 @@ import HTMLUtil from "../../util/misc/HTMLUtil.js";
 
 function formatText(html, limit) {
     const str = HTMLUtil.stripTags(html);
-    return typeof limit === "number" ? Util.trimString(str, limit, null, { tight: true }) : str;
+    return Util.trimString(str, limit, null, { tight: true });
 }
 
 function formatStats(eu, dur, tier) {
