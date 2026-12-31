@@ -85,8 +85,8 @@ class TagRevisionManager {
     getChanges(before, after, tx) {
         const manager = this._manager(tx);
 
-        const oldSnapshot = before === null ? null : manager.getSnapshot(this._data(before)),
-            newSnapshot = after === null ? null : manager.getSnapshot(this._data(after));
+        const oldSnapshot = before === null ? null : manager.getSnapshot(TagRevisionManager._data(before)),
+            newSnapshot = after === null ? null : manager.getSnapshot(TagRevisionManager._data(after));
 
         return Object.keys(manager.diff(oldSnapshot, newSnapshot));
     }
@@ -121,8 +121,8 @@ class TagRevisionManager {
             subject = await tx.fetchSubjectById(revision.subjectId);
         }
 
-        const previous = await this.fetchPrevious(revision, tx),
-            manager = this._manager(tx);
+        const previous = await this.fetchPrevious(revision, tx);
+        const manager = this._manager(tx);
 
         const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
             after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
@@ -140,19 +140,23 @@ class TagRevisionManager {
     }
 
     async recordCreate(tag, tx, options) {
-        return await this._manager(tx).recordCreate(this._data(tag), options);
+        return await this._manager(tx).recordCreate(TagRevisionManager._data(tag), options);
     }
 
     async recordUpdate(before, after, tx, options) {
-        return await this._manager(tx).recordUpdate(this._data(before), this._data(after), options);
+        return await this._manager(tx).recordUpdate(
+            TagRevisionManager._data(before),
+            TagRevisionManager._data(after),
+            options
+        );
     }
 
     async recordDelete(tag, tx, options) {
-        return await this._manager(tx).recordDelete(this._data(tag), options);
+        return await this._manager(tx).recordDelete(TagRevisionManager._data(tag), options);
     }
 
     async recordRevert(subject, tag, changed, tx, options) {
-        const snapshot = tag === null ? null : this._manager(tx).getSnapshot(this._data(tag));
+        const snapshot = tag === null ? null : this._manager(tx).getSnapshot(TagRevisionManager._data(tag));
         return await this._manager(tx).recordRevert(subject, snapshot, changed, options);
     }
 
@@ -188,7 +192,15 @@ class TagRevisionManager {
 
         if (Util.nonemptyString(options.name)) {
             const subject = await this.findSubject(options.name, tx);
-            subjectId = subject?.id ?? -1;
+
+            if (subject === null) {
+                return {
+                    items: [],
+                    totalCount: 0
+                };
+            }
+
+            subjectId = subject.id;
         }
 
         const queryOpts = {
@@ -228,13 +240,19 @@ class TagRevisionManager {
 
         if (Util.nonemptyString(options.subject)) {
             const subject = await this.findSubject(options.subject, tx);
+
+            if (subject === null) {
+                return 0;
+            }
+
             options = {
                 ...options,
-                subjectId: subject?.id ?? -1
+                subjectId: subject.id
             };
         }
 
-        return await this._manager(tx).clear(options);
+        const result = await this._manager(tx).clear(options);
+        return result.changes ?? 0;
     }
 
     makeTag(subject, revision, tx = this.tagManager.tag_db) {
@@ -245,7 +263,9 @@ class TagRevisionManager {
     validateUserRevert(actor, subject, latest, previous, restoredTag, tx = this.tagManager.tag_db) {
         if (!Util.nonemptyString(actor)) {
             throw new TagError("Only moderators can revert this revision");
-        } else if (previous === null && latest.operation !== RevisionOperationTypes.create) {
+        }
+
+        if (previous === null && latest.operation !== RevisionOperationTypes.create) {
             throw new TagError("No previous tag state exists");
         }
 
@@ -253,16 +273,22 @@ class TagRevisionManager {
 
         if (latest.operation === RevisionOperationTypes.revert) {
             throw new TagError("This tag edit has already been reverted");
-        } else if (snapshot?.owner !== actor) {
+        }
+
+        if (snapshot?.owner !== actor) {
             throw new TagError("You can only revert your own tags");
-        } else if (latest.actor !== actor) {
+        }
+
+        if (latest.actor !== actor) {
             throw new TagError("You can only revert your own actions");
-        } else if (Date.now() - latest.created > this.constructor.revertAgeLimit) {
+        }
+
+        if (Date.now() - latest.created > this.constructor.revertAgeLimit) {
             throw new TagError("This tag edit is too old to revert");
         }
     }
 
-    _data(tag) {
+    static _data(tag) {
         tag = Tag.from(tag);
         const data = tag.getData();
 

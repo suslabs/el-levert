@@ -33,14 +33,19 @@ class ServerManager extends Manager {
     }
 
     unload() {
-        this.destroyAll();
-        this.rateLimiter.destroy();
+        try {
+            this.destroyAll();
+        } finally {
+            this.rateLimiter.destroy();
+        }
     }
 
     create(serverClass, args = [], options) {
         if (!TypeTester.isClass(serverClass)) {
             throw new ManagerError("Invalid server class");
-        } else if (!Array.isArray(args)) {
+        }
+
+        if (!Array.isArray(args)) {
             throw new ManagerError("Invalid server args");
         }
 
@@ -121,8 +126,18 @@ class ServerManager extends Manager {
     }
 
     destroyAll() {
-        for (const name of this.servers.keys()) {
-            this.destroy(name);
+        const failures = [];
+
+        for (const name of Array.from(this.servers.keys())) {
+            try {
+                this.destroy(name);
+            } catch (err) {
+                failures.push(err);
+            }
+        }
+
+        if (!Util.empty(failures)) {
+            throw Util.single(failures) ? Util.first(failures) : new AggregateError(failures, "Server destroy failed");
         }
     }
 

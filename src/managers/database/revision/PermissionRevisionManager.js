@@ -1,9 +1,10 @@
 import RevisionManager from "./RevisionManager.js";
-import PermissionRevisionTargets from "./PermissionRevisionTargets.js";
 
 import RevisionTargetSpec from "../../../structures/revision/RevisionTargetSpec.js";
 import Group from "../../../structures/permission/Group.js";
 import User from "../../../structures/permission/User.js";
+
+import PermissionRevisionTargets from "./PermissionRevisionTargets.js";
 
 import { getConfig } from "../../../LevertClient.js";
 
@@ -44,36 +45,96 @@ class PermissionRevisionManager {
         return getConfig().enableAuditLog;
     }
 
+    getLabel(target, key) {
+        return this._getSpec(target).getLabel(key);
+    }
+
+    async getDetail(id, data, tx = this.permissionManager.perm_db) {
+        const subject = await this.findSubject(data, tx);
+
+        if (subject === null) {
+            throw new PermissionError("Permission revision history doesn't exist");
+        }
+
+        let revision = await this.fetchRevisionByIndex(subject, id, tx);
+
+        if (revision === null) {
+            revision = await this.fetchRevision(id, tx);
+        }
+
+        if (revision === null || revision.subjectId !== subject.id) {
+            throw new PermissionError("Revision doesn't exist", id);
+        }
+
+        const previous = await this.fetchPrevious(revision, tx);
+
+        const spec = this._getSpec(subject.target),
+            manager = this._manager(spec, tx);
+
+        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
+            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
+
+        return {
+            subject,
+            revision,
+            previous,
+            before,
+            after,
+            diff: manager.diff(before, after),
+            label: spec.getLabel(revision.key)
+        };
+    }
+
+    getDiff(target, before, after, tx = this.permissionManager.perm_db) {
+        const manager = this._manager(this._getSpec(target), tx),
+            beforeSnapshot = before === null ? null : manager.getSnapshot(before),
+            afterSnapshot = after === null ? null : manager.getSnapshot(after);
+
+        return manager.diff(beforeSnapshot, afterSnapshot);
+    }
+
     async recordGroupCreate(group, tx, options) {
-        return await this._manager(this.groupSpec, tx).recordCreate(this._groupData(group), options);
+        return await this._manager(this.groupSpec, tx).recordCreate(
+            PermissionRevisionManager._groupData(group),
+            options
+        );
     }
 
     async recordGroupUpdate(before, after, tx, options) {
         return await this._manager(this.groupSpec, tx).recordUpdate(
-            this._groupData(before),
-            this._groupData(after),
+            PermissionRevisionManager._groupData(before),
+            PermissionRevisionManager._groupData(after),
             options
         );
     }
 
     async recordGroupDelete(group, tx, options) {
-        return await this._manager(this.groupSpec, tx).recordDelete(this._groupData(group), options);
+        return await this._manager(this.groupSpec, tx).recordDelete(
+            PermissionRevisionManager._groupData(group),
+            options
+        );
     }
 
     async recordUserCreate(group, user, tx, options) {
-        return await this._manager(this.userSpec, tx).recordCreate(this._userData(group, user), options);
+        return await this._manager(this.userSpec, tx).recordCreate(
+            PermissionRevisionManager._userData(group, user),
+            options
+        );
     }
 
     async recordUserUpdate(before, after, tx, options) {
         return await this._manager(this.userSpec, tx).recordUpdate(
-            this._userData(before.group, before),
-            this._userData(after.group, after),
+            PermissionRevisionManager._userData(before.group, before),
+            PermissionRevisionManager._userData(after.group, after),
             options
         );
     }
 
     async recordUserDelete(group, user, tx, options) {
-        return await this._manager(this.userSpec, tx).recordDelete(this._userData(group, user), options);
+        return await this._manager(this.userSpec, tx).recordDelete(
+            PermissionRevisionManager._userData(group, user),
+            options
+        );
     }
 
     async recordRevert(target, subject, data, changed, tx, options) {
@@ -105,10 +166,6 @@ class PermissionRevisionManager {
 
     async fetchPrevious(revision, tx = this.permissionManager.perm_db) {
         return await tx.fetchPrevious(revision);
-    }
-
-    async countRevertsOf(revision, tx = this.permissionManager.perm_db) {
-        return await tx.countRevertsOf(revision);
     }
 
     async list(options, pagination, tx = this.permissionManager.perm_db) {
@@ -175,54 +232,6 @@ class PermissionRevisionManager {
         return groupResult.changes + userResult.changes;
     }
 
-    getLabel(target, key) {
-        return this._getSpec(target).getLabel(key);
-    }
-
-    async getDetail(id, data, tx = this.permissionManager.perm_db) {
-        const subject = await this.findSubject(data, tx);
-
-        if (subject === null) {
-            throw new PermissionError("Permission revision history doesn't exist");
-        }
-
-        let revision = await this.fetchRevisionByIndex(subject, id, tx);
-
-        if (revision === null) {
-            revision = await this.fetchRevision(id, tx);
-        }
-
-        if (revision === null || revision.subjectId !== subject.id) {
-            throw new PermissionError("Revision doesn't exist", id);
-        }
-
-        const previous = await this.fetchPrevious(revision, tx);
-
-        const spec = this._getSpec(subject.target),
-            manager = this._manager(spec, tx);
-
-        const before = previous === null ? null : manager.restoreSnapshot(subject, previous),
-            after = revision.snapshot === null ? null : manager.restoreSnapshot(subject, revision);
-
-        return {
-            subject,
-            revision,
-            previous,
-            before,
-            after,
-            diff: manager.diff(before, after),
-            label: spec.getLabel(revision.key)
-        };
-    }
-
-    getDiff(target, before, after, tx = this.permissionManager.perm_db) {
-        const manager = this._manager(this._getSpec(target), tx),
-            beforeSnapshot = before === null ? null : manager.getSnapshot(before),
-            afterSnapshot = after === null ? null : manager.getSnapshot(after);
-
-        return manager.diff(beforeSnapshot, afterSnapshot);
-    }
-
     makeGroup(subject, revision, tx = this.permissionManager.perm_db) {
         const data = this._manager(this.groupSpec, tx).restoreSnapshot(subject, revision);
         return data === null ? null : new Group(data);
@@ -233,6 +242,20 @@ class PermissionRevisionManager {
         return data === null ? null : new User(data);
     }
 
+    static _groupData(group) {
+        group = Group.from(group);
+        return group.getData();
+    }
+
+    static _userData(group, user) {
+        user = User.from(user);
+
+        return {
+            user: user.user,
+            group: typeof group === "string" ? group : Group.from(group).name
+        };
+    }
+
     _getSpec(target) {
         const spec = this.specs.get(target);
 
@@ -241,20 +264,6 @@ class PermissionRevisionManager {
         }
 
         return spec;
-    }
-
-    _groupData(group) {
-        group = Group.from(group);
-        return group.getData();
-    }
-
-    _userData(group, user) {
-        user = User.from(user);
-
-        return {
-            user: user.user,
-            group: typeof group === "string" ? group : Group.from(group).name
-        };
     }
 
     _manager(spec, tx) {

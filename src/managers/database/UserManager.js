@@ -152,6 +152,10 @@ class UserManager extends DBManager {
         return options;
     }
 
+    static _isInvalidId(id) {
+        return !Util.nonemptyString(id) || id === "0" || id === "unknown";
+    }
+
     static _complete(user) {
         if (user.partial || !Util.nonemptyString(user.username)) {
             return false;
@@ -161,7 +165,7 @@ class UserManager extends DBManager {
             return false;
         }
 
-        return Util.nonemptyString(user.id) && user.id !== "0" && user.id !== "unknown";
+        return !this._isInvalidId(user.id);
     }
 
     static _isCompleteMember(member) {
@@ -179,8 +183,12 @@ class UserManager extends DBManager {
         target.user = record.user ?? target.user;
     }
 
+    static _identityNames(record) {
+        return [record.username, record.nickname, record.globalName];
+    }
+
     static _matchesExact(record, key) {
-        const names = [record.username, record.nickname, record.globalName];
+        const names = this._identityNames(record);
         return names.some(name => Util.nonemptyString(name) && UserRecord.nameKey(name) === key);
     }
 
@@ -188,7 +196,7 @@ class UserManager extends DBManager {
         const fields = [];
 
         for (const record of records) {
-            const names = [record.username, record.nickname, record.globalName];
+            const names = this._identityNames(record);
 
             for (const [tier, name] of names.entries()) {
                 if (Util.nonemptyString(name)) {
@@ -366,20 +374,27 @@ class UserManager extends DBManager {
 
         if (typeof preferred !== "undefined") {
             const cached = preferred.members.cache.get(id),
-                member = UserManager._isCompleteMember(cached) ? cached : await this._fetchMember(preferred, id);
+                member =
+                    !options.live && UserManager._isCompleteMember(cached)
+                        ? cached
+                        : await this._fetchMember(preferred, id);
 
             if (member !== null) {
                 return member;
             }
         }
 
-        for (const guild of others) {
-            const member = guild.members.cache.get(id);
+        if (!options.live) {
+            for (const guild of others) {
+                const member = guild.members.cache.get(id);
 
-            if (UserManager._isCompleteMember(member)) {
-                return member;
+                if (UserManager._isCompleteMember(member)) {
+                    return member;
+                }
             }
         }
+
+        let firstErr = null;
 
         for (let i = 0; i < others.length; i += options.window) {
             const guilds = others.slice(i, i + options.window),
@@ -387,13 +402,15 @@ class UserManager extends DBManager {
 
             for (const result of results) {
                 if (result.status === "rejected") {
-                    throw result.reason;
-                }
-
-                if (result.value !== null) {
+                    firstErr ??= result.reason;
+                } else if (result.value !== null) {
                     return result.value;
                 }
             }
+        }
+
+        if (firstErr !== null) {
+            throw firstErr;
         }
 
         return null;
@@ -402,11 +419,11 @@ class UserManager extends DBManager {
     async _getUser(id, options) {
         const member = options.searchMembers ? await this._findMember(id, options) : null;
 
-        if (options.onlyMembers && member === null) {
-            return null;
+        if (options.onlyMembers) {
+            return member === null ? null : UserRecord.fromUser(member.user, member);
         }
 
-        if (options.live && !options.onlyMembers) {
+        if (options.live) {
             const record = await this._fetch(id);
 
             if (record === null || member === null) {
@@ -439,7 +456,7 @@ class UserManager extends DBManager {
             missing = [];
 
         for (const id of requested) {
-            if (!Util.nonemptyString(id) || id === "unknown" || id === "0") {
+            if (UserManager._isInvalidId(id)) {
                 continue;
             }
 
@@ -487,9 +504,11 @@ class UserManager extends DBManager {
             }
         }
 
-        for (const [id, record] of this._pending) {
-            if (requested.has(id)) {
-                users.set(id, record.clone({ source: UserMatchSources.pending }));
+        for (const id of requested) {
+            const pending = this._pending.get(id);
+
+            if (typeof pending !== "undefined") {
+                users.set(id, pending.clone({ source: UserMatchSources.pending }));
             }
         }
 
@@ -613,9 +632,9 @@ class UserManager extends DBManager {
             }
 
             const requests = guilds.map(guild =>
-                    getClient().searchGuildMembers(guild, state.query, UserManager.guildLimit)
-                ),
-                results = await Promise.allSettled(requests);
+                getClient().searchGuildMembers(guild, state.query, UserManager.guildLimit)
+            );
+            const results = await Promise.allSettled(requests);
 
             for (const result of results) {
                 if (result.status === "rejected") {
@@ -686,7 +705,7 @@ class UserManager extends DBManager {
             }
 
             if (UserManager._matchesExact(record, state.key)) {
-                state.candidates.set(record.id, [record]);
+                state.candidates.set(record.id, [record.clone({ source: UserMatchSources.pending })]);
             } else if (fuzzy) {
                 unmatched.push(record);
             }
@@ -697,7 +716,7 @@ class UserManager extends DBManager {
         }
 
         for (const record of UserManager._matching(unmatched, state.key)) {
-            state.candidates.set(record.id, [record]);
+            state.candidates.set(record.id, [record.clone({ source: UserMatchSources.pending })]);
         }
     }
 

@@ -21,7 +21,6 @@ import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 import CommandError from "../../errors/CommandError.js";
-import ParserError from "../../errors/ParserError.js";
 
 class CommandParser {
     static parseInvocation(raw, content = raw) {
@@ -148,7 +147,7 @@ class CommandParser {
     }
 
     _handleParseError(session, err) {
-        if (!(err instanceof ParserError)) {
+        if (err.name !== "ParserError") {
             throw err;
         }
 

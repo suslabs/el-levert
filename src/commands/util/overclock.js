@@ -20,9 +20,6 @@ import {
 import Util from "../../util/Util.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
 
-import ParserError from "../../errors/ParserError.js";
-import OCError from "../../errors/OCError.js";
-
 function getUsageText(cmd) {
     return fmt`${configEmoji("warn")} Invalid arguments specified. Use:
 ${cmd.formatArgsHelp("[mode] <EU> <duration> [base chance] [chance bonus] [parallel] [amperage]")}
@@ -129,7 +126,7 @@ function runRecipe(cmd, input, ctx, serialize = false) {
     try {
         recipe = new OverclockArgumentParser().parse(input);
     } catch (err) {
-        if (!(err instanceof ParserError)) {
+        if (err.name !== "ParserError") {
             throw err;
         }
 
@@ -141,7 +138,7 @@ function runRecipe(cmd, input, ctx, serialize = false) {
     try {
         oc = new Overclocking(buildConfig(recipe, ctx));
     } catch (err) {
-        if (!(err instanceof OCError)) {
+        if (err.name !== "OCError") {
             throw err;
         }
 

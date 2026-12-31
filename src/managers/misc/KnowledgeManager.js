@@ -22,6 +22,10 @@ class KnowledgeManager extends Manager {
     }
 
     async load() {
+        if (this.http !== null) {
+            this.unload();
+        }
+
         const definitions = this.options.definitions ?? Sources,
             timeout = this.options.timeout ?? KnowledgeManager.requestTimeout;
 
@@ -29,8 +33,13 @@ class KnowledgeManager extends Manager {
         http.interceptors.request.use(reqConfig => HTTPUtil.applyRequestDefaults(reqConfig, AbortContext.get()));
         this.http = http;
 
-        this.sources = new KnowledgeSourceRegistry(http, timeout);
-        await this.sources.load(definitions);
+        try {
+            this.sources = new KnowledgeSourceRegistry(http, timeout);
+            await this.sources.load(definitions);
+        } catch (err) {
+            this.unload();
+            throw err;
+        }
     }
 
     unload() {

@@ -21,8 +21,6 @@ import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import HTMLUtil from "../../util/misc/HTMLUtil.js";
 
-import ModpackError from "../../errors/ModpackError.js";
-
 function formatText(html, limit) {
     const str = HTMLUtil.stripTags(html);
     return typeof limit === "number" ? Util.trimString(str, limit, null, { tight: true }) : str;
@@ -296,7 +294,7 @@ class RecipeView {
                 use: this.uses ? entry : null
             });
         } catch (err) {
-            if (err instanceof ModpackError || err instanceof AxiosError) {
+            if (err.name === "ModpackError" || err instanceof AxiosError) {
                 return null;
             }
 

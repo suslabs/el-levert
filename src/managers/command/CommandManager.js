@@ -35,8 +35,8 @@ class CommandManager extends TextCommandManager {
         }
     }
 
-    getCommands(perm, includeSubcommands) {
-        const commands = super.getCommands(includeSubcommands);
+    getAllowedCommands(perm, includeSubcommands = false) {
+        const commands = this.getCommands(includeSubcommands);
         return perm == null ? commands : commands.filter(command => command.canExecute(perm));
     }
 
@@ -45,8 +45,14 @@ class CommandManager extends TextCommandManager {
     }
 
     async load() {
-        await super.load();
+        const res = await super.load();
         this._setBridgeBotConfig();
+
+        return res;
+    }
+
+    _getHelpCommands(perm) {
+        return this.getAllowedCommands(perm);
     }
 
     _getCommandContent(str, msg) {

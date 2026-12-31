@@ -96,10 +96,10 @@ describe("CommandManager", () => {
         expect(manager.searchCommands("help").name).toBe("help");
         expect(manager.searchCommands("cli_only")).toBeNull();
         expect(manager.searchCommands("ws_only")).toBeNull();
-        expect(manager.getCommands(0).map(command => command.name)).toEqual(["help"]);
+        expect(manager.getAllowedCommands(0).map(command => command.name)).toEqual(["help"]);
         expect(
             manager
-                .getCommands(5)
+                .getAllowedCommands(5)
                 .map(command => command.name)
                 .sort()
         ).toEqual(["admin", "help"]);

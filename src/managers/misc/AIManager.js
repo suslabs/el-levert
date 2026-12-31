@@ -60,6 +60,14 @@ class AIManager extends Manager {
         this.router = null;
         this.webSearcher = null;
         this.browser = null;
+
+        this.prompts = null;
+        this.promptGuard = null;
+        this.redactLogText = null;
+        this.prompt = null;
+        this.triage = null;
+        this.pageReader = null;
+        this.tools = null;
     }
 
     async load() {
@@ -115,34 +123,39 @@ class AIManager extends Manager {
             return;
         }
 
-        this.prompts = prompts;
-        this.http = http;
-        this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
+        try {
+            this.prompts = prompts;
+            this.http = http;
+            this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
 
-        this.conversations = new TimedStore({
-            ttl: getConfig().interactionTimeout,
-            sweepInterval: AIManager.conversationSweepInterval
-        });
+            this.conversations = new TimedStore({
+                ttl: getConfig().interactionTimeout,
+                sweepInterval: AIManager.conversationSweepInterval
+            });
 
-        this.promptGuard = new AIPromptGuard(Object.values(this.prompts), getConfig().botName);
+            this.promptGuard = new AIPromptGuard(Object.values(this.prompts), getConfig().botName);
 
-        const secrets = Object.values(this.keys).flat();
-        this.redactLogText = text =>
-            this.promptGuard.contains(text) ? "[redacted private prompt]" : LoggerUtil.redactText(text, secrets);
+            const secrets = Object.values(this.keys).flat();
+            this.redactLogText = text =>
+                this.promptGuard.contains(text) ? "[redacted private prompt]" : LoggerUtil.redactText(text, secrets);
 
-        this.router = new ModelRouter(this.http, providers, usable, {
-            ...aiConfig,
-            redactLogText: this.redactLogText
-        });
+            this.router = new ModelRouter(this.http, providers, usable, {
+                ...aiConfig,
+                redactLogText: this.redactLogText
+            });
 
-        this.prompt = new AIPrompt(`${AIPromptGuard.instruction}\n\n${this.prompts.system}`);
-        this.triage = new AITriage(this.prompts.triage);
-        this.browser = await this._loadBrowser(aiConfig.allowLocalhostRequests);
-        this.pageReader = new PageReader(this.http, this.browser);
-        this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
+            this.prompt = new AIPrompt(`${AIPromptGuard.instruction}\n\n${this.prompts.system}`);
+            this.triage = new AITriage(this.prompts.triage);
+            this.browser = await this._loadBrowser(aiConfig.allowLocalhostRequests);
+            this.pageReader = new PageReader(this.http, this.browser);
+            this.webSearcher = new WebSearcher(this.http, this.browser, this.pageReader, this.keys);
 
-        this.tools = new AIToolRegistry();
-        await this.tools.load(this);
+            this.tools = new AIToolRegistry();
+            await this.tools.load(this);
+        } catch (err) {
+            await this.unload();
+            throw err;
+        }
     }
 
     async unload() {
@@ -161,8 +174,19 @@ class AIManager extends Manager {
         HTTPUtil.destroyAxiosClient(this.http);
         this.http = null;
 
-        await this.browser?.close();
-        this.browser = null;
+        this.prompts = null;
+        this.promptGuard = null;
+        this.redactLogText = null;
+        this.prompt = null;
+        this.triage = null;
+        this.pageReader = null;
+        this.tools = null;
+
+        try {
+            await this.browser?.close();
+        } finally {
+            this.browser = null;
+        }
     }
 
     getConversation(msgId) {

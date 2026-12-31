@@ -61,7 +61,7 @@ class StealthBrowser {
                 }
             }
         } catch (err) {
-            if (signal?.aborted || err instanceof AIError) {
+            if (signal?.aborted || err.name === "AIError") {
                 throw err;
             }
 

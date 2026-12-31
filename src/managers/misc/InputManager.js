@@ -27,6 +27,7 @@ class InputManager extends Manager {
 
         this.loopRunning = false;
         this._handlingInput = false;
+        this._stoppingPromise = null;
         this._active = false;
     }
 
@@ -35,7 +36,7 @@ class InputManager extends Manager {
     }
 
     set active(value) {
-        if (this._active === value) {
+        if (!this.enabled || this._active === value) {
             return;
         }
 
@@ -60,11 +61,22 @@ class InputManager extends Manager {
     async unload() {
         this._active = false;
 
+        if (this._stoppingPromise !== null) {
+            await this._stoppingPromise;
+            return;
+        }
+
         if (!this.loopRunning) {
             return;
         }
 
-        await this._stopInputLoop();
+        this._stoppingPromise = this._stopInputLoop();
+
+        try {
+            await this._stoppingPromise;
+        } finally {
+            this._stoppingPromise = null;
+        }
     }
 
     _setupReadline() {
@@ -85,7 +97,7 @@ class InputManager extends Manager {
 
         this.rl.on("close", () => {
             if (this.loopRunning) {
-                this.unload();
+                this.unload().catch(err => getLogger().error("Error while unloading input manager:", err));
             }
         });
     }
@@ -96,8 +108,6 @@ class InputManager extends Manager {
     }
 
     async _stopInputLoop() {
-        FunctionUtil.apply(this.onExit, this);
-
         this.loopRunning = false;
 
         this._aborter?.abort();
@@ -109,9 +119,11 @@ class InputManager extends Manager {
         this.rl = null;
         this._aborter = null;
 
-        if (!this._handlingInput && loopPromise != null) {
+        if (!this._handlingInput && typeof loopPromise !== "undefined") {
             await loopPromise;
         }
+
+        FunctionUtil.apply(this.onExit, this);
     }
 
     async _readLine(prompt) {
@@ -123,8 +135,13 @@ class InputManager extends Manager {
     }
 
     _processLine(line) {
-        let processed = line.trimEnd(),
-            endsWithTrigger = processed.endsWith(this.multilineTrigger);
+        let processed = line.trimEnd();
+
+        if (Util.empty(this.multilineTrigger)) {
+            return [processed, false];
+        }
+
+        const endsWithTrigger = processed.endsWith(this.multilineTrigger);
 
         while (processed.endsWith(this.multilineTrigger)) {
             processed = Util.before(processed, -this.multilineTrigger.length).trimEnd();
@@ -134,8 +151,8 @@ class InputManager extends Manager {
     }
 
     async _readMultilineInput(firstLine) {
-        let input = [firstLine],
-            endsWithTrigger = true;
+        const input = [firstLine];
+        let endsWithTrigger = true;
 
         while (endsWithTrigger && this.loopRunning) {
             let next = await this._readLine(this.multilinePrompt + " ");

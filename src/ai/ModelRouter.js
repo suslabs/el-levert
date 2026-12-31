@@ -428,7 +428,7 @@ class ModelRouter {
                     } else if (err.ref?.stepAborted) {
                         recordAttempt({ outcome: "step_aborted" });
                         throw err;
-                    } else if (!stream || !(err instanceof AIError)) {
+                    } else if (!stream || err.name !== "AIError") {
                         recordAttempt({ outcome: "error", reason: this.redactLogText(err.message) });
                         throw err;
                     }

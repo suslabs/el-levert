@@ -5,9 +5,9 @@ function resolvePipeline(tag, invocationArgs) {
     let pipelineText = "",
         initialInput = "";
 
-    if (tag != null && Util.nonemptyString(tag.args)) {
+    if (Util.nonemptyString(tag.args)) {
         if (tag.args.includes("$")) {
-            pipelineText = tag.args.replaceAll("$", invocationArgs ?? "").trim();
+            pipelineText = tag.args.replaceAll("$", invocationArgs ?? "");
         } else {
             pipelineText = tag.args;
             initialInput = invocationArgs ?? "";
@@ -17,8 +17,8 @@ function resolvePipeline(tag, invocationArgs) {
     }
 
     return {
-        pipelineText: String(pipelineText ?? "").trim(),
-        initialInput: String(initialInput ?? "").trim()
+        pipelineText: pipelineText.trim(),
+        initialInput: initialInput.trim()
     };
 }
 

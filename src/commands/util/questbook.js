@@ -10,8 +10,6 @@ import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
-import ModpackError from "../../errors/ModpackError.js";
-
 class QuestbookCommand {
     static maxResults = 50;
 
@@ -70,7 +68,7 @@ class QuestbookCommand {
 
             return await view.reply(ctx, results, query, `${this.prefix}${Util.first(this.aliases)}`);
         } catch (err) {
-            if (!(err instanceof ModpackError)) {
+            if (err.name !== "ModpackError") {
                 throw err;
             }
 

@@ -86,7 +86,7 @@ const DatabaseUtil = Object.freeze({
     },
 
     wrapError(err) {
-        return err instanceof DatabaseError ? err : new DatabaseError(err);
+        return err?.name === "DatabaseError" ? err : new DatabaseError(err);
     },
 
     checkSync(target, eventName, throwErrors, res) {

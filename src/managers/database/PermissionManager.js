@@ -18,6 +18,7 @@ import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
+import RevisionUtil from "../../util/RevisionUtil.js";
 import DatabaseUtil from "../../util/database/DatabaseUtil.js";
 
 import PermissionError from "../../errors/PermissionError.js";
@@ -317,7 +318,9 @@ class PermissionManager extends DBManager {
     async fetch(id) {
         if (this.isOwner(id)) {
             return [OwnerGroup];
-        } else if (!this.enabled) {
+        }
+
+        if (!this.enabled) {
             return [DisabledGroup];
         }
 
@@ -327,24 +330,34 @@ class PermissionManager extends DBManager {
     async userExists(id) {
         if (!this.enabled) {
             return Array.isArray(id) ? id.map(_ => false) : false;
-        } else if (Array.isArray(id)) {
+        }
+
+        if (Array.isArray(id)) {
             return await ArrayUtil.mapBatch(
                 id,
-                userId => userId !== this.owner.user,
+                userId => !this.isOwner(userId),
                 ids => this.perm_db.userExists(ids),
                 false
             );
-        } else if (id === this.owner.user) {
-            return false;
-        } else {
-            return await this.perm_db.userExists(id);
         }
+
+        if (this.isOwner(id)) {
+            return false;
+        }
+
+        return await this.perm_db.userExists(id);
     }
 
     async fetchByLevel(level, validate = false) {
+        if (!this.enabled) {
+            return null;
+        }
+
         if (level === this._ownerLevel) {
-            return [OwnerGroup];
-        } else if (validate) {
+            return OwnerGroup;
+        }
+
+        if (validate) {
             level = this.checkLevel(level);
         }
 
@@ -390,6 +403,10 @@ class PermissionManager extends DBManager {
     }
 
     async fetchMembership(name, id) {
+        if (!this.enabled) {
+            return null;
+        }
+
         return await this.perm_db.fetchMembership(name, id);
     }
 
@@ -400,7 +417,9 @@ class PermissionManager extends DBManager {
 
         if (name === OwnerGroup.name) {
             return OwnerGroup;
-        } else if (validate) {
+        }
+
+        if (validate) {
             name = this.checkName(name);
         }
 
@@ -408,9 +427,9 @@ class PermissionManager extends DBManager {
 
         if (validate && group === null) {
             throw new PermissionError("Group doesn't exist");
-        } else {
-            return group;
         }
+
+        return group;
     }
 
     async groupExists(name, validate = false) {
@@ -429,7 +448,9 @@ class PermissionManager extends DBManager {
                 names => this.perm_db.groupExists(names),
                 false
             );
-        } else if (validate) {
+        }
+
+        if (validate) {
             name = this.checkName(name);
         }
 
@@ -452,7 +473,7 @@ class PermissionManager extends DBManager {
                 res = await tx.add(current, user);
 
             if (res.changes > 0) {
-                await this.revisions.recordUserCreate(current, user, tx, this._revisionOptions(options));
+                await this.revisions.recordUserCreate(current, user, tx, RevisionUtil.pickOptions(options));
             }
         });
 
@@ -486,7 +507,7 @@ class PermissionManager extends DBManager {
                 removed = res.changes > 0;
 
             if (removed) {
-                await this.revisions.recordUserDelete(current, user, tx, this._revisionOptions(options));
+                await this.revisions.recordUserDelete(current, user, tx, RevisionUtil.pickOptions(options));
             }
 
             return removed;
@@ -522,7 +543,7 @@ class PermissionManager extends DBManager {
                         groupUser.group,
                         groupUser,
                         tx,
-                        this._revisionOptions(options)
+                        RevisionUtil.pickOptions(options)
                     );
                 }
             }
@@ -545,12 +566,8 @@ class PermissionManager extends DBManager {
         });
 
         if (validate.validateNew) {
-            name = this.checkName(name);
+            name = this.checkName(name, true, false);
             level = this.checkLevel(level, true, false);
-        }
-
-        if (name === OwnerGroup.name) {
-            throw new PermissionError("The group name can't be the same as the owner group's", name);
         }
 
         const group = new Group({ name, level });
@@ -567,7 +584,7 @@ class PermissionManager extends DBManager {
             const res = await tx.addGroup(group);
 
             if (res.changes > 0) {
-                await this.revisions.recordGroupCreate(group, tx, this._revisionOptions(options));
+                await this.revisions.recordGroupCreate(group, tx, RevisionUtil.pickOptions(options));
             }
         });
 
@@ -582,7 +599,7 @@ class PermissionManager extends DBManager {
         const removed = await this.perm_db.transactionImmediate(async tx => {
             const current = await this._requireStoredGroup(tx, group.name);
 
-            const revisions = this._revisionOptions(options);
+            const revisions = RevisionUtil.pickOptions(options);
 
             await this._writeGroup(current, null, tx, revisions);
             await this.revisions.recordGroupDelete(current, tx, revisions);
@@ -625,10 +642,6 @@ class PermissionManager extends DBManager {
             }
         }
 
-        if (newName === OwnerGroup.name) {
-            throw new PermissionError("The group name can't be the same as the owner group's", newName);
-        }
-
         const updated = await this.perm_db.transactionImmediate(async tx => {
             const current = await this._requireStoredGroup(tx, group.name);
 
@@ -648,7 +661,7 @@ class PermissionManager extends DBManager {
 
             const next = new Group({ name: newName ?? current.name, level: newLevel ?? current.level });
 
-            const revisions = this._revisionOptions(options);
+            const revisions = RevisionUtil.pickOptions(options);
 
             await this._writeGroup(current, next, tx, revisions);
             await this.revisions.recordGroupUpdate(current, next, tx, revisions);
@@ -661,6 +674,10 @@ class PermissionManager extends DBManager {
     }
 
     async listGroups(options, pagination) {
+        if (!this.enabled) {
+            return { items: [], totalCount: 0 };
+        }
+
         options = ObjectUtil.guaranteeObject(options, "fetchUsernames");
 
         const fetchUsernames = options.fetchUsernames ?? false;
@@ -711,7 +728,7 @@ class PermissionManager extends DBManager {
     }
 
     async clearAudit(options) {
-        return await this.perm_db.transactionImmediate(async tx => await this.revisions.clear(options, tx));
+        return await this.perm_db.transactionImmediate(tx => this.revisions.clear(options, tx));
     }
 
     async inspectRevert(targetData, revisionId) {
@@ -719,17 +736,20 @@ class PermissionManager extends DBManager {
     }
 
     async revert(targetData, revisionId, options) {
-        options = this._revisionOptions(options);
+        options = RevisionUtil.pickOptions(options);
 
         return await this.perm_db.transactionImmediate(async tx => {
             const plan = await this._resolveRevertPlan(targetData, revisionId, tx),
                 { subject, targetRevision, previous, target, restored } = plan;
 
+            const source = previous ?? targetRevision,
+                revision = { ...options, revertOf: targetRevision.id, restores: restored === null ? null : source.id };
+
             let applied;
 
             switch (target) {
                 case PermissionRevisionManager.groupTarget:
-                    applied = await this._revertGroup(plan, tx, options);
+                    applied = await this._revertGroup(plan, tx, revision);
                     break;
                 case PermissionRevisionManager.userTarget:
                     applied = await this._revertUser(plan, tx);
@@ -743,9 +763,6 @@ class PermissionManager extends DBManager {
             if (Util.empty(changed)) {
                 throw new PermissionError("Permission is already in the requested state");
             }
-
-            const source = previous ?? targetRevision,
-                revision = { ...options, revertOf: targetRevision.id, restores: restored === null ? null : source.id };
 
             await this.revisions.recordRevert(target, subject, applied.after, changed, tx, revision);
 
@@ -795,53 +812,17 @@ class PermissionManager extends DBManager {
 
         if (group === null) {
             throw new PermissionError("Group doesn't exist");
-        } else if (group.name === OwnerGroup.name) {
+        }
+
+        if (group.name === OwnerGroup.name) {
             throw new PermissionError(ownerErrorMsg, group.name);
-        } else if (validate) {
+        }
+
+        if (validate) {
             this.checkName(group.name);
         }
 
         return group;
-    }
-
-    _revisionOptions(options) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        return ObjectUtil.removeUndefinedValues({
-            actor: options.actor,
-            revertOf: options.revertOf,
-            restores: options.restores,
-            reason: options.reason
-        });
-    }
-
-    async _writeGroup(before, after, tx, options) {
-        if (before === null) {
-            if (after !== null) {
-                await tx.addGroup(after);
-            }
-
-            return;
-        }
-
-        if (after === null) {
-            const users = await tx.fetchUsersByGroup(before.name);
-            await tx.removeGroup(before);
-
-            for (const user of users) {
-                await this.revisions.recordUserDelete(before, user, tx, options);
-            }
-        } else if (before.name !== after.name) {
-            const users = await tx.fetchUsersByGroup(before.name);
-            await tx.updateGroup(before, after);
-
-            for (const user of users) {
-                const renamed = new User({ ...user.getData(), group: after.name });
-                await this.revisions.recordUserUpdate(user, renamed, tx, options);
-            }
-        } else {
-            await tx.updateGroup(before, after);
-        }
     }
 
     async _resolveUsernames(users) {
@@ -875,10 +856,10 @@ class PermissionManager extends DBManager {
         if (revisionId == null) {
             targetRevision = latest;
         } else {
-            targetRevision = await this.revisions.fetchRevision(revisionId, tx);
+            targetRevision = await this.revisions.fetchRevisionByIndex(subject, revisionId, tx);
 
             if (targetRevision === null || targetRevision.subjectId !== subject.id) {
-                targetRevision = await this.revisions.fetchRevisionByIndex(subject, revisionId, tx);
+                targetRevision = await this.revisions.fetchRevision(revisionId, tx);
             }
         }
 
@@ -910,14 +891,63 @@ class PermissionManager extends DBManager {
         };
     }
 
+    async _writeGroup(before, after, tx, options) {
+        if (before === null) {
+            if (after !== null) {
+                const existing = await tx.fetchGroup(after.name);
+
+                if (existing !== null) {
+                    throw new PermissionError("Group already exists", existing);
+                }
+
+                await tx.addGroup(after);
+            }
+
+            return;
+        }
+
+        if (after === null) {
+            const users = await tx.fetchUsersByGroup(before.name);
+            await tx.removeGroup(before);
+
+            for (const user of users) {
+                await this.revisions.recordUserDelete(before, user, tx, options);
+            }
+        } else if (before.name !== after.name) {
+            const existing = await tx.fetchGroup(after.name);
+
+            if (existing !== null) {
+                throw new PermissionError("Group already exists", existing);
+            }
+
+            const users = await tx.fetchUsersByGroup(before.name);
+            await tx.updateGroup(before, after);
+
+            for (const user of users) {
+                const renamed = new User({ ...user.getData(), group: after.name });
+                await this.revisions.recordUserUpdate(user, renamed, tx, options);
+            }
+        } else {
+            await tx.updateGroup(before, after);
+        }
+    }
+
     async _revertGroup(plan, tx, options) {
-        const { currentGroup, restored } = plan;
+        const { currentGroup, restored } = plan,
+            before = currentGroup?.getData() ?? null,
+            after = restored?.getData() ?? null;
+
+        const changed = Object.keys(this.revisions.getDiff(plan.target, before, after, tx));
+
+        if (Util.empty(changed)) {
+            throw new PermissionError("Permission is already in the requested state");
+        }
 
         await this._writeGroup(currentGroup, restored, tx, options);
 
         return {
-            before: currentGroup?.getData() ?? null,
-            after: restored?.getData() ?? null
+            before,
+            after
         };
     }
 
@@ -937,6 +967,12 @@ class PermissionManager extends DBManager {
             }
 
             if (restored !== null) {
+                const existing = await tx.fetchMembership(targetGroup.name, restored.user);
+
+                if (existing !== null) {
+                    throw new PermissionError("User is already in group", existing);
+                }
+
                 await tx.add(targetGroup, restored);
             }
         }

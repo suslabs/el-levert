@@ -97,7 +97,7 @@ class PageReader {
                     return rendered;
                 }
             } catch (err) {
-                if (callOptions.signal?.aborted || original === null || !(err instanceof AIError)) {
+                if (callOptions.signal?.aborted || original === null || err.name !== "AIError") {
                     throw err;
                 }
             }

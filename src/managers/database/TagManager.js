@@ -17,6 +17,7 @@ import Util from "../../util/Util.js";
 import TypeTester from "../../util/TypeTester.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
+import RevisionUtil from "../../util/RevisionUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import { BinaryExtensions, TextExtensions } from "../../util/misc/FileExtensions.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
@@ -47,9 +48,8 @@ class TagManager extends DBManager {
 
         this.maxTagSize = getConfig().maxTagSize;
 
-        const fallbackQuota = [this.maxTagSize.text, this.maxTagSize.script, this.maxTagSize.binary].includes(-1)
-            ? -1
-            : this.maxTagSize.text + this.maxTagSize.script + this.maxTagSize.binary;
+        const sizes = [this.maxTagSize.text, this.maxTagSize.script, this.maxTagSize.binary],
+            fallbackQuota = sizes.includes(-1) ? -1 : sizes.reduce((sum, size) => sum + size, 0);
 
         this.maxQuota = getConfig().maxQuota ?? fallbackQuota;
         this.maxTagCount = getConfig().maxTagCount;
@@ -72,6 +72,11 @@ class TagManager extends DBManager {
         });
 
         this._tagNames = null;
+    }
+
+    async unload() {
+        this._tagNames = null;
+        await super.unload();
     }
 
     isTagName(name) {
@@ -127,7 +132,9 @@ class TagManager extends DBManager {
                 names => this.tag_db.exists(names),
                 true
             );
-        } else if (validate) {
+        }
+
+        if (validate) {
             name = this.checkName(name);
         }
 
@@ -257,7 +264,7 @@ class TagManager extends DBManager {
         const collectedArgs = ArrayUtil.compactStrings([tag.args, lastRow?.collectedArgs]).join(Tag._argsSeparator);
 
         targetTag._setAliasProps(hops, collectedArgs, aliasOriginal);
-        targetTag._usageName = this._resolveUsageName(tag, rows, targetTag);
+        targetTag._usageName = TagManager._resolveUsageName(tag, rows, targetTag);
 
         if (aliasOriginal) {
             targetTag._setOriginalProps(tag);
@@ -390,7 +397,10 @@ class TagManager extends DBManager {
 
                 if (validate.validateNew) {
                     next.setName(this.checkName(next.name));
-                    this.checkBody(next.body, true, next.isBinary);
+
+                    if (!next.isAlias) {
+                        next.body = this.checkBody(next.body, true, next.isBinary);
+                    }
                 }
 
                 this._checkTagSize(next);
@@ -440,8 +450,8 @@ class TagManager extends DBManager {
                 let next;
 
                 if (current === null) {
-                    const name = validate.validateNew ? this.checkName(createOptions.name) : createOptions.name;
-                    next = new Tag({ name, owner: createOptions.owner });
+                    const newName = validate.validateNew ? this.checkName(createOptions.name) : createOptions.name;
+                    next = new Tag({ name: newName, owner: createOptions.owner });
                 } else {
                     next = current.clone();
                 }
@@ -580,10 +590,7 @@ class TagManager extends DBManager {
     }
 
     async clearAudit(options) {
-        return await this.tag_db.transactionImmediate(async tx => {
-            const result = await this.revisions.clear(options, tx);
-            return result.changes;
-        });
+        return await this.tag_db.transactionImmediate(tx => this.revisions.clear(options, tx));
     }
 
     async revert(name, revisionId, actor, options) {
@@ -648,14 +655,12 @@ class TagManager extends DBManager {
                 throw new TagError("Tag is already in the requested state", name);
             }
 
-            const revisionOptions = this._getRevisionOptions(
-                {
-                    ...options,
-                    revertOf: target.id,
-                    restores: restored === null ? null : (previous?.id ?? target.id)
-                },
-                actor
-            );
+            const revisionOptions = RevisionUtil.pickOptions({
+                ...options,
+                actor: options.actor ?? actor,
+                revertOf: target.id,
+                restores: restored === null ? null : (previous?.id ?? target.id)
+            });
 
             if (restored !== null && current === null) {
                 restored.setLastEdited();
@@ -665,20 +670,27 @@ class TagManager extends DBManager {
             await this.revisions.recordRevert(subject, restored, changed, tx, revisionOptions);
             await this._recordAliasUpdates(aliases, tx, revisionOptions);
 
-            if (restored !== null) {
-                restored._targetRevision = target;
-                restored._currentTag = current;
-                restored._previousRevision = previous;
-            }
-
             const revision = previous?.subjectIndex ?? target.subjectIndex ?? target.id;
-            return { current, restored, revision };
+
+            return {
+                tag: restored,
+                current,
+                target,
+                previous,
+                revision
+            };
         });
 
-        this._publishTagNames(result.current, result.restored);
+        this._publishTagNames(result.current, result.tag);
 
         getLogger().info(`Reverted tag: "${name}" to revision: ${result.revision}`);
-        return result.restored;
+
+        return {
+            tag: result.tag,
+            current: result.current,
+            target: result.target,
+            previous: result.previous
+        };
     }
 
     async dump(flags = [false, "hidden"]) {
@@ -751,8 +763,11 @@ class TagManager extends DBManager {
     async fullSearch(query, options) {
         options = ObjectUtil.guaranteeObject(options, "maxResults");
 
-        const maxResults = options.maxResults ?? options.limit ?? TagManager.defaultSearchLimit,
-            offset = options.offset ?? 0;
+        const pagination = {
+                limit: options.maxResults ?? options.limit,
+                offset: options.offset
+            },
+            { limit: maxResults, offset } = DatabaseUtil.resolvePagination(pagination, TagManager.defaultSearchLimit);
 
         const flag = Tag.getFlag([false, "script", "hidden"]),
             tags = await this.tag_db.searchDump(flag);
@@ -787,7 +802,9 @@ class TagManager extends DBManager {
                 row = await this.tag_db.random(flag.isEmpty() ? null : flag);
 
             return row?.name ?? null;
-        } else if (validate) {
+        }
+
+        if (validate) {
             this.checkName(prefix);
         }
 
@@ -875,10 +892,10 @@ class TagManager extends DBManager {
         };
     }
 
-    async downloadBody(t_args, msg, type) {
+    async downloadBody(args, msg, type) {
         const name = TagManager._getBodyName(type);
 
-        const [target, openOptions] = TagManager._getAttachmentTarget(t_args, msg);
+        const [target, openOptions] = TagManager._getAttachmentTarget(args, msg);
 
         if (target === null) {
             return null;
@@ -893,15 +910,16 @@ class TagManager extends DBManager {
                 throw err;
             }
 
-            const trimmedArgs = t_args?.trimEnd() ?? "",
+            const trimmedArgs = args?.trimEnd() ?? "",
                 attachmentUrls = DiscordUtil.getAttachmentUrls(msg).join(" ");
 
-            const body = trimmedArgs + (Util.empty(trimmedArgs) ? "" : " ") + attachmentUrls;
+            const body = ArrayUtil.compactStrings([trimmedArgs, attachmentUrls]).join(" ");
             return { body, isScript: false, isBinary: false, isFile: false };
         }
 
-        const meta = TagManager._getAttachmentMeta(res, name),
-            maxSize = this._getMaxTagSize(meta.isBinary, meta.isScript),
+        const meta = TagManager._getAttachmentMeta(res, name);
+
+        const maxSize = this._getMaxTagSize(meta.isBinary, meta.isScript),
             maxBytes = maxSize === -1 ? Infinity : Math.round(maxSize) * Util.dataBytes.kilobyte;
 
         let data;
@@ -972,21 +990,21 @@ class TagManager extends DBManager {
             case "eval":
                 return "script";
             default:
-                throw new TagError("Invalid body type:" + type, type);
+                throw new TagError(`Invalid body type: ${type}`, type);
         }
     }
 
-    static _getAttachmentTarget(t_args, msg) {
-        const attach = DiscordUtil.getFirstAttachment(msg),
-            openOptions = {
-                allowedContentTypes: fileContentTypes
-            };
+    static _getAttachmentTarget(args, msg) {
+        const attach = DiscordUtil.getFirstAttachment(msg);
+        const openOptions = {
+            allowedContentTypes: fileContentTypes
+        };
 
         if (attach !== null || Util.nonemptyString(msg.fileUrl)) {
             return [msg, openOptions];
         }
 
-        const value = t_args?.trim() ?? "",
+        const value = args?.trim() ?? "",
             attachInfo = DiscordUtil.parseAttachmentUrl(value);
 
         if (attachInfo === null) {
@@ -1030,6 +1048,15 @@ class TagManager extends DBManager {
         };
     }
 
+    static _resolveUsageName(tag, rows, targetTag) {
+        if (Util.nonemptyString(tag.args)) {
+            return tag.name;
+        }
+
+        const paramHop = rows.find(row => Util.nonemptyString(row.args));
+        return paramHop?.name ?? targetTag.name;
+    }
+
     _checkTagSize(tag) {
         const tagSize = tag.getSize(),
             typeLimit = this._getMaxTagSize(tag.isBinary, tag.isScript);
@@ -1056,17 +1083,6 @@ class TagManager extends DBManager {
         }
     }
 
-    _getRevisionOptions(options, fallbackActor) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        return ObjectUtil.removeUndefinedValues({
-            actor: options.actor ?? fallbackActor,
-            revertOf: options.revertOf,
-            restores: options.restores,
-            reason: options.reason
-        });
-    }
-
     _getRevertedTag(subject, target, previous, tx) {
         if (target.operation === RevisionOperationTypes.create && previous === null) {
             return null;
@@ -1089,17 +1105,14 @@ class TagManager extends DBManager {
         }
     }
 
-    _resolveUsageName(tag, rows, targetTag) {
-        if (Util.nonemptyString(tag.args)) {
-            return tag.name;
-        }
-
-        const paramHop = rows.find(row => Util.nonemptyString(row.args));
-        return paramHop?.name ?? targetTag.name;
-    }
-
     _resolveTagName(tag, validate) {
-        const name = typeof tag === "string" ? tag : (Tag.from(tag, true)?.name ?? null);
+        let name;
+
+        if (typeof tag === "string") {
+            name = tag;
+        } else {
+            name = Tag.from(tag, true)?.name ?? null;
+        }
 
         if (name === null) {
             throw new TagError("Tag doesn't exist");
@@ -1254,7 +1267,10 @@ class TagManager extends DBManager {
     async _writeMutation(before, after, tx, options) {
         const aliases = await this._writeTag(before, after, tx);
 
-        const revision = this._getRevisionOptions(options, (before ?? after).owner);
+        const revision = RevisionUtil.pickOptions({
+            ...options,
+            actor: options.actor ?? (before ?? after).owner
+        });
 
         if (before === null) {
             await this.revisions.recordCreate(after, tx, revision);
@@ -1336,6 +1352,8 @@ class TagManager extends DBManager {
         const directAliases = await tx.updateAliases(before.name, after.name);
 
         for (const alias of directAliases) {
+            alias.setLastEdited();
+            await tx.updateProps(alias.name, alias);
             updates.push({ before: alias.clone({ aliasName: before.name }), after: alias });
         }
 

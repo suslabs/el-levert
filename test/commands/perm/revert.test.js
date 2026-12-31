@@ -61,9 +61,16 @@ describe("permission revert command", () => {
 
         const subject = { target: PermissionRevisionTargets.user, user: "alice-id", group: "moderators" };
         const history = await runtime.client.permManager.audit({ subject });
-        const membershipRevision = history.items.find(revision => revision.operation === "create").id;
+        const membershipRevision = history.items.find(revision => revision.operation === "create").subjectIndex;
 
-        expect((await runtime.client.permManager.revisions.fetchRevision(membershipRevision)).snapshot).toEqual({
+        expect(
+            (
+                await runtime.client.permManager.revisions.fetchRevisionByIndex(
+                    await runtime.client.permManager.revisions.findSubject(subject),
+                    membershipRevision
+                )
+            ).snapshot
+        ).toEqual({
             user: "alice-id",
             group: "moderators"
         });
@@ -76,8 +83,8 @@ describe("permission revert command", () => {
         expect(reverted.items[0]).toMatchObject({
             operation: "revert",
             actor: "admin-user",
-            revertOf: membershipRevision,
-            restores: membershipRevision
+            revertOf: history.items.find(revision => revision.operation === "create").id,
+            restores: history.items.find(revision => revision.operation === "create").id
         });
         expect(await run(`revert membership alice-id/moderators ${membershipRevision}`)).toContain(
             "already in the requested state"
@@ -148,7 +155,7 @@ describe("permission revert command", () => {
         permManager.setManagePolicy({ allowSameLevel: true });
         expect(await run("revert group admins")).toContain("Can't revert a group you are a part of.");
 
-        expect(await run("revert membership 0/mods")).toContain("Invalid user ID");
+        expect(await run("revert membership 0/mods")).toContain("Could not identify `0`");
         expect(await run("revert membership <@!123456789012345678>/mods")).toContain("doesn't exist");
 
         const snowflakeAdminMsg = createCommandMessage("%perm", {

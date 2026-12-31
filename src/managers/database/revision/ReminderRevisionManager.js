@@ -35,36 +35,6 @@ class ReminderRevisionManager {
         return getConfig().enableAuditLog ? getConfig().reminderRestoreLimit : 0;
     }
 
-    async recordCreate(row, tx, options) {
-        const manager = new RevisionManager(this.spec, tx);
-        return await manager.recordCreate(row.getData(), options);
-    }
-
-    async recordUpdate(before, after, tx, options) {
-        const manager = new RevisionManager(this.spec, tx);
-        return await manager.recordUpdate(
-            before.getData(),
-            after.getData(),
-            ReminderRevisionManager._withResync(options)
-        );
-    }
-
-    async recordDelete(row, tx, options) {
-        const manager = new RevisionManager(this.spec, tx);
-        return await manager.recordDelete(row.getData(), ReminderRevisionManager._withResync(options));
-    }
-
-    async recordRevert(entry, row, tx, options) {
-        const manager = new RevisionManager(this.spec, tx),
-            snapshot = manager.getSnapshot(row.getData());
-
-        return await manager.recordRevert(entry.subject, snapshot, Object.keys(snapshot), {
-            ...options,
-            revertOf: entry.id,
-            restores: entry.prior.id
-        });
-    }
-
     async getDeleted(user, ids, tx) {
         const limit = this.restoreLimit;
 
@@ -72,7 +42,7 @@ class ReminderRevisionManager {
             throw new ReminderError("Recovery disabled");
         }
 
-        const manager = new RevisionManager(this.spec, tx),
+        const manager = this._manager(tx),
             rows = await tx.fetchDeleted(user, limit, ids);
 
         const entries = [];
@@ -100,17 +70,43 @@ class ReminderRevisionManager {
             throw new ReminderError("Revision doesn't exist", id);
         }
 
-        const { target, subjectId, subjectIndex } = revision,
-            subject = await tx.fetchSubjectById(subjectId),
-            previous = await tx.fetchRevisionBySubjectIndex(target, subjectId, subjectIndex - 1);
+        const subject = await tx.fetchSubjectById(revision.subjectId),
+            previous = await tx.fetchPrevious(revision);
 
-        const manager = new RevisionManager(this.spec, tx),
+        const manager = this._manager(tx),
             before = manager.restoreSnapshot(subject, previous),
             after = manager.restoreSnapshot(subject, revision),
             diff = manager.diff(before, after);
 
         const label = this.spec.getLabel(revision.key);
         return { subject, revision, previous, before, after, diff, label };
+    }
+
+    async recordCreate(row, tx, options) {
+        return await this._manager(tx).recordCreate(row.getData(), options);
+    }
+
+    async recordUpdate(before, after, tx, options) {
+        return await this._manager(tx).recordUpdate(
+            before.getData(),
+            after.getData(),
+            ReminderRevisionManager._withResync(options)
+        );
+    }
+
+    async recordDelete(row, tx, options) {
+        return await this._manager(tx).recordDelete(row.getData(), ReminderRevisionManager._withResync(options));
+    }
+
+    async recordRevert(entry, row, tx, options) {
+        const manager = this._manager(tx),
+            snapshot = manager.getSnapshot(row.getData());
+
+        return await manager.recordRevert(entry.subject, snapshot, Object.keys(snapshot), {
+            ...options,
+            revertOf: entry.id,
+            restores: entry.prior.id
+        });
     }
 
     async list(filters, pagination, tx) {
@@ -120,8 +116,7 @@ class ReminderRevisionManager {
             query = { target: this.spec.target, keyUser: owner, actor, operation, from, to };
 
         if (reminder != null) {
-            const manager = new RevisionManager(this.spec, tx),
-                subject = await manager.findSubject({ user: owner, id: reminder });
+            const subject = await this._manager(tx).findSubject({ user: owner, id: reminder });
 
             if (subject === null) {
                 return { items: [], totalCount: 0 };
@@ -130,9 +125,14 @@ class ReminderRevisionManager {
             query.subjectId = subject.id;
         }
 
-        const totalCount = await tx.countRevisions(query),
-            page = DatabaseUtil.resolvePagination(pagination, ReminderRevisionManager.defaultListLimit),
-            items = totalCount === 0 ? [] : await tx.listRevisions({ ...query, ...page });
+        const totalCount = await tx.countRevisions(query);
+
+        if (totalCount === 0) {
+            return { items: [], totalCount };
+        }
+
+        const page = DatabaseUtil.resolvePagination(pagination, ReminderRevisionManager.defaultListLimit),
+            items = await tx.listRevisions({ ...query, ...page });
 
         return { items, totalCount };
     }
@@ -142,26 +142,35 @@ class ReminderRevisionManager {
         return { ...options, resync };
     }
 
+    _manager(tx) {
+        return new RevisionManager(this.spec, tx);
+    }
+
     _restoreSnapshot(manager, entry, user) {
         const { subject, prior } = entry,
             data = manager.restoreSnapshot(subject, prior);
 
         if (data === null || !this.spec.trackedFields.every(field => Object.hasOwn(data, field))) {
             throw new ReminderError("Incomplete reminder snapshot");
-        } else if (!RevisionOperationTypes.has(prior.operation) || prior.operation === RevisionOperationTypes.delete) {
+        }
+
+        if (!RevisionOperationTypes.has(prior.operation) || prior.operation === RevisionOperationTypes.delete) {
             throw new ReminderError("Invalid predecessor");
-        } else if (
-            data.user !== user ||
-            !Number.isSafeInteger(data.id) ||
-            data.id <= 0 ||
-            !Util.sameValue(subject.key, prior.key) ||
-            !Util.sameValue(prior.key, manager.getKey(data))
-        ) {
+        }
+
+        if (data.user !== user || !Number.isSafeInteger(data.id) || data.id <= 0) {
             throw new ReminderError("Mismatched reminder identity");
-        } else if (
-            (data.msg !== null && !Util.nonemptyString(data.msg)) ||
-            (data.createdAt !== null && !Number.isSafeInteger(data.createdAt))
-        ) {
+        }
+
+        if (!Util.sameValue(subject.key, prior.key) || !Util.sameValue(prior.key, manager.getKey(data))) {
+            throw new ReminderError("Mismatched reminder identity");
+        }
+
+        if (data.msg !== null && !Util.nonemptyString(data.msg)) {
+            throw new ReminderError("Invalid reminder snapshot");
+        }
+
+        if (data.createdAt !== null && !Number.isSafeInteger(data.createdAt)) {
             throw new ReminderError("Invalid reminder snapshot");
         }
 

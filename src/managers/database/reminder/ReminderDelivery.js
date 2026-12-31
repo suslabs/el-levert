@@ -31,7 +31,6 @@ class ReminderDelivery {
 
     start() {
         this.loop.start();
-
         getLogger().info("Started reminder loop.");
     }
 

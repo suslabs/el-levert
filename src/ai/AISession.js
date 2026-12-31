@@ -443,7 +443,7 @@ class AISession {
 
                     await this._resetText();
                     continue;
-                } else if (final || forcedTool === null || !(err instanceof AIError)) {
+                } else if (final || forcedTool === null || err.name !== "AIError") {
                     throw err;
                 }
 

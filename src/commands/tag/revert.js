@@ -57,10 +57,10 @@ class TagRevertCommand {
         const revisionId = ctx.arg("revisionId"),
             mod = getClient().permManager.allowed(ctx.perm, "mod");
 
-        let restored;
+        let result;
 
         try {
-            restored = await getClient().tagManager.revert(t_name, revisionId, ctx.author.id, {
+            result = await getClient().tagManager.revert(t_name, revisionId, ctx.author.id, {
                 actor: ctx.author.id,
                 mod
             });
@@ -72,14 +72,16 @@ class TagRevertCommand {
             return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
+        const { tag: restored, current, target, previous } = result;
+
         if (restored === null) {
             return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} by deleting it.`;
-        } else if (restored._currentTag != null && restored._currentTag.name !== restored.name) {
-            return fmt`${configEmoji("ok")} Reverted tag ${bold(restored._currentTag.name)} to ${bold(restored.name)}.`;
+        } else if (current !== null && current.name !== restored.name) {
+            return fmt`${configEmoji("ok")} Reverted tag ${bold(current.name)} to ${bold(restored.name)}.`;
         } else if (restored.name !== t_name) {
             return fmt`${configEmoji("ok")} Reverted tag ${bold(t_name)} to ${bold(restored.name)}.`;
         } else {
-            const restoredRev = restored._previousRevision ?? restored._targetRevision,
+            const restoredRev = previous ?? target,
                 revNum = restoredRev.subjectIndex ?? revisionId;
 
             return fmt`${configEmoji("ok")} Reverted tag ${bold(restored.name)} to revision ${bold("#" + revNum)}.`;

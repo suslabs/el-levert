@@ -100,7 +100,7 @@ const FakeHTTP = Object.freeze({
         try {
             res = await fakeAxios.request(reqConfig);
         } catch (err) {
-            if (err instanceof VMError) {
+            if (err.name === "VMError") {
                 throw err;
             }
 

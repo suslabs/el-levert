@@ -16,6 +16,7 @@ describe("managers index", () => {
             "reminderManager",
             "serverManager",
             "tagManager",
+            "userManager",
             "websocketCommandManager"
         ]);
     });

@@ -65,8 +65,6 @@ class FakeTagRegistry {
     }
 
     static fetch(name) {
-        this._ensureInit();
-
         const fakeTag = this.get(name);
         return fakeTag !== null ? new FakeTag(fakeTag) : null;
     }
@@ -84,7 +82,10 @@ class FakeTagRegistry {
             throw new TagError("Cannot execute tag", tag.name);
         }
 
-        return await def.run(args, values, options);
+        const tagArgs = Util.nonemptyString(tag.args) ? tag.args : "";
+        const combinedArgs = Util.empty(tagArgs) ? args : Util.empty(args) ? tagArgs : `${tagArgs} ${args}`;
+
+        return await def.run(combinedArgs, values, options);
     }
 
     static _fakeTags = new Map();

@@ -132,7 +132,7 @@ describe("TagRevisionManager", () => {
         const editRevision = (await manager.audit({ name: "alpha" }, { limit: 1 })).items.at(0);
         expect(editRevision.operation).toBe("update");
 
-        const restored = await manager.revert("alpha", null, "u1", {
+        const { tag: restored } = await manager.revert("alpha", null, "u1", {
             actor: "u1",
             mod: false
         });

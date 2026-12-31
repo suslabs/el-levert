@@ -10,6 +10,17 @@ const RevisionUtil = Object.freeze({
     subject: row => DatabaseUtil.rowEntity(row, RevisionSubject),
     revision: row => DatabaseUtil.rowEntity(row, Revision),
 
+    pickOptions: options => {
+        options = ObjectUtil.guaranteeObject(options);
+
+        return ObjectUtil.removeUndefinedValues({
+            actor: options.actor,
+            revertOf: options.revertOf,
+            restores: options.restores,
+            reason: options.reason
+        });
+    },
+
     diff: (before, after) => {
         before = ObjectUtil.guaranteeObject(before);
         after = ObjectUtil.guaranteeObject(after);

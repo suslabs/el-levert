@@ -106,7 +106,7 @@ class ReminderManager extends DBManager {
             reminders = (await this.remind_db.fetch(user, { now })) ?? [];
 
         const { limit, offset } = DatabaseUtil.resolvePagination(pagination, ReminderManager.defaultListLimit),
-            items = limit < 0 ? reminders : reminders.slice(offset, offset + limit);
+            items = reminders.slice(offset, limit < 0 ? undefined : offset + limit);
 
         return { items, totalCount: reminders.length };
     }
@@ -189,13 +189,13 @@ class ReminderManager extends DBManager {
             const copy = new Reminder({ user, createdAt: now, ...schedule, msg: reminder.msg });
             await this._insert(tx, copy, ReminderReasons.snooze);
 
-            const result = { reminder: copy, recurring: reminder.isRecurring, delivery };
+            const snoozeResult = { reminder: copy, recurring: reminder.isRecurring, delivery };
 
             if (reminder.isRecurring) {
-                result.nextRegularAt = nextRegularAt;
+                snoozeResult.nextRegularAt = nextRegularAt;
             }
 
-            return result;
+            return snoozeResult;
         });
 
         const { delivery, ...snoozed } = result;
@@ -212,17 +212,14 @@ class ReminderManager extends DBManager {
         await this._flushPending(user);
 
         const result = await this.remind_db.transactionImmediate(async tx => {
-            const now = Date.now(),
-                isDelivery = target !== null && typeof target.reminder !== "undefined";
+            const now = Date.now();
+            const isDelivery = target !== null && typeof target.reminder !== "undefined";
 
             let row;
 
             if (isDelivery) {
                 const delivered = target.reminder;
-
-                if (delivered.user !== user || !Number.isSafeInteger(delivered.id) || delivered.id <= 0) {
-                    throw new ReminderError("Reminder doesn't exist");
-                }
+                ReminderManager._validateDeliveryReminder(delivered, user);
 
                 row = await tx.fetchById(delivered.id);
 
@@ -410,8 +407,8 @@ class ReminderManager extends DBManager {
             }
         }
 
-        const rows = await this.remind_db.list(now),
-            due = [];
+        const rows = await this.remind_db.list(now);
+        const due = [];
 
         for (const reminder of rows) {
             const idx = reminder.getDueIndex(now);
@@ -459,6 +456,12 @@ class ReminderManager extends DBManager {
 
         this._lastDeliveries.clear();
         await super.unload(() => this._flushPending());
+    }
+
+    static _validateDeliveryReminder(reminder, user) {
+        if (reminder.user !== user || !Number.isSafeInteger(reminder.id) || reminder.id <= 0) {
+            throw new ReminderError("Reminder doesn't exist");
+        }
     }
 
     static _requireChanges(result, expected = 1) {
@@ -525,10 +528,7 @@ class ReminderManager extends DBManager {
 
         if (typeof delivery !== "undefined") {
             const reminder = delivery.reminder;
-
-            if (reminder.user !== user || !Number.isSafeInteger(reminder.id) || reminder.id <= 0) {
-                throw new ReminderError("Reminder doesn't exist");
-            }
+            ReminderManager._validateDeliveryReminder(reminder, user);
 
             return { reminder, delivery };
         }
@@ -619,7 +619,11 @@ class ReminderManager extends DBManager {
     async _flushPending(user) {
         for (const entry of this._pending.values()) {
             if (typeof user === "undefined" || entry.reminder.user === user) {
-                await this._complete(entry);
+                try {
+                    await this._complete(entry);
+                } catch (err) {
+                    getLogger().error("Could not flush pending reminder completion:", err);
+                }
             }
         }
     }

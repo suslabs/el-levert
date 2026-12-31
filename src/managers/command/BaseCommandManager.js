@@ -1,11 +1,11 @@
 import Manager from "../Manager.js";
+import CommandLoader from "../../loaders/command/CommandLoader.js";
 
 import BaseCommand from "../../structures/command/BaseCommand.js";
-import CommandLoader from "../../loaders/command/CommandLoader.js";
 
 import { LoadStatus } from "../../loaders/LoadStatus.js";
 
-import { getConfig, getLogger } from "../../LevertClient.js";
+import { getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
@@ -20,7 +20,6 @@ class BaseCommandManager extends Manager {
 
         this.commandsDir = commandsDir;
 
-        this.wrapCommands = this.options.wrapCommands ?? getConfig().wrapEvents;
         this.excludeDirs = this.options.excludeDirs;
         this.cmdFileExtension = this.options.cmdFileExtension ?? ".js";
 
@@ -61,6 +60,14 @@ class BaseCommandManager extends Manager {
             n = loader.deleteCommands();
         } else {
             getLogger().debug("No commands to delete.");
+        }
+
+        if (!Util.empty(this.commands)) {
+            if (n === 0) {
+                n = this.commands.length;
+            }
+
+            ArrayUtil.wipeArray(this.commands);
         }
 
         return n;
@@ -159,9 +166,7 @@ class BaseCommandManager extends Manager {
             }
 
             for (const subName of command.subcommands) {
-                const res = this.bindSubcommand(command, subName);
-
-                if (res) {
+                if (this.bindSubcommand(command, subName)) {
                     bound++;
                 }
             }
@@ -170,7 +175,7 @@ class BaseCommandManager extends Manager {
         if (total < 1) {
             getLogger().info("No subcommands were found.");
         } else if (bound > 0) {
-            getLogger().info(`Loaded ${bound} subcommand(s).`);
+            getLogger().info(`Loaded ${bound} subcommand${Util.s(bound)}.`);
         } else {
             getLogger().info("No subcommands were loaded.");
         }
@@ -181,7 +186,7 @@ class BaseCommandManager extends Manager {
             const unboundCmds = this.commands.filter(cmd => cmd.subcommand && !cmd.bound),
                 format = unboundCmds.map((cmd, i) => `${i + 1}. "${cmd.getName(false, '" -> "')}"`).join("\n");
 
-            getLogger().warn(`Found ${unbound} orphaned subcommand(s):\n${format}`);
+            getLogger().warn(`Found ${unbound} orphaned subcommand${Util.s(unbound)}:\n${format}`);
 
             ArrayUtil.wipeArray(unboundCmds, command => this.deleteSubcommand(command));
         }

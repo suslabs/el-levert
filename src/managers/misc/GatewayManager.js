@@ -16,7 +16,6 @@ import {
 import { getClient, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 
@@ -31,8 +30,6 @@ class GatewayManager extends Manager {
     static rateLimitWindow = Util.durationMillis.second;
 
     constructor(enabled, host, port, options) {
-        options = ObjectUtil.guaranteeObject(options);
-
         super(enabled, options);
 
         this.host = host ?? GatewayServer.defaultHost;
@@ -62,7 +59,7 @@ class GatewayManager extends Manager {
     }
 
     set active(value) {
-        if (this._active === value) {
+        if (!this.enabled || this._active === value) {
             return;
         }
 
@@ -86,7 +83,18 @@ class GatewayManager extends Manager {
 
         this.gatewayServer = getClient().serverManager.create(GatewayServer, [this.host, this.port, this.options]);
         this._setupServerEvents();
-        this.gatewayServer.start();
+
+        try {
+            this.gatewayServer.start();
+        } catch (err) {
+            this._removeServerEvents();
+            getClient().serverManager.destroy(this.gatewayServer);
+
+            this.gatewayServer = null;
+            this._active = false;
+
+            throw err;
+        }
     }
 
     unload() {
@@ -102,11 +110,13 @@ class GatewayManager extends Manager {
             this._clearSocketTimers(socket);
         }
 
-        getClient().serverManager.destroy(this.gatewayServer);
-        this.gatewayServer = null;
-
-        this.sessions.clear();
-        this.rateLimiter.clear();
+        try {
+            getClient().serverManager.destroy(this.gatewayServer);
+        } finally {
+            this.gatewayServer = null;
+            this.sessions.clear();
+            this.rateLimiter.clear();
+        }
     }
 
     handleIdentify(socket, clientId) {
@@ -241,9 +251,9 @@ class GatewayManager extends Manager {
 
     _rejectDuplicate(socket, clientId, resume = false) {
         const msg = `Client ID "${clientId}" is already connected.`,
-            logSuffix = resume ? " (RESUME)" : "";
+            s = resume ? " (RESUME)" : "";
 
-        getLogger().warn(`WebSocket connection rejected${logSuffix}: ${msg}`);
+        getLogger().warn(`WebSocket connection rejected${s}: ${msg}`);
 
         this._rejectSocket(socket, msg, closeCodes.UNKNOWN_OPCODE, msg);
     }

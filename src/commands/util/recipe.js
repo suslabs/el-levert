@@ -11,8 +11,6 @@ import { fmt, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 
-import ModpackError from "../../errors/ModpackError.js";
-
 const numberedItem = /\b(?:tier|mk|mark|level|stage|grade|class|rank|miners?)$/i;
 
 function parseQuery(parts) {
@@ -104,7 +102,7 @@ class RecipeCommand {
 
             return await new RecipeView(pack, recipes, data, { ...args, mode }).reply(ctx);
         } catch (err) {
-            if (!(err instanceof ModpackError)) {
+            if (err.name !== "ModpackError") {
                 throw err;
             }
 

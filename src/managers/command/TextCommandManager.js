@@ -3,13 +3,13 @@ import CommandParser from "../../parsers/command/CommandParser.js";
 
 import TextCommand from "../../structures/command/TextCommand.js";
 
-import categoryNames from "./categoryNames.json" assert { type: "json" };
-
 import { fmt, code, indent, join } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
 import CaseUtil from "../../util/misc/CaseUtil.js";
+
+import categoryNames from "./categoryNames.json" assert { type: "json" };
 
 class TextCommandManager extends BaseCommandManager {
     static commandClass = TextCommand;
@@ -100,8 +100,12 @@ class TextCommandManager extends BaseCommandManager {
         return name === this._commandInvalidValues.category;
     }
 
+    _getHelpCommands(...etc) {
+        return this.getCommands();
+    }
+
     _categorizeCommands(sort, ...etc) {
-        const allowedCmds = this.getCommands(...etc),
+        const allowedCmds = this._getHelpCommands(...etc),
             categories = ArrayUtil.groupByMap(allowedCmds, "category");
 
         if (!sort) {

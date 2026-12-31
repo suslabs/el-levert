@@ -19,8 +19,6 @@ import RegexUtil from "../../util/misc/RegexUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
 
 import HandlerError from "../../errors/HandlerError.js";
-import ParserError from "../../errors/ParserError.js";
-import UtilError from "../../errors/UtilError.js";
 
 class SedHandler extends MessageHandler {
     static $name = "sedHandler";
@@ -75,7 +73,7 @@ class SedHandler extends MessageHandler {
         } catch (err) {
             Benchmark.stopTiming("sed_generate", null);
 
-            if (err instanceof UtilError) {
+            if (err.name === "UtilError") {
                 throw new HandlerError("Replaced message is too long", err.ref);
             }
 
@@ -229,7 +227,7 @@ class SedHandler extends MessageHandler {
     }
 
     async _handleGenerateError(msg, err, isEdit) {
-        if (err instanceof ParserError) {
+        if (err.name === "ParserError") {
             if (err.ref?.code === SedErrorTypes.invalidInput) {
                 SedHandler._logGenerateCancelled(err.message);
 
@@ -251,7 +249,7 @@ class SedHandler extends MessageHandler {
             await this.editReply(msg, warning, { replyOnMissing: true });
 
             return true;
-        } else if (err instanceof HandlerError) {
+        } else if (err.name === "HandlerError") {
             getLogger().info(`${err.message}.`);
 
             const usage = this.getUsage(msg.content),

@@ -21,8 +21,8 @@ const scriptContentTypes = [
     textContentTypes = [TagContentTypes.plainText, TagContentTypes.json],
     binaryContentTypes = [TagContentTypes.binaryOctetStream];
 
-const binaryExtensions = ["", ".bin"],
-    fileContentTypes = scriptContentTypes.concat(textContentTypes, binaryContentTypes);
+const binaryExtensions = ["", ".bin"];
+const fileContentTypes = scriptContentTypes.concat(textContentTypes, binaryContentTypes);
 
 export {
     TagContentTypes,

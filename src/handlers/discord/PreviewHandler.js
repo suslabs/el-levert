@@ -139,7 +139,7 @@ class PreviewHandler extends MessageHandler {
         } catch (err) {
             Benchmark.stopTiming("preview_send", null);
 
-            if (!(err instanceof HandlerError)) {
+            if (err.name !== "HandlerError") {
                 await this.replyWithError(msg, err, "preview", "generating preview");
                 return true;
             } else if (PreviewErrorTypes.has(err.ref?.code)) {

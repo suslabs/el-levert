@@ -67,7 +67,7 @@ class RevisionManager {
 
         const subject = await this.ensureSubject(data),
             snapshot = this.getSnapshot(data),
-            changed = this._changedFields(null, snapshot);
+            changed = RevisionUtil.changedFields(null, snapshot);
 
         await this.db.restoreSubject(subject, this.getKey(data));
 
@@ -130,10 +130,6 @@ class RevisionManager {
         return this.spec.getKey(snapshot);
     }
 
-    _changedFields(before, after) {
-        return RevisionUtil.changedFields(before, after);
-    }
-
     async _ensureBaseline(subject, data, options) {
         const latest = await this.db.fetchLatest(this.spec.target, subject.id);
 
@@ -141,17 +137,26 @@ class RevisionManager {
             const snapshot = this.getSnapshot(data),
                 changed = Object.keys(snapshot);
 
-            await this._addRevision(subject, RevisionOperationTypes.import, snapshot, changed, options);
+            const baseOptions = options.resync ?? { actor: options.actor };
+            await this._addRevision(subject, RevisionOperationTypes.import, snapshot, changed, baseOptions);
         } else if (options.resync != null) {
             const before = this.restoreSnapshot(subject, latest);
-            await this._recordUpdate(subject, before, data, options.resync);
+
+            if (before === null) {
+                const snapshot = this.getSnapshot(data),
+                    changed = Object.keys(snapshot);
+
+                await this._addRevision(subject, RevisionOperationTypes.import, snapshot, changed, options.resync);
+            } else {
+                await this._recordUpdate(subject, before, data, options.resync);
+            }
         }
     }
 
     async _recordUpdate(subject, before, after, options) {
         const oldSnapshot = this.getSnapshot(before),
             snapshot = this.getSnapshot(after),
-            changed = this._changedFields(oldSnapshot, snapshot);
+            changed = RevisionUtil.changedFields(oldSnapshot, snapshot);
 
         if (Util.empty(changed)) {
             return null;
@@ -162,6 +167,7 @@ class RevisionManager {
 
         if (!Util.sameValue(oldKey, key)) {
             await this.db.updateSubjectKey(subject, key);
+            subject.key = key;
         }
 
         return await this._addRevision(subject, RevisionOperationTypes.update, snapshot, changed, options);
