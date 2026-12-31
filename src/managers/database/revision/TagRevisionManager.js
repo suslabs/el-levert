@@ -98,20 +98,26 @@ class TagRevisionManager {
         if (Util.nonemptyString(tagName)) {
             subject = await this.findSubject(tagName, tx);
 
-            if (subject !== null) {
-                revision = await this.fetchRevisionByIndex(subject, id, tx);
+            if (subject === null) {
+                throw new TagError("Tag revision history doesn't exist", tagName);
             }
-        }
 
-        if (revision === null) {
+            revision = await this.fetchRevisionByIndex(subject, id, tx);
+
+            if (revision === null) {
+                revision = await this.fetchRevision(id, tx);
+            }
+
+            if (revision === null || revision.subjectId !== subject.id || revision.target !== this.spec.target) {
+                throw new TagError("Revision doesn't exist", id);
+            }
+        } else {
             revision = await this.fetchRevision(id, tx);
-        }
 
-        if (revision === null || revision.target !== this.spec.target) {
-            throw new TagError("Revision doesn't exist", id);
-        }
+            if (revision === null || revision.target !== this.spec.target) {
+                throw new TagError("Revision doesn't exist", id);
+            }
 
-        if (subject === null) {
             subject = await tx.fetchSubjectById(revision.subjectId);
         }
 
@@ -231,19 +237,19 @@ class TagRevisionManager {
         return await this._manager(tx).clear(options);
     }
 
-    makeTag(subject, revision) {
-        const data = this._manager(this.tagManager.tag_db).restoreSnapshot(subject, revision);
+    makeTag(subject, revision, tx = this.tagManager.tag_db) {
+        const data = this._manager(tx).restoreSnapshot(subject, revision);
         return data === null ? null : new Tag(data);
     }
 
-    validateUserRevert(actor, subject, latest, previous, restoredTag) {
+    validateUserRevert(actor, subject, latest, previous, restoredTag, tx = this.tagManager.tag_db) {
         if (!Util.nonemptyString(actor)) {
             throw new TagError("Only moderators can revert this revision");
         } else if (previous === null && latest.operation !== RevisionOperationTypes.create) {
             throw new TagError("No previous tag state exists");
         }
 
-        const snapshot = restoredTag ?? this.makeTag(subject, latest);
+        const snapshot = restoredTag ?? this.makeTag(subject, latest, tx);
 
         if (latest.operation === RevisionOperationTypes.revert) {
             throw new TagError("This tag edit has already been reverted");

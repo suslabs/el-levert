@@ -108,6 +108,16 @@ describe("PermissionManager", () => {
         expect(await manager.remove(admins, "404")).toBe(false);
         expect(await manager.removeAll("123")).toBe(true);
 
+        const infoSpy = vi.spyOn(runtime.client.logger, "info").mockImplementation(() => runtime.client.logger);
+        await manager.add(admins, "789", true);
+        expect(infoSpy).toHaveBeenCalledWith('Added user: 789 to group: "admins".');
+        await manager.remove(admins, "789", true);
+        expect(infoSpy).toHaveBeenCalledWith('Removed user: 789 from group: "admins".');
+
+        infoSpy.mockClear();
+        expect(await manager.removeAll("789")).toBe(false);
+        expect(infoSpy).not.toHaveBeenCalled();
+
         await manager.removeGroup(renamed, true);
         expect(await manager.fetchGroup("helpers")).toBeNull();
     });

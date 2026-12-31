@@ -219,4 +219,11 @@ describe("ReactionHandler with multiple reacts", () => {
         await expect(handler.execute(msg)).resolves.toBe(true);
         expect(msg.react.mock.calls.map(([emoji]) => emoji)).toEqual([":D", ":)", ":P"]);
     });
+
+    test("clears reactionTracker on unload", () => {
+        const clearSpy = vi.spyOn(handler.reactionTracker, "clear");
+
+        handler.unload();
+        expect(clearSpy).toHaveBeenCalledOnce();
+    });
 });

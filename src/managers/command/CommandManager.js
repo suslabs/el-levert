@@ -44,13 +44,6 @@ class CommandManager extends TextCommandManager {
         return super.getHelp(undefined, perm);
     }
 
-    searchCommands(name) {
-        const commands = this.getCommands(),
-            command = commands.find(command => command.matches(name));
-
-        return command ?? null;
-    }
-
     async load() {
         await super.load();
         this._setBridgeBotConfig();

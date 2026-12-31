@@ -275,7 +275,7 @@ class SedHandler extends MessageHandler {
     }
 
     async _fetchMatch(ch_id, rules, ignore_id, limit = 100) {
-        const msgs = await getClient().fetchMessages(ch_id, { limit });
+        const msgs = await getClient().fetchMessages(ch_id, undefined, { limit });
 
         if (msgs === null) {
             return null;

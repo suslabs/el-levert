@@ -40,31 +40,27 @@ class CLICommandHandler extends Handler {
         if (cmd === null) {
             this.reply(
                 "error",
-                `Command "${name}" not found. 
+                `Command "${name}" not found.
 Use ${getClient().cliCommandManager.commandPrefix}help to get all available commands.`
             );
 
             return;
         }
 
-        const executeMain = async () => {
-            return await cmd.execute(
-                new CLICommandContext({
-                    command: cmd,
-                    commandName: name,
-                    raw: str,
-                    argsText: parsed.argsText,
-                    parseResult: parsed,
-                    handler: this,
-                    line: str
-                })
-            );
-        };
-
         let out = null;
 
         try {
-            out = await executeMain();
+            const context = new CLICommandContext({
+                command: cmd,
+                commandName: name,
+                raw: str,
+                argsText: parsed.argsText,
+                parseResult: parsed,
+                handler: this,
+                line: str
+            });
+
+            out = await cmd.execute(context);
         } catch (err) {
             getLogger().error(
                 `Encountered exception while executing command "${cmd.name}":\n${Util.getErrorMessage(err)}`
@@ -74,7 +70,6 @@ Use ${getClient().cliCommandManager.commandPrefix}help to get all available comm
         }
 
         this.reply("log", out);
-        return;
     }
 }
 

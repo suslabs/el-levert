@@ -39,11 +39,6 @@ function createHandler(track = false) {
     }
 
     const handler = new TestHandler(true, track);
-
-    if (track) {
-        handler.load();
-    }
-
     return handler;
 }
 
@@ -403,7 +398,16 @@ describe("MessageHandler", () => {
         expect(handler.userTracker).toBeUndefined();
         expect(clearReplies).toHaveBeenCalledTimes(1);
 
+        const freshTracked = createHandler(true);
+        expect(freshTracked.hasReplyTracker).toBe(true);
+        expect(freshTracked.replyTracker.enableTracking).toBe(true);
+        const clearFresh = vi.spyOn(freshTracked.replyTracker, "clear");
+        await freshTracked.unload();
+        expect(clearFresh).toHaveBeenCalledOnce();
+
         const untrackedHandler = createHandler();
+        expect(untrackedHandler.hasReplyTracker).toBe(false);
+        expect(untrackedHandler.replyTracker.enableTracking).toBe(false);
         expect(
             await untrackedHandler.delete({
                 id: "msg-2"

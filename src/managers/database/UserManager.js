@@ -58,16 +58,9 @@ class UserManager extends DBManager {
     }
 
     async load() {
-        try {
-            await super.load();
-            this._loop.start();
-            this._active = true;
-        } catch (err) {
-            await this._loop.stop();
-            await this._close(err);
-
-            throw err;
-        }
+        await super.load();
+        this._loop.start();
+        this._active = true;
     }
 
     async unload() {
@@ -78,17 +71,10 @@ class UserManager extends DBManager {
         await Promise.allSettled(this._ops);
         await stopping;
 
-        try {
+        await super.unload(async () => {
             await this._writing;
             await this.flush();
-        } catch (err) {
-            getLogger().error("Failed to drain observed users on shutdown:", err);
-            await this._close(err);
-
-            throw err;
-        }
-
-        await super.unload();
+        });
     }
 
     observe(user) {
@@ -255,14 +241,6 @@ class UserManager extends DBManager {
         }
 
         return (a.member?.guild.id ?? "").localeCompare(b.member?.guild.id ?? "");
-    }
-
-    async _close(cause) {
-        try {
-            await super.unload();
-        } catch (err) {
-            getLogger().error("Failed to close user database:", err, cause);
-        }
     }
 
     _queue(record) {

@@ -19,6 +19,7 @@ import ArrayUtil from "../../util/ArrayUtil.js";
 import LoggerUtil from "../../util/LoggerUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import AbortContext from "../../util/misc/AbortContext.js";
+import FunctionUtil from "../../util/misc/FunctionUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
 import TimedStore from "../../util/misc/TimedStore.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
@@ -52,6 +53,13 @@ class AIManager extends Manager {
         super(enabled);
 
         this.keys = ObjectUtil.guaranteeObject(keys);
+
+        this.http = null;
+        this.rateLimiter = null;
+        this.conversations = null;
+        this.router = null;
+        this.webSearcher = null;
+        this.browser = null;
     }
 
     async load() {
@@ -139,17 +147,30 @@ class AIManager extends Manager {
 
     async unload() {
         this.rateLimiter?.destroy();
+        this.rateLimiter = null;
+
         this.conversations?.destroy();
+        this.conversations = null;
 
         this.router?.destroy();
+        this.router = null;
+
         this.webSearcher?.destroy();
+        this.webSearcher = null;
 
         HTTPUtil.destroyAxiosClient(this.http);
+        this.http = null;
+
         await this.browser?.close();
+        this.browser = null;
     }
 
     getConversation(msgId) {
-        if (!this.enabled || !Util.nonemptyString(msgId)) {
+        if (!this.enabled || this.conversations === null) {
+            return null;
+        }
+
+        if (!Util.nonemptyString(msgId)) {
             return null;
         }
 
@@ -157,7 +178,11 @@ class AIManager extends Manager {
     }
 
     saveConversation(msgId, conversation) {
-        if (!this.enabled || !Util.nonemptyString(msgId) || conversation == null) {
+        if (!this.enabled || this.conversations === null) {
+            return false;
+        }
+
+        if (!Util.nonemptyString(msgId) || conversation == null) {
             return false;
         }
 
@@ -169,10 +194,7 @@ class AIManager extends Manager {
         options = ObjectUtil.guaranteeObject(options);
 
         const session = new AISession(request, options);
-
-        if (typeof options.onSession === "function") {
-            options.onSession(session);
-        }
+        FunctionUtil.call(options.onSession, session);
 
         return await session.run(question);
     }
@@ -187,7 +209,7 @@ class AIManager extends Manager {
 
     static _parseModels(models) {
         const providerNames = Object.keys(Providers);
-        return models.map(id => ModelRouter.parseModel(id, providerNames, AIManager.defaultProvider));
+        return models.map(id => ModelRouter.parseModel(id, providerNames, this.defaultProvider));
     }
 
     static _getUsableModels(models, providers) {

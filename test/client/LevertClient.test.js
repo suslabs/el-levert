@@ -226,4 +226,103 @@ describe("LevertClient", () => {
         expect(order).toEqual(["gatewayManager", "serverManager"]);
         expect(client.components.has("manager")).toBe(false);
     });
+
+    test("unloads a failed component with error logging and unwinds loaded ones", async () => {
+        const Manager = (await import("../../src/managers/Manager.js")).default,
+            client = runtime.client,
+            events = [],
+            loadError = new TypeError("load boom"),
+            unloadError = new TypeError("unload boom"),
+            errorSpy = vi.spyOn(client.logger, "error").mockImplementation(() => client.logger);
+
+        class FirstManager extends Manager {
+            static $name = "first";
+            static loadPriority = 1;
+
+            load() {
+                events.push("first:load");
+            }
+
+            unload() {
+                events.push("first:unload");
+            }
+        }
+
+        class FailingManager extends Manager {
+            static $name = "failing";
+            static loadPriority = 2;
+
+            async load() {
+                events.push("failing:load");
+                throw loadError;
+            }
+
+            async unload() {
+                events.push("failing:unload");
+                throw unloadError;
+            }
+        }
+
+        await expect(
+            client.loadComponents(
+                "managers",
+                { first: FirstManager, failing: FailingManager },
+                { first: [true], failing: [true] },
+                { showLogMessages: false, showLoadingMessages: false }
+            )
+        ).rejects.toBe(loadError);
+
+        expect(events).toEqual(["first:load", "failing:load", "failing:unload", "first:unload"]);
+        expect(client.components.has("manager")).toBe(false);
+        expect(errorSpy).toHaveBeenCalledWith("Failed to load manager: failing.", loadError);
+        expect(errorSpy).toHaveBeenCalledWith('Could not unload failed manager "failing":', unloadError);
+    });
+
+    test("unloads a synchronously failing component and preserves sync return", async () => {
+        const Manager = (await import("../../src/managers/Manager.js")).default,
+            client = runtime.client,
+            events = [],
+            loadError = new TypeError("sync boom");
+
+        vi.spyOn(client.logger, "error").mockImplementation(() => client.logger);
+
+        class FirstSyncManager extends Manager {
+            static $name = "firstSync";
+            static loadPriority = 1;
+
+            load() {
+                events.push("first:load");
+            }
+
+            unload() {
+                events.push("first:unload");
+            }
+        }
+
+        class FailingSyncManager extends Manager {
+            static $name = "failingSync";
+            static loadPriority = 2;
+
+            load() {
+                events.push("failing:load");
+                throw loadError;
+            }
+
+            unload() {
+                events.push("failing:unload");
+            }
+        }
+
+        expect(() =>
+            client.loadComponents(
+                "managers",
+                { firstSync: FirstSyncManager, failingSync: FailingSyncManager },
+                { firstSync: [true], failingSync: [true] },
+                { showLogMessages: false, showLoadingMessages: false }
+            )
+        ).toThrow(loadError);
+
+        expect(events).toEqual(["first:load", "failing:load", "failing:unload", "first:unload"]);
+        expect(client.components.has("manager")).toBe(false);
+    });
 });

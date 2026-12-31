@@ -67,4 +67,27 @@ describe("MessageTracker", () => {
         expect(disabled.clear()).toBe(false);
         expect(disabled.addReaction("x", ":)")).toBe(false);
     });
+
+    test("catches synchronous callback throws across multiple tracked items", async () => {
+        const loggerSpy = vi.spyOn(runtime.client.logger, "error");
+        const tracker = new ReactionTracker(5);
+        const visited = [];
+
+        tracker.addReaction("sync-throw", [":A", ":B"]);
+
+        await expect(
+            tracker.deleteWithCallback("sync-throw", "reaction", reaction => {
+                visited.push(reaction);
+
+                if (reaction === ":A") {
+                    throw new Error("sync boom");
+                }
+
+                return Promise.resolve();
+            })
+        ).resolves.toBe(true);
+
+        expect(visited).toEqual([":A", ":B"]);
+        expect(loggerSpy).toHaveBeenCalledOnce();
+    });
 });

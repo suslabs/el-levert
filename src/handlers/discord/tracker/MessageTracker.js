@@ -32,13 +32,16 @@ class MessageTracker extends Tracker {
                 getLogger().error(`Could not delete ${itemName} for message: ${triggerId}`, err);
             }
         } else {
+            const listName = this.constructor.listNames[itemName];
+
             await Promise.all(
-                items.map(item =>
-                    Promise.resolve(callback(item)).catch(err => {
-                        const listName = this.constructor.listNames[itemName];
+                items.map(async item => {
+                    try {
+                        await callback(item);
+                    } catch (err) {
                         getLogger().error(`Could not delete ${listName} for message: ${triggerId}`, err);
-                    })
-                )
+                    }
+                })
             );
         }
 

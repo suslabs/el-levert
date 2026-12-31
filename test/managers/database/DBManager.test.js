@@ -53,4 +53,32 @@ describe("DBManager", () => {
         manager = null;
         expect(infoSpy).toHaveBeenCalled();
     });
+
+    test("closes and removes the database handle if load fails, and drain errors do not skip closing", async () => {
+        const loadFailure = new TypeError("db load failed");
+        const drainFailure = new TypeError("drain failed");
+
+        const closeSpy = vi.spyOn(TagDatabase.prototype, "close");
+        const loadSpy = vi.spyOn(TagDatabase.prototype, "load").mockRejectedValueOnce(loadFailure);
+
+        manager = new ExampleDBManager(true);
+        await expect(manager.load()).rejects.toBe(loadFailure);
+        expect(closeSpy).toHaveBeenCalledOnce();
+        expect(manager.tag_db).toBeUndefined();
+
+        loadSpy.mockRestore();
+        await expect(manager.unload()).resolves.toBeUndefined();
+
+        await manager.load();
+        closeSpy.mockClear();
+        await expect(
+            manager.unload(async () => {
+                throw drainFailure;
+            })
+        ).rejects.toBe(drainFailure);
+
+        expect(closeSpy).toHaveBeenCalledOnce();
+        expect(manager.tag_db).toBeUndefined();
+        manager = null;
+    });
 });

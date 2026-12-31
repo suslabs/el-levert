@@ -12,13 +12,13 @@ import {
     HeartbeatAckPacket,
     InvalidSessionPacket
 } from "../../structures/gateway/packets/index.js";
-import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 
 import { getClient, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
+import { closeCodes } from "../../util/misc/WebsocketCloseCodes.js";
 
 class GatewayManager extends Manager {
     static $name = "gatewayManager";
@@ -90,6 +90,8 @@ class GatewayManager extends Manager {
     }
 
     unload() {
+        this._active = false;
+
         if (this.gatewayServer === null) {
             return;
         }
@@ -190,7 +192,7 @@ class GatewayManager extends Manager {
     }
 
     _sendPacket(socket, packet) {
-        if (socket.readyState !== socket.OPEN) {
+        if (socket.readyState !== WebSocket.OPEN) {
             return;
         }
 
@@ -287,12 +289,15 @@ class GatewayManager extends Manager {
             envelope = PacketParser.decode(data.toString());
         } catch (err) {
             getLogger().warn("Received invalid WebSocket frame:", err.message);
-            socket.send(
-                JSON.stringify({
-                    status: "error",
-                    data: "Invalid JSON format"
-                })
-            );
+
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send(
+                    JSON.stringify({
+                        status: "error",
+                        data: "Invalid JSON format"
+                    })
+                );
+            }
 
             return;
         }

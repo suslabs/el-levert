@@ -56,6 +56,9 @@ describe("ModpackManager", () => {
         expect(manager.getForGuild("guild-3").title).toBe("Supersymmetry");
         expect(manager.getForGuild("guild-4")).toBeNull();
         expect(manager.getForGuild(null)).toBeNull();
+
+        manager.unload();
+        expect(manager.guilds.size).toBe(0);
     });
 
     test("isn't loaded without modpacks", async () => {

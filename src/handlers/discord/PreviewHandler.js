@@ -85,7 +85,7 @@ class PreviewHandler extends MessageHandler {
 
         let channel = DiscordUtil.formatChannelName(prevMsg.channel);
 
-        if (typeof prevMsg.guild !== "undefined" && prevMsg.guild.id !== sv_id) {
+        if (prevMsg.guild != null && prevMsg.guild.id !== sv_id) {
             channel += ` in ${prevMsg.guild.name}`;
         }
 

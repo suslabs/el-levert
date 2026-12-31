@@ -19,6 +19,9 @@ function indexOut(out, i) {
 }
 
 class MessageHandler extends Handler {
+    static handlesMessages = true;
+    static trackLimit = 100;
+
     static get rateLimiter() {
         if (this._rateLimiter === null) {
             const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig() ?? {};
@@ -40,14 +43,15 @@ class MessageHandler extends Handler {
         this._rateLimiter = null;
     }
 
-    handlesMessages = true;
-
     constructor(enabled, hasReplyTracker = true, options) {
         super(enabled, options);
 
-        this.hasReplyTracker = hasReplyTracker;
-
+        this.replyTracker = new ReplyTracker(hasReplyTracker ? this.constructor.trackLimit : 0);
         this.delivery = getClient().replyDelivery;
+    }
+
+    get hasReplyTracker() {
+        return this.replyTracker.enableTracking;
     }
 
     get rateLimiter() {
@@ -78,10 +82,6 @@ class MessageHandler extends Handler {
     }
 
     getReply(msg, i = 0) {
-        if (!this.hasReplyTracker) {
-            return null;
-        }
-
         const replies = this.replyTracker.getData(msg).replies;
 
         if (Util.empty(replies)) {
@@ -187,10 +187,6 @@ class MessageHandler extends Handler {
     }
 
     async delete(msg) {
-        if (!this.hasReplyTracker) {
-            return this._defaultDelete();
-        }
-
         return await this.replyTracker.deleteWithCallback(msg, "reply", msg => msg.delete());
     }
 
@@ -198,17 +194,8 @@ class MessageHandler extends Handler {
         return await this.delete(context.msg);
     }
 
-    load() {
-        if (this.hasReplyTracker) {
-            this.replyTracker = new ReplyTracker(100);
-        }
-    }
-
     unload() {
-        if (this.hasReplyTracker) {
-            this.replyTracker.clear();
-        }
-
+        this.replyTracker.clear();
         this.constructor._rateLimiter?.clear();
     }
 
@@ -268,10 +255,7 @@ class MessageHandler extends Handler {
             }
         }
 
-        if (this.hasReplyTracker) {
-            this.replyTracker.addReply(msg, result);
-        }
-
+        this.replyTracker.addReply(msg, result);
         return result;
     }
 

@@ -109,6 +109,20 @@ describe("TagRevisionManager", () => {
         expect((await manager.audit({ name: "alpha" }, { limit: 1 })).items.at(0).operation).toBe("delete");
     });
 
+    test("rejects cross-subject global revision IDs and missing subjects in getDetail", async () => {
+        const manager = await createManager();
+
+        await manager.add("alpha", "one", "u1", { type: "text" }, true, { actor: "u1" });
+        await manager.add("beta", "two", "u1", { type: "text" }, true, { actor: "u1" });
+
+        const betaRev = (await manager.audit({ name: "beta" }, { limit: 1 })).items.at(0);
+
+        await expect(manager.auditDetail(betaRev.id, "alpha")).rejects.toThrow("Revision doesn't exist");
+        await expect(manager.auditDetail(betaRev.id, "missing")).rejects.toThrow("Tag revision history doesn't exist");
+        expect((await manager.auditDetail(betaRev.id, "beta")).after.name).toBe("beta");
+        expect((await manager.auditDetail(betaRev.id)).after.name).toBe("beta");
+    });
+
     test("reverts the latest eligible user edit once and lets mods restore arbitrary revisions", async () => {
         const manager = await createManager();
 

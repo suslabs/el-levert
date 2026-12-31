@@ -329,5 +329,27 @@ describe("Merged Branch Coverage", () => {
             await expect(handler.generatePreview(msg, msg.content)).rejects.toThrow("Preview message not found");
             expect(Benchmark.timepoints.has("preview_generate")).toBe(false);
         });
+
+        test("handles DM previews where prevMsg.guild is null", async () => {
+            runtime.client.fetchMessage = async () => ({
+                content: "dm body",
+                attachments: new Collection(),
+                channel: {
+                    id: "2",
+                    type: ChannelType.DM
+                },
+                guild: null,
+                author: {
+                    displayName: "Sender",
+                    displayAvatarURL: () => "https://example.com/avatar.png"
+                },
+                createdTimestamp: 1000
+            });
+
+            const msg = createDiscordMessage("https://discord.com/channels/@me/123456789012345678/123456789012345678");
+
+            const preview = await handler.generatePreview(msg, msg.content);
+            expect(preview.footer.text).toBe("From DMs");
+        });
     });
 });

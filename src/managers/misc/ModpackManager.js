@@ -31,6 +31,10 @@ class ModpackManager extends Manager {
         }
     }
 
+    unload() {
+        this.guilds.clear();
+    }
+
     getForGuild(guildId) {
         if (guildId != null) {
             const pack = this.guilds.get(guildId);
@@ -44,9 +48,7 @@ class ModpackManager extends Manager {
     }
 
     static _formatServerLabel(id) {
-        return id === ModpackManager.wildcardGuild
-            ? `Default modpack (${ModpackManager.wildcardGuild})`
-            : `Server ${id}`;
+        return id === this.wildcardGuild ? `Default modpack (${this.wildcardGuild})` : `Server ${id}`;
     }
 
     _addGuilds(pack) {

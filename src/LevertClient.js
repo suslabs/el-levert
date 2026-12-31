@@ -248,24 +248,10 @@ class LevertClient extends DiscordClient {
             return groupInfo;
         };
 
-        const loadingFailed = err => {
-            const loaded = compInstances.filter(([name, instance]) => this[name] === instance);
-            this[collectionName] = Object.fromEntries(loaded);
-            groupInfo.loaded = true;
+        let failedComp = null;
 
-            const rethrow = () => {
-                throw err;
-            };
-
-            return Util.maybeAsyncThen(
-                () => this.unloadComponents(groupName, { showLogMessages }),
-                rethrow,
-                cleanupError => {
-                    this.logger.error("Could not unwind component load:", cleanupError);
-                    throw err;
-                }
-            );
-        };
+        const loadingFailed = err =>
+            this._handleComponentLoadFailure(groupName, groupInfo, compInstances, failedComp, showLogMessages, err);
 
         const compLoading = compName => {
             if (showLogMessages && showLoadingMessages) {
@@ -283,10 +269,14 @@ class LevertClient extends DiscordClient {
 
         const loadComponent = ([compName, compInst]) => {
             compLoading(compName);
-            return Util.maybeAsyncThen(
-                () => compInst.load(),
-                () => compLoaded(compName, compInst)
-            );
+            failedComp = [compName, compInst];
+
+            const onLoaded = () => {
+                failedComp = null;
+                compLoaded(compName, compInst);
+            };
+
+            return Util.maybeAsyncThen(() => compInst.load(), onLoaded);
         };
 
         loadingStarted();
@@ -561,6 +551,49 @@ class LevertClient extends DiscordClient {
         } else if (errorIfNotFound) {
             throw new ClientError(`"${groupName}" component group isn't loaded`, { groupName });
         }
+    }
+
+    _unloadFailedComponent(groupName, failedComp, err) {
+        if (failedComp === null) {
+            return;
+        }
+
+        const [compName, compInst] = failedComp;
+        this.logger.error(`Failed to load ${groupName}: ${compName}.`, err);
+
+        const onCleanupError = cleanupError => {
+            this.logger.error(`Could not unload failed ${groupName} "${compName}":`, cleanupError);
+        };
+
+        return Util.maybeAsyncThen(() => compInst.unload(), undefined, onCleanupError);
+    }
+
+    _unwindLoadedComponents(groupName, groupInfo, compInstances, options) {
+        const loaded = compInstances.filter(([name, instance]) => this[name] === instance);
+
+        this[groupInfo.collectionName] = Object.fromEntries(loaded);
+        groupInfo.loaded = true;
+
+        const onCleanupError = cleanupError => {
+            this.logger.error("Could not unwind component load:", cleanupError);
+        };
+
+        return Util.maybeAsyncThen(() => this.unloadComponents(groupName, options), undefined, onCleanupError);
+    }
+
+    _handleComponentLoadFailure(groupName, groupInfo, compInstances, failedComp, showLogMessages, err) {
+        const res = this._unloadFailedComponent(groupName, failedComp, err);
+
+        const unwind = () => this._unwindLoadedComponents(groupName, groupInfo, compInstances, { showLogMessages }),
+            rethrow = () => {
+                throw err;
+            };
+
+        if (TypeTester.isPromise(res)) {
+            return res.then(unwind).then(rethrow);
+        }
+
+        return Util.maybeAsyncThen(unwind, rethrow);
     }
 
     _loadMessageDispatcher() {

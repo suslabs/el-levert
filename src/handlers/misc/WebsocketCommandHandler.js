@@ -1,3 +1,5 @@
+import { WebSocket } from "ws";
+
 import Handler from "../Handler.js";
 
 import UserTracker from "../discord/tracker/UserTracker.js";
@@ -58,7 +60,7 @@ class WebsocketCommandHandler extends Handler {
     }
 
     unload() {
-        this.clientTracker.clear();
+        this.clientTracker.destroy();
     }
 
     static _getClientId(packet, socket) {
@@ -77,6 +79,10 @@ class WebsocketCommandHandler extends Handler {
     }
 
     _reply(socket, packet, status, data) {
+        if (socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
         packet = WebsocketCommandHandler._normalizePacket(packet);
 
         const payload = JSON.stringify({ id: packet.id, op: packet.op, status, data });
@@ -109,9 +115,13 @@ class WebsocketCommandHandler extends Handler {
     async _executeCommand(cmd, context) {
         const timeoutError = new CommandError(`Timed out executing command "${cmd.name}".`);
 
-        return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, this.globalTimeLimit, {
-            timeoutControls: ({ clearTimer }) => context.setDisableTimeoutHook(clearTimer)
-        });
+        try {
+            return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, this.globalTimeLimit, {
+                timeoutControls: ({ clearTimer }) => context.setDisableTimeoutHook(clearTimer)
+            });
+        } finally {
+            context.setDisableTimeoutHook();
+        }
     }
 
     _handleTrackedUserError(err, packet, socket, context) {

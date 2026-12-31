@@ -80,6 +80,16 @@ describe("GatewayManager lifecycle", () => {
         expect(manager.gatewayServer.listenerCount("connection")).toBe(1);
         expect(manager.gatewayServer.listenerCount("server_error")).toBe(1);
 
+        const closedSocket = { readyState: 3, send: vi.fn(), close: vi.fn() };
+        manager.gatewayServer.emit("message", closedSocket, Buffer.from("{bad json"), false);
+        expect(closedSocket.send).not.toHaveBeenCalled();
+
+        manager.unload();
+        expect(manager.active).toBe(false);
+
+        manager.active = true;
+        expect(manager.gatewayServer).not.toBeNull();
+
         manager.active = false;
     });
 

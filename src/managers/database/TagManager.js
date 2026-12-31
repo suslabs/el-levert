@@ -1,12 +1,11 @@
 import DBManager from "./DBManager.js";
 import TagRevisionManager from "./revision/TagRevisionManager.js";
 import TagDatabase from "../../database/TagDatabase.js";
-
-import Tag from "../../structures/tag/Tag.js";
 import FakeTagRegistry from "./FakeTagRegistry.js";
-
 import TagVM from "../../vm/isolated-vm/TagVM.js";
 import TagVM2 from "../../vm/vm2/TagVM2.js";
+
+import Tag from "../../structures/tag/Tag.js";
 
 import { TagTypes } from "../../structures/tag/TagTypes.js";
 import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
@@ -95,17 +94,7 @@ class TagManager extends DBManager {
             msg = "The tag name must consist of Latin characters, numbers, _ or -";
         }
 
-        const errored = typeof msg !== "undefined";
-
-        if (throwErrors) {
-            return errored
-                ? (() => {
-                      throw new TagError(msg, ref);
-                  })()
-                : name;
-        } else {
-            return errored ? [null, msg] : [name, null];
-        }
+        return Util.resolveValidation(name, msg, ref, TagError, throwErrors);
     }
 
     checkBody(body, throwErrors = true, isBinary = false) {
@@ -123,17 +112,7 @@ class TagManager extends DBManager {
             }
         }
 
-        const errored = typeof msg !== "undefined";
-
-        if (throwErrors) {
-            return errored
-                ? (() => {
-                      throw new TagError(msg, ref);
-                  })()
-                : body;
-        } else {
-            return errored ? [null, msg] : [body, null];
-        }
+        return Util.resolveValidation(body, msg, ref, TagError, throwErrors);
     }
 
     async exists(name, validate = false) {
@@ -650,7 +629,7 @@ class TagManager extends DBManager {
             }
 
             const previous = revisionId == null ? await this.revisions.fetchPrevious(target, tx) : target,
-                restored = this._getRevertedTag(subject, target, previous);
+                restored = this._getRevertedTag(subject, target, previous, tx);
 
             if (!mod) {
                 const reverted = await this.revisions.countRevertsOf(target, tx);
@@ -659,7 +638,7 @@ class TagManager extends DBManager {
                     throw new TagError("This tag edit has already been reverted");
                 }
 
-                this.revisions.validateUserRevert(actor, subject, latest, previous, restored);
+                this.revisions.validateUserRevert(actor, subject, latest, previous, restored, tx);
             }
 
             const current = await tx.fetch(subject.key.name),
@@ -812,7 +791,7 @@ class TagManager extends DBManager {
             this.checkName(prefix);
         }
 
-        const exp = new RegExp(`^${RegexUtil.escapeRegex(prefix)}\\d+?$`);
+        const exp = new RegExp(`^${RegexUtil.escapeRegex(prefix)}\\d+$`);
 
         let tags = await this.tag_db.searchWithPrefix(prefix);
         tags = tags.filter(tag => exp.test(tag));
@@ -1088,12 +1067,12 @@ class TagManager extends DBManager {
         });
     }
 
-    _getRevertedTag(subject, target, previous) {
+    _getRevertedTag(subject, target, previous, tx) {
         if (target.operation === RevisionOperationTypes.create && previous === null) {
             return null;
         }
 
-        return this.revisions.makeTag(subject, previous ?? target);
+        return this.revisions.makeTag(subject, previous ?? target, tx);
     }
 
     async _getTagNames() {
@@ -1156,7 +1135,7 @@ class TagManager extends DBManager {
         };
 
         switch (type) {
-            case "ivm":
+            case "ivm": {
                 const ivm = getClient().checkComponent("VMs", "tagVM", {
                     altName: TagVM.VMname
                 });
@@ -1165,12 +1144,14 @@ class TagManager extends DBManager {
                     ...options,
                     language: tag.getScriptLanguage()
                 });
-            case "vm2":
+            }
+            case "vm2": {
                 const vm2 = getClient().checkComponent("VMs", "tagVM2", {
                     altName: TagVM2.VMname
                 });
 
                 return await vm2.runScript(tag.body, inputValues);
+            }
         }
     }
 
@@ -1203,12 +1184,7 @@ class TagManager extends DBManager {
             });
         }
 
-        if (
-            countDiff > 0 &&
-            this.maxTagCount !== -1 &&
-            typeof this.maxTagCount === "number" &&
-            newCount > this.maxTagCount
-        ) {
+        if (countDiff > 0 && this.maxTagCount !== -1 && newCount > this.maxTagCount) {
             throw new TagError(`Maximum tag count quota of ${this.maxTagCount} has been exceeded`, {
                 count: newCount,
                 maxTagCount: this.maxTagCount

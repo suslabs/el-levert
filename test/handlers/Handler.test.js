@@ -107,4 +107,22 @@ describe("Handler", () => {
         await vi.advanceTimersByTimeAsync(15);
         await secondDelay;
     });
+
+    test("reads priority and handlesMessages from static defaults and allows option overrides", () => {
+        class MetaHandler extends Handler {
+            static $name = "metaHandler";
+            static priority = 3;
+            static handlesMessages = true;
+
+            execute() {}
+        }
+
+        const defaults = new MetaHandler(true);
+        expect(defaults.priority).toBe(3);
+        expect(defaults.handlesMessages).toBe(true);
+
+        const overridden = new MetaHandler(true, { priority: -2, handlesMessages: false });
+        expect(overridden.priority).toBe(-2);
+        expect(overridden.handlesMessages).toBe(false);
+    });
 });

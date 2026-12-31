@@ -51,6 +51,14 @@ class BaseLimiter {
         this._store.clear();
     }
 
+    start() {
+        this._store.start();
+    }
+
+    stop() {
+        this._store.stop();
+    }
+
     destroy() {
         this._store.destroy();
     }

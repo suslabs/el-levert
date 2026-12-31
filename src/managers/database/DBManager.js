@@ -40,8 +40,8 @@ class DBManager extends Manager {
         return await this._loadDatabase();
     }
 
-    async unload() {
-        return await this._unloadDatabase();
+    async unload(drain) {
+        return await this._unloadDatabase(drain);
     }
 
     static _dbOptions = {
@@ -79,19 +79,56 @@ class DBManager extends Manager {
 
         this[this.fieldName] = db;
 
-        if (!(await this.checkDatabase())) {
-            await this._createDatabase();
-        }
+        try {
+            if (!(await this.checkDatabase())) {
+                await this._createDatabase();
+            }
 
-        await db.load();
-        getLogger().info(`Successfully loaded ${this.dbName} database.`);
+            await db.load();
+            getLogger().info(`Successfully loaded ${this.dbName} database.`);
+        } catch (err) {
+            await this._unloadDatabase().catch(closeErr => {
+                getLogger().error(`Failed to close ${this.dbName} database:`, closeErr);
+            });
+
+            throw err;
+        }
     }
 
-    async _unloadDatabase() {
-        await this[this.fieldName].close();
+    async _unloadDatabase(drain) {
+        const db = this[this.fieldName];
+
+        if (typeof db === "undefined") {
+            return;
+        }
+
+        let drainError = null;
+
+        if (typeof drain === "function") {
+            try {
+                await drain();
+            } catch (err) {
+                drainError = err;
+                getLogger().error(`Failed to drain ${this.dbName} database before closing:`, err);
+            }
+        }
+
         delete this[this.fieldName];
 
-        getLogger().info(`Successfully closed ${this.dbName} database.`);
+        try {
+            await db.close();
+            getLogger().info(`Successfully closed ${this.dbName} database.`);
+        } catch (err) {
+            if (drainError === null) {
+                throw err;
+            }
+
+            getLogger().error(`Failed to close ${this.dbName} database:`, err);
+        }
+
+        if (drainError !== null) {
+            throw drainError;
+        }
     }
 }
 

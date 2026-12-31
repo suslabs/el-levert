@@ -1204,6 +1204,20 @@ let Util = {
         }
 
         return args.shift();
+    },
+
+    resolveValidation: (value, msg, ref, errorClass = UtilError, throwErrors = true) => {
+        const errored = typeof msg !== "undefined";
+
+        if (throwErrors) {
+            return errored
+                ? (() => {
+                      throw new errorClass(msg, ref);
+                  })()
+                : value;
+        } else {
+            return errored ? [null, msg] : [value, null];
+        }
     }
 };
 

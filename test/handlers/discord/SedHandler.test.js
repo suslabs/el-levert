@@ -87,15 +87,18 @@ describe("SedHandler", () => {
         handler.enabled = true;
         expect(handler.canSed(5)).toBe(false);
 
-        runtime.client.fetchMessages = async () => [
+        const fetchSpy = vi.fn(async () => [
             { id: "1", author: { id: runtime.client.botId }, content: "skip" },
             { id: "2", author: { id: "user" }, content: "sed/foo/bar/" },
             { id: "3", author: { id: "user" }, content: "SED/foo/bar/" },
             { id: "4", author: { id: "user" }, content: "hello foo" }
-        ];
+        ]);
 
-        const match = await handler._fetchMatch("channel", [[/foo/g]], "0");
+        runtime.client.fetchMessages = fetchSpy;
+
+        const match = await handler._fetchMatch("channel", [[/foo/g]], "0", 25);
         expect(match.id).toBe("4");
+        expect(fetchSpy).toHaveBeenCalledWith("channel", undefined, { limit: 25 });
 
         runtime.client.fetchMessages = async () => null;
         await expect(handler._fetchMatch("channel", [[/foo/g]], "0")).resolves.toBeNull();

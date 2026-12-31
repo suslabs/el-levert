@@ -22,10 +22,14 @@ class ServerManager extends Manager {
         this.window = this.options.window ?? getConfig().apiRateLimitWindow;
 
         this.servers = new Map();
+        this.rateLimiter = new RateLimiter(this.limit, this.window, {
+            sweepInterval: this.window,
+            autoStart: false
+        });
     }
 
     load() {
-        this.rateLimiter = new RateLimiter(this.limit, this.window, { sweepInterval: this.window });
+        this.rateLimiter.start();
     }
 
     unload() {

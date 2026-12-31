@@ -443,6 +443,33 @@ describe("Util", () => {
         expect(() => Util.takeArgument(args, "value")).toThrow("Missing required argument: value");
     });
 
+    test("resolveValidation handles throwing and tuple modes with custom error classes", () => {
+        class CustomError extends Error {
+            constructor(msg, ref) {
+                super(msg);
+                this.ref = ref;
+            }
+        }
+
+        expect(Util.resolveValidation("ok", undefined, undefined)).toBe("ok");
+        expect(Util.resolveValidation("ok", undefined, undefined, CustomError, false)).toEqual(["ok", null]);
+        expect(Util.resolveValidation("ok", "bad value", { field: "name" }, CustomError, false)).toEqual([
+            null,
+            "bad value"
+        ]);
+
+        expect(() => Util.resolveValidation("ok", "bad value", { field: "name" })).toThrow("bad value");
+
+        try {
+            Util.resolveValidation("ok", "custom failure", { field: "name" }, CustomError, true);
+            expect.unreachable("Expected CustomError to be thrown");
+        } catch (err) {
+            expect(err).toBeInstanceOf(CustomError);
+            expect(err.message).toBe("custom failure");
+            expect(err.ref).toEqual({ field: "name" });
+        }
+    });
+
     test("compares primitives, buffers, and objects with sameValue", () => {
         expect(Util.sameValue(1, 1)).toBe(true);
         expect(Util.sameValue("str", "str")).toBe(true);

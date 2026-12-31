@@ -11,7 +11,6 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
-
 import normalizeText from "../../util/misc/normalizeText.js";
 
 function getEmoji(reactList) {
@@ -42,14 +41,13 @@ function getReactionEmoji(reaction) {
 
 class ReactionHandler extends Handler {
     static $name = "reactionHandler";
+    static priority = -1;
+    static handlesMessages = true;
 
     static emojiEyeChars = ":;=8xX";
     static emojiNoseChars = "-^'oO*";
 
     static trackLimit = 20;
-
-    priority = -1;
-    handlesMessages = true;
 
     constructor(enabled) {
         super(enabled);
@@ -62,6 +60,10 @@ class ReactionHandler extends Handler {
     load() {
         this._setWords();
         this._setParens();
+    }
+
+    unload() {
+        this.reactionTracker.clear();
     }
 
     async execute(msg) {
@@ -177,10 +179,13 @@ class ReactionHandler extends Handler {
     }
 
     static _logRemove(msg) {
-        getLogger().isDebugEnabled() &&
-            getLogger().debug(
-                `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-            );
+        if (!getLogger().isDebugEnabled()) {
+            return;
+        }
+
+        getLogger().debug(
+            `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+        );
     }
 
     static _logRemoveTime(key) {

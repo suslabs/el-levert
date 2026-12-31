@@ -14,6 +14,13 @@ class KnowledgeManager extends Manager {
 
     static requestTimeout = 30 * Util.durationMillis.second;
 
+    constructor(enabled, options) {
+        super(enabled, options);
+
+        this.http = null;
+        this.sources = null;
+    }
+
     async load() {
         const definitions = this.options.definitions ?? Sources,
             timeout = this.options.timeout ?? KnowledgeManager.requestTimeout;
@@ -28,6 +35,8 @@ class KnowledgeManager extends Manager {
 
     unload() {
         HTTPUtil.destroyAxiosClient(this.http);
+        this.http = null;
+        this.sources = null;
     }
 }
 

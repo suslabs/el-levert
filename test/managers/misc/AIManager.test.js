@@ -356,6 +356,7 @@ describe("AIManager", () => {
 
         await manager.unload();
         expect(manager.getConversation("reply-1")).toBeNull();
+        expect(manager.saveConversation("reply-2", initial)).toBe(false);
         expect(httpAgent.destroy).toHaveBeenCalledOnce();
         expect(httpsAgent.destroy).toHaveBeenCalledOnce();
     });

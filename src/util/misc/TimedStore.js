@@ -10,7 +10,8 @@ class TimedStore {
         options = ObjectUtil.guaranteeObject(options);
 
         const sweepInterval = options.sweepInterval ?? 0,
-            enableSweep = options.enableSweep ?? true;
+            enableSweep = options.enableSweep ?? true,
+            autoStart = options.autoStart ?? true;
 
         this._ttl = options.ttl ?? 0;
         this._canExpire = options.canExpire;
@@ -22,7 +23,10 @@ class TimedStore {
 
         if (enableSweep && sweepInterval > 0) {
             this._sweepLoop = new IntervalLoop(() => this.sweepItems(), sweepInterval, options.onSweepError);
-            this._sweepLoop.start();
+
+            if (autoStart) {
+                this._sweepLoop.start();
+            }
         }
     }
 
@@ -102,6 +106,14 @@ class TimedStore {
         }
 
         return ArrayUtil.maybeAsyncForEach(expired, ([key, entry]) => this._notifyExpired(key, entry));
+    }
+
+    start() {
+        this._sweepLoop?.start();
+    }
+
+    stop() {
+        this._sweepLoop?.stop();
     }
 
     destroy() {

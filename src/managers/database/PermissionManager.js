@@ -110,7 +110,7 @@ class PermissionManager extends DBManager {
             ref = { name, ownerName };
         }
 
-        return PermissionManager._resolveValidation(name, msg, ref, throwErrors);
+        return Util.resolveValidation(name, msg, ref, PermissionError, throwErrors);
     }
 
     checkUserId(id, throwErrors = true) {
@@ -128,7 +128,7 @@ class PermissionManager extends DBManager {
             }
         }
 
-        return PermissionManager._resolveValidation(id, msg, ref, throwErrors);
+        return Util.resolveValidation(id, msg, ref, PermissionError, throwErrors);
     }
 
     checkPerm(perm, throwErrors = true, clampDefault = false) {
@@ -141,7 +141,7 @@ class PermissionManager extends DBManager {
             perm = Util.clamp(perm, this._defaultLevel);
         }
 
-        return PermissionManager._resolveValidation(perm, msg, ref, throwErrors);
+        return Util.resolveValidation(perm, msg, ref, PermissionError, throwErrors);
     }
 
     checkLevel(level, throwErrors = true, allowOwner = true) {
@@ -160,7 +160,7 @@ class PermissionManager extends DBManager {
             ref = { level, ownerLevel };
         }
 
-        return PermissionManager._resolveValidation(level, msg, ref, throwErrors);
+        return Util.resolveValidation(level, msg, ref, PermissionError, throwErrors);
     }
 
     getLevels() {
@@ -456,7 +456,7 @@ class PermissionManager extends DBManager {
             }
         });
 
-        getLogger().info(`Added user: ${id} to group: "${group}".`);
+        getLogger().info(`Added user: ${id} to group: "${group.name}".`);
         return user;
     }
 
@@ -493,7 +493,7 @@ class PermissionManager extends DBManager {
         });
 
         if (removed) {
-            getLogger().info(`Removed user: ${id} from group: "${group}".`);
+            getLogger().info(`Removed user: ${id} from group: "${group.name}".`);
         } else if (validate) {
             throw new PermissionError("User wasn't a part of the provided group", {
                 group,
@@ -518,15 +518,22 @@ class PermissionManager extends DBManager {
 
             if (removed) {
                 for (const groupUser of groups) {
-                    const group = await tx.fetchGroup(groupUser.group);
-                    await this.revisions.recordUserDelete(group, groupUser, tx, this._revisionOptions(options));
+                    await this.revisions.recordUserDelete(
+                        groupUser.group,
+                        groupUser,
+                        tx,
+                        this._revisionOptions(options)
+                    );
                 }
             }
 
             return removed;
         });
 
-        getLogger().info(`Removed permissions for user: ${id}`);
+        if (removed) {
+            getLogger().info(`Removed permissions for user: ${id}`);
+        }
+
         return removed;
     }
 
@@ -747,20 +754,6 @@ class PermissionManager extends DBManager {
     }
 
     static _groupNameRegex = /^[A-Za-z0-9\-_]+$/;
-
-    static _resolveValidation(value, msg, ref, throwErrors) {
-        const errored = typeof msg !== "undefined";
-
-        if (throwErrors) {
-            return errored
-                ? (() => {
-                      throw new PermissionError(msg, ref);
-                  })()
-                : value;
-        } else {
-            return errored ? [null, msg] : [value, null];
-        }
-    }
 
     async _requireStoredGroup(tx, name) {
         const group = await tx.fetchGroup(name);

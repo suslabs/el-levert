@@ -7,6 +7,9 @@ import FunctionUtil from "../util/misc/FunctionUtil.js";
 import HandlerError from "../errors/HandlerError.js";
 
 class Handler {
+    static priority = 0;
+    static handlesMessages = false;
+
     constructor(enabled = true, options) {
         if (!Util.nonemptyString(this.name)) {
             throw new HandlerError("Handler must have a name");
@@ -19,8 +22,8 @@ class Handler {
         options = ObjectUtil.guaranteeObject(options);
         this.options = options;
 
-        this.priority ??= options.priority ?? 0;
-        this.handlesMessages ??= options.handlesMessages ?? false;
+        this.priority = options.priority ?? this.constructor.priority;
+        this.handlesMessages = options.handlesMessages ?? this.constructor.handlesMessages;
 
         const minResponseTime = options.minResponseTime ?? getConfig().minResponseTime,
             globalTimeLimit = options.globalTimeLimit ?? getConfig().globalTimeLimit;

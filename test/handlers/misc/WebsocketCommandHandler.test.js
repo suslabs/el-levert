@@ -1,3 +1,4 @@
+import { WebSocket } from "ws";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import WebsocketCommand from "../../../src/structures/command/WebsocketCommand.js";
@@ -8,6 +9,14 @@ import CommandError from "../../../src/errors/CommandError.js";
 
 let runtime;
 let WebsocketCommandHandler;
+
+function createMockSocket(clientId = "test_client_1", readyState = WebSocket.OPEN) {
+    return {
+        send: vi.fn(),
+        clientId,
+        readyState
+    };
+}
 
 beforeEach(async () => {
     runtime = await createRuntime({
@@ -39,7 +48,7 @@ describe("WebsocketCommandHandler", () => {
         }
 
         const handler = new WebsocketCommandHandler(true),
-            socket = { send: vi.fn() },
+            socket = createMockSocket(),
             command = new NoticeCommand({ name: "notice" }),
             context = new WebsocketCommandContext({
                 command,
@@ -70,10 +79,7 @@ describe("WebsocketCommandHandler", () => {
     test("executes real commands, validates schema, and returns structured success response", async () => {
         const handler = new WebsocketCommandHandler(true);
 
-        const mockSocket = {
-            send: vi.fn(),
-            clientId: "test_client_1"
-        };
+        const mockSocket = createMockSocket();
 
         const packet = {
             id: "msg_1",
@@ -98,10 +104,7 @@ describe("WebsocketCommandHandler", () => {
     test("returns structured error for missing commands", async () => {
         const handler = new WebsocketCommandHandler(true);
 
-        const mockSocket = {
-            send: vi.fn(),
-            clientId: "test_client_1"
-        };
+        const mockSocket = createMockSocket();
 
         const packet = {
             id: "msg_2",
@@ -124,10 +127,7 @@ describe("WebsocketCommandHandler", () => {
     test("returns structured error for missing required arguments", async () => {
         const handler = new WebsocketCommandHandler(true);
 
-        const mockSocket = {
-            send: vi.fn(),
-            clientId: "test_client_1"
-        };
+        const mockSocket = createMockSocket();
 
         const packet = {
             id: "msg_3",
@@ -146,10 +146,7 @@ describe("WebsocketCommandHandler", () => {
     test("enforces no more than 1 concurrent command in flight per clientId", async () => {
         const handler = new WebsocketCommandHandler(true);
 
-        const mockSocket = {
-            send: vi.fn(),
-            clientId: "test_client_dup"
-        };
+        const mockSocket = createMockSocket("test_client_dup");
 
         let resolveSlow;
         class SlowCommand extends WebsocketCommand {
@@ -198,10 +195,7 @@ describe("WebsocketCommandHandler", () => {
         const handler = new WebsocketCommandHandler(true);
         handler.globalTimeLimit = 10;
 
-        const mockSocket = {
-            send: vi.fn(),
-            clientId: "test_client_timeout"
-        };
+        const mockSocket = createMockSocket("test_client_timeout");
 
         class SlowTimeoutCommand extends WebsocketCommand {
             async handler() {
@@ -226,5 +220,43 @@ describe("WebsocketCommandHandler", () => {
         const response = JSON.parse(mockSocket.send.mock.calls[0][0]);
         expect(response.status).toBe("error");
         expect(response.data).toContain('Timed out executing command "slow_timeout_cmd"');
+    });
+
+    test("skips sending replies when socket is not open", async () => {
+        const handler = new WebsocketCommandHandler(true);
+        const mockSocket = createMockSocket("closed_client", WebSocket.CLOSED);
+
+        await handler.execute({ id: "closed_1", op: "missing_command", data: {} }, mockSocket);
+        expect(mockSocket.send).not.toHaveBeenCalled();
+    });
+
+    test("clears disableTimeoutHook after command execution finishes", async () => {
+        const handler = new WebsocketCommandHandler(true);
+        const mockSocket = createMockSocket("hook_client");
+
+        let capturedContext = null;
+
+        class HookCommand extends WebsocketCommand {
+            handler(context) {
+                capturedContext = context;
+                return { ok: true };
+            }
+        }
+
+        const cmd = new HookCommand({ name: "hook_cmd" });
+        vi.spyOn(runtime.client.websocketCommandManager, "searchCommands").mockReturnValue(cmd);
+
+        await handler.execute({ id: "hook_1", op: "hook_cmd", data: {} }, mockSocket);
+
+        expect(capturedContext).not.toBeNull();
+        expect(capturedContext._disableTimeoutHook).toBeNull();
+    });
+
+    test("destroys clientTracker on unload", () => {
+        const handler = new WebsocketCommandHandler(true);
+        const destroySpy = vi.spyOn(handler.clientTracker, "destroy");
+
+        handler.unload();
+        expect(destroySpy).toHaveBeenCalledOnce();
     });
 });

@@ -9,17 +9,15 @@ import { getClient, getLogger } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../../structures/text/format.js";
 
-import Util from "../../util/Util.js";
-
 class InteractionHandler extends Handler {
     static $name = "interactionHandler";
-
-    priority = 1;
+    static priority = 1;
 
     constructor(enabled, options) {
         super(enabled, options);
 
         this.delivery = getClient().replyDelivery;
+        this.tracker = new InteractionTracker(this.options.sweepInterval, { autoStart: false });
     }
 
     registerSession(session) {
@@ -164,8 +162,7 @@ class InteractionHandler extends Handler {
     }
 
     load() {
-        const sweepInterval = this.options.sweepInterval ?? 30 * Util.durationMillis.second;
-        this.tracker = new InteractionTracker(sweepInterval);
+        this.tracker.start();
     }
 
     unload() {

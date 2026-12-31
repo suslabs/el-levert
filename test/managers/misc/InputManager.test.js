@@ -75,6 +75,7 @@ describe("InputManager", () => {
 
         await manager.unload();
         expect(onExit).toHaveBeenCalled();
+        expect(manager.active).toBe(false);
         expect(manager.rl).toBeNull();
         expect(manager._aborter).toBeNull();
     });

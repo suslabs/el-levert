@@ -30,6 +30,14 @@ class TimedTracker extends Tracker {
         return this._store.sweepItems(now);
     }
 
+    start() {
+        this._store.start();
+    }
+
+    stop() {
+        this._store.stop();
+    }
+
     destroy() {
         this._store.destroy();
     }

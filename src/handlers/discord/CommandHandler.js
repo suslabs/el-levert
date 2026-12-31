@@ -21,13 +21,19 @@ import CommandError from "../../errors/CommandError.js";
 
 class CommandHandler extends MessageHandler {
     static $name = "commandHandler";
-    priority = 1;
+    static priority = 1;
 
     constructor(enabled) {
         super(enabled, true);
 
         this.commandWaitTime = Util.normalizeLimit(getConfig().commandWaitTime);
         this.replyTimeout = getConfig().interactionTimeout;
+
+        const userSweepInterval = this.globalTimeLimit === -1 ? 0 : 2 * this.globalTimeLimit;
+        this.userTracker = new UserTracker(userSweepInterval, {
+            autoStart: false,
+            canExpire: reservation => !reservation.operation.timeoutDisabled
+        });
     }
 
     async execute(msg, options) {
@@ -80,12 +86,7 @@ class CommandHandler extends MessageHandler {
     }
 
     load() {
-        super.load();
-
-        const userSweepInterval = this.globalTimeLimit === -1 ? 0 : 2 * this.globalTimeLimit;
-        this.userTracker = new UserTracker(userSweepInterval, {
-            canExpire: reservation => !reservation.operation.timeoutDisabled
-        });
+        this.userTracker.start();
     }
 
     unload() {

@@ -58,6 +58,8 @@ class InputManager extends Manager {
     }
 
     async unload() {
+        this._active = false;
+
         if (!this.loopRunning) {
             return;
         }
@@ -185,7 +187,7 @@ class InputManager extends Manager {
             try {
                 await this.handleInput(input);
             } catch (err) {
-                getLogger().error("Error occured while processing input:", err);
+                getLogger().error("Error occurred while processing input:", err);
             }
         } finally {
             this._handlingInput = false;

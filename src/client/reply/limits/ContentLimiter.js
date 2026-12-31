@@ -43,19 +43,16 @@ const ContentLimiter = Object.freeze({
         }
 
         const raw = content;
+        let oversized;
 
-        let oversized = Util.overSizeLimits(content, limits.chars, limits.lines);
-
-        if (!oversized) {
+        if (!(oversized = Util.overSizeLimits(content, limits.chars, limits.lines))) {
             content = DiscordUtil.escapeMassMentions(content);
 
             if (content === raw) {
                 return { content, overflow: null, error: null };
             }
 
-            oversized = Util.overSizeLimits(content, limits.chars, limits.lines);
-
-            if (!oversized) {
+            if (!(oversized = Util.overSizeLimits(content, limits.chars, limits.lines))) {
                 return { content, overflow: null, error: null };
             }
         }

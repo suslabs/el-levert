@@ -431,7 +431,7 @@ let DiscordUtil = {
         }
 
         const inThread = DiscordUtil.isThreadChannel(channel),
-            hasGuild = [currentGuild, channel.guild].every(obj => typeof obj !== "undefined");
+            hasGuild = [currentGuild, channel.guild].every(obj => obj != null);
 
         const nameFormat = inThread
             ? `"${channel.name}" (thread of parent channel #${channel.parent?.name ?? "unknown"})`

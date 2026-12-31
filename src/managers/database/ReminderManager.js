@@ -54,17 +54,7 @@ class ReminderManager extends DBManager {
             ref = { index: idx };
         }
 
-        const errored = typeof msg !== "undefined";
-
-        if (throwErrors) {
-            return errored
-                ? (() => {
-                      throw new ReminderError(msg, ref);
-                  })()
-                : idx;
-        } else {
-            return errored ? [null, msg] : [idx, null];
-        }
+        return Util.resolveValidation(idx, msg, ref, ReminderError, throwErrors);
     }
 
     checkMessage(remMsg, throwErrors = true) {
@@ -98,17 +88,7 @@ class ReminderManager extends DBManager {
             }
         }
 
-        const errored = typeof msg !== "undefined";
-
-        if (throwErrors) {
-            return errored
-                ? (() => {
-                      throw new ReminderError(msg, ref);
-                  })()
-                : remMsg;
-        } else {
-            return errored ? [null, msg] : [remMsg, null];
-        }
+        return Util.resolveValidation(remMsg, msg, ref, ReminderError, throwErrors);
     }
 
     isDeliveryBlocked(user, now) {
@@ -246,7 +226,7 @@ class ReminderManager extends DBManager {
 
                 row = await tx.fetchById(delivered.id);
 
-                if (row === null || !ReminderManager._matchesDelivery(row, delivered)) {
+                if (!ReminderManager._matchesDelivery(row, delivered)) {
                     throw new ReminderError("Reminder changed");
                 }
             } else {
@@ -341,7 +321,10 @@ class ReminderManager extends DBManager {
             return { count: result.changes, deletionIds };
         });
 
-        getLogger().info(`Removed all reminders for user: ${user}`);
+        if (removed.count > 0) {
+            getLogger().info(`Removed all reminders for user: ${user}`);
+        }
+
         return removed;
     }
 
@@ -474,10 +457,8 @@ class ReminderManager extends DBManager {
         await this.delivery?.stop();
         this.delivery = null;
 
-        await this._flushPending();
-        await super.unload();
-
         this._lastDeliveries.clear();
+        await super.unload(() => this._flushPending());
     }
 
     static _requireChanges(result, expected = 1) {
