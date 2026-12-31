@@ -148,11 +148,10 @@ class TableGrid {
             const end = column + cell.colSpan,
                 bottom = row + cell.rowSpan;
 
-            if (
-                !Number.isSafeInteger(end) ||
-                !Number.isSafeInteger(bottom) ||
-                (i < active.length && active[i].column < end)
-            ) {
+            const validBounds = Number.isSafeInteger(end) && Number.isSafeInteger(bottom),
+                overlaps = i < active.length && active[i].column < end;
+
+            if (!validBounds || overlaps) {
                 throw new UtilError("Invalid or overlapping table cell span", { section: this.section, row, column });
             }
 
@@ -171,7 +170,6 @@ class TableGrid {
             slots.push(active[i]);
         }
 
-        // An inherited span participates in this row without adding a cell to it.
         width = Math.max(width, column);
 
         return { cells, anchors, slots, width, endRow };

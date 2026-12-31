@@ -15,53 +15,26 @@ class TableSelection {
             offset = TableOptions.index(options.offset ?? 0, "selection offset"),
             limit = TableOptions.index(options.limit ?? Number.MAX_SAFE_INTEGER, "selection limit");
 
-        const keys =
-            typeof columns === "undefined"
-                ? Array.from({ length: snapshot.columnCount }, (_, i) => i)
-                : TableSelection._columns(snapshot, columns);
+        let keys;
+
+        if (typeof columns === "undefined") {
+            keys = Array.from({ length: snapshot.columnCount }, (_, i) => i);
+        } else {
+            keys = this._columns(snapshot, columns);
+        }
 
         const positions = new Map(keys.map((col, i) => [col, i]));
 
-        const body = TableSelection._body(snapshot, filter, sort, offset, limit);
+        const body = this._body(snapshot, filter, sort, offset, limit);
 
-        const grids = Object.fromEntries(
-            TableOptions.sections.map(section => {
-                const rows = section === "body" ? body : snapshot._grid(section).rows;
+        const grids = {};
 
-                const mapped = rows.map(row => {
-                    const cells = [];
+        for (const section of TableOptions.sections.values) {
+            const rows = section === TableOptions.sections.body ? body : snapshot._grid(section).rows,
+                mapped = rows.map(row => this._selectRow(row, positions));
 
-                    for (const cell of row.cells) {
-                        const first = positions.get(cell.column);
-
-                        let retained = 0;
-
-                        for (let i = 0; i < cell.colSpan; i++) {
-                            const dest = positions.get(cell.column + i);
-
-                            if (typeof dest !== "undefined") {
-                                if (typeof first === "undefined" || dest !== first + i) {
-                                    throw new UtilError("Table selection splits or reorders a column span");
-                                }
-
-                                retained++;
-                            }
-                        }
-
-                        if (retained === cell.colSpan) {
-                            cells.push({ ...cell, column: first });
-                        } else if (retained > 0) {
-                            throw new UtilError("Table selection splits a column span");
-                        }
-                    }
-
-                    cells.sort((a, b) => a.column - b.column);
-                    return { cells, width: 0 };
-                });
-
-                return [section, new TableGrid(section, mapped)];
-            })
-        );
+            grids[section] = new TableGrid(section, mapped);
+        }
 
         return { grids, columns: keys.map(key => snapshot.getColumn(key)) };
     }
@@ -69,19 +42,23 @@ class TableSelection {
     static transpose(snapshot, options) {
         options = ObjectUtil.guaranteeObject(options);
 
-        const hasSections = snapshot.rowCount("header") > 0 || snapshot.rowCount("footer") > 0;
+        const hasSections =
+            snapshot.rowCount(TableOptions.sections.header) > 0 || snapshot.rowCount(TableOptions.sections.footer) > 0;
 
         let sections = options.sections;
 
         if (sections == null && !hasSections) {
-            sections = "body";
+            sections = TableOptions.transposeSections.body;
         }
 
-        if (sections !== "body" && sections !== "all") {
+        if (!TableOptions.transposeSections.has(sections)) {
             throw new UtilError("Table transpose requires sections to be body or all");
         }
 
-        const sources = sections === "all" ? TableOptions.sections : ["body"];
+        const sources =
+            sections === TableOptions.transposeSections.all
+                ? TableOptions.sections.values
+                : [TableOptions.sections.body];
 
         const rows = Array.from({ length: snapshot.columnCount }, () => ({ cells: [], width: 0 }));
 
@@ -98,12 +75,43 @@ class TableSelection {
         }
 
         const grids = {
-            header: new TableGrid("header", []),
-            body: new TableGrid("body", rows),
-            footer: new TableGrid("footer", [])
+            header: new TableGrid(TableOptions.sections.header, []),
+            body: new TableGrid(TableOptions.sections.body, rows),
+            footer: new TableGrid(TableOptions.sections.footer, [])
         };
 
         return { grids, columns: Array.from({ length: next }, () => ({})) };
+    }
+
+    static _selectRow(row, positions) {
+        const cells = [];
+
+        for (const cell of row.cells) {
+            const first = positions.get(cell.column);
+
+            let retained = 0;
+
+            for (let i = 0; i < cell.colSpan; i++) {
+                const dest = positions.get(cell.column + i);
+
+                if (typeof dest !== "undefined") {
+                    if (typeof first === "undefined" || dest !== first + i) {
+                        throw new UtilError("Table selection splits or reorders a column span");
+                    }
+
+                    retained++;
+                }
+            }
+
+            if (retained === cell.colSpan) {
+                cells.push({ ...cell, column: first });
+            } else if (retained > 0) {
+                throw new UtilError("Table selection splits a column span");
+            }
+        }
+
+        cells.sort((a, b) => a.column - b.column);
+        return { cells, width: 0 };
     }
 
     static _columns(snapshot, columns) {
@@ -121,7 +129,7 @@ class TableSelection {
     }
 
     static _body(snapshot, filter, sort, offset, limit) {
-        const grid = snapshot._grid("body");
+        const grid = snapshot._grid(TableOptions.sections.body);
 
         if (typeof filter !== "undefined" && typeof filter !== "function") {
             throw new UtilError("Invalid table row filter");
@@ -132,9 +140,8 @@ class TableSelection {
         const groups = [];
 
         for (let i = 0; i < grid.rows.length; ) {
-            const start = i;
-
-            let end = grid.rows[i].endRow;
+            let start = i,
+                end = grid.rows[i].endRow;
 
             while (++i < end) {
                 end = Math.max(end, grid.rows[i].endRow);
@@ -161,15 +168,19 @@ class TableSelection {
             groups.sort((a, b) => sort(snapshot.getRow(a.start), snapshot.getRow(b.start)));
         }
 
-        const rows = [],
-            stop = Math.min(Number.MAX_SAFE_INTEGER, offset + limit);
+        const stop = Math.min(Number.MAX_SAFE_INTEGER, offset + limit);
+
+        const rows = [];
 
         let i = 0;
 
         for (const { start, end } of groups) {
             const next = i + end - start;
 
-            if ((offset > i && offset < next) || (stop > i && stop < next)) {
+            const splitsStart = offset > i && offset < next,
+                splitsEnd = stop > i && stop < next;
+
+            if (splitsStart || splitsEnd) {
                 throw new UtilError("Table slice splits a row span");
             }
 

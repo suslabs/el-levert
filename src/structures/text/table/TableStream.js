@@ -32,11 +32,10 @@ class TableStream {
         const snapshot = new Table([], options).snapshot(),
             columns = snapshot._columns;
 
-        if (
-            Util.empty(columns) ||
-            columns.some(col => typeof col.width === "undefined") ||
-            snapshot.columnCount !== columns.length
-        ) {
+        const missingWidth = columns.some(col => typeof col.width === "undefined"),
+            extraColumns = snapshot.columnCount !== columns.length;
+
+        if (Util.empty(columns) || missingWidth || extraColumns) {
             throw new UtilError("Table streaming requires fixed column widths");
         }
 
@@ -48,14 +47,14 @@ class TableStream {
 
         this._writable = writable;
         this._formatValue = formatValue;
-        this._ansi = format === "ansi";
+        this._ansi = format === TableOptions.drawFormat.ansi;
 
         const { _columns, _ids, _presentation } = snapshot,
             options = Object.freeze({ ..._presentation, caption: null, notes: TableOptions._emptyArray });
 
-        const header = new TableGrid("header", []),
-            body = new TableGrid("body", []),
-            footer = new TableGrid("footer", []);
+        const header = new TableGrid(TableOptions.sections.header, []),
+            body = new TableGrid(TableOptions.sections.body, []),
+            footer = new TableGrid(TableOptions.sections.footer, []);
 
         this._body = new TableSnapshot({ header, body, footer }, _columns, _ids, options);
         this._bookends = this._canvas(snapshot);
@@ -89,7 +88,7 @@ class TableStream {
         let body;
 
         try {
-            body = new TableGrid("body", TableOptions.rows(rows));
+            body = new TableGrid(TableOptions.sections.body, TableOptions.rows(rows));
             body.complete();
 
             if (body.width > this._body.columnCount) {
@@ -110,9 +109,9 @@ class TableStream {
                 canvas = this._canvas(snapshot, this._count);
 
             await this._start();
-            await this._writeLines(canvas.section("body", this._edge));
+            await this._writeLines(canvas.section(TableOptions.sections.body, this._edge));
 
-            this._edge = canvas.end("body");
+            this._edge = canvas.end(TableOptions.sections.body);
             this._count += body.rows.length;
         });
     }
@@ -123,9 +122,9 @@ class TableStream {
 
             await this._start();
 
-            if (canvas.hasRows("footer")) {
-                await this._writeLines(canvas.section("footer", this._edge));
-                this._edge = canvas.end("footer");
+            if (canvas.hasRows(TableOptions.sections.footer)) {
+                await this._writeLines(canvas.section(TableOptions.sections.footer, this._edge));
+                this._edge = canvas.end(TableOptions.sections.footer);
             }
 
             const bottom = canvas.finish(this._edge);
@@ -167,9 +166,9 @@ class TableStream {
         const canvas = this._bookends;
         await this._writeLines(canvas.caption());
 
-        if (canvas.hasRows("header")) {
-            await this._writeLines(canvas.section("header", null));
-            this._edge = canvas.end("header");
+        if (canvas.hasRows(TableOptions.sections.header)) {
+            await this._writeLines(canvas.section(TableOptions.sections.header, null));
+            this._edge = canvas.end(TableOptions.sections.header);
         }
 
         this._started = true;

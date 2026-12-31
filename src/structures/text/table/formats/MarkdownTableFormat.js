@@ -1,4 +1,5 @@
 import TableFormat from "../TableFormat.js";
+import TableOptions from "../TableOptions.js";
 
 import Util from "../../../../util/Util.js";
 
@@ -13,8 +14,13 @@ class MarkdownTableFormat extends TableFormat {
             return "";
         }
 
-        if (unsupported === "error" && (snapshot.rowCount("header") > 1 || snapshot.rowCount("footer") > 0)) {
-            throw new UtilError("Markdown tables require one header and no footer");
+        if (unsupported === TableOptions.unsupported.error) {
+            const extraHeader = snapshot.rowCount(TableOptions.sections.header) > 1,
+                hasFooter = snapshot.rowCount(TableOptions.sections.footer) > 0;
+
+            if (extraHeader || hasFooter) {
+                throw new UtilError("Markdown tables require one header and no footer");
+            }
         }
 
         const header = Array.from({ length: count }, () => []),
@@ -24,7 +30,7 @@ class MarkdownTableFormat extends TableFormat {
             for (const cells of rows) {
                 const row = this._rectangular(cells, count, values, unsupported);
 
-                if (section === "header") {
+                if (section === TableOptions.sections.header) {
                     for (let i = 0; i < count; i++) {
                         if (!Util.empty(row[i])) {
                             header[i].push(this._escape(row[i]));
@@ -45,10 +51,10 @@ class MarkdownTableFormat extends TableFormat {
 
     _alignment(align) {
         switch (align) {
-            case "center":
+            case TableOptions.align.center:
                 return ":---:";
-            case "right":
-            case "decimal":
+            case TableOptions.align.right:
+            case TableOptions.align.decimal:
                 return "---:";
             default:
                 return ":---";

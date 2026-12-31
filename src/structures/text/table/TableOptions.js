@@ -5,6 +5,7 @@ import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import TypeTester from "../../../util/TypeTester.js";
+import createEnum from "../../../util/createEnum.js";
 
 import UtilError from "../../../errors/UtilError.js";
 
@@ -27,10 +28,23 @@ import UtilError from "../../../errors/UtilError.js";
 /** @typedef {{presentation?: Presentation, formatValue?: ValueFormatter, unsupported?: "error"|"flatten", includeHeader?: boolean, includeFooter?: boolean, includePresentation?: boolean}} OutputOptions */
 
 class TableOptions {
-    static sections = Object.freeze(["header", "body", "footer"]);
+    static sections = createEnum(["header", "body", "footer"]);
+
+    static align = createEnum(["left", "center", "right", "justify", "decimal"]);
+    static verticalAlign = createEnum(["top", "middle", "bottom"]);
+    static captionAlign = createEnum(["left", "center", "right"]);
+
+    static overflow = createEnum(["word", "wrap", "truncate", "error"]);
+
+    static horizontalRules = createEnum(["none", "frame", "sections", "all"]);
+    static verticalRules = createEnum(["none", "frame", "inner", "all"]);
+
+    static drawFormat = createEnum(["text", "ansi"]);
+    static unsupported = createEnum(["error", "flatten"]);
+    static transposeSections = createEnum(["body", "all"]);
 
     static section(section) {
-        if (!TableOptions.sections.includes(section)) {
+        if (!this.sections.has(section)) {
             throw new UtilError("Invalid table section", { section });
         }
 
@@ -86,7 +100,10 @@ class TableOptions {
         const col = TableOptions._normalize(options, TableOptions._column, base),
             { width, minWidth = 0, maxWidth = Infinity } = col;
 
-        if (minWidth > maxWidth || (typeof width !== "undefined" && (width < minWidth || width > maxWidth))) {
+        const invalidRange = minWidth > maxWidth,
+            invalidWidth = typeof width !== "undefined" && (width < minWidth || width > maxWidth);
+
+        if (invalidRange || invalidWidth) {
             throw new UtilError("Incompatible table column widths");
         }
 
@@ -163,7 +180,7 @@ class TableOptions {
     static _emptyArray = Object.freeze([]);
 
     static _enum(value, name, allowed) {
-        if (!allowed.includes(value)) {
+        if (!allowed.has(value)) {
             throw new UtilError(`Invalid table ${name}`, { value });
         }
 
@@ -205,6 +222,20 @@ class TableOptions {
         return Object.freeze(result);
     }
 
+    static _style(value) {
+        const style = TableStyle.resolve(value);
+
+        if (typeof style.horizontalRules !== "undefined" && !this.horizontalRules.has(style.horizontalRules)) {
+            throw new UtilError("Invalid horizontal table rules");
+        }
+
+        if (typeof style.verticalRules !== "undefined" && !this.verticalRules.has(style.verticalRules)) {
+            throw new UtilError("Invalid vertical table rules");
+        }
+
+        return style;
+    }
+
     static _boolean = (value, key) => TableOptions._expect(value, key, val => typeof val === "boolean");
     static _label = (value, key) => TableOptions._expect(value, key, Util.nonemptyString);
     static _callback = (value, key) => TableOptions._expect(value, key, val => typeof val === "function");
@@ -221,9 +252,9 @@ class TableOptions {
     };
 
     static _cell = {
-        align: (value, key) => TableOptions._enum(value, key, ["left", "center", "right", "justify", "decimal"]),
-        verticalAlign: (value, key) => TableOptions._enum(value, key, ["top", "middle", "bottom"]),
-        overflow: (value, key) => TableOptions._enum(value, key, ["word", "wrap", "truncate", "error"]),
+        align: (value, key) => TableOptions._enum(value, key, TableOptions.align),
+        verticalAlign: (value, key) => TableOptions._enum(value, key, TableOptions.verticalAlign),
+        overflow: (value, key) => TableOptions._enum(value, key, TableOptions.overflow),
         paddingLeft: TableOptions._nonnegative,
         paddingRight: TableOptions._nonnegative,
         decimalSeparator: (value, key) =>
@@ -246,16 +277,16 @@ class TableOptions {
 
     static _presentation = {
         ...TableOptions._cell,
-        style: value => TableStyle.resolve(value),
-        horizontalRules: (value, key) => TableOptions._enum(value, key, TableStyle.horizontalModes),
-        verticalRules: (value, key) => TableOptions._enum(value, key, TableStyle.verticalModes),
+        style: value => TableOptions._style(value),
+        horizontalRules: (value, key) => TableOptions._enum(value, key, TableOptions.horizontalRules),
+        verticalRules: (value, key) => TableOptions._enum(value, key, TableOptions.verticalRules),
         sectionRules: TableOptions._boolean,
         rulesAfter: (value, key) => Object.freeze(ArrayUtil.unique(TableOptions._expect(value, key, Array.isArray))),
         columnGap: TableOptions._nonnegative,
         tabSize: TableOptions._positive,
         maxWidth: TableOptions._positive,
         caption: TableOptions._identity,
-        captionAlign: (value, key) => TableOptions._enum(value, key, ["left", "center", "right"]),
+        captionAlign: (value, key) => TableOptions._enum(value, key, TableOptions.captionAlign),
         notes: (value, key) => Object.freeze(Array.from(TableOptions._expect(value, key, Array.isArray))),
         headerAppearance: TableOptions._paint,
         bodyAppearance: TableOptions._paint,
@@ -268,30 +299,30 @@ class TableOptions {
         rulesAfter: TableOptions._emptyArray,
         columnGap: 2,
         tabSize: 4,
-        align: "left",
-        verticalAlign: "top",
-        overflow: "word",
+        align: TableOptions.align.left,
+        verticalAlign: TableOptions.verticalAlign.top,
+        overflow: TableOptions.overflow.word,
         ellipsis: "…",
         paddingLeft: 0,
         paddingRight: 0,
         decimalSeparator: ".",
-        captionAlign: "center",
+        captionAlign: TableOptions.captionAlign.center,
         notes: TableOptions._emptyArray
     });
 
     static _draw = {
-        format: (value, key) => TableOptions._enum(value, key, ["text", "ansi"]),
+        format: (value, key) => TableOptions._enum(value, key, TableOptions.drawFormat),
         presentation: TableOptions._identity,
         formatValue: TableOptions._callback,
-        unsupported: (value, key) => TableOptions._enum(value, key, ["error", "flatten"]),
+        unsupported: (value, key) => TableOptions._enum(value, key, TableOptions.unsupported),
         includeHeader: TableOptions._boolean,
         includeFooter: TableOptions._boolean,
         includePresentation: TableOptions._boolean
     };
 
     static _drawDefaults = {
-        format: "text",
-        unsupported: "error",
+        format: TableOptions.drawFormat.text,
+        unsupported: TableOptions.unsupported.error,
         includeHeader: true,
         includeFooter: true,
         includePresentation: false

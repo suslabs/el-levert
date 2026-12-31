@@ -17,7 +17,7 @@ class HtmlTableFormat extends TableFormat {
 
         const count = snapshot.columnCount;
 
-        for (const section of TableOptions.sections) {
+        for (const section of TableOptions.sections.values) {
             const grid = snapshot._grid(section);
 
             if (Util.empty(grid.rows)) {
@@ -25,7 +25,7 @@ class HtmlTableFormat extends TableFormat {
             }
 
             const tag = HtmlTableFormat._sections[section],
-                type = section === "header" ? "th" : "td",
+                type = section === TableOptions.sections.header ? "th" : "td",
                 empty = `<${type}></${type}>`;
 
             const defaults = Array.from({ length: count }, (_, i) =>
@@ -80,7 +80,7 @@ class HtmlTableFormat extends TableFormat {
         const options = TableOptions.cellPresentation(col, end, cell.options),
             styles = TablePaint.css(options.appearance);
 
-        const align = options.align === "decimal" ? "right" : options.align;
+        const align = options.align === TableOptions.align.decimal ? "right" : options.align;
         styles.push(`text-align:${align}`, `vertical-align:${options.verticalAlign}`);
 
         const attr = [];

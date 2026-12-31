@@ -1,4 +1,5 @@
 import Table from "./Table.js";
+import TableOptions from "./TableOptions.js";
 import TableOutput from "./TableOutput.js";
 import TextValues from "../TextValues.js";
 
@@ -40,7 +41,7 @@ class TableText {
     static draw(data, out) {
         const { snapshot, formatter } = data;
 
-        return TableOutput.draw(snapshot, "text", null, value => {
+        return TableOutput.draw(snapshot, TableOptions.drawFormat.text, null, value => {
             value = formatter.normalize(value);
             return typeof value === "string" ? value : out.plain(value);
         });

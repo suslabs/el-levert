@@ -43,7 +43,7 @@ class Table {
                 : [],
             header = options.header ?? defaultHeader;
 
-        return Table._fromState(Table._build(rows, { ...options, header }, columns));
+        return this._fromState(this._build(rows, { ...options, header }, columns));
     }
 
     /**
@@ -94,29 +94,29 @@ class Table {
     }
 
     setHeader(rows) {
-        return this._setRows(rows, "header");
+        return this._setRows(rows, TableOptions.sections.header);
     }
 
     setRows(rows) {
-        return this._setRows(rows, "body");
+        return this._setRows(rows, TableOptions.sections.body);
     }
 
     setFooter(rows) {
-        return this._setRows(rows, "footer");
+        return this._setRows(rows, TableOptions.sections.footer);
     }
 
     addRow(row, section) {
         return this.addRows([row], section);
     }
 
-    addRows(rows, section = "body") {
+    addRows(rows, section = TableOptions.sections.body) {
         const grid = this._state._grid(section).writable();
         grid.append(TableOptions.rows(rows));
 
         return this._setGrid(grid);
     }
 
-    insertRows(idx, rows, section = "body") {
+    insertRows(idx, rows, section = TableOptions.sections.body) {
         const grid = this._state._grid(section);
         TableOptions.index(idx, "row insertion", 0, grid.rows.length);
 
@@ -143,7 +143,7 @@ class Table {
         return this._editRows(grid, idx, 0, rows);
     }
 
-    removeRows(idx, count = 1, section = "body") {
+    removeRows(idx, count = 1, section = TableOptions.sections.body) {
         const grid = this._state._grid(section);
         TableOptions.index(idx, "row", 0, grid.rows.length - 1);
         TableOptions.index(count, "row removal count", 1, grid.rows.length - idx);
@@ -192,7 +192,7 @@ class Table {
         return this._editColumns(idx, count, []);
     }
 
-    setCell(row, column, cell, section = "body") {
+    setCell(row, column, cell, section = TableOptions.sections.body) {
         const grid = this._state._grid(section);
         TableOptions.index(row, "row", 0, grid.rows.length - 1);
 
@@ -216,13 +216,15 @@ class Table {
 
         if (cell === null && slot === null) {
             return this;
-        } else if (
-            cell !== null &&
-            slot !== null &&
-            slot.endRow - row === cell.rowSpan &&
-            slot.end - column === cell.colSpan
-        ) {
-            return this._setGrid(grid.replace(row, slot.idx, { ...cell, column }));
+        }
+
+        if (cell !== null && slot !== null) {
+            const sameRows = slot.endRow - row === cell.rowSpan,
+                sameCols = slot.end - column === cell.colSpan;
+
+            if (sameRows && sameCols) {
+                return this._setGrid(grid.replace(row, slot.idx, { ...cell, column }));
+            }
         }
 
         const rows = grid.rows.slice(),
@@ -275,7 +277,7 @@ class Table {
      * @param {OutputFormat|TableFormat} [format]
      * @param {OutputOptions} [options]
      */
-    render(format = "text", options) {
+    render(format = TableOptions.drawFormat.text, options) {
         return TableOutput.draw(this.snapshot(), format, options);
     }
 
@@ -290,9 +292,9 @@ class Table {
             footer = TableOptions.rows(options.footer ?? []);
 
         const grids = {
-            header: new TableGrid("header", header),
-            body: new TableGrid("body", body),
-            footer: new TableGrid("footer", footer)
+            header: new TableGrid(TableOptions.sections.header, header),
+            body: new TableGrid(TableOptions.sections.body, body),
+            footer: new TableGrid(TableOptions.sections.footer, footer)
         };
 
         const presentation = TableOptions.presentation(options, body.length);
@@ -325,7 +327,7 @@ class Table {
 
     _setRows(rows, section) {
         const grid = new TableGrid(section, TableOptions.rows(rows)),
-            rules = section === "body" ? [] : null;
+            rules = section === TableOptions.sections.body ? [] : null;
 
         return this._setGrid(grid, rules);
     }
@@ -350,7 +352,7 @@ class Table {
 
         let rules = null;
 
-        if (grid.section === "body") {
+        if (grid.section === TableOptions.sections.body) {
             rules = this._state._presentation.rulesAfter
                 .filter(row => row < idx || row >= end)
                 .map(row => (row < idx ? row : row + inserts.length - count))

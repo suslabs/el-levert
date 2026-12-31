@@ -1,5 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 
+import TableOptions from "./TableOptions.js";
+
 import Util from "../../../util/Util.js";
 import { graphemes, graphemeWidth, isPrintableAscii, stringWidth } from "../../../util/misc/stringWidth.js";
 
@@ -11,16 +13,16 @@ class TableCellLayout {
             return [{ text: str, width: str.length, min: Util.empty(str) ? 0 : 1 }];
         }
 
-        str = stripVTControlCharacters(str).replace(TableCellLayout._controls, "�");
+        str = stripVTControlCharacters(str).replace(this._controls, "�");
 
         return str.split(/\r\n|[\r\n]/).map(text => {
             if (text.includes("\t")) {
-                text = TableCellLayout._expandTabs(text, tabSize);
+                text = this._expandTabs(text, tabSize);
             }
 
             if (isPrintableAscii(text)) {
                 return { text, width: text.length, min: Util.empty(text) ? 0 : 1 };
-            } else if (overflow === "truncate" || overflow === "error") {
+            } else if ([TableOptions.overflow.truncate, TableOptions.overflow.error].includes(overflow)) {
                 return { text, width: stringWidth(text), min: 0 };
             }
 
@@ -45,7 +47,12 @@ class TableCellLayout {
 
         if (line.width <= width) {
             return [line];
-        } else if (overflow === "error" || (overflow !== "truncate" && width < line.min)) {
+        }
+
+        const isError = overflow === TableOptions.overflow.error,
+            isTooNarrow = overflow !== TableOptions.overflow.truncate && width < line.min;
+
+        if (isError || isTooNarrow) {
             throw new UtilError("Table value exceeds available display width");
         }
 
@@ -56,7 +63,7 @@ class TableCellLayout {
                 len: graphemeWidth(part)
             }));
 
-        if (overflow === "truncate") {
+        if (overflow === TableOptions.overflow.truncate) {
             const markerWidth = stringWidth(ellipsis),
                 marker = markerWidth <= width ? ellipsis : "",
                 avail = width - (markerWidth <= width ? markerWidth : 0);
@@ -76,18 +83,18 @@ class TableCellLayout {
             return [{ text: text + marker, width: used + (width - avail) }];
         }
 
-        return TableCellLayout._wrapParts(parts, width, overflow === "word");
+        return this._wrapParts(parts, width, overflow === TableOptions.overflow.word);
     }
 
     static align(line, width, align, decimal) {
         const gap = width - line.width;
 
         switch (align) {
-            case "center": {
+            case TableOptions.align.center: {
                 const left = Math.floor(gap / 2);
                 return " ".repeat(left) + line.text + " ".repeat(gap - left);
             }
-            case "decimal": {
+            case TableOptions.align.decimal: {
                 const left = decimal - line.decimal;
 
                 if (left >= 0 && left <= gap) {
@@ -96,11 +103,11 @@ class TableCellLayout {
 
                 return " ".repeat(gap) + line.text;
             }
-            case "right":
+            case TableOptions.align.right:
                 return " ".repeat(gap) + line.text;
-            case "justify":
+            case TableOptions.align.justify:
                 if (line.wrapped && gap > 0) {
-                    return TableCellLayout._justify(line.text, gap);
+                    return this._justify(line.text, gap);
                 }
 
                 break;

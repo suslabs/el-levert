@@ -77,7 +77,6 @@ class TableWidths {
             return;
         }
 
-        // A Fenwick tree keeps range widths current as satisfying one span changes the next.
         const totals = Array(widths.length + 1).fill(0);
 
         const increase = (col, add) => {

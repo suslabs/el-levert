@@ -18,11 +18,15 @@ class TableLayout {
         const { tabSize, overflow, maxWidth = Infinity } = options;
 
         this.options = options;
-        this.frame = horizontal !== "none";
-        this.rowRules = horizontal === "all";
-        this.sectionRules = options.sectionRules ?? (horizontal === "sections" || horizontal === "all");
-        this.inner = vertical === "inner" || vertical === "all";
-        this.outer = vertical === "frame" || vertical === "all";
+
+        this.frame = horizontal !== TableOptions.horizontalRules.none;
+        this.rowRules = horizontal === TableOptions.horizontalRules.all;
+        this.sectionRules =
+            options.sectionRules ??
+            [TableOptions.horizontalRules.sections, TableOptions.horizontalRules.all].includes(horizontal);
+
+        this.inner = [TableOptions.verticalRules.inner, TableOptions.verticalRules.all].includes(vertical);
+        this.outer = [TableOptions.verticalRules.frame, TableOptions.verticalRules.all].includes(vertical);
         this.gutter = this.inner ? 1 : options.columnGap;
 
         const columns = Array.from({ length: snapshot.columnCount }, (_, i) => snapshot._columnOptions(i)),
@@ -89,62 +93,75 @@ class TableLayout {
         return lines.reduce((max, line) => Math.max(max, line.width), 0);
     }
 
+    _rowRules(grid, section, rulesAfter) {
+        const isBody = section === TableOptions.sections.body,
+            lastRow = grid.rows.length - 1;
+
+        return grid.rows.map((_, i) => {
+            if (i >= lastRow) {
+                return false;
+            }
+
+            return this.rowRules || (isBody && rulesAfter.has(i));
+        });
+    }
+
     _prepareSections(snapshot, columns, widths, values, offset) {
         const options = this.options,
             rulesAfter = new Set(options.rulesAfter);
 
-        return Object.fromEntries(
-            TableOptions.sections.map(section => {
-                const grid = snapshot._grid(section);
+        const sections = {};
 
-                const rules = grid.rows.map(
-                    (_, i) => i + 1 < grid.rows.length && (this.rowRules || (section === "body" && rulesAfter.has(i)))
-                );
+        for (const section of TableOptions.sections.values) {
+            const grid = snapshot._grid(section),
+                rules = this._rowRules(grid, section, rulesAfter);
 
-                const defaults = columns.map(col => TableOptions.cellDefaults(options, col, section)),
-                    prepared = this._prepare(grid, defaults, widths, values, offset);
+            const defaults = columns.map(col => TableOptions.cellDefaults(options, col, section)),
+                prepared = this._prepare(grid, defaults, widths, values, offset);
 
-                return [section, { grid, rules, prepared }];
-            })
-        );
+            sections[section] = { grid, rules, prepared };
+        }
+
+        return sections;
+    }
+
+    _prepareCell(grid, slot, defaults, widths, values, offset) {
+        const options = this.options,
+            cell = grid.cell(slot);
+
+        const first = defaults[slot.column],
+            last = defaults[slot.end - 1];
+
+        const props = TableOptions.cellPresentation(first, last, cell.options);
+
+        if (offset > 0 && cell.section === TableOptions.sections.body) {
+            cell.row += offset;
+        }
+
+        const text = TableCellLayout.measure(values.cell(cell), options.tabSize, props.overflow),
+            natural = TableLayout._natural(text);
+
+        let min = 0;
+
+        switch (props.overflow) {
+            case TableOptions.overflow.error:
+                min = natural;
+                break;
+            case TableOptions.overflow.wrap:
+            case TableOptions.overflow.word:
+                min = text.reduce((max, line) => Math.max(max, line.min), 0);
+                break;
+        }
+
+        const pad = props.paddingLeft + props.paddingRight;
+        widths.demand(slot.column, slot.end, min + pad, natural + pad);
+
+        return { slot, props, text };
     }
 
     _prepare(grid, defaults, widths, values, offset) {
-        const options = this.options;
-
         return grid.rows.map(row =>
-            row.anchors.map(slot => {
-                const cell = grid.cell(slot);
-
-                const first = defaults[slot.column],
-                    last = defaults[slot.end - 1];
-
-                const props = TableOptions.cellPresentation(first, last, cell.options);
-
-                if (offset > 0 && cell.section === "body") {
-                    cell.row += offset;
-                }
-
-                const text = TableCellLayout.measure(values.cell(cell), options.tabSize, props.overflow),
-                    natural = TableLayout._natural(text);
-
-                let min = 0;
-
-                switch (props.overflow) {
-                    case "error":
-                        min = natural;
-                        break;
-                    case "wrap":
-                    case "word":
-                        min = text.reduce((max, line) => Math.max(max, line.min), 0);
-                        break;
-                }
-
-                const pad = props.paddingLeft + props.paddingRight;
-                widths.demand(slot.column, slot.end, min + pad, natural + pad);
-
-                return { slot, props, text };
-            })
+            row.anchors.map(slot => this._prepareCell(grid, slot, defaults, widths, values, offset))
         );
     }
 
@@ -158,13 +175,17 @@ class TableLayout {
         for (const { prepared } of Object.values(this.sections)) {
             for (const row of prepared) {
                 for (const { slot, props, text } of row) {
+                    if (props.align !== TableOptions.align.decimal) {
+                        continue;
+                    }
+
                     const { column, end } = slot;
 
-                    if (
-                        props.align !== "decimal" ||
-                        end !== column + 1 ||
-                        typeof columns[column].decimalAnchor !== "undefined"
-                    ) {
+                    if (end !== column + 1) {
+                        continue;
+                    }
+
+                    if (typeof columns[column].decimalAnchor !== "undefined") {
                         continue;
                     }
 
@@ -197,11 +218,13 @@ class TableLayout {
                 const width = this.spanWidth(slot.column, slot.end) - props.paddingLeft - props.paddingRight,
                     decimal = slot.end === slot.column + 1 ? anchors[slot.column] : null;
 
-                const lines = text.every(line => line.width <= width)
-                    ? text
-                    : text.flatMap(line => TableCellLayout.wrap(line, width, props));
+                let lines = text;
 
-                if (props.align === "decimal" && decimal !== null) {
+                if (!text.every(line => line.width <= width)) {
+                    lines = text.flatMap(line => TableCellLayout.wrap(line, width, props));
+                }
+
+                if (props.align === TableOptions.align.decimal && decimal !== null) {
                     for (const line of lines) {
                         if (typeof line.decimal === "undefined") {
                             const idx = line.text.lastIndexOf(props.decimalSeparator);
@@ -222,7 +245,6 @@ class TableLayout {
             }
         }
 
-        // Later row growth can only increase the space already assigned to an earlier span.
         spans.sort((a, b) => a.slot.endRow - b.slot.endRow);
 
         for (const { slot, lines } of spans) {

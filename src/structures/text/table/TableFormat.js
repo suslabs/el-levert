@@ -18,7 +18,7 @@ class TableFormat {
     }
 
     *_sections(snapshot) {
-        for (const section of TableOptions.sections) {
+        for (const section of TableOptions.sections.values) {
             yield [section, this._rows(snapshot._grid(section))];
         }
     }
@@ -30,10 +30,14 @@ class TableFormat {
     }
 
     _rectangular(cells, columns, values, unsupported) {
+        const strict = unsupported === TableOptions.unsupported.error;
+
         const row = Array(columns).fill("");
 
         for (const cell of cells) {
-            if (unsupported === "error" && (cell.rowSpan > 1 || cell.colSpan > 1)) {
+            const hasSpan = cell.rowSpan > 1 || cell.colSpan > 1;
+
+            if (strict && hasSpan) {
                 throw new UtilError("Table export cannot represent spans", {
                     section: cell.section,
                     row: cell.row,

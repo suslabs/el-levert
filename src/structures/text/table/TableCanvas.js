@@ -21,7 +21,7 @@ class TableCanvas {
 
         let edge = null;
 
-        for (const section of TableOptions.sections) {
+        for (const section of TableOptions.sections.values) {
             if (this.hasRows(section)) {
                 yield* this.section(section, edge);
                 edge = this.end(section);
@@ -62,10 +62,16 @@ class TableCanvas {
         const { heights, grid, offsets, rules } = section,
             first = Util.first(grid.rows).slots;
 
-        if (edge === null && layout.frame) {
-            yield this._rule(null, first);
-        } else if (edge !== null && (edge.name === name ? layout.rowRules : layout.sectionRules)) {
-            yield this._rule(edge.slots, first);
+        if (edge === null) {
+            if (layout.frame) {
+                yield this._rule(null, first);
+            }
+        } else {
+            const drawRule = edge.name === name ? layout.rowRules : layout.sectionRules;
+
+            if (drawRule) {
+                yield this._rule(edge.slots, first);
+            }
         }
 
         for (let i = 0; i < heights.length; i++) {
@@ -94,9 +100,9 @@ class TableCanvas {
         const extra = width - line.width;
 
         switch (align) {
-            case "center":
+            case TableOptions.captionAlign.center:
                 return " ".repeat(Math.floor(extra / 2)) + line.text;
-            case "right":
+            case TableOptions.captionAlign.right:
                 return " ".repeat(extra) + line.text;
             default:
                 return line.text;
@@ -122,17 +128,18 @@ class TableCanvas {
         let shift = 0;
 
         switch (props.verticalAlign) {
-            case "middle":
+            case TableOptions.verticalAlign.middle:
                 shift = Math.floor(spare / 2);
                 break;
-            case "bottom":
+            case TableOptions.verticalAlign.bottom:
                 shift = spare;
                 break;
         }
 
         const line = lines[y - offsets[slot.row] - shift];
 
-        const align = props.align === "decimal" && decimal === null ? "right" : props.align,
+        const align =
+                props.align === TableOptions.align.decimal && decimal === null ? TableOptions.align.right : props.align,
             text = line == null ? " ".repeat(width) : TableCellLayout.align(line, width, align, decimal);
 
         const padded = " ".repeat(props.paddingLeft) + text + " ".repeat(props.paddingRight);

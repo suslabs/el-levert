@@ -1,4 +1,5 @@
 import TableFormat from "../TableFormat.js";
+import TableOptions from "../TableOptions.js";
 
 class DelimitedTableFormat extends TableFormat {
     constructor(delimiter, eol) {
@@ -15,7 +16,10 @@ class DelimitedTableFormat extends TableFormat {
         const lines = [];
 
         for (const [section, rows] of this._sections(snapshot)) {
-            if ((section === "header" && !includeHeader) || (section === "footer" && !includeFooter)) {
+            const skipHeader = section === TableOptions.sections.header && !includeHeader,
+                skipFooter = section === TableOptions.sections.footer && !includeFooter;
+
+            if (skipHeader || skipFooter) {
                 continue;
             }
 

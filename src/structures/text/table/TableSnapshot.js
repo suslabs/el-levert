@@ -18,7 +18,7 @@ class TableSnapshot {
         return { ...this._presentation, style: this._presentation.style.value };
     }
 
-    rowCount(section = "body") {
+    rowCount(section = TableOptions.sections.body) {
         return this._grid(section).rows.length;
     }
 
@@ -26,14 +26,14 @@ class TableSnapshot {
         return this._columnOptions(this._column(column));
     }
 
-    getRow(row, section = "body") {
+    getRow(row, section = TableOptions.sections.body) {
         const grid = this._grid(section);
         TableOptions.index(row, "row", 0, grid.rows.length - 1);
 
         return this._rowView(row, section);
     }
 
-    getCell(row, column, section = "body") {
+    getCell(row, column, section = TableOptions.sections.body) {
         const grid = this._grid(section);
         TableOptions.index(row, "row", 0, grid.rows.length - 1);
 
@@ -41,7 +41,7 @@ class TableSnapshot {
         return slot === null ? null : grid.cell(slot);
     }
 
-    rows(section = "body") {
+    rows(section = TableOptions.sections.body) {
         return this._rowViews(TableOptions.section(section));
     }
 

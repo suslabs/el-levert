@@ -1,4 +1,3 @@
-// The glyph order follows the four direction bits: up, right, down, left.
 const tableStyles = Object.freeze({
     ascii: " |-+||++-+-+++++",
     square: " ╵╶└╷│┌├╴┘─┴┐┤┬┼",
