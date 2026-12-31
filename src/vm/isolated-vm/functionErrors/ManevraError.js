@@ -26,7 +26,23 @@ const ctor = Codegen.function(
                 null,
                 ["propName"],
                 [
-                    Codegen.declaration("errInfo", Codegen.access([Codegen.instantiate("Error", [], false), "stack"])),
+                    Codegen.declaration("errInfo", "", false),
+                    Codegen.declaration("prevPrepare", "Error.prepareStackTrace", true),
+                    Codegen.declaration("prevLimit", "Error.stackTraceLimit", true),
+                    Codegen.tryFinally(
+                        [
+                            Codegen.assignment("Error.prepareStackTrace", "undefined"),
+                            Codegen.assignment("Error.stackTraceLimit", "10"),
+                            Codegen.assignment(
+                                "errInfo",
+                                Codegen.access([Codegen.instantiate("Error", [], false), "stack"])
+                            )
+                        ].join("\n"),
+                        [
+                            Codegen.assignment("Error.prepareStackTrace", "prevPrepare"),
+                            Codegen.assignment("Error.stackTraceLimit", "prevLimit")
+                        ].join("\n")
+                    ),
                     Codegen.if(
                         Codegen.call(Codegen.access([targetRegex.toString(), "test"]), "errInfo", false),
                         [
@@ -128,7 +144,6 @@ const ctor = Codegen.function(
             )
         ])
     ].join("\n"),
-
     { class: true }
 );
 

@@ -562,4 +562,51 @@ describe("InspectorServer", () => {
             server.stop();
         }
     });
+
+    test("ignores stale socket close events and does not arm action timeout when not paused", async () => {
+        const { default: InspectorSession } =
+            await import("../../../../src/vm/isolated-vm/inspector/InspectorSession.js");
+        const { EventEmitter } = await import("node:events");
+
+        const makeSocket = () => {
+            const socket = new EventEmitter();
+            socket.readyState = 1;
+            socket.close = vi.fn();
+            socket.terminate = vi.fn();
+            return socket;
+        };
+
+        const context = {
+            inspector: {
+                connected: false,
+                onConnection: vi.fn(),
+                onDisconnect: vi.fn(),
+                sendMessage: vi.fn()
+            }
+        };
+
+        const session = new InspectorSession(null, {
+            mode: InspectorModes.console,
+            actionTimeout: 100
+        });
+        session.pushContext(context);
+
+        const socket1 = makeSocket();
+        const socket2 = makeSocket();
+
+        session.attachSocket(socket1);
+        session._closeSocket();
+        session.attachSocket(socket2);
+
+        socket1.emit("close", 1000);
+        expect(session._inspectorSocket).toBe(socket2);
+        expect(context.inspector.onDisconnect).not.toHaveBeenCalled();
+
+        const userSession = new InspectorSession(null, {
+            mode: InspectorModes.user,
+            actionTimeout: 100
+        });
+        userSession.resetActionTimeout();
+        expect(userSession._actionTimeoutId).toBeNull();
+    });
 });

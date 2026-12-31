@@ -21,7 +21,7 @@ class VMObjectRegistry {
         await this.global.set("global", this.global.derefInto());
     }
 
-    async set(name, _class, params, targetProp) {
+    async set(name, _class, params = [], targetProp) {
         if (!Util.nonemptyString(name)) {
             throw new VMError("No object name provided");
         } else if (this._findObject(name) !== -1) {
@@ -35,7 +35,7 @@ class VMObjectRegistry {
             targetObj = targetProp == null || targetProp === "this" ? obj : obj[targetProp];
         } else {
             obj = _class;
-            targetProp = params ?? "this";
+            targetProp = Array.isArray(params) ? "this" : params;
 
             if (obj == null) {
                 throw new VMError(`No data provided for object: ${name}`, { object: name });
@@ -51,20 +51,26 @@ class VMObjectRegistry {
             });
         }
 
-        const targetName = `vm${Util.capitalize(name)}`,
-            vmName = globalNames[name];
+        const vmName = globalNames[name];
 
         if (typeof vmName === "undefined") {
-            throw new VMError("Unknown global object: " + name, { global: name });
+            throw new VMError(`Unknown global object: ${name}`, { global: name });
         }
 
         const vmObj = new ExternalCopy(targetObj);
-        await this.global.set(vmName, vmObj.copyInto());
+
+        try {
+            await this.global.set(vmName, vmObj.copyInto({ release: true }));
+        } catch (err) {
+            try {
+                vmObj.release();
+            } catch {}
+
+            throw err;
+        }
 
         this[name] = obj;
-        this[targetName] = vmObj;
-
-        this.objects.push({ name, targetName });
+        this.objects.push({ name, vmName });
     }
 
     delete(name, errorIfNotFound = true) {
@@ -101,13 +107,12 @@ class VMObjectRegistry {
     }
 
     _disposeObject(obj) {
-        if (typeof obj.name !== "undefined") {
-            delete this[obj.name];
-        }
+        delete this[obj.name];
 
-        if (typeof obj.targetName !== "undefined") {
-            this[obj.targetName]?.release();
-            delete this[obj.targetName];
+        if (typeof this.global !== "undefined") {
+            try {
+                this.global.deleteSync(obj.vmName);
+            } catch {}
         }
     }
 }

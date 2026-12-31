@@ -4,7 +4,7 @@ const { ExternalCopy } = ivm;
 import FakeMsg from "./FakeMsg.js";
 import FakeUser from "./FakeUser.js";
 
-import { VMErrors } from "../VMErrors.js";
+import { TagTypes } from "../../../structures/tag/TagTypes.js";
 
 import { getClient, getConfig } from "../../../LevertClient.js";
 
@@ -12,19 +12,21 @@ import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
+import { transpileScript } from "../../../util/vm/transpileScript.js";
 
 import VMError from "../../../errors/VMError.js";
+import { VMErrors } from "../VMErrors.js";
 
 const FakeUtil = Object.freeze({
-    getInfo: _ => ({
+    getInfo: () => ({
         version: getClient().version,
         env: `${getConfig().botName} ${getClient().version}`,
 
         timeLimit: getClient().tagVM.timeLimit,
         inspectorEnabled: getClient().tagVM.enableInspector,
 
-        outCharLimit: getClient().tagVM.outCharLimit,
-        outLineLimit: getClient().tagVM.outLineLimit
+        outCharLimit: getConfig().outCharLimit,
+        outLineLimit: getConfig().outLineLimit
     }),
 
     delay: (context, ms) => {
@@ -75,13 +77,13 @@ const FakeUtil = Object.freeze({
 
         const aliasOriginal = options.aliasOriginal ?? false;
 
-        const [, err] = getClient().tagManager.checkName(name, false);
+        const [checkedName, err] = getClient().tagManager.checkName(name, false);
 
         if (err !== null) {
             return null;
         }
 
-        let tag = await getClient().tagManager.fetch(name);
+        let tag = await getClient().tagManager.fetch(checkedName);
 
         if (tag === null) {
             return null;
@@ -90,12 +92,12 @@ const FakeUtil = Object.freeze({
         }
 
         const data = tag.getData();
-        return new ExternalCopy(data).copyInto();
+        return new ExternalCopy(data).copyInto({ release: true });
     },
 
     findTags: async query => {
         const tags = await getClient().tagManager.search(query);
-        return new ExternalCopy(tags).copyInto();
+        return new ExternalCopy(tags).copyInto({ release: true });
     },
 
     dumpTags: async (full = false) => {
@@ -103,16 +105,20 @@ const FakeUtil = Object.freeze({
             ? await ArrayUtil.fromAsync(getClient().tagManager.fullDump(), tag => tag.getData())
             : await getClient().tagManager.dump();
 
-        return new ExternalCopy(tags).copyInto();
+        return new ExternalCopy(tags).copyInto({ release: true });
     },
 
-    fetchMessage: async (user_id, default_id, ch_id, msg_id) => {
-        if (ch_id == null) {
-            ch_id = default_id;
+    fetchMessage: async (userId, defaultId, channelId, msgId) => {
+        if (channelId == null) {
+            channelId = defaultId;
         }
 
-        let msg = await getClient().fetchMessage(ch_id, msg_id, {
-            user_id,
+        if (channelId == null) {
+            return null;
+        }
+
+        let msg = await getClient().fetchMessage(channelId, msgId, {
+            user_id: userId,
             checkAccess: true
         });
 
@@ -121,34 +127,36 @@ const FakeUtil = Object.freeze({
         }
 
         msg = new FakeMsg(msg).fixedMsg;
-        return new ExternalCopy(msg).copyInto();
+        return new ExternalCopy(msg).copyInto({ release: true });
     },
 
-    fetchMessages: async (user_id, default_id, ch_id, fetchOptions) => {
-        if (ch_id == null) {
-            ch_id = default_id;
+    fetchMessages: async (userId, defaultId, channelId, fetchOptions) => {
+        if (channelId == null) {
+            channelId = defaultId;
+        }
+
+        if (channelId == null) {
+            return null;
         }
 
         let msgs = await getClient().fetchMessages(
-            ch_id,
+            channelId,
             {
-                user_id,
+                user_id: userId,
                 checkAccess: true
             },
             fetchOptions
         );
 
-        if (msgs === null) {
-            const before_id = ch_id;
-
+        if (msgs === null && defaultId != null && channelId !== defaultId) {
             msgs = await getClient().fetchMessages(
-                default_id,
+                defaultId,
                 {
-                    user_id,
+                    user_id: userId,
                     checkAccess: true
                 },
                 {
-                    before: before_id
+                    before: channelId
                 }
             );
         }
@@ -158,7 +166,7 @@ const FakeUtil = Object.freeze({
         }
 
         msgs = msgs.map(msg => new FakeMsg(msg).fixedMsg);
-        return new ExternalCopy(msgs).copyInto();
+        return new ExternalCopy(msgs).copyInto({ release: true });
     },
 
     findUserById: async (id, options) => {
@@ -181,7 +189,7 @@ const FakeUtil = Object.freeze({
         }
 
         const user = new FakeUser(record).fixedUser;
-        return new ExternalCopy(user).copyInto();
+        return new ExternalCopy(user).copyInto({ release: true });
     },
 
     findUsers: async (query, options) => {
@@ -197,36 +205,52 @@ const FakeUtil = Object.freeze({
         });
 
         const users = matches.map(record => new FakeUser(record).fixedUser);
-        return new ExternalCopy(users).copyInto();
+        return new ExternalCopy(users).copyInto({ release: true });
     },
 
     prepareExecuteTag: async (name, args) => {
-        const tag = await getClient().tagManager.fetch(name);
+        const fetched = await getClient().tagManager.fetch(name);
 
-        if (tag === null) {
+        if (fetched === null) {
             return null;
         }
 
-        let evalArgs = tag.args ?? "";
-        if (args != null) {
-            args = Array.isArray(args) ? args.join(" ") : String(args);
-            evalArgs = args + " " + evalArgs;
+        const { tag, type } = await getClient().tagManager.resolveExecutionTag(fetched);
+
+        if (type === "fake") {
+            throw new VMError(`Cannot execute fake tag "${tag.name}" synchronously; use util.executeTagSafe`);
         }
+
+        if (Array.isArray(args)) {
+            args = args.join(" ");
+        } else if (args != null) {
+            args = String(args);
+        }
+
+        const evalArgs = ArrayUtil.compactStrings([args, tag.args]).join(" ");
+
+        const isScript = type !== TagTypes.defaults.type,
+            body = isScript ? transpileScript(tag.body, { language: tag.getScriptLanguage() }) : tag.body;
 
         return new ExternalCopy({
             args: Util.empty(evalArgs) ? undefined : evalArgs,
-            body: tag.body,
-            isScript: tag.isScript,
+            body,
+            isScript,
             name: tag.name
-        }).copyInto();
+        }).copyInto({ release: true });
     },
 
     executeTagSafeRef: async (context, msg, name, args) => {
         const tag = await getClient().tagManager.fetch(name);
 
         if (tag === null) {
-            // eslint-disable-next-line no-restricted-syntax
-            throw new Error(`Tag ${name} doesn't exist`);
+            throw new VMError(`Tag ${name} doesn't exist`);
+        }
+
+        if (Array.isArray(args)) {
+            args = args.join(" ");
+        } else if (args != null) {
+            args = String(args);
         }
 
         return await getClient().tagManager.execute(tag, args, { msg }, { context });
@@ -243,7 +267,6 @@ const FakeUtil = Object.freeze({
         const tag = $0.applySyncPromise(undefined, [name, args], options);
 
         if (tag === null) {
-            // eslint-disable-next-line no-restricted-syntax
             throw new Error(`Tag ${name} doesn't exist`);
         } else if (!tag.isScript) {
             return tag.body;
@@ -251,7 +274,7 @@ const FakeUtil = Object.freeze({
 
         const oldTag = globalThis.tag,
             newTag = {
-                name,
+                name: tag.name,
                 args: tag.args
             };
 
@@ -270,14 +293,7 @@ const FakeUtil = Object.freeze({
             }
         };
 
-        const tag = await $0.applySyncPromise(undefined, [name, args], options);
-
-        if (tag === null) {
-            // eslint-disable-next-line no-restricted-syntax
-            throw new Error(`Tag ${name} doesn't exist`);
-        }
-
-        return await $1.applySyncPromise(undefined, [name, tag.args], options);
+        return $0.applySyncPromise(undefined, [name, args], options);
     }
     /* eslint-enable */
 });

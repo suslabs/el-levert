@@ -45,14 +45,15 @@ class VMRequestAuth {
 
     writeHeaders(headers, method, uri, bodyDigest, identity) {
         const url = new URL(uri),
-            target = `${url.origin}${url.pathname}${url.search}`,
-            r = createHash("sha256").update(`${method.toUpperCase()}\n${target}\n${bodyDigest}`).digest("base64url");
+            target = `${url.origin}${url.pathname}${url.search}`;
+
+        const r = createHash("sha256").update(`${method.toUpperCase()}\n${target}\n${bodyDigest}`).digest("base64url");
 
         const source = identity.source ?? "eval",
             { sub, tag, tagOwner } = identity;
 
-        const timestamp = new Date(),
-            jti = randomBytes(16).toString("base64url");
+        const timestamp = new Date();
+        const jti = randomBytes(16).toString("base64url");
 
         const token = this._sign({
             iss: this._botName,
@@ -79,9 +80,17 @@ class VMRequestAuth {
         if (headers instanceof AxiosHeaders) {
             headers.set(authHeaders);
         } else {
+            for (const key of Object.keys(headers)) {
+                if (VMRequestAuth._headerNamesLower.has(key.toLowerCase())) {
+                    delete headers[key];
+                }
+            }
+
             Object.assign(headers, authHeaders);
         }
     }
+
+    static _headerNamesLower = new Set(VMRequestHeaders.values.map(name => name.toLowerCase()));
 
     static _getKey(key, type) {
         if (!Util.nonemptyString(key)) {

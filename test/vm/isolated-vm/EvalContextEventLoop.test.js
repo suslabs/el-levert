@@ -179,4 +179,48 @@ describe("EvalContext event loop", () => {
             `)
         ).resolves.toEqual(["1:false", null]);
     });
+
+    test("times out an infinite loop inside setTimeout without freezing the host", async () => {
+        const evalContext = await createContext({ timeLimit: 100 });
+
+        const [, err] = await evalContext.runScript(`
+            new Promise(() => {
+                setTimeout(() => {
+                    while (true) {}
+                }, 5);
+            })
+        `);
+
+        expect(err).toBeDefined();
+        expect(evalContext.aborted || err.message.includes("timed out")).toBe(true);
+    }, 10000);
+
+    test("caps active pending timers and stops timers immediately on abort", async () => {
+        const evalContext = await createContext({ timeLimit: 5000 });
+        const EventLoop = (await import("../../../src/vm/isolated-vm/context/EventLoop.js")).default;
+        const origMax = EventLoop.maxTimers;
+
+        EventLoop.maxTimers = 3;
+
+        try {
+            const [, capErr] = await evalContext.runScript(`
+                setTimeout(() => {}, 10000);
+                setTimeout(() => {}, 10000);
+                setTimeout(() => {}, 10000);
+                setTimeout(() => {}, 10000);
+            `);
+
+            expect(capErr).toBeDefined();
+            expect(capErr.message).toContain("Maximum number of active timers exceeded");
+        } finally {
+            EventLoop.maxTimers = origMax;
+        }
+
+        const abortContext = await createContext({ timeLimit: 5000 });
+        await abortContext.runScript("setTimeout(() => {}, 60000); setInterval(() => {}, 60000); 'ok';");
+        expect(abortContext.eventLoop._pendingTimers.size).toBe(2);
+
+        abortContext.abort(new Error("stopped"));
+        expect(abortContext.eventLoop).toBeUndefined();
+    });
 });

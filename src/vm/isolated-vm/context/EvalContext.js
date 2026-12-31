@@ -55,7 +55,10 @@ class EvalContext {
 
         if (parent != null) {
             this.parent = parent;
+            this.depth = parent.depth + 1;
             parent.children.add(this);
+        } else {
+            this.depth = 0;
         }
 
         this.vmObjects = new VMObjectRegistry();
@@ -123,6 +126,9 @@ class EvalContext {
         this._checkIsolate();
         this.abortSignal.throwIfAborted();
 
+        this._disposeScript();
+        this.vmObjects.delete("code", false);
+
         const script = await this._compileScript(code, true);
         await this.vmObjects.set("code", code);
 
@@ -164,19 +170,21 @@ class EvalContext {
                 .run(this.context, config)
                 .then(out => [out, null])
                 .catch(err => {
-                    if (!this.enableInspector && !VMErrors.custom.includes(err.name)) {
+                    if (!this.enableInspector && !VMErrors.customNames.has(err.name)) {
                         VMUtil.rewriteIVMStackTrace(err);
                     }
 
                     return [undefined, err];
                 });
         } finally {
-            if (compileNow && !this._disposed && !this.isolate?.isDisposed) {
+            if (compileNow && script !== null) {
                 try {
                     script.release();
                 } catch {}
 
-                this.vmObjects.delete("code", false);
+                if (!this._disposed) {
+                    this.vmObjects.delete("code", false);
+                }
             }
         }
     }
@@ -193,6 +201,8 @@ class EvalContext {
         for (const child of this.children) {
             child.abort(reason);
         }
+
+        this._disposeEventLoop(false);
 
         // Dispose any inspector channel (even if never connected) before disposing the isolate to avoid a native isolated-vm abort.
         this.inspector?.dispose();
@@ -214,7 +224,9 @@ class EvalContext {
         this._detachCancel();
         this._aborter.abort();
 
-        FakeHTTP.resetContext(this);
+        if (typeof this.parent === "undefined") {
+            FakeHTTP.resetContext(this);
+        }
 
         this._disposeChildren();
         this._disposeInspector();
@@ -253,12 +265,15 @@ class EvalContext {
     }
 
     async _setVM() {
-        await this.vmObjects.set("vm", FakeVM, [this.isolate], "vmProps");
+        await this.vmObjects.set("vm", FakeVM, [], "vmProps");
     }
 
     _setPropertyMap() {
         const propertyMap = new Map();
-        propertyMap.set("msg", this.vmObjects.msg);
+
+        if (typeof this.vmObjects.msg !== "undefined") {
+            propertyMap.set("msg", this.vmObjects.msg);
+        }
 
         this._propertyMap = propertyMap;
     }
@@ -293,7 +308,7 @@ class EvalContext {
         this.context = context;
 
         await this.vmObjects.create(context);
-        this.eventLoop = new EventLoop(context);
+        this.eventLoop = new EventLoop(this);
         this.eventLoop.setup();
 
         await this._setInfo();
@@ -377,8 +392,8 @@ class EvalContext {
         delete this.inspector;
     }
 
-    _disposeEventLoop() {
-        this.eventLoop?.dispose();
+    _disposeEventLoop(clearGuest = true) {
+        this.eventLoop?.dispose(clearGuest);
         delete this.eventLoop;
     }
 

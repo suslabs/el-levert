@@ -16,6 +16,8 @@ class ContextFunctions {
 
             if (typeof objName === "undefined") {
                 throw new VMError(`Name for object "${objKey}" not found`, objKey);
+            } else if (typeof funcNames === "undefined") {
+                throw new VMError(`Function names for object "${objKey}" not found`, objKey);
             }
 
             return Object.entries(funcMap).map(([funcKey, props]) => {

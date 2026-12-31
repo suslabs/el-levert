@@ -19,6 +19,7 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
+    executeCommand,
     executeCliCommand,
     getCliCommand,
     getCommand,
@@ -372,5 +373,25 @@ describe("VM HTTP request authentication", () => {
         expect(() => new VMRequestAuth(botName, httpPrivateKey, otherPublicKey)).toThrow(
             "does not match the private key"
         );
+    });
+
+    test("replaces stale lowercase reserved headers when writing onto plain redirect objects", () => {
+        const auth = new VMRequestAuth(botName, httpPrivateKey, httpPublicKey);
+        const headers = {
+            "x-levert-request-auth": "stale-token",
+            "x-leveret-discord-user": "stale-user",
+            "x-leveret-tag": "stale-tag",
+            authorization: "Bearer keep"
+        };
+
+        auth.writeHeaders(headers, "GET", "https://example.com/next", "digest", { source: "eval", sub: "real-user" });
+
+        expect(headers.authorization).toBe("Bearer keep");
+        expect(headers["x-levert-request-auth"]).toBeUndefined();
+        expect(headers["x-leveret-discord-user"]).toBeUndefined();
+        expect(headers["x-leveret-tag"]).toBeUndefined();
+        expect(headers[VMRequestHeaders.auth]).toBeTypeOf("string");
+        expect(headers[VMRequestHeaders.discordUser]).toBe("real-user");
+        expect(headers[VMRequestHeaders.tag]).toBeUndefined();
     });
 });

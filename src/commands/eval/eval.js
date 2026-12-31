@@ -170,7 +170,7 @@ class EvalCommand {
         try {
             [evalOut, resCode] = await getClient().externalVM.runScript(body, lang);
         } catch (err) {
-            if (err.name !== "ExternalVMError") {
+            if (err.name !== "VMError" || !err.ref?.validation) {
                 return formatEvalError(err);
             }
 

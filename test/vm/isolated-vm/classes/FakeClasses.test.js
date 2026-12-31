@@ -114,7 +114,8 @@ describe("isolated-vm fake classes", () => {
             createdTimestamp: 100,
             type: 0,
             system: false,
-            content: "hello",
+            content: "<@123> hello",
+            cleanContent: "@tester hello",
             author: user,
             member,
             pinned: false,
@@ -168,7 +169,7 @@ describe("isolated-vm fake classes", () => {
                 topic: "topic",
                 messages: {
                     cache: {
-                        last: () => [{ id: "message-1" }, { id: "message-0" }]
+                        last: () => [{ id: "message-0" }, { id: "message-1" }]
                     }
                 },
                 lastMessageId: "message-1",
@@ -192,7 +193,8 @@ describe("isolated-vm fake classes", () => {
 
         expect(fakeMsg.fixedMsg).toMatchObject({
             id: "message-1",
-            content: "hello",
+            content: "<@123> hello",
+            cleanContent: "@tester hello",
             author: {
                 id: "user-1",
                 guildId: "guild-1",

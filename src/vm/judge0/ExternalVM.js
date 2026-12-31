@@ -1,5 +1,7 @@
 import axios from "axios";
 
+import VM from "../VM.js";
+
 import ReturnCodes from "./ReturnCodes.js";
 
 import { getConfig } from "../../LevertClient.js";
@@ -9,20 +11,46 @@ import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 import VMError from "../../errors/VMError.js";
 
-class ExternalVM {
+class ExternalVM extends VM {
     static $name = "externalVM";
+    static VMname = "judge0";
     static loadPriority = 3;
 
-    constructor() {
+    static defaultBaseUrl = "http://localhost:2358/submissions/";
+    static pollInterval = 200;
+    static pollTimeoutMultiplier = 2;
+    static requestTimeout = 10 * Util.durationMillis.second;
+
+    constructor(enabled = true, options) {
+        super(enabled, options);
+
         this.memLimit = Util.normalizeLimit(getConfig().otherMemLimit);
         this.timeLimit = Util.normalizeLimit(getConfig().otherTimeLimit);
 
         this.codes = ReturnCodes;
 
-        this.base = "http://localhost:2358/submissions/";
+        this.base = this.options.baseUrl ?? ExternalVM.defaultBaseUrl;
         this.submitUrl = "?base64_encoded=false&wait=false";
         this.statusUrl = "?base64_encoded=false&fields=status_id";
-        this.outputUrl = "?base64_encoded=true&fields=stdout,stderr,compile_output,exit_code";
+        this.outputUrl = "?base64_encoded=true&fields=stdout,stderr,compile_output";
+
+        this._activeControllers = new Set();
+    }
+
+    load() {}
+
+    unload() {
+        const unloadError = new VMError("ExternalVM is unloading");
+
+        for (const controller of [...this._activeControllers]) {
+            controller.abort(unloadError);
+        }
+
+        this._activeControllers.clear();
+    }
+
+    getDisabledMessage() {
+        return "External language evaluation is disabled";
     }
 
     async submit(code, lang, stdin) {
@@ -36,7 +64,7 @@ class ExternalVM {
         }
 
         if (this.timeLimit !== -1) {
-            data.wall_time_limit = this.timeLimit;
+            data.wall_time_limit = this.timeLimit / Util.durationMillis.second;
         }
 
         if (typeof stdin !== "undefined") {
@@ -46,15 +74,27 @@ class ExternalVM {
         let res;
 
         try {
-            res = await axios.post(this.base + this.submitUrl, data);
+            res = await axios.post(this.base + this.submitUrl, data, {
+                timeout: ExternalVM.requestTimeout
+            });
         } catch (err) {
             if (typeof err.response !== "undefined") {
-                const data = err.response.data;
+                const errData = err.response.data;
+
+                let errText;
+
+                if (typeof errData === "undefined") {
+                    errText = err.message;
+                } else if (err.response.status !== 422 && typeof errData?.error !== "undefined") {
+                    errText = errData.error;
+                } else {
+                    errText = JSON.stringify(errData);
+                }
 
                 if (err.response.status === 422) {
-                    throw new VMError(JSON.stringify(data));
+                    throw new VMError(errText, { status: 422, validation: true });
                 } else {
-                    throw new VMError(data?.error ?? JSON.stringify(data));
+                    throw new VMError(errText);
                 }
             }
 
@@ -65,6 +105,9 @@ class ExternalVM {
     }
 
     checkCode(token) {
+        const controller = new AbortController();
+        this._activeControllers.add(controller);
+
         return new Promise((resolve, reject) => {
             let pollTimer = null,
                 timeoutTimer = null;
@@ -73,6 +116,7 @@ class ExternalVM {
 
             const cleanup = () => {
                 settled = true;
+                this._activeControllers.delete(controller);
 
                 if (pollTimer !== null) {
                     clearTimeout(pollTimer);
@@ -85,46 +129,69 @@ class ExternalVM {
                 }
             };
 
+            const onAbort = () => {
+                if (settled) {
+                    return;
+                }
+
+                cleanup();
+                reject(controller.signal.reason ?? new VMError("check aborted"));
+            };
+
+            controller.signal.addEventListener("abort", onAbort, { once: true });
+
             const poll = async () => {
                 try {
-                    const res = await axios.get(HTTPUtil.joinUrl(this.base, token, this.statusUrl)),
-                        status = res.data.status_id;
+                    const res = await axios.get(HTTPUtil.joinUrl(this.base, token, this.statusUrl), {
+                        timeout: ExternalVM.requestTimeout,
+                        signal: controller.signal
+                    });
 
                     if (settled) {
                         return;
                     }
 
+                    const status = res.data.status_id;
+
                     if (!ReturnCodes.pending.has(status)) {
+                        controller.signal.removeEventListener("abort", onAbort);
                         cleanup();
                         resolve(status);
 
                         return;
                     }
 
-                    pollTimer = setTimeout(poll, 200);
+                    pollTimer = setTimeout(poll, ExternalVM.pollInterval);
+                    pollTimer.unref();
                 } catch (err) {
                     if (settled) {
                         return;
                     }
 
+                    controller.signal.removeEventListener("abort", onAbort);
                     cleanup();
                     reject(err);
                 }
             };
 
-            pollTimer = setTimeout(poll, 200);
+            pollTimer = setTimeout(poll, ExternalVM.pollInterval);
+            pollTimer.unref();
 
             if (this.timeLimit !== -1) {
                 timeoutTimer = setTimeout(() => {
-                    cleanup();
-                    reject(new VMError("check timed out"));
-                }, this.timeLimit * 2000);
+                    const timeoutError = new VMError("check timed out");
+                    controller.abort(timeoutError);
+                }, this.timeLimit * ExternalVM.pollTimeoutMultiplier);
+                timeoutTimer.unref();
             }
         });
     }
 
     async getOutput(token) {
-        const data = (await axios.get(HTTPUtil.joinUrl(this.base, token, this.outputUrl))).data ?? {};
+        const res = await axios.get(HTTPUtil.joinUrl(this.base, token, this.outputUrl), {
+                timeout: ExternalVM.requestTimeout
+            }),
+            data = res.data ?? {};
 
         return {
             stdout: Buffer.from(data.stdout ?? "", "base64").toString("utf-8"),
@@ -137,7 +204,8 @@ class ExternalVM {
         const token = await this.submit(code, lang, stdin),
             resCode = await this.checkCode(token);
 
-        return [await this.getOutput(token), resCode];
+        const output = await this.getOutput(token);
+        return [output, resCode];
     }
 }
 

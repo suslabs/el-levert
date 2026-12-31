@@ -1,8 +1,8 @@
 import ivm from "isolated-vm";
+const { ExternalCopy } = ivm;
 
 import VMHttpAdapter from "../VMHttpAdapter.js";
 import VMRequestAuth from "../VMRequestAuth.js";
-import { VMErrors } from "../VMErrors.js";
 
 import { getLogger } from "../../../LevertClient.js";
 
@@ -10,14 +10,12 @@ import Util from "../../../util/Util.js";
 import TypeTester from "../../../util/TypeTester.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import LoggerUtil from "../../../util/LoggerUtil.js";
+import RateLimiter from "../../../util/misc/RateLimiter.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 import HTTPUtil from "../../../util/vm/HTTPUtil.js";
 
-import RateLimiter from "../../../util/misc/RateLimiter.js";
-
 import VMError from "../../../errors/VMError.js";
-
-const ExternalCopy = ivm.ExternalCopy;
+import { VMErrors } from "../VMErrors.js";
 
 let fakeAxios = null,
     rateLimiter = null;
@@ -65,7 +63,7 @@ const FakeHTTP = Object.freeze({
             return;
         }
 
-        rateLimiter.reset(context.rootContext ?? context);
+        rateLimiter.reset(context.rootContext);
     },
 
     request: async (context, data) => {
@@ -73,20 +71,24 @@ const FakeHTTP = Object.freeze({
             throw new VMError("HTTP client is not initialized");
         }
 
-        const rootContext = context?.rootContext ?? context,
-            abortSignal = context?.abortSignal ?? null;
+        const rootContext = context.rootContext;
+        const abortSignal = context.abortSignal;
 
-        if (abortSignal?.aborted || context?.timeRemaining <= 0) {
+        if (abortSignal.aborted) {
             throw new VMError(VMErrors.timeout.out);
         }
 
-        if (rateLimiter !== null && !rateLimiter.check(rootContext)) {
+        if (context.timeRemaining <= 0) {
+            throw new VMError(VMErrors.timeout.out);
+        }
+
+        if (!rateLimiter.check(rootContext)) {
             throw new VMError("HTTP request rate limit exceeded");
         }
 
         const reqConfig = VMUtil.makeRequestConfig(data, context);
 
-        if (context?.requestIdentity != null) {
+        if (typeof context.requestIdentity !== "undefined") {
             reqConfig.requestIdentity = context.requestIdentity;
         }
 
@@ -104,7 +106,7 @@ const FakeHTTP = Object.freeze({
                 throw err;
             }
 
-            if (abortSignal?.aborted) {
+            if (abortSignal.aborted) {
                 throw new VMError(VMErrors.timeout.out);
             }
 
@@ -121,7 +123,7 @@ const FakeHTTP = Object.freeze({
         }
 
         const resData = VMUtil.getResponseData(res, reqErr, reqConfig, VMError);
-        return new ExternalCopy(resData).copyInto();
+        return new ExternalCopy(resData).copyInto({ release: true });
     }
 });
 

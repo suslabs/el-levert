@@ -196,7 +196,7 @@ describe("TagVM", () => {
         await expect(vm.runScript("util.executeTag('plain')", { msg })).resolves.toBe("alpha body");
 
         await expect(vm.runScript("util.executeTag('scripted', ['left', 'right'])", { msg })).resolves.toBe(
-            "scripted:left right "
+            "scripted:left right"
         );
 
         await expect(vm.runScript("util.executeTagSafe('scripted_timer', ['left', 'right'])", { msg })).resolves.toBe(
@@ -532,7 +532,7 @@ describe("TagVM", () => {
         expect(file.attachment.toString()).toBe("π😀");
     });
 
-    test("processes reply payloads and mapped VM error branches directly", () => {
+    test("processes reply payloads and mapped VM error branches directly", async () => {
         expect(
             vm._processReply(
                 JSON.stringify({
@@ -562,10 +562,12 @@ describe("TagVM", () => {
             })
         ).toThrow("broken");
 
+        const { VMErrors: runtimeVMErrors } = await import("../../../src/vm/isolated-vm/VMErrors.js");
+
         expect(
             vm._handleScriptError({
-                name: VMErrors.custom[0],
-                exitData: "done"
+                name: runtimeVMErrors.custom.exit,
+                message: JSON.stringify("done")
             })
         ).toEqual(["done", "exit"]);
 
@@ -1109,4 +1111,134 @@ describe("TagVM unlimited timeLimit", () => {
         expect(parent.disposed).toBe(true);
         expect(child.disposed).toBe(true);
     });
+
+    test("prevents nested executeTagSafe from resetting root HTTP quota, enforces depth/time, and handles unload", async () => {
+        const msg = createDiscordMessage("hello");
+        const { FakeHTTP, initFakeAxios, resetFakeAxios } =
+            await import("../../../src/vm/isolated-vm/classes/FakeHTTP.js");
+
+        resetFakeAxios();
+        initFakeAxios({
+            allowLocalhostRequests: true,
+            maxRequests: 1,
+            rateLimitWindow: 5000
+        });
+
+        await addTag(runtime, "noop_child", "'ok'", "user-1", { type: "ivm" });
+
+        try {
+            await expect(
+                vm.runScript(
+                    `
+                    (async () => {
+                        await http.request({ url: "http://127.0.0.1", errorType: "value" });
+                        await util.executeTagSafe("noop_child");
+                        await http.request({ url: "http://127.0.0.1", errorType: "value" });
+                    })()
+                `,
+                    { msg }
+                )
+            ).rejects.toThrow("HTTP request rate limit exceeded");
+        } finally {
+            resetFakeAxios();
+            initFakeAxios(vm.vmHttp, vm._requestAuth);
+        }
+
+        expect(FakeHTTP.client).not.toBeNull();
+
+        const origDepth = vm.constructor.maxContextDepth;
+        vm.constructor.maxContextDepth = 1;
+        await addTag(runtime, "depth_a", "util.executeTagSafe('noop_child')", "user-1", { type: "ivm" });
+
+        try {
+            await expect(vm.runScript("util.executeTagSafe('depth_a')", { msg })).rejects.toThrow(
+                "Maximum nested tag execution depth exceeded"
+            );
+        } finally {
+            vm.constructor.maxContextDepth = origDepth;
+        }
+
+        const origTimeLimit = vm.timeLimit;
+        vm.timeLimit = 200;
+        await addTag(runtime, "child_time", "vm.timeRemaining()", "user-1", { type: "ivm" });
+
+        try {
+            const remaining = await vm.runScript("util.delay(80); util.executeTagSafe('child_time')", {
+                msg
+            });
+            expect(Number(remaining)).toBeLessThanOrEqual(150);
+        } finally {
+            vm.timeLimit = origTimeLimit;
+        }
+
+        expect(
+            await vm.runScript(
+                "util.outCharLimit === " +
+                    runtime.client.config.outCharLimit +
+                    " && util.outLineLimit === " +
+                    runtime.client.config.outLineLimit,
+                { msg }
+            )
+        ).toBe("true");
+    });
+
+    test("resolves aliases and TS tags in executeTag, blocks ExitError spoofing, survives stackTraceLimit=0, and allows omitted msg", async () => {
+        const msg = createDiscordMessage("hello");
+
+        await addTag(runtime, "ts_tag", "const n: number = 41; n + 1", "user-1", { type: "ivm", language: "ts" });
+        const tsTag = await runtime.client.tagManager.fetch("ts_tag");
+        await runtime.client.tagManager.alias(null, tsTag, "", { name: "ts_alias", owner: "user-1" });
+
+        await expect(vm.runScript("util.executeTag('ts_alias')", { msg })).resolves.toBe("42");
+
+        await expect(
+            vm.runScript('const e = new Error("spoofed"); e.name = "ExitError"; throw e;', { msg })
+        ).rejects.toThrow("spoofed");
+
+        await expect(
+            vm.runScript(
+                'Error.stackTraceLimit = 0; Error.prepareStackTrace = () => "boom"; msg.reply("still works");',
+                { msg }
+            )
+        ).resolves.toMatchObject({ content: "still works" });
+
+        const EvalContext = (await import("../../../src/vm/isolated-vm/context/EvalContext.js")).default;
+        const noMsgContext = new EvalContext({ memLimit: 64, timeLimit: 500 });
+
+        try {
+            await noMsgContext.getIsolate({});
+            await expect(
+                noMsgContext.runScript("typeof msg.id === 'undefined' && typeof msg.author === 'undefined'")
+            ).resolves.toEqual([true, null]);
+        } finally {
+            noMsgContext.dispose();
+        }
+    });
+
+    test("aborts and disposes active user-inspector context cleanly on TagVM.unload()", async () => {
+        await cleanupRuntime(runtime);
+        runtime = await createRuntime({
+            config: {
+                memLimit: 64,
+                timeLimit: 5 * Util.durationMillis.second,
+                vmInspector: {
+                    enable: true,
+                    enableUser: true,
+                    connectTimeout: Util.durationMillis.second,
+                    userConnectTimeout: Util.durationMillis.second
+                }
+            }
+        });
+        vm = runtime.client.tagVM;
+
+        const run = startInspectedRun(vm, "unload-test", "1 + 1");
+        await run.ready;
+
+        expect(vm._activeContexts.size).toBe(1);
+        vm.unload();
+        run.release();
+
+        await expect(run.result).rejects.toThrow("VM is unloading");
+        expect(vm._activeContexts.size).toBe(0);
+    }, 20000);
 });

@@ -69,8 +69,18 @@ class VMHttpAdapter {
     static _checkContentLength(request, size) {
         const length = request.headers.getContentLength();
 
-        if (typeof length === "string" && Number(length) !== size) {
-            throw new VMError("VM request Content-Length does not match the body");
+        if (length == null || length === false) {
+            return;
+        }
+
+        const rawValues = Array.isArray(length) ? length : [length];
+
+        for (const value of rawValues) {
+            const raw = String(value).trim();
+
+            if (Util.empty(raw) || Number(raw) !== size) {
+                throw new VMError("VM request Content-Length does not match the body");
+            }
         }
     }
 
@@ -90,9 +100,19 @@ class VMHttpAdapter {
         const body = StreamUtil.readChunks(stream, limit);
         form.resume();
 
-        const { chunks, size } = await body;
+        let chunks, size;
 
-        request.data = Readable.from(chunks, { objectMode: false });
+        try {
+            ({ chunks, size } = await body);
+        } catch (err) {
+            if (err.name === "UtilError") {
+                throw new VMError(err.message);
+            }
+
+            throw err;
+        }
+
+        request.data = Buffer.concat(chunks, size);
         request.headers.set(form.getHeaders());
         request.headers.setContentLength(size, false);
 
@@ -118,7 +138,9 @@ class VMHttpAdapter {
         if (!data) {
             VMHttpAdapter._checkContentLength(request, 0);
             return VMHttpAdapter._emptyBodyDigest;
-        } else if (data instanceof ArrayBuffer || typeof data === "string") {
+        }
+
+        if (data instanceof ArrayBuffer || typeof data === "string") {
             data = ArrayUtil.toBuffer(data);
         } else if (!Buffer.isBuffer(data)) {
             throw new VMError("Invalid serialized VM request body");

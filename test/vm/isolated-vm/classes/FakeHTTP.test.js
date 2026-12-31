@@ -403,4 +403,27 @@ describe("FakeHTTP security checks", () => {
         });
         expect(okRes).toBeDefined();
     });
+
+    test("rejects array or empty Content-Length and converts streamed FormData overflow to VMError", async () => {
+        const { default: VMHttpAdapter } = await import("../../../../src/vm/isolated-vm/VMHttpAdapter.js");
+        const { default: VMError } = await import("../../../../src/errors/VMError.js");
+        const { AxiosHeaders } = await import("axios");
+        const { Readable } = await import("node:stream");
+
+        expect(() =>
+            VMHttpAdapter._checkContentLength({ headers: new AxiosHeaders({ "Content-Length": ["5", "6"] }) }, 5)
+        ).toThrow(VMError);
+        expect(() =>
+            VMHttpAdapter._checkContentLength({ headers: new AxiosHeaders({ "Content-Length": "   " }) }, 0)
+        ).toThrow(VMError);
+
+        const adapter = new VMHttpAdapter({ defaults: { adapter: () => {} } }, {});
+        const fakeForm = Readable.from([Buffer.alloc(100)]);
+        fakeForm.hasKnownLength = () => false;
+        fakeForm.getHeaders = () => ({});
+
+        await expect(
+            adapter._prepareForm({ maxBodyLength: 50, headers: new AxiosHeaders() }, fakeForm)
+        ).rejects.toThrow(VMError);
+    });
 });

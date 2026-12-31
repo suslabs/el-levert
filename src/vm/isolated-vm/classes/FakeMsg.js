@@ -6,14 +6,12 @@ import DiscordUtil from "../../../util/DiscordUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 
 class FakeMsg {
-    static messageCount = 50;
-
     constructor(msg, isReply = false, replyMsg = null) {
-        this.msg = msg ?? undefined;
+        this.msg = msg;
 
-        if (typeof this.msg === "undefined") {
+        if (this.msg == null) {
             this.fixedMsg = {};
-            return this;
+            return;
         }
 
         const mentions = msg.mentions,
@@ -22,8 +20,8 @@ class FakeMsg {
 
         const messageIds = channel?.messages.cache
             .last(FakeMsg.messageCount)
-            .slice(1)
-            .map(msg => msg.id);
+            .slice(0, -1)
+            .map(m => m.id);
 
         let fixedReplyMsg = null;
 
@@ -74,7 +72,7 @@ class FakeMsg {
             flags: msg.flags.bitfield,
             reference: msg.reference,
             interaction: msg.interaction,
-            cleanContent: msg.content,
+            cleanContent: msg.cleanContent ?? msg.content,
 
             channel: {
                 type: channel?.type,
@@ -111,6 +109,8 @@ class FakeMsg {
 
         this.fixedMsg = fixedMsg;
     }
+
+    static messageCount = 50;
 
     static reply(text, msg) {
         const formatted = VMUtil.formatReply(text, msg);

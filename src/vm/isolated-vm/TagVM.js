@@ -3,7 +3,6 @@ import VM from "../VM.js";
 import EvalContext from "./context/EvalContext.js";
 import { initFakeAxios, resetFakeAxios } from "./classes/FakeHTTP.js";
 import VMRequestAuth from "./VMRequestAuth.js";
-
 import InspectorServer from "./inspector/InspectorServer.js";
 
 import InspectorModes from "./inspector/InspectorModes.js";
@@ -13,11 +12,9 @@ import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 import Util from "../../util/Util.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
-
 import LoggerUtil from "../../util/LoggerUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
 import AbortContext from "../../util/misc/AbortContext.js";
-
 import VMUtil from "../../util/vm/VMUtil.js";
 import { transpileScript } from "../../util/vm/transpileScript.js";
 
@@ -29,6 +26,7 @@ class TagVM extends VM {
     static VMname = "isolated-vm";
 
     static loadPriority = 1;
+    static maxContextDepth = 5;
 
     static logInspectorPackets = false;
 
@@ -46,6 +44,7 @@ class TagVM extends VM {
         this.signingEnabled = this.options.signingEnabled ?? false;
 
         this._contextStack = new WeakMap();
+        this._activeContexts = new Set();
     }
 
     get httpPublicKey() {
@@ -56,10 +55,16 @@ class TagVM extends VM {
         values = ObjectUtil.guaranteeObject(values);
         options = ObjectUtil.guaranteeObject(options);
 
-        const parent = options.context ?? null,
-            logContent = options.logContent ?? parent?.logContent ?? true;
+        const parent = options.context ?? null;
+        const logContent = options.logContent ?? parent?.logContent ?? true;
 
         parent?.abortSignal.throwIfAborted();
+
+        if (parent !== null && parent.depth + 1 > TagVM.maxContextDepth) {
+            throw new VMError("Maximum nested tag execution depth exceeded");
+        }
+
+        const timeLimit = this._resolveTimeLimit(parent);
 
         const signal = AbortContext.getSignal(options.signal);
         signal?.throwIfAborted();
@@ -70,28 +75,42 @@ class TagVM extends VM {
             TagVM._logUsage(code);
         }
 
-        const inspectorOptions = this._getInspectorOptions(values, parent, options);
-
         const commandContext = options.commandContext;
 
-        if (inspectorOptions.enable) {
-            commandContext?.disableTimeout();
+        let inspectorOptions, context, ownedSession;
+
+        try {
+            inspectorOptions = this._getInspectorOptions(values, parent, options);
+
+            const session = inspectorOptions.inspectorSession;
+            ownedSession =
+                session?.mode === InspectorModes.user && session !== parent?.inspectorSession ? session : null;
+
+            if (inspectorOptions.enable) {
+                commandContext?.disableTimeout();
+            }
+
+            const contextOptions = {
+                memLimit: this.memLimit,
+                timeLimit,
+                logContent,
+                requestUserId: commandContext?.author?.id,
+                parent,
+                signal
+            };
+
+            context = this._createContext(contextOptions, inspectorOptions);
+        } catch (err) {
+            if (ownedSession != null && typeof this._inspectorServer !== "undefined") {
+                this._inspectorServer.onSessionEmpty(ownedSession);
+            }
+
+            throw err;
         }
-
-        const contextOptions = {
-            memLimit: this.memLimit,
-            timeLimit: this.timeLimit,
-            logContent,
-            requestUserId: commandContext?.author?.id,
-            parent,
-            signal
-        };
-
-        const context = this._createContext(contextOptions, inspectorOptions);
 
         Benchmark.startTiming("vm_script");
 
-        const [out, outErr] = await this._executeContext(context, code, values, options);
+        const [out, outErr] = await this._executeContext(context, code, values, options, ownedSession);
 
         TagVM._logFinished(inspectorOptions.enable, context.aborted);
         context.throwIfAborted();
@@ -114,6 +133,13 @@ class TagVM extends VM {
     }
 
     unload() {
+        const unloadError = new VMError("VM is unloading");
+
+        for (const context of [...this._activeContexts]) {
+            context.abort(unloadError);
+            this._disposeContext(context, null);
+        }
+
         resetFakeAxios();
         delete this._requestAuth;
 
@@ -128,7 +154,9 @@ class TagVM extends VM {
     }
 
     static _logUsage(code) {
-        getLogger().isDebugEnabled() && getLogger().debug(`Running script:${LoggerUtil.formatLog(code)}`);
+        if (getLogger().isDebugEnabled()) {
+            getLogger().debug(`Running script:${LoggerUtil.formatLog(code)}`);
+        }
     }
 
     static _logFinished(info, aborted = false) {
@@ -137,8 +165,9 @@ class TagVM extends VM {
             return;
         }
 
-        const elapsed = Benchmark.stopTiming("vm_script", false),
-            level = info ? "info" : "debug",
+        const elapsed = Benchmark.stopTiming("vm_script", false);
+
+        const level = info ? "info" : "debug",
             status = aborted ? "was aborted after" : "took";
 
         getLogger().log(level, `Script execution ${status} ${Util.formatNumber(elapsed)} ms.`);
@@ -153,8 +182,22 @@ class TagVM extends VM {
         }
     }
 
+    _resolveTimeLimit(parent) {
+        if (parent === null || parent.timeLimit === -1) {
+            return this.timeLimit;
+        }
+
+        const remaining = parent.timeRemaining;
+
+        if (Number.isFinite(remaining) && remaining <= 0) {
+            throw new VMError(VMErrors.timeout.out);
+        }
+
+        return remaining;
+    }
+
     _setupRequestAuth() {
-        if (!this.enabled || !this.signingEnabled) {
+        if (!this.signingEnabled) {
             return;
         }
 
@@ -163,7 +206,7 @@ class TagVM extends VM {
     }
 
     _setupInspectorServer() {
-        if (!this.enabled || !this.enableInspector) {
+        if (!this.enableInspector) {
             return;
         }
 
@@ -188,6 +231,7 @@ class TagVM extends VM {
 
         if (typeof context.parent === "undefined") {
             this._contextStack.set(context, []);
+            this._activeContexts.add(context);
         }
 
         return context;
@@ -223,17 +267,22 @@ class TagVM extends VM {
         const root = context.rootContext,
             stack = this._contextStack.get(root);
 
-        this._popContext(context, stack);
+        try {
+            if (typeof stack !== "undefined") {
+                this._popContext(context, stack);
+            }
 
-        if (context === root) {
-            this._contextStack.delete(root);
+            if (context === root) {
+                this._contextStack.delete(root);
+                this._activeContexts.delete(root);
+            }
+
+            if (ownedSession !== null && typeof this._inspectorServer !== "undefined") {
+                this._inspectorServer.onSessionEmpty(ownedSession);
+            }
+        } finally {
+            context.dispose();
         }
-
-        if (ownedSession !== null) {
-            this._inspectorServer.onSessionEmpty(ownedSession);
-        }
-
-        context.dispose();
     }
 
     _getInspectorMode() {
@@ -285,12 +334,7 @@ class TagVM extends VM {
         });
     }
 
-    async _executeContext(context, code, values, options) {
-        const session = context.inspectorSession;
-
-        const ownedSession =
-            session?.mode === InspectorModes.user && session !== context.parent?.inspectorSession ? session : null;
-
+    async _executeContext(context, code, values, options, ownedSession) {
         const onAbort = ownedSession === null ? null : () => ownedSession.close(context.abortSignal.reason);
 
         if (onAbort !== null) {
@@ -354,9 +398,11 @@ class TagVM extends VM {
 
                 throw err;
 
-            case VMErrors.custom[0]:
-                return [err.exitData, "exit"];
-            case VMErrors.custom[1]:
+            case VMErrors.custom.exit: {
+                const exitData = Util.empty(err.message) ? undefined : JSON.parse(err.message);
+                return [exitData, "exit"];
+            }
+            case VMErrors.custom.reply:
                 return [this._processReply(err.message), "reply"];
         }
 

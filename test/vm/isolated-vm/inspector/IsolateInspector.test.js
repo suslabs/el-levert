@@ -124,6 +124,21 @@ describe("IsolateInspector branch coverage", () => {
 
         disposeError.dispose();
         expect(disposeError._channel).toBeNull();
+        expect(disposeError.connected).toBe(false);
+    });
+
+    test("resolves waitForConnection immediately when already connected and ignores sendMessage when disposed", async () => {
+        const inspector = new IsolateInspector(true, {
+            sendReply: vi.fn(),
+            connectTimeout: 5
+        });
+
+        inspector.connected = true;
+        await expect(inspector.waitForConnection()).resolves.toBeUndefined();
+
+        inspector.dispose();
+        expect(inspector.connected).toBe(false);
+        expect(() => inspector.sendMessage("noop")).not.toThrow();
     });
 
     test("aborts waitForConnection promptly when given an abort signal", async () => {

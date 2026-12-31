@@ -1,6 +1,12 @@
+import ExitError from "./functionErrors/ExitError.js";
 import ManevraError from "./functionErrors/ManevraError.js";
 
 import TypeTester from "../../util/TypeTester.js";
+
+const custom = Object.freeze({
+    exit: TypeTester.className(ExitError),
+    reply: TypeTester.className(ManevraError)
+});
 
 const VMErrors = Object.freeze({
     timeout: {
@@ -13,12 +19,13 @@ const VMErrors = Object.freeze({
         out: "Memory limit reached"
     },
 
-    custom: ["ExitError", TypeTester.className(ManevraError)]
+    custom,
+    customNames: new Set(Object.values(custom))
 });
 
 const vmErrorMessages = new Map(
     Object.entries(VMErrors)
-        .filter(([name]) => name !== "custom")
+        .filter(([name]) => name !== "custom" && name !== "customNames")
         .map(([, info]) => [info.in, info.out])
 );
 

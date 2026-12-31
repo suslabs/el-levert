@@ -48,7 +48,7 @@ class VM {
             throw new VMError(msg);
         }
 
-        return this._childRunScript.apply(this, [code].concat(args));
+        return this._childRunScript(code, ...args);
     }
 }
 

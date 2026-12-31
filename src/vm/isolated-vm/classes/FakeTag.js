@@ -2,8 +2,8 @@ import Util from "../../../util/Util.js";
 
 class FakeTag {
     constructor(tag, args) {
-        this.tag = tag ?? undefined;
-        this.args = args?.trim?.();
+        this.tag = tag;
+        this.args = typeof args === "string" ? args.trim() : args;
 
         const fixedTag = {};
 
@@ -11,7 +11,7 @@ class FakeTag {
             fixedTag.args = this.args;
         }
 
-        if (typeof this.tag !== "undefined") {
+        if (this.tag != null) {
             fixedTag.body = this.tag.body;
             fixedTag.name = this.tag.name;
             fixedTag.owner = this.tag.owner;

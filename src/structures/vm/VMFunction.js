@@ -25,6 +25,7 @@ class VMFunction extends BaseStructure {
     };
 
     static pathPrefix = "path:";
+    static optionalPathPrefix = "path?:";
 
     static registerOptions = {
         arguments: {
@@ -164,7 +165,21 @@ class VMFunction extends BaseStructure {
         }
 
         const args = binds.map(bind => {
-            if (typeof bind !== "string" || !bind.startsWith(this.pathPrefix)) {
+            if (typeof bind !== "string") {
+                return bind;
+            }
+
+            if (bind.startsWith(this.optionalPathPrefix)) {
+                const path = bind.slice(this.optionalPathPrefix.length);
+
+                try {
+                    return VMUtil.resolveObject(path, propertyMap).obj;
+                } catch {
+                    return undefined;
+                }
+            }
+
+            if (!bind.startsWith(this.pathPrefix)) {
                 return bind;
             }
 

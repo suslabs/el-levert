@@ -14,7 +14,6 @@ class IsolateInspector {
         this.enabled = enabled;
 
         options = ObjectUtil.guaranteeObject(options);
-        this.options = options;
 
         this.sendReply = enabled
             ? FunctionUtil.requireFunction(options.sendReply, VMError, "No reply function provided")
@@ -26,11 +25,16 @@ class IsolateInspector {
         this.connected = false;
 
         this._channel = null;
+        this._wrappedReply = this._handleReply.bind(this);
     }
 
     create(isolate) {
         if (!this.enabled) {
             return;
+        }
+
+        if (this._channel !== null) {
+            this.dispose();
         }
 
         getLogger().debug("Creating inspector channel...");
@@ -41,14 +45,12 @@ class IsolateInspector {
             this.isolate = isolate;
         }
 
-        const channel = isolate.createInspectorSession(),
-            wrappedReply = IsolateInspector._getWrappedReplyFunc(this);
+        const channel = isolate.createInspectorSession();
 
-        channel.onResponse = (_, msg) => wrappedReply(msg);
-        channel.onNotification = wrappedReply;
+        channel.onResponse = (_, msg) => this._wrappedReply(msg);
+        channel.onNotification = this._wrappedReply;
 
         this._channel = channel;
-        this._wrappedReply = wrappedReply;
 
         getLogger().debug("Created channel.");
     }
@@ -58,12 +60,17 @@ class IsolateInspector {
             return;
         }
 
-        getLogger().info("Waiting for inspector connection...");
-
         if (this.inspectorSession?.mode === InspectorModes.user) {
+            getLogger().info("Waiting for inspector connection...");
             await this.inspectorSession.waitForAttach(signal);
             return;
         }
+
+        if (this.connected) {
+            return;
+        }
+
+        getLogger().info("Waiting for inspector connection...");
 
         await Util.waitForCondition(() => this.connected, new VMError("Inspector wasn't connected in time"), {
             timeout: this.connectTimeout,
@@ -84,6 +91,10 @@ class IsolateInspector {
             msg = msg.toString("utf-8");
         } else if (typeof msg !== "string") {
             throw new VMError("Invalid message provided");
+        }
+
+        if (this._channel === null) {
+            return;
         }
 
         this._channel.dispatchProtocolMessage(msg);
@@ -111,10 +122,11 @@ class IsolateInspector {
         getLogger().info("Inspector disconnected.");
 
         this.dispose();
-        this.connected = false;
     }
 
     dispose() {
+        this.connected = false;
+
         if (this._channel === null) {
             return;
         }
@@ -122,22 +134,19 @@ class IsolateInspector {
         try {
             this._channel.dispose();
         } catch (err) {
-            getLogger().error("Error occured while disposing inspector channel:", err);
+            getLogger().error("Error occurred while disposing inspector channel:", err);
         }
 
         this._channel = null;
-        delete this._wrappedReply;
     }
 
-    static _getWrappedReplyFunc(inspector) {
-        return function wrappedReply(msg) {
-            try {
-                this.sendReply(msg);
-            } catch (err) {
-                getLogger().error("Inspector reply error:", err);
-                this.dispose();
-            }
-        }.bind(inspector);
+    _handleReply(msg) {
+        try {
+            this.sendReply(msg);
+        } catch (err) {
+            getLogger().error("Inspector reply error:", err);
+            this.dispose();
+        }
     }
 }
 

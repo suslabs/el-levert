@@ -714,7 +714,7 @@ class LevertClient extends DiscordClient {
         const vmArgs = {
             tagVM: [this.config.enableEval, { signingEnabled, httpPrivateKey: vmHttpPrivateKey, httpPublicKey }],
             tagVM2: [this.config.enableVM2],
-            externalVM: this.config.enableOtherLangs ? [] : false
+            externalVM: [this.config.enableOtherLangs]
         };
 
         this.loadComponents("VMs", VMs, vmArgs, {

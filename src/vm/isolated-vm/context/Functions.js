@@ -56,12 +56,12 @@ const Functions = Object.freeze({
         fetchMessage: {
             type: FuncTypes.syncPromise,
             ref: FakeUtil.fetchMessage,
-            binds: ["path:msg.msg.author.id", "path:msg.msg.channelId"]
+            binds: ["path?:msg.msg.author.id", "path?:msg.msg.channelId"]
         },
         fetchMessages: {
             type: FuncTypes.syncPromise,
             ref: FakeUtil.fetchMessages,
-            binds: ["path:msg.msg.author.id", "path:msg.msg.channelId"]
+            binds: ["path?:msg.msg.author.id", "path?:msg.msg.channelId"]
         },
         findUserById: {
             type: FuncTypes.syncPromise,
@@ -79,10 +79,7 @@ const Functions = Object.freeze({
         executeTagSafe: {
             ref: FakeUtil.executeTagSafe,
             execution: ExecutionTypes.script,
-            otherRefs: [
-                { ref: FakeUtil.prepareExecuteTag },
-                { ref: FakeUtil.executeTagSafeRef, binds: ["path:msg.msg"] }
-            ]
+            otherRefs: [{ ref: FakeUtil.executeTagSafeRef, binds: ["path?:msg.msg"] }]
         }
     },
 

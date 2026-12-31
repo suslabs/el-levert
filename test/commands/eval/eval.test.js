@@ -444,7 +444,8 @@ describe("Merged Branch Coverage", () => {
 
             vi.spyOn(runtime.client.externalVM, "runScript").mockImplementation(async () => {
                 const err = new Error(JSON.stringify({ stderr: ["bad stream"], compile_output: "bad code" }));
-                err.name = "ExternalVMError";
+                err.name = "VMError";
+                err.ref = { status: 422, validation: true };
                 throw err;
             });
 
@@ -454,7 +455,8 @@ describe("Merged Branch Coverage", () => {
 
             vi.spyOn(runtime.client.externalVM, "runScript").mockImplementation(async () => {
                 const err = new Error("service unavailable");
-                err.name = "ExternalVMError";
+                err.name = "VMError";
+                err.ref = { status: 422, validation: true };
                 throw err;
             });
 

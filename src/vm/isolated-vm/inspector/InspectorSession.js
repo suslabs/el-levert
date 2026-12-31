@@ -38,7 +38,6 @@ class InspectorSession {
         options = ObjectUtil.guaranteeObject(options);
 
         this.server = server;
-        this.options = options;
 
         this.uuid = options.uuid ?? "";
         this.mode = options.mode ?? "";
@@ -68,6 +67,8 @@ class InspectorSession {
         this._rejectAttach = null;
 
         this._packetState = new PendingStore();
+
+        this.sendReply = this.sendReply.bind(this);
     }
 
     get inspectorConnected() {
@@ -224,8 +225,8 @@ class InspectorSession {
         await Util.raceSignal(this._getAttachPromise(), signal);
     }
 
-    sendReply = msg => {
-        if (this._inspectorSocket === null) {
+    sendReply(msg) {
+        if (this._inspectorSocket === null || this._inspectorSocket.readyState !== WebSocket.OPEN) {
             return;
         }
 
@@ -238,9 +239,12 @@ class InspectorSession {
 
         InspectorPacketDispatcher.dispatchOutgoing(packet, this, this._packetState);
 
-        this.logPackets && getLogger().debug(`Sending: ${msg}`);
+        if (this.logPackets) {
+            getLogger().debug(`Sending: ${msg}`);
+        }
+
         this._inspectorSocket.send(msg);
-    };
+    }
 
     pushContext(context) {
         const previous = this._getContext();
@@ -268,7 +272,7 @@ class InspectorSession {
             return;
         }
 
-        getLogger().debug("Inspector server: Recieved connection.");
+        getLogger().debug("Inspector server: Received connection.");
         this._inspectorSocket = socket;
 
         const context = this._getContext();
@@ -279,21 +283,26 @@ class InspectorSession {
             return;
         }
 
-        this._connectInspector(context);
-
         socket.on("error", err => {
             getLogger().error("Inspector websocket closing with error:", err);
-            this._onSocketClosed();
+            this._onSocketClosed(socket);
         });
 
         socket.on("close", code => {
             getLogger().debug(`Inspector websocket closed with code: ${code} (${getCloseReason(code)})`);
-            this._onSocketClosed();
+            this._onSocketClosed(socket);
         });
 
         socket.on("message", msg => {
+            if (this._inspectorSocket !== socket) {
+                return;
+            }
+
             msg = msg.toString("utf-8");
-            this.logPackets && getLogger().debug(`Recieved: ${msg}`);
+
+            if (this.logPackets) {
+                getLogger().debug(`Received: ${msg}`);
+            }
 
             const packet = InspectorPacketParser.parse(msg);
 
@@ -307,10 +316,18 @@ class InspectorSession {
             try {
                 this._getContext()?.inspector.sendMessage(msg);
             } catch (err) {
-                getLogger().error("Error occured while sending message to inspector:", err);
+                getLogger().error("Error occurred while sending message to inspector:", err);
                 socket.close();
             }
         });
+
+        try {
+            this._connectInspector(context);
+        } catch (err) {
+            getLogger().error("Error occurred while connecting inspector:", err);
+            this._closeSocket(true);
+            this._onSocketClosed(socket);
+        }
     }
 
     startActionTimeout() {
@@ -324,6 +341,10 @@ class InspectorSession {
     }
 
     resetActionTimeout() {
+        if (this._actionTimeoutId === null) {
+            return;
+        }
+
         this.startActionTimeout();
     }
 
@@ -336,6 +357,7 @@ class InspectorSession {
 
     close(reason) {
         this.revokeTicket(reason);
+        this._packetState.clear();
 
         this._disconnectInspector(this._getContext());
         this._closeSocket();
@@ -455,7 +477,7 @@ class InspectorSession {
         }
     }
 
-    _closeSocket() {
+    _closeSocket(terminate = false) {
         if (this._inspectorSocket === null) {
             return;
         }
@@ -464,7 +486,11 @@ class InspectorSession {
         this._inspectorSocket = null;
 
         if (socket.readyState !== WebSocket.CLOSED) {
-            socket.close();
+            if (terminate) {
+                socket.terminate();
+            } else {
+                socket.close();
+            }
         }
 
         getLogger().debug("Closed inspector socket.");
@@ -473,10 +499,15 @@ class InspectorSession {
     _onActionTimeout() {
         this._actionTimeoutId = null;
         getLogger().info(`Inspector session ${this.uuid} timed out waiting for a debugger action.`);
-        this._closeSocket();
+        this._disconnectInspector(this._getContext());
+        this._closeSocket(true);
     }
 
-    _onSocketClosed() {
+    _onSocketClosed(socket) {
+        if (this._inspectorSocket !== socket) {
+            return;
+        }
+
         this._inspectorSocket = null;
         this._packetState.clear();
         this._disconnectInspector(this._getContext());

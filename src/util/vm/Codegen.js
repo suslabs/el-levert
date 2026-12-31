@@ -290,6 +290,13 @@ const Codegen = {
         return `${tryBlock} ${catchBlock}`;
     },
 
+    tryFinally: (tryBody, finallyBody) => {
+        const tryBlock = "try " + Codegen.block(tryBody),
+            finallyBlock = "finally " + Codegen.block(finallyBody);
+
+        return `${tryBlock} ${finallyBlock}`;
+    },
+
     class: (name, extnds, body) => {
         name = String(name ?? "").trim();
         extnds = String(extnds ?? "").trim();

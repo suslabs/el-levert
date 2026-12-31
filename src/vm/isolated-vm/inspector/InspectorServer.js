@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { URL } from "node:url";
 
-import InspectorSession from "./InspectorSession.js";
 import HTTPWebSocketServer from "../../../server/HTTPWebSocketServer.js";
+import InspectorSession from "./InspectorSession.js";
 
 import InspectorModes from "./InspectorModes.js";
 
@@ -31,6 +31,9 @@ class InspectorServer extends HTTPWebSocketServer {
         this._sessionUsers = new Map();
         this._sessions = new Map();
         this._consoleSession = null;
+
+        this._socketListener = this._onSocketConnection.bind(this);
+        this._socketClosed = this._onSocketServerClosed.bind(this);
     }
 
     get inspectorConnected() {
@@ -87,15 +90,13 @@ class InspectorServer extends HTTPWebSocketServer {
             return;
         }
 
-        const host = this._getAdvertisedHost(),
-            versionPath = this._getSessionPath(session, "version"),
-            listPath = this._getSessionPath(session, "list");
+        const host = this._getAdvertisedHost();
 
         switch (url.pathname) {
-            case versionPath:
+            case session.versionPath:
                 this._writeJSON(res, httpStatusCodes.OK, session.getVersionInfo());
                 break;
-            case listPath:
+            case session.listPath:
                 this._writeJSON(res, httpStatusCodes.OK, [session.getTargetInfo(host)]);
                 break;
             default:
@@ -136,7 +137,7 @@ class InspectorServer extends HTTPWebSocketServer {
             throw new VMError("User inspector isn't enabled.");
         }
 
-        const userId = options.userId ?? null;
+        const userId = options.userId;
 
         if (!Util.nonemptyString(userId)) {
             throw new VMError("No user inspector id was provided.");
@@ -221,23 +222,15 @@ class InspectorServer extends HTTPWebSocketServer {
         }
     }
 
-    _getSessionPath(session, type) {
-        switch (type) {
-            case "list":
-                return session?.listPath ?? "";
-            case "version":
-                return session?.versionPath ?? "";
-            default:
-                return "";
-        }
-    }
-
     _getSessionForHTTP(pathname) {
         if (this.mode === InspectorModes.console) {
-            const versionPath = this._getSessionPath(this._consoleSession, "version"),
-                listPath = this._getSessionPath(this._consoleSession, "list");
+            const session = this._consoleSession;
 
-            return pathname === versionPath || pathname === listPath ? this._consoleSession : null;
+            if (session === null) {
+                return null;
+            }
+
+            return pathname === session.versionPath || pathname === session.listPath ? session : null;
         }
 
         const match = pathname.match(/^\/([^/]+)\/json\/(list|version)$/);
@@ -251,10 +244,6 @@ class InspectorServer extends HTTPWebSocketServer {
     }
 
     _getSessionForWS(pathname) {
-        if (!Util.nonemptyString(pathname)) {
-            return null;
-        }
-
         const match = pathname.match(/^\/([^/]+)$/);
 
         if (!match) {
@@ -274,13 +263,13 @@ class InspectorServer extends HTTPWebSocketServer {
         res.end(JSON.stringify(data));
     }
 
-    _socketListener = (socket, _req, session) => {
+    _onSocketConnection(socket, _req, session) {
         session.attachSocket(socket);
-    };
+    }
 
-    _socketClosed = () => {
+    _onSocketServerClosed() {
         getLogger().debug("Inspector websocket server closed.");
-    };
+    }
 }
 
 export default InspectorServer;
