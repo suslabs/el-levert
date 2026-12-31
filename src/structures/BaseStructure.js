@@ -5,7 +5,7 @@ import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 function makeFilter(props) {
     return props == null
-        ? key => !key.startsWith("_") && key !== "getData" && key !== "clone"
+        ? key => !key.startsWith("_") && !["getData", "clone"].includes(key)
         : key => props.includes(key);
 }
 

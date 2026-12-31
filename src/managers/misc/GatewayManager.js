@@ -210,7 +210,7 @@ class GatewayManager extends Manager {
     }
 
     _closeSocket(socket, code, reason) {
-        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        if ([WebSocket.OPEN, WebSocket.CONNECTING].includes(socket.readyState)) {
             socket.close(code, reason);
         }
     }

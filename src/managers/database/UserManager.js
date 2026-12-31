@@ -140,6 +140,7 @@ class UserManager extends DBManager {
 
     static _searcher = createuFuzzySearch({ unicode: true });
     static _interruptedErrors = new Set(["AbortError", "GatewayRateLimitError", "RateLimitError", "TimeoutError"]);
+    static _invalidIds = ["0", "unknown"];
 
     static _options(options, defaults) {
         options = ObjectUtil.setValuesWithDefaults({}, options, defaults);
@@ -153,7 +154,7 @@ class UserManager extends DBManager {
     }
 
     static _isInvalidId(id) {
-        return !Util.nonemptyString(id) || id === "0" || id === "unknown";
+        return !Util.nonemptyString(id) || this._invalidIds.includes(id);
     }
 
     static _complete(user) {

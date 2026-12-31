@@ -52,7 +52,7 @@ class ReminderPicker extends Picker {
             return false;
         }
 
-        if (action !== "number" && action !== "number-modal") {
+        if (!["number", "number-modal"].includes(action)) {
             return await super.handleInteraction(ctx);
         }
 

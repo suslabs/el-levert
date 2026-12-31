@@ -386,7 +386,7 @@ class SqlDatabase {
 
     _copyScopedOverrides(scoped) {
         for (const key of Object.keys(this)) {
-            if (key === "setup" || key === "_childSetup") {
+            if (["setup", "_childSetup"].includes(key)) {
                 continue;
             }
 

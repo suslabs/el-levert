@@ -14,7 +14,7 @@ import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
-const isUses = type => type === LeaderboardTypes.uses || type === LeaderboardTypes.usage;
+const isUses = type => [LeaderboardTypes.uses, LeaderboardTypes.usage].includes(type);
 
 function formatLeaderboard(leaderboard, type, startIndex = 0) {
     const rows = leaderboard.map(entry => {

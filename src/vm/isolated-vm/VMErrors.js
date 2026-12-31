@@ -25,7 +25,7 @@ const VMErrors = Object.freeze({
 
 const vmErrorMessages = new Map(
     Object.entries(VMErrors)
-        .filter(([name]) => name !== "custom" && name !== "customNames")
+        .filter(([name]) => !["custom", "customNames"].includes(name))
         .map(([, info]) => [info.in, info.out])
 );
 

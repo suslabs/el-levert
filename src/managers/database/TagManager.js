@@ -847,7 +847,7 @@ class TagManager extends DBManager {
                 throw new TagError("Invalid leaderboard type: " + type, type);
         }
 
-        if (type === "count" || type === "size") {
+        if (["count", "size"].includes(type)) {
             const ids = leaderboard.map(entry => entry.user),
                 users = await getClient().userManager.getUsers(ids);
 

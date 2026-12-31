@@ -230,7 +230,7 @@ class InspectorServer extends HTTPWebSocketServer {
                 return null;
             }
 
-            return pathname === session.versionPath || pathname === session.listPath ? session : null;
+            return [session.versionPath, session.listPath].includes(pathname) ? session : null;
         }
 
         const match = pathname.match(/^\/([^/]+)\/json\/(list|version)$/);

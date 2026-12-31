@@ -421,7 +421,7 @@ class AIReplyView extends LiveView {
     }
 
     static _getErrorHint(ref) {
-        if (ref.status === httpStatusCodes.UNAUTHORIZED || ref.status === httpStatusCodes.FORBIDDEN) {
+        if ([httpStatusCodes.UNAUTHORIZED, httpStatusCodes.FORBIDDEN].includes(ref.status)) {
             return "The bot's AI API key was rejected.";
         } else if (typeof ref.retryIn === "number") {
             return fmt`${this._getUnavailableReason(ref.status)} ${this._formatRetry(ref.retryIn)}`;

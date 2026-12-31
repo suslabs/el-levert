@@ -52,7 +52,7 @@ class PermCommand {
         const parts = text.split("/");
         type ??= Util.single(parts) ? "group" : "membership";
 
-        if (type !== "group" && type !== "membership") {
+        if (!["group", "membership"].includes(type)) {
             return { error: fmt`Target must be ${bold("group")} or ${bold("membership")}.` };
         }
 

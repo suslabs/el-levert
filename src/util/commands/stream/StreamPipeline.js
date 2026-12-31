@@ -95,6 +95,9 @@ class StreamPipeline {
         return input;
     }
 
+    static _quotes = ['"', "'"];
+    static _stepDelimiters = [">", "|"];
+
     static _tryParse(pipelineText) {
         try {
             return this.parse(pipelineText);
@@ -123,9 +126,9 @@ class StreamPipeline {
                 } else if (char === quoteChar) {
                     quoteChar = null;
                 }
-            } else if (char === '"' || char === "'") {
+            } else if (this._quotes.includes(char)) {
                 quoteChar = char;
-            } else if (char === ">" || char === "|") {
+            } else if (this._stepDelimiters.includes(char)) {
                 steps.push({ text: pipelineText.slice(start, i), start });
                 start = i + 1;
             }

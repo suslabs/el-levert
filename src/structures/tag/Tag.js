@@ -553,7 +553,7 @@ class Tag extends BaseStructure {
 
     static _timeProps = ["registered", "lastEdited"];
 
-    static _dataFilter = key => key !== "hops" && key !== "meta";
+    static _dataFilter = key => !["hops", "meta"].includes(key);
 
     static _normalizeMetaValue(value, options) {
         options = ObjectUtil.guaranteeObject(options);
@@ -675,7 +675,7 @@ class Tag extends BaseStructure {
 
         if (type === "set" && value === "both") {
             this._registerFunc(factoryFunc, name, value, flagName, true);
-        } else if (type === "get" || type === "set") {
+        } else if (["get", "set"].includes(type)) {
             this._registerFunc(factoryFunc, name, true, flagName, value);
         }
     }

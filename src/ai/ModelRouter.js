@@ -176,7 +176,7 @@ class ModelRouter {
     static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
 
     static _isKeyRejected(status) {
-        return status === httpStatusCodes.UNAUTHORIZED || status === httpStatusCodes.FORBIDDEN;
+        return [httpStatusCodes.UNAUTHORIZED, httpStatusCodes.FORBIDDEN].includes(status);
     }
 
     static _canCoolDown(status) {

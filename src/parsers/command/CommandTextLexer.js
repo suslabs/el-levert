@@ -8,7 +8,8 @@ import ParserError from "../../errors/ParserError.js";
 
 class CommandTextLexer {
     static quotes = ['"', "'"];
-    static defaultSeparators = Object.freeze([" ", "\n"]);
+    static defaultSeparators = [" ", "\n"];
+    static quotePrefixes = ["=", ":"];
 
     static normalizeSeparators(separators) {
         return separators == null ? [...this.defaultSeparators] : ArrayUtil.compactStrings(separators);
@@ -158,7 +159,7 @@ class CommandTextLexer {
         }
 
         const prevChar = this.str[idx - 1];
-        return prevChar === "=" || prevChar === ":";
+        return CommandTextLexer.quotePrefixes.includes(prevChar);
     }
 
     _createToken(cooked, raw, start, quoted) {
