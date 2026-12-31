@@ -1,11 +1,11 @@
 import { Attachment, ChannelType, Collection } from "discord.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import HandlerError from "../../../src/errors/HandlerError.js";
 import { createDiscordMessage } from "../../helpers/discordStubs.js";
 import { cleanupRuntime, createRuntime } from "../../helpers/runtimeHarness.js";
 
 let runtime;
 let PreviewHandler;
+let HandlerError;
 let handler;
 
 beforeEach(async () => {
@@ -149,6 +149,7 @@ describe("Merged Branch Coverage", () => {
         });
 
         ({ default: PreviewHandler } = await import("../../../src/handlers/discord/PreviewHandler.js"));
+        ({ default: HandlerError } = await import("../../../src/errors/HandlerError.js"));
 
         handler = new PreviewHandler(true);
         handler.load();

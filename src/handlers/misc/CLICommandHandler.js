@@ -69,7 +69,9 @@ Use ${getClient().cliCommandManager.commandPrefix}help to get all available comm
             return;
         }
 
-        this.reply("log", out);
+        if (typeof out !== "undefined") {
+            this.reply("log", out);
+        }
     }
 }
 

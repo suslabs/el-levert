@@ -11,7 +11,7 @@ class Tracker {
     static listNames = {};
 
     constructor(enabled = true, store = new Map()) {
-        if (!this.constructor._ready) {
+        if (!Object.hasOwn(this.constructor, "_ready")) {
             throw new HandlerError("Tracker static initializer hasn't been run");
         }
 
@@ -75,9 +75,13 @@ class Tracker {
     withItem(item, callback, onBusy) {
         FunctionUtil.requireFunction(callback, HandlerError, "Callback function required");
 
+        if (!this.enableTracking) {
+            return callback();
+        }
+
         const id = this.constructor._getId(item);
 
-        if (this.enableTracking && this._store.has(id)) {
+        if (this._store.has(id)) {
             return FunctionUtil.callOr(onBusy, () => {
                 const itemName = this.constructor.itemName || "item";
                 throw new HandlerError(`${Util.capitalize(itemName)} already exists`, item);
@@ -87,7 +91,7 @@ class Tracker {
         const entry = this._insertItem(id, item);
 
         if (entry === null) {
-            return;
+            return callback();
         }
 
         const release = () => {
@@ -103,7 +107,7 @@ class Tracker {
         const triggerId = this.constructor._getId(triggerMsg),
             data = this._getData(triggerId);
 
-        return data ?? this.constructor._emptyData;
+        return data ?? this.constructor._createData(null);
     }
 
     findTriggerId(listItemName, item) {
@@ -149,7 +153,7 @@ class Tracker {
     static _createData(triggerId) {
         return {
             trigger: triggerId,
-            ...Object.fromEntries((this._listProps ?? []).map(prop => [prop, []]))
+            ...Object.fromEntries(this._listProps.map(prop => [prop, []]))
         };
     }
 
@@ -356,8 +360,6 @@ class Tracker {
     static _init() {
         if (TypeTester.isObject(this.listNames)) {
             this._listProps = Object.values(this.listNames);
-            this._emptyData = Object.freeze(this._createData(null));
-
             this._registerListFuncs();
         }
 
@@ -406,8 +408,7 @@ class Tracker {
             list = data[listName];
 
         if (Array.isArray(item)) {
-            const items = item;
-            list.push(...items);
+            list.push(...item);
         } else {
             list.push(item);
         }
@@ -423,11 +424,8 @@ class Tracker {
         const list = data[listName];
 
         if (Array.isArray(newItem)) {
-            const newItems = newItem,
-                oldItems = list;
-
-            data[listName] = newItems;
-            return [oldItems, data];
+            data[listName] = newItem;
+            return [list, data];
         } else {
             const idx = ArrayUtil._indexFunc(list, oldItem);
 
@@ -452,10 +450,8 @@ class Tracker {
         const list = data[listName];
 
         if (item == null) {
-            const oldList = list;
             data[listName] = [];
-
-            return [oldList, data];
+            return [list, data];
         } else {
             [, item] = ArrayUtil.removeItem(list, item);
             return [item, data];

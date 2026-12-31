@@ -1,8 +1,8 @@
 import { WebSocket } from "ws";
 
 import Handler from "../Handler.js";
-
 import UserTracker from "../discord/tracker/UserTracker.js";
+
 import WebsocketCommandContext from "../../structures/command/context/WebsocketCommandContext.js";
 
 import { getClient, getLogger } from "../../LevertClient.js";
@@ -39,11 +39,7 @@ class WebsocketCommandHandler extends Handler {
             context = this._createContext(cmd, packet, socket);
             await this._executeAndReply(cmd, context);
         } catch (err) {
-            if (this._handleTrackedUserError(err, packet, socket, context)) {
-                return;
-            }
-
-            this._handleExecutionError(err, packet, socket, context, cmd);
+            await this._handleExecutionError(err, packet, socket, context, cmd);
         }
     }
 
@@ -83,8 +79,6 @@ class WebsocketCommandHandler extends Handler {
             return;
         }
 
-        packet = WebsocketCommandHandler._normalizePacket(packet);
-
         const payload = JSON.stringify({ id: packet.id, op: packet.op, status, data });
         return socket.send(payload);
     }
@@ -106,17 +100,30 @@ class WebsocketCommandHandler extends Handler {
     }
 
     async _executeAndReply(cmd, context) {
-        await this.clientTracker.withUser(context.clientId, async () => {
+        const executeMain = async () => {
             const data = await this._executeCommand(cmd, context);
+
+            if (context.replied) {
+                return;
+            }
+
             await context.reply("success", data);
-        });
+        };
+
+        const onBusy = () => {
+            const msg = `Another command is already in flight for client: ${context.clientId}`;
+            return context.reply("error", msg);
+        };
+
+        await this.clientTracker.withUser(context.clientId, executeMain, onBusy);
     }
 
     async _executeCommand(cmd, context) {
-        const timeoutError = new CommandError(`Timed out executing command "${cmd.name}".`);
+        const timeout = cmd.disableTimeout ? -1 : this.globalTimeLimit,
+            timeoutError = new CommandError(`Timed out executing command "${cmd.name}".`);
 
         try {
-            return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, this.globalTimeLimit, {
+            return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, timeout, {
                 timeoutControls: ({ clearTimer }) => context.setDisableTimeoutHook(clearTimer)
             });
         } finally {
@@ -124,30 +131,13 @@ class WebsocketCommandHandler extends Handler {
         }
     }
 
-    _handleTrackedUserError(err, packet, socket, context) {
-        if (err.name !== "HandlerError" || err.message !== "User already exists") {
-            return false;
-        }
-
-        const clientId = context?.clientId ?? WebsocketCommandHandler._getClientId(packet, socket),
-            msg = `Another command is already in flight for client: ${clientId}`;
-
-        if (context !== null) {
-            context.reply("error", msg);
-        } else {
-            this._reply(socket, packet, "error", msg);
-        }
-
-        return true;
-    }
-
-    _handleExecutionError(err, packet, socket, context, cmd) {
+    async _handleExecutionError(err, packet, socket, context, cmd) {
         getLogger().error(
             `Encountered exception while executing websocket command "${cmd.name}":\n${Util.getErrorMessage(err)}`
         );
 
         if (context !== null) {
-            context.reply("error", err.message);
+            await context.reply("error", err.message);
         } else {
             this._reply(socket, packet, "error", err.message);
         }

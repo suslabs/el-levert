@@ -226,4 +226,16 @@ describe("ReactionHandler with multiple reacts", () => {
         handler.unload();
         expect(clearSpy).toHaveBeenCalledOnce();
     });
+
+    test("deletes tracked reactions on message delete", async () => {
+        const msg = createReactingMessage("rabbit");
+
+        await expect(handler.execute(msg)).resolves.toBe(true);
+        expect(handler.reactionTracker.getData(msg).reactions).toHaveLength(1);
+
+        const removeSpy = handler.reactionTracker.getData(msg).reactions[0].users.remove;
+        await expect(handler.delete(msg)).resolves.toBe(true);
+        expect(removeSpy).toHaveBeenCalledWith(runtime.client.botId);
+        expect(handler.reactionTracker.getData(msg).reactions).toEqual([]);
+    });
 });

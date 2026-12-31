@@ -43,6 +43,7 @@ class CommandContext extends TextCommandContext {
         this.channel ??= this.message?.channel;
 
         this._processingAborter = this.data._processingAborter ?? new AbortController();
+        this._processingReplyLanded = false;
 
         Object.defineProperty(this, "_operationStack", { value: null, writable: true, enumerable: false });
     }
@@ -57,6 +58,10 @@ class CommandContext extends TextCommandContext {
 
     get isInteraction() {
         return this.interactionContext !== null;
+    }
+
+    get processingReplyLanded() {
+        return this._processingReplyLanded;
     }
 
     get guildId() {
@@ -158,7 +163,12 @@ class CommandContext extends TextCommandContext {
             deleteOnAbort: true
         });
 
-        return reply ?? null;
+        if (reply != null && !this.processingAborted) {
+            this._processingReplyLanded = true;
+            return reply;
+        }
+
+        return null;
     }
 
     async sendTimeoutReply(data) {
@@ -174,6 +184,11 @@ class CommandContext extends TextCommandContext {
 
         if (this.ephemeral && options.ephemeral == null) {
             options = { ...options, ephemeral: true };
+        }
+
+        if (this.processingReplySent && !this._processingReplyLanded) {
+            this.abortProcessing();
+            this.processingReplySent = false;
         }
 
         this.markReplied();

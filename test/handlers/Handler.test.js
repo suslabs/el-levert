@@ -58,7 +58,7 @@ describe("Handler", () => {
         expect(handler.unload()).toBe("unloaded");
         expect(handler.execute("ok")).toBe("ok");
         expect(handler.delete()).toBe(true);
-        expect(await handler.resubmit("ok")).toBe(1);
+        expect(await handler.resubmit("ok")).toBe(true);
     });
 
     test("default resubmission waits for deletion before executing with the same message", async () => {
@@ -80,7 +80,7 @@ describe("Handler", () => {
         const { resubmit } = handler;
         const message = { id: "edited" };
 
-        expect(await resubmit(message)).toBe(1);
+        expect(await resubmit(message)).toBe(true);
         expect(calls).toEqual([
             ["delete", handler, message],
             ["execute", handler, message]

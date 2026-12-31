@@ -7,7 +7,6 @@ import { getClient, getLogger } from "../../LevertClient.js";
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import ObjectUtil from "../../util/ObjectUtil.js";
 import RegexUtil from "../../util/misc/RegexUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import Benchmark from "../../util/misc/Benchmark.js";
@@ -30,9 +29,9 @@ function getReactionEmoji(reaction) {
 
     if (typeof emoji === "string") {
         return emoji;
-    } else if (Util.nonemptyString(emoji?.name)) {
+    } else if (Util.nonemptyString(emoji.name)) {
         return emoji.id == null ? emoji.name : `${emoji.name}:${emoji.id}`;
-    } else if (Util.nonemptyString(emoji?.id)) {
+    } else if (Util.nonemptyString(emoji.id)) {
         return emoji.id;
     } else {
         return null;
@@ -73,25 +72,28 @@ class ReactionHandler extends Handler {
 
         Benchmark.startTiming("reaction_execute");
 
-        const plan = this._getReactionPlan(msg.content);
+        let reacted = false;
 
-        if (!Util.empty(plan.words)) {
-            ReactionHandler._logWordsUsage(msg, plan.words);
+        try {
+            const plan = this._getReactionPlan(msg.content);
+
+            if (!Util.empty(plan.words)) {
+                ReactionHandler._logWordsUsage(msg, plan.words);
+            }
+
+            if (plan.parens.total > 0) {
+                ReactionHandler._logParensUsage(msg, plan.parens);
+            }
+
+            reacted = await this._reactWithPlan(msg, plan);
+            return reacted;
+        } finally {
+            if (reacted) {
+                ReactionHandler._logReactTime("reaction_execute");
+            } else {
+                Benchmark.stopTiming("reaction_execute", null);
+            }
         }
-
-        if (plan.parens.total > 0) {
-            ReactionHandler._logParensUsage(msg, plan.parens);
-        }
-
-        const reacted = await this._reactWithPlan(msg, plan);
-
-        if (reacted) {
-            ReactionHandler._logReactTime("reaction_execute");
-        } else {
-            Benchmark.stopTiming("reaction_execute", null);
-        }
-
-        return reacted;
     }
 
     async resubmit(msg) {
@@ -101,26 +103,35 @@ class ReactionHandler extends Handler {
 
         Benchmark.startTiming("reaction_resubmit");
 
-        const plan = this._getReactionPlan(msg.content),
-            diff = this._getReactionDiff(msg, plan.emojis);
+        let reacted = false;
 
-        if (!Util.empty(plan.words) && !Util.empty(diff.added)) {
-            ReactionHandler._logWordsUsage(msg, plan.words);
+        try {
+            const plan = this._getReactionPlan(msg.content),
+                diff = this._getReactionDiff(msg, plan.emojis);
+
+            if (!Util.empty(diff.added)) {
+                const addedSet = new Set(diff.added),
+                    addedWords = plan.sources.words.filter(emoji => addedSet.has(emoji)),
+                    addedParens = plan.sources.parens.filter(emoji => addedSet.has(emoji));
+
+                if (!Util.empty(addedWords)) {
+                    ReactionHandler._logWordsUsage(msg, plan.words);
+                }
+
+                if (!Util.empty(addedParens)) {
+                    ReactionHandler._logParensUsage(msg, plan.parens);
+                }
+            }
+
+            reacted = await this._reactWithDiff(msg, diff);
+            return reacted;
+        } finally {
+            if (reacted) {
+                ReactionHandler._logReactTime("reaction_resubmit");
+            } else {
+                Benchmark.stopTiming("reaction_resubmit", null);
+            }
         }
-
-        if (plan.parens.total > 0 && !Util.empty(diff.added)) {
-            ReactionHandler._logParensUsage(msg, plan.parens);
-        }
-
-        const reacted = await this._reactWithDiff(msg, diff);
-
-        if (reacted) {
-            ReactionHandler._logReactTime("reaction_resubmit");
-        } else {
-            Benchmark.stopTiming("reaction_resubmit", null);
-        }
-
-        return reacted;
     }
 
     async react(msg, emoji) {
@@ -132,21 +143,24 @@ class ReactionHandler extends Handler {
         this.reactionTracker.addReaction(msg, react);
     }
 
-    async removeReacts(msg) {
+    async delete(msg) {
         ReactionHandler._logRemove(msg);
         Benchmark.startTiming("reaction_remove");
 
-        const botId = getClient().client.user.id;
-        await this.reactionTracker.deleteWithCallback(msg, "reaction", react => react.users.remove(botId));
-
-        ReactionHandler._logRemoveTime("reaction_remove");
+        try {
+            const botId = getClient().botId;
+            return await this.reactionTracker.deleteWithCallback(msg, "reaction", react => react.users.remove(botId));
+        } finally {
+            ReactionHandler._logRemoveTime("reaction_remove");
+        }
     }
 
     static _faceRegex = (() => {
-        const [symEscaped, letEscaped] = ArrayUtil.split(Util.splitChars(this.emojiEyeChars), c =>
-                /[a-zA-Z]/.test(c)
-            ).map(chars => RegexUtil.escapeCharClass(chars.join(""))),
-            noseEscaped = RegexUtil.escapeCharClass(this.emojiNoseChars);
+        const [symChars, letChars] = ArrayUtil.split(Util.splitChars(this.emojiEyeChars), c => /[a-zA-Z]/.test(c)),
+            symEscaped = RegexUtil.escapeCharClass(symChars.join("")),
+            letEscaped = RegexUtil.escapeCharClass(letChars.join(""));
+
+        const noseEscaped = RegexUtil.escapeCharClass(this.emojiNoseChars);
 
         return new RegExp(
             `(?:[<>]?[${symEscaped}]|(?<!\\w)[${letEscaped}])[${noseEscaped}]?[()]+|[()]+[${noseEscaped}]?(?:[${symEscaped}]>?|[${letEscaped}](?!\\w))`,
@@ -156,15 +170,14 @@ class ReactionHandler extends Handler {
 
     static _logParensUsage(msg, parens) {
         const s = Util.s(parens.total, "e", "i");
-
         getLogger().info(
-            `Reacting with ${parens.total} parenthes${s}s to message sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Reacting with ${parens.total} parenthes${s}s to message sent by ${ReactionHandler._formatMessageOrigin(msg)}.`
         );
     }
 
     static _logWordsUsage(msg, words) {
         getLogger().info(
-            `Reacting to word(s): "${words.join('", "')}" sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Reacting to word(s): "${words.join('", "')}" sent by ${ReactionHandler._formatMessageOrigin(msg)}.`
         );
     }
 
@@ -184,7 +197,7 @@ class ReactionHandler extends Handler {
         }
 
         getLogger().debug(
-            `Removing reactions from message ${msg.id} sent by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
+            `Removing reactions from message ${msg.id} sent by ${ReactionHandler._formatMessageOrigin(msg)}.`
         );
     }
 
@@ -235,10 +248,6 @@ class ReactionHandler extends Handler {
 
         this.enableParens = !Util.empty(left) || !Util.empty(right);
         this.parens = { left, right };
-    }
-
-    _getVisibleContent(content) {
-        return DiscordUtil.maskCodeblocks(content);
     }
 
     _getWordMatches(str) {
@@ -321,33 +330,36 @@ class ReactionHandler extends Handler {
         return info;
     }
 
-    _getReactionPlan(content, options) {
-        options = ObjectUtil.guaranteeObject(options);
+    _getReactionPlan(content) {
+        const visibleContent = DiscordUtil.maskCodeblocks(content);
 
-        const includeWords = options.words ?? true,
-            includeParens = options.parens ?? true;
+        const wordMatches = this._getWordMatches(visibleContent),
+            parens = this._getParenReactionInfo(visibleContent);
 
-        const visibleContent = this._getVisibleContent(content),
-            wordMatches = includeWords ? this._getWordMatches(visibleContent) : [];
-
-        const parens = includeParens
-            ? this._getParenReactionInfo(visibleContent)
-            : { left: 0, right: 0, total: 0, hits: [] };
-
-        const planned = [];
+        const planned = [],
+            wordEmojis = [],
+            parenEmojis = [];
 
         for (const match of wordMatches) {
-            planned.push({
-                index: match.index,
-                emoji: getEmoji(match.emojis),
-                word: match.word
-            });
+            const emoji = getEmoji(match.emojis);
+
+            if (emoji != null) {
+                wordEmojis.push(emoji);
+                planned.push({ index: match.index, emoji });
+            }
         }
 
-        planned.push(...parens.hits);
+        for (const hit of parens.hits) {
+            if (hit.emoji != null) {
+                parenEmojis.push(hit.emoji);
+                planned.push(hit);
+            }
+        }
+
         planned.sort((a, b) => a.index - b.index);
 
-        const emojis = ArrayUtil.unique(planned.map(p => p.emoji).filter(emoji => emoji != null));
+        const rawEmojis = planned.map(item => item.emoji),
+            emojis = ArrayUtil.unique(rawEmojis);
 
         return {
             emojis,
@@ -356,6 +368,10 @@ class ReactionHandler extends Handler {
                 left: parens.left,
                 right: parens.right,
                 total: parens.total
+            },
+            sources: {
+                words: ArrayUtil.unique(wordEmojis),
+                parens: ArrayUtil.unique(parenEmojis)
             }
         };
     }
@@ -379,10 +395,12 @@ class ReactionHandler extends Handler {
             return false;
         }
 
-        try {
-            await Promise.all(plan.emojis.map(emoji => this.react(msg, emoji)));
-        } catch (err) {
-            getLogger().error("Failed to react to message:", err);
+        const results = await Promise.allSettled(plan.emojis.map(emoji => this.react(msg, emoji)));
+
+        for (const result of results) {
+            if (result.status === "rejected") {
+                getLogger().error("Failed to react to message:", result.reason);
+            }
         }
 
         return true;
@@ -398,22 +416,24 @@ class ReactionHandler extends Handler {
 
         if (hasRemoved) {
             ReactionHandler._logRemove(msg);
-
             Benchmark.startTiming("reaction_diff_remove");
 
-            const botId = getClient().client.user.id;
+            try {
+                const botId = getClient().botId;
 
-            await Promise.all(
-                diff.removed.map(reaction => {
-                    this.reactionTracker.deleteReaction(msg, reaction);
-
-                    return reaction.users
-                        .remove(botId)
-                        .catch(err => getLogger().error("Failed to remove reaction from message:", err));
-                })
-            );
-
-            ReactionHandler._logRemoveTime("reaction_diff_remove");
+                await Promise.all(
+                    diff.removed.map(async reaction => {
+                        try {
+                            await reaction.users.remove(botId);
+                            this.reactionTracker.deleteReaction(msg, reaction);
+                        } catch (err) {
+                            getLogger().error("Failed to remove reaction from message:", err);
+                        }
+                    })
+                );
+            } finally {
+                ReactionHandler._logRemoveTime("reaction_diff_remove");
+            }
         }
 
         if (hasAdded) {

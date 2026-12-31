@@ -443,6 +443,26 @@ describe("Util", () => {
         expect(() => Util.takeArgument(args, "value")).toThrow("Missing required argument: value");
     });
 
+    test("runWithTimeout allows disabling the timeout synchronously inside callback", async () => {
+        let clearTimer = null;
+
+        const result = await Util.runWithTimeout(
+            () => {
+                clearTimer();
+                return new Promise(resolve => setTimeout(() => resolve("done"), 30));
+            },
+            "timed out",
+            5,
+            {
+                timeoutControls: controls => {
+                    clearTimer = controls.clearTimer;
+                }
+            }
+        );
+
+        expect(result).toBe("done");
+    });
+
     test("resolveValidation handles throwing and tuple modes with custom error classes", () => {
         class CustomError extends Error {
             constructor(msg, ref) {

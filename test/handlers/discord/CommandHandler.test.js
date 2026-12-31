@@ -652,7 +652,7 @@ describe("CommandHandler", () => {
             reply: vi.fn(async data => data)
         });
 
-        expect(await handler.execute(msg2)).toBe(false);
+        expect(await handler.execute(msg2)).toBe(true);
         expect(msg2.reply).toHaveBeenCalledWith(
             expect.objectContaining({
                 content: expect.stringContaining("slow down")

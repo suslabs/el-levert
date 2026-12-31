@@ -4,7 +4,7 @@ import MessageHandler from "./MessageHandler.js";
 import EmbedDescription from "../../client/reply/EmbedDescription.js";
 
 import MessageLimitTypes from "../../client/reply/MessageLimitTypes.js";
-import { ignoredPreviewErrors } from "./PreviewErrorMessages.js";
+import PreviewErrorTypes from "./PreviewErrorTypes.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 
@@ -44,10 +44,13 @@ class PreviewHandler extends MessageHandler {
         const match = Util.first(DiscordUtil.findMessageUrls(str));
 
         if (typeof match === "undefined") {
-            throw new HandlerError("Invalid input string", str);
+            throw new HandlerError("Invalid input string", {
+                code: PreviewErrorTypes.invalidInput,
+                input: str
+            });
         }
 
-        PreviewHandler._logUsage(msg, str);
+        PreviewHandler._logUsage(msg, match.raw);
         Benchmark.startTiming("preview_generate");
 
         let prevMsg, sv_id, ch_id, msg_id;
@@ -59,8 +62,8 @@ class PreviewHandler extends MessageHandler {
             throw err;
         }
 
-        const attach = DiscordUtil.getFirstAttachment(prevMsg),
-            body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
+        const attach = DiscordUtil.getFirstAttachment(prevMsg);
+        const body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
 
         const suffixParts = [];
 
@@ -70,13 +73,13 @@ class PreviewHandler extends MessageHandler {
             const attachFormat = DiscordUtil.getAttachmentFormat(attach);
             image = attachFormat.image;
 
-            if (body === null) {
+            if (typeof image === "undefined" || body === null) {
                 suffixParts.push(attachFormat.link);
             }
         }
 
         if (prevMsg.channel.type !== ChannelType.DM) {
-            const msgUrl = DiscordUtil.getMessageUrl(sv_id, ch_id, msg_id);
+            const msgUrl = DiscordUtil.getMessageUrl(prevMsg.guild?.id ?? sv_id, ch_id, msg_id);
             suffixParts.push(link("[Jump to Message]", msgUrl));
         }
 
@@ -85,7 +88,7 @@ class PreviewHandler extends MessageHandler {
 
         let channel = DiscordUtil.formatChannelName(prevMsg.channel);
 
-        if (prevMsg.guild != null && prevMsg.guild.id !== sv_id) {
+        if (prevMsg.guild != null && prevMsg.guild.id !== msg.guild?.id) {
             channel += ` in ${prevMsg.guild.name}`;
         }
 
@@ -126,7 +129,9 @@ class PreviewHandler extends MessageHandler {
             return true;
         }
 
-        let preview = null;
+        let preview;
+        const start = performance.now();
+
         Benchmark.startTiming("preview_send");
 
         try {
@@ -134,10 +139,10 @@ class PreviewHandler extends MessageHandler {
         } catch (err) {
             Benchmark.stopTiming("preview_send", null);
 
-            if (err.name !== "HandlerError") {
+            if (!(err instanceof HandlerError)) {
                 await this.replyWithError(msg, err, "preview", "generating preview");
                 return true;
-            } else if (ignoredPreviewErrors.some(str => err.message.includes(str))) {
+            } else if (PreviewErrorTypes.has(err.ref?.code)) {
                 PreviewHandler._logGenerateCancelled(err.message);
                 return false;
             } else {
@@ -151,7 +156,7 @@ class PreviewHandler extends MessageHandler {
         PreviewHandler._logPreviewSending(preview);
 
         this._sendTyping(msg);
-        await this._addDelay(0);
+        await this._addDelay(start, false);
 
         try {
             await this.reply(
@@ -173,10 +178,8 @@ class PreviewHandler extends MessageHandler {
         return true;
     }
 
-    static _logUsage(msg, str) {
-        getLogger().info(
-            `Generating preview for "${Util.first(str.match(DiscordUtil.msgUrlRegex))}", issued by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-        );
+    static _logUsage(msg, url) {
+        getLogger().info(`Generating preview for "${url}", issued by ${PreviewHandler._formatMessageOrigin(msg)}.`);
     }
 
     static _logGenerateCancelled(reason) {
@@ -214,6 +217,7 @@ class PreviewHandler extends MessageHandler {
 
         if (prevMsg === null) {
             throw new HandlerError("Preview message not found", {
+                code: PreviewErrorTypes.notFound,
                 sv_id,
                 ch_id,
                 msg_id

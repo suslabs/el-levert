@@ -2,6 +2,7 @@ import { getConfig } from "../client/clientInstance.js";
 
 import Util from "../util/Util.js";
 import ObjectUtil from "../util/ObjectUtil.js";
+import DiscordUtil from "../util/DiscordUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
 
 import HandlerError from "../errors/HandlerError.js";
@@ -38,6 +39,10 @@ class Handler {
         return ObjectUtil.resolveName(this.constructor);
     }
 
+    static _formatMessageOrigin(msg) {
+        return `user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})`;
+    }
+
     _execute(...args) {
         if (!this.enabled) {
             return false;
@@ -67,10 +72,10 @@ class Handler {
     }
 
     async _defaultResubmit(...args) {
-        let success = await this.delete(...args);
-        success |= await this.execute(...args);
+        const deleted = await this.delete(...args),
+            executed = await this.execute(...args);
 
-        return success;
+        return Boolean(deleted || executed);
     }
 
     _load(...args) {
@@ -98,8 +103,7 @@ class Handler {
             return await Util.delay(this.minResponseTime);
         }
 
-        const t2 = performance.now(),
-            elapsed = delta ? t1 : Util.timeDelta(t2, t1);
+        const elapsed = delta ? t1 : Util.timeDelta(performance.now(), t1);
 
         if (elapsed < this.minResponseTime) {
             const delay = this.minResponseTime - elapsed;

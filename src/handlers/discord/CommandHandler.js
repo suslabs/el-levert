@@ -70,7 +70,10 @@ class CommandHandler extends MessageHandler {
         const reservation = {
             id: userId,
             operation,
-            destroy: () => operation.finish()
+            destroy: () => {
+                operation.abort();
+                operation.finish();
+            }
         };
 
         let replyBusy = null;
@@ -99,9 +102,7 @@ class CommandHandler extends MessageHandler {
             ? "."
             : ` with args:${getClient().aiManager?.formatLog(args) ?? LoggerUtil.formatLog(args)}`;
 
-        getLogger().info(
-            `User ${DiscordUtil.formatUser(msg.author).render(false)} used command "${name}" in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)})${cmdArgs}`
-        );
+        getLogger().info(`User ${CommandHandler._formatMessageOrigin(msg)}${cmdArgs}`);
     }
 
     static _logExecutionTime(elapsed) {
@@ -132,7 +133,7 @@ class CommandHandler extends MessageHandler {
                 interactionContext !== null ? warning => interactionContext.reply(warning, { ephemeral: true }) : null;
 
             if (await this.checkRateLimit(msg, onRateLimit)) {
-                return false;
+                return interactionContext === null;
             }
 
             if (interactionContext !== null) {
@@ -196,11 +197,7 @@ class CommandHandler extends MessageHandler {
             return null;
         }
 
-        const visited = new Set();
-
-        if (msg.id != null) {
-            visited.add(msg.id);
-        }
+        const visited = new Set([msg.id]);
 
         const previousContext = await this._restoreContext(trigger, visited);
         return this._createReplyInvocation(msg, previousContext, replyMsg);
@@ -212,13 +209,11 @@ class CommandHandler extends MessageHandler {
     }
 
     async _restoreContext(msg, visited = new Set()) {
-        if (msg.id != null) {
-            if (visited.has(msg.id)) {
-                return null;
-            }
-
-            visited.add(msg.id);
+        if (visited.has(msg.id)) {
+            return null;
         }
+
+        visited.add(msg.id);
 
         const invocation = getClient().commandManager.isCommand(msg.content, msg)
             ? this._resolveCommandInvocation(msg)
@@ -302,20 +297,12 @@ class CommandHandler extends MessageHandler {
         }
 
         try {
-            if (msg.channel != null && msg.channel.isTextBased()) {
-                return await msg.channel.messages.fetch(refId);
-            }
-
-            const channelId = msg.channelId;
-
-            if (Util.nonemptyString(channelId)) {
-                return await getClient().fetchMessage(channelId, refId);
-            }
+            return msg.channel.isTextBased()
+                ? await msg.channel.messages.fetch(refId)
+                : await getClient().fetchMessage(msg.channelId, refId);
         } catch {
             return null;
         }
-
-        return null;
     }
 
     async _executeCommand(cmd, context) {
@@ -394,13 +381,15 @@ class CommandHandler extends MessageHandler {
             return null;
         }
 
-        return setTimeout(
-            () =>
-                this._sendProcessingReply(context).catch(err =>
-                    getLogger().error("Could not send processing reply:", err)
-                ),
-            this.commandWaitTime
-        );
+        return setTimeout(() => this._triggerProcessingReply(context), this.commandWaitTime);
+    }
+
+    async _triggerProcessingReply(context) {
+        try {
+            await this._sendProcessingReply(context);
+        } catch (err) {
+            getLogger().error("Could not send processing reply:", err);
+        }
     }
 
     _stopProcessingTimer(timer, context) {
@@ -408,7 +397,7 @@ class CommandHandler extends MessageHandler {
             clearTimeout(timer);
         }
 
-        if (this.getReply(context.msg) === null) {
+        if (!context.processingReplyLanded) {
             context.abortProcessing();
         }
     }

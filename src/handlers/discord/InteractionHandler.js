@@ -104,35 +104,34 @@ class InteractionHandler extends Handler {
             return false;
         }
 
-        const session = this.tracker.getSession(componentId.sessionId);
+        try {
+            const session = this.tracker.getSession(componentId.sessionId);
 
-        if (session === null || !session.active) {
-            if (!interaction.replied && !interaction.deferred) {
-                await this._replyExpired(interaction);
+            if (session === null || !session.active) {
+                if (!interaction.replied && !interaction.deferred) {
+                    await this._replyExpired(interaction);
+                }
+
+                return false;
             }
 
-            return false;
-        }
+            if (!session.allows(interaction.user.id)) {
+                const warning = fmt`${configEmoji("warn")} Only the owner can interact with this message.`;
+                await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
 
-        if (!session.allows(interaction.user.id)) {
-            const warning = fmt`${configEmoji("warn")} Only the owner can interact with this message.`;
-            await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
+                return true;
+            }
 
-            return true;
-        }
+            const interactionContext = new InteractionContext({
+                interaction,
+                componentId,
+                delivery: this.delivery,
+                session,
+                handler: this
+            });
 
-        const interactionContext = new InteractionContext({
-            interaction,
-            componentId,
-            delivery: this.delivery,
-            session,
-            handler: this
-        });
-
-        const commandContext = session.context.clone({ interactionContext });
-
-        try {
-            const handled = await session.view.handleInteraction(commandContext);
+            const commandContext = session.context.clone({ interactionContext }),
+                handled = await session.view.handleInteraction(commandContext);
 
             if (handled) {
                 this.refreshSession(session);
@@ -142,20 +141,18 @@ class InteractionHandler extends Handler {
         } catch (err) {
             getLogger().error("Error while handling interaction:", err);
 
-            if (interaction.isRepliable()) {
-                const followUp = interaction.replied || interaction.deferred;
+            const followUp = interaction.replied || interaction.deferred;
 
-                await this.delivery
-                    .replyToInteraction(
-                        interaction,
-                        fmt`${configEmoji("error")} An error occurred while processing this interaction.`,
-                        {
-                            ephemeral: true,
-                            followUp
-                        }
-                    )
-                    .catch(replyErr => getLogger().error("Failed to send interaction error reply:", replyErr));
-            }
+            await this.delivery
+                .replyToInteraction(
+                    interaction,
+                    fmt`${configEmoji("error")} An error occurred while processing this interaction.`,
+                    {
+                        ephemeral: true,
+                        followUp
+                    }
+                )
+                .catch(replyErr => getLogger().error("Failed to send interaction error reply:", replyErr));
 
             return false;
         }
@@ -176,9 +173,16 @@ class InteractionHandler extends Handler {
         const operation = session.operation,
             operationId = componentId.params.get("scope");
 
-        if (!operation?.canCancelFor(user.id) || operation.id !== operationId) {
+        if (operation === null || operation.id !== operationId) {
             await this._replyExpired(interaction);
             return false;
+        }
+
+        if (!operation.canCancelFor(user.id)) {
+            const warning = fmt`${configEmoji("warn")} Only the owner can interact with this message.`;
+            await this.delivery.replyToInteraction(interaction, warning, { ephemeral: true });
+
+            return true;
         }
 
         await interactionContext.deferUpdate();

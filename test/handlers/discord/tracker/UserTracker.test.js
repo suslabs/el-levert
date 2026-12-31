@@ -35,7 +35,7 @@ describe("UserTracker", () => {
         tracker.clearUsers();
         tracker.addUser("old");
         vi.setSystemTime(Date.now() + 100);
-        expect(tracker._sweepUsers()).toBeUndefined();
+        expect(tracker.sweepItems()).toBeUndefined();
         expect(tracker.findUser("old")).toBeNull();
 
         tracker.clearUsers();

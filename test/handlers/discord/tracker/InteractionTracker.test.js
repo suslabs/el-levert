@@ -33,7 +33,7 @@ describe("InteractionTracker", () => {
         expect(tracker.getSession("1")).toBe(session);
 
         vi.setSystemTime(Date.now() + 100);
-        await tracker._sweepSessions();
+        await tracker.sweepItems();
 
         expect(tracker.hasSession("1")).toBe(false);
         expect(destroyMock).toHaveBeenCalledWith(true);

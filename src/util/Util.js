@@ -125,25 +125,23 @@ let Util = {
         timeout = Util.clamp(timeout, 0);
         options = ObjectUtil.guaranteeObject(options);
 
-        const res = callback();
-
-        if (timeout <= 0 || !TypeTester.isPromise(res)) {
-            return Promise.resolve(res);
-        }
-
-        let _timeout = null;
+        let _timeout = null,
+            cleared = false;
 
         const clearTimer = () => {
+            cleared = true;
             clearTimeout(_timeout);
             _timeout = null;
         };
 
-        const timeoutData = {
-            clearTimer
-        };
+        if (timeout > 0 && typeof options.timeoutControls === "function") {
+            options.timeoutControls({ clearTimer });
+        }
 
-        if (typeof options.timeoutControls === "function") {
-            options.timeoutControls(timeoutData);
+        const res = callback();
+
+        if (timeout <= 0 || cleared || !TypeTester.isPromise(res)) {
+            return Promise.resolve(res);
         }
 
         const timeoutPromise = new Promise((_, reject) => {

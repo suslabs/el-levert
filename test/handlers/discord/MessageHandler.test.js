@@ -455,11 +455,6 @@ describe("MessageHandler", () => {
 
         await expect(handler.editFromContext(context, "edited")).resolves.toBe("edit");
         expect(handler.editReply).toHaveBeenLastCalledWith(msg, "edited");
-
-        await expect(handler.editWithErrorFromContext(context, new Error("boom"), "command", "running")).resolves.toBe(
-            "edit-error"
-        );
-        expect(handler.editReplyWithError).toHaveBeenLastCalledWith(msg, expect.any(Error), "command", "running");
     });
 
     test("clears prior message fields by default on edit and supports clear: false for partial edits", async () => {

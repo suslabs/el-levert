@@ -27,20 +27,14 @@ class SedHandler extends MessageHandler {
 
     static maxRules = 20;
     static maxOutputLength = 512 * Util.dataBytes.kilobyte;
+    static fetchLimit = 100;
 
-    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags")} or ${code("sed regex/replace/flags")} (${join(
-        [
-            ...Object.values(sedModeSpecs).map(({ flag, description }) => fmt`${code(flag)}: ${description}`),
-            fmt`${code(SedParser.literalFlag)}: literal`
-        ],
-        ", "
-    )})`;
+    static sedModeFlags = Object.values(sedModeSpecs).map(
+        ({ flag, description }) => fmt`${code(flag)}: ${description}`
+    );
+    static sedUsage = fmt`${bold("Usage:")} ${code("sed/regex/replace/flags")} or ${code("sed regex/replace/flags")} (${join([...this.sedModeFlags, fmt`${code(SedParser.literalFlag)}: literal`], ", ")})`;
 
     static repUsage = fmt`${bold("Usage:")} ${code("rep/find/replace")} or ${code("rep find/replace")} (plain text replacement, optional flags)`;
-
-    constructor(enabled) {
-        super(enabled);
-    }
 
     canSed(str) {
         return this.enabled && SedParser.hasPrefix(str);
@@ -60,7 +54,8 @@ class SedHandler extends MessageHandler {
         SedHandler._logUsage(msg);
         Benchmark.startTiming("sed_generate");
 
-        let parsedRules, sedMsg, newContent;
+        let parsedRules, sedMsg;
+        let newContent;
 
         try {
             parsedRules = SedParser.parse(str, { maxRules: SedHandler.maxRules });
@@ -89,8 +84,8 @@ class SedHandler extends MessageHandler {
 
         newContent = newContent.trim();
 
-        const attach = DiscordUtil.getFirstAttachment(sedMsg),
-            body = Util.empty(newContent) ? null : richBlock(TextFormats.discord, newContent);
+        const attach = DiscordUtil.getFirstAttachment(sedMsg);
+        const body = Util.empty(newContent) ? null : richBlock(TextFormats.discord, newContent);
 
         let attachLink = null,
             image;
@@ -144,9 +139,7 @@ class SedHandler extends MessageHandler {
     }
 
     static _logUsage(msg) {
-        getLogger().info(
-            `Generating sed for "${msg.content}", issued by user ${DiscordUtil.formatUser(msg.author).render(false)} in channel ${msg.channel.id} (${DiscordUtil.formatChannelName(msg.channel)}).`
-        );
+        getLogger().info(`Generating sed for "${msg.content}", issued by ${SedHandler._formatMessageOrigin(msg)}.`);
     }
 
     static _logGenerateCancelled(reason) {
@@ -199,6 +192,7 @@ class SedHandler extends MessageHandler {
         const isEditing = isEdit && this.getReply(msg) !== null,
             sendKey = isEditing ? "sed_resubmit" : "sed_send";
 
+        const start = performance.now();
         Benchmark.startTiming(sendKey);
 
         let sed;
@@ -214,7 +208,7 @@ class SedHandler extends MessageHandler {
 
         if (!isEditing) {
             this._sendTyping(msg);
-            await this._addDelay(0);
+            await this._addDelay(start, false);
         }
 
         const sendOptions = {
@@ -266,16 +260,16 @@ class SedHandler extends MessageHandler {
             await this.editReply(msg, warning, { replyOnMissing: true });
 
             return true;
+        } else {
+            const out = fmt`generating ${bold("sed")} replace`;
+            await this.editReplyWithError(msg, err, "sed", out, { replyOnMissing: true });
+
+            return true;
         }
-
-        const out = fmt`generating ${bold("sed")} replace`;
-        await this.editReplyWithError(msg, err, "sed", out, { replyOnMissing: true });
-
-        return true;
     }
 
-    async _fetchMatch(ch_id, rules, ignore_id, limit = 100) {
-        const msgs = await getClient().fetchMessages(ch_id, undefined, { limit });
+    async _fetchMatch(channelId, rules, ignoreId, limit = SedHandler.fetchLimit) {
+        const msgs = await getClient().fetchMessages(channelId, undefined, { limit });
 
         if (msgs === null) {
             return null;
@@ -284,7 +278,7 @@ class SedHandler extends MessageHandler {
         const botId = getClient().botId;
 
         const sedMsg = msgs.find(msg => {
-            if (msg.id === ignore_id || msg.author.id === botId || this.canSed(msg.content)) {
+            if (msg.id === ignoreId || msg.author.id === botId || this.canSed(msg.content)) {
                 return false;
             }
 

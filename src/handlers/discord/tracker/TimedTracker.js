@@ -4,6 +4,7 @@ import TimedStore from "../../../util/misc/TimedStore.js";
 import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
+import TypeTester from "../../../util/TypeTester.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 
 class TimedTracker extends Tracker {
@@ -23,7 +24,14 @@ class TimedTracker extends Tracker {
     }
 
     refreshItem(item) {
-        return this._store.touch(item.id, item.timeout);
+        if (!this.enableTracking) {
+            return false;
+        }
+
+        const id = this.constructor._getId(item),
+            timeout = TypeTester.isObject(item) ? item.timeout : undefined;
+
+        return this._store.touch(id, timeout);
     }
 
     sweepItems(now) {
@@ -40,26 +48,6 @@ class TimedTracker extends Tracker {
 
     destroy() {
         this._store.destroy();
-    }
-
-    static _sweepFunc(itemName) {
-        const cap = Util.capitalize(itemName),
-            func = function sweepItems(now) {
-                return this.sweepItems(now);
-            };
-
-        return {
-            propName: `_sweep${cap}s`,
-            desc: { value: func }
-        };
-    }
-
-    static _registerItemFuncs() {
-        super._registerItemFuncs();
-
-        if (Util.nonemptyString(this.itemName)) {
-            this._registerFunc(this._sweepFunc, this.itemName);
-        }
     }
 
     _storeItem(id, item) {

@@ -43,6 +43,7 @@ const ContentLimiter = Object.freeze({
         }
 
         const raw = content;
+
         let oversized;
 
         if (!(oversized = Util.overSizeLimits(content, limits.chars, limits.lines))) {

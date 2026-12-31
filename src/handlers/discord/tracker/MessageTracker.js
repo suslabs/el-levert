@@ -5,9 +5,9 @@ import { getLogger } from "../../../client/clientInstance.js";
 import Util from "../../../util/Util.js";
 
 class MessageTracker extends Tracker {
-    static listNames = {};
+    static defaultTrackLimit = 50;
 
-    constructor(trackLimit = 50) {
+    constructor(trackLimit = MessageTracker.defaultTrackLimit) {
         super(trackLimit > 0);
 
         this.trackLimit = trackLimit;
@@ -17,11 +17,11 @@ class MessageTracker extends Tracker {
         const funcName = `delete${Util.capitalize(itemName)}`,
             items = this[funcName](triggerMsg);
 
-        if (items == null) {
+        if (items == null || Util.empty(items)) {
             return false;
         }
 
-        const triggerId = MessageTracker._getTriggerId(triggerMsg);
+        const triggerId = this.constructor._getId(triggerMsg);
 
         if (Util.single(items)) {
             const item = Util.first(items);
@@ -48,30 +48,19 @@ class MessageTracker extends Tracker {
         return true;
     }
 
-    static _getTriggerId(triggerMsg) {
-        return this._getId(triggerMsg);
+    _storeItem(id, item) {
+        if (!this._store.has(id)) {
+            this._pruneOldData();
+        }
+
+        super._storeItem(id, item);
     }
 
     _pruneOldData() {
-        if (this.size >= this.trackLimit) {
+        while (this.size >= this.trackLimit) {
             const oldest = this.keys().next().value;
             this.removeItem(oldest);
         }
-    }
-
-    _getOrCreate(triggerId) {
-        let data = this._getData(triggerId);
-
-        if (data !== null) {
-            return data;
-        }
-
-        data = this.constructor._createData(triggerId);
-
-        this._pruneOldData();
-        this._storeItem(triggerId, data);
-
-        return data;
     }
 }
 

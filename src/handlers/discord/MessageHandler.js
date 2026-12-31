@@ -23,24 +23,24 @@ class MessageHandler extends Handler {
     static trackLimit = 100;
 
     static get rateLimiter() {
-        if (this._rateLimiter === null) {
-            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig() ?? {};
+        if (MessageHandler._rateLimiter === null) {
+            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig();
 
             if (limit > 0 && window > 0) {
-                this._rateLimiter = new RateLimiter(limit, window);
+                MessageHandler._rateLimiter = new RateLimiter(limit, window);
             }
         }
 
-        return this._rateLimiter;
+        return MessageHandler._rateLimiter;
     }
 
     static set rateLimiter(val) {
-        this._rateLimiter = val;
+        MessageHandler._rateLimiter = val;
     }
 
     static resetRateLimiter() {
-        this._rateLimiter?.destroy();
-        this._rateLimiter = null;
+        MessageHandler._rateLimiter?.destroy();
+        MessageHandler._rateLimiter = null;
     }
 
     constructor(enabled, hasReplyTracker = true, options) {
@@ -55,7 +55,7 @@ class MessageHandler extends Handler {
     }
 
     get rateLimiter() {
-        return this.constructor.rateLimiter;
+        return MessageHandler.rateLimiter;
     }
 
     async checkRateLimit(msg, onRateLimit = null) {
@@ -134,8 +134,8 @@ class MessageHandler extends Handler {
             return null;
         }
 
-        const target = { msg, i, existing },
-            edited = await this._editReply(target, Util.first(data), null, options);
+        const target = { msg, i, existing };
+        const edited = await this._editReply(target, Util.first(data), null, options);
 
         if (edited !== null && Util.multiple(data)) {
             await this._reply(msg, data.slice(1), (item, idx) => this._sendReply(msg, item, idx + 1, options), options);
@@ -161,8 +161,10 @@ class MessageHandler extends Handler {
 
         const first = Util.first(entries);
 
-        const target = { msg, i, existing },
-            data = MessageHandler._getErrorOutput(first.err, first.out);
+        MessageHandler._logExecError(first.err, first.out);
+
+        const target = { msg, i, existing };
+        const data = MessageHandler._getErrorOutput(first.err, first.out);
 
         const edited = await this._editReply(target, data, { type: first.type, out: first.out }, options);
 
@@ -182,12 +184,8 @@ class MessageHandler extends Handler {
         return await this.editReply(context.msg, ...args);
     }
 
-    async editWithErrorFromContext(context, ...args) {
-        return await this.editReplyWithError(context.msg, ...args);
-    }
-
     async delete(msg) {
-        return await this.replyTracker.deleteWithCallback(msg, "reply", msg => msg.delete());
+        return await this.replyTracker.deleteWithCallback(msg, "reply", reply => reply.delete());
     }
 
     async deleteReplyFromContext(context) {
@@ -196,7 +194,7 @@ class MessageHandler extends Handler {
 
     unload() {
         this.replyTracker.clear();
-        this.constructor._rateLimiter?.clear();
+        MessageHandler._rateLimiter?.clear();
     }
 
     static _rateLimiter = null;
@@ -211,6 +209,11 @@ class MessageHandler extends Handler {
             type: types[i],
             out: outs[i]
         }));
+    }
+
+    static _logExecError(err, out) {
+        const action = FormattedText.materialize(out, false);
+        getLogger().error(`${Util.capitalize(action)} failed:`, err);
     }
 
     static _getErrorOutput(err, out) {
@@ -277,10 +280,8 @@ class MessageHandler extends Handler {
             return null;
         }
 
-        const { type, out } = report,
-            action = FormattedText.materialize(out, false);
-
-        getLogger().error(`${Util.capitalize(action)} failed:`, err);
+        const { type, out } = report;
+        MessageHandler._logExecError(err, out);
 
         try {
             const data = MessageHandler._getErrorOutput(err, out),
@@ -306,7 +307,9 @@ class MessageHandler extends Handler {
         } catch (err) {
             if (options.signal?.aborted) {
                 return null;
-            } else if (MessageLimiter.shouldThrow(options)) {
+            }
+
+            if (MessageLimiter.shouldThrow(options)) {
                 throw err;
             }
 
@@ -328,7 +331,9 @@ class MessageHandler extends Handler {
         } catch (err) {
             if (options.signal?.aborted) {
                 return null;
-            } else if (MessageLimiter.shouldThrow(options)) {
+            }
+
+            if (MessageLimiter.shouldThrow(options)) {
                 throw err;
             }
 
