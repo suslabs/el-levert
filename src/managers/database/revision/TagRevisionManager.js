@@ -7,22 +7,28 @@ import Tag from "../../../structures/tag/Tag.js";
 
 import RevisionOperationTypes from "../../../structures/revision/RevisionOperationTypes.js";
 
-import { getConfig } from "../../../LevertClient.js";
+import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
 import TypeTester from "../../../util/TypeTester.js";
-import RevisionUtil from "../../../util/RevisionUtil.js";
-import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
 import TagError from "../../../errors/TagError.js";
 
-class TagRevisionManager {
+class TagRevisionManager extends RevisionManager {
     static target = "tag";
-    static defaultListLimit = 10;
-
     static revertAgeLimit = Util.durationMillis.hour;
+
+    static messages = {
+        disabled: "Tag revisions are disabled",
+        noHistory: "Tag revision history doesn't exist",
+        alreadyInState: "Tag is already in the requested state",
+        selectedAlreadyInState: "Selected tags are already in the requested state",
+        changed: "Tag revision history changed. Request revert again",
+        noChanges: "No tag changes to revert",
+        duplicateSubject: "Duplicate tag in revert selection"
+    };
 
     static encodeValue(field, value) {
         switch (field) {
@@ -59,211 +65,57 @@ class TagRevisionManager {
     }
 
     constructor(tagManager) {
-        this.tagManager = tagManager;
-
-        this.spec = new RevisionTargetSpec({
-            target: this.constructor.target,
+        const spec = new RevisionTargetSpec({
+            target: TagRevisionManager.target,
             key: ["name"],
             staticFields: ["registered"],
             trackedFields: ["aliasName", "name", "body", "bin", "owner", "args", "type"],
             liveFields: ["lastEdited"],
-            encode: this.constructor.encodeValue,
-            decode: this.constructor.decodeValue,
+            encode: TagRevisionManager.encodeValue,
+            decode: TagRevisionManager.decodeValue,
             label: key => key.name
         });
+
+        super(spec, tagManager, TagError);
     }
 
-    get enabled() {
-        return getConfig().enableAuditLog;
+    getChanges(before, after) {
+        const diff = this.getDiff(TagRevisionManager._data(before), TagRevisionManager._data(after));
+        return Object.keys(diff);
     }
 
-    getKey(name) {
-        return {
-            name
-        };
+    async recordCreate(tag, tx = this.db, options) {
+        return await super.recordCreate(TagRevisionManager._data(tag), tx, options);
     }
 
-    getChanges(before, after, tx) {
-        const manager = this._manager(tx);
-
-        const oldSnapshot = manager.getSnapshot(TagRevisionManager._data(before)),
-            newSnapshot = manager.getSnapshot(TagRevisionManager._data(after));
-
-        return Object.keys(manager.diff(oldSnapshot, newSnapshot));
+    async recordUpdate(before, after, tx = this.db, options) {
+        return await super.recordUpdate(TagRevisionManager._data(before), TagRevisionManager._data(after), tx, options);
     }
 
-    async getDetail(id, tagName, tx = this.tagManager.tag_db) {
-        let revision = null,
-            subject = null;
-
-        if (Util.nonemptyString(tagName)) {
-            subject = await this.findSubject(tagName, tx);
-
-            if (subject === null) {
-                throw new TagError("Tag revision history doesn't exist", tagName);
-            }
-
-            revision = await this.fetchRevisionByIndex(subject, id, tx);
-
-            if (revision === null) {
-                revision = await this.fetchRevision(id, tx);
-            }
-
-            if (revision === null || revision.subjectId !== subject.id || revision.target !== this.spec.target) {
-                throw new TagError("Revision doesn't exist", id);
-            }
-        } else {
-            revision = await this.fetchRevision(id, tx);
-
-            if (revision === null || revision.target !== this.spec.target) {
-                throw new TagError("Revision doesn't exist", id);
-            }
-
-            subject = await tx.fetchSubjectById(revision.subjectId);
-        }
-
-        const previous = await this.fetchPrevious(revision, tx);
-        const manager = this._manager(tx);
-
-        const before = manager.restoreSnapshot(subject, previous),
-            after = manager.restoreSnapshot(subject, revision);
-
-        const diff = manager.diff(before, after);
-
-        return {
-            subject,
-            revision,
-            previous,
-            before,
-            after,
-            diff,
-            label: this.spec.getLabel(revision.key)
-        };
+    async recordDelete(tag, tx = this.db, options) {
+        return await super.recordDelete(TagRevisionManager._data(tag), tx, options);
     }
 
-    async recordCreate(tag, tx, options) {
-        return await this._manager(tx).recordCreate(TagRevisionManager._data(tag), RevisionUtil.pickOptions(options));
+    async recordRevert(subject, tag, changed, tx = this.db, options) {
+        const snapshot = this.getSnapshot(TagRevisionManager._data(tag));
+        return await super.recordRevert(subject, snapshot, changed, tx, options);
     }
 
-    async recordUpdate(before, after, tx, options) {
-        return await this._manager(tx).recordUpdate(
-            TagRevisionManager._data(before),
-            TagRevisionManager._data(after),
-            RevisionUtil.pickOptions(options)
-        );
+    async findSubject(name, tx = this.db) {
+        return await super.findSubject({ name }, tx);
     }
 
-    async recordDelete(tag, tx, options) {
-        return await this._manager(tx).recordDelete(TagRevisionManager._data(tag), RevisionUtil.pickOptions(options));
-    }
-
-    async recordRevert(subject, tag, changed, tx, options) {
-        const manager = this._manager(tx),
-            snapshot = manager.getSnapshot(TagRevisionManager._data(tag));
-
-        return await manager.recordRevert(subject, snapshot, changed, RevisionUtil.pickOptions(options));
-    }
-
-    async findSubject(name, tx = this.tagManager.tag_db) {
-        return await this._manager(tx).findSubject(this.getKey(name));
-    }
-
-    async fetchRevision(id, tx = this.tagManager.tag_db) {
-        return await tx.fetchRevision(id);
-    }
-
-    async fetchRevisionByIndex(subject, subjectIndex, tx = this.tagManager.tag_db) {
-        return await tx.fetchRevisionBySubjectIndex(this.spec.target, subject.id, subjectIndex);
-    }
-
-    async fetchLatest(subject, tx = this.tagManager.tag_db) {
-        return await tx.fetchLatest(this.spec.target, subject.id);
-    }
-
-    async fetchPrevious(revision, tx = this.tagManager.tag_db) {
-        return await tx.fetchPrevious(revision);
-    }
-
-    async countRevertsOf(revision, tx = this.tagManager.tag_db) {
-        return await tx.countRevertsOf(revision);
-    }
-
-    async list(options, pagination, tx = this.tagManager.tag_db) {
-        options = ObjectUtil.guaranteeObject(options, "name");
-
-        let subjectId = options.subjectId;
-
-        if (Util.nonemptyString(options.name)) {
-            const subject = await this.findSubject(options.name, tx);
-
-            if (subject === null) {
-                return {
-                    items: [],
-                    totalCount: 0
-                };
-            }
-
-            subjectId = subject.id;
-        }
-
-        const queryOpts = {
-            target: this.spec.target,
-            actor: options.actor ?? null,
-            operation: options.operation ?? null,
-            from: options.from ?? null,
-            to: options.to ?? null,
-            subjectId
-        };
-
-        const totalCount = await tx.countRevisions(queryOpts);
-
-        if (totalCount === 0) {
-            return {
-                items: [],
-                totalCount: 0
-            };
-        }
-
-        const { limit, offset } = DatabaseUtil.resolvePagination(pagination, TagRevisionManager.defaultListLimit);
-
-        const items = await tx.listRevisions({
-            ...queryOpts,
-            limit,
-            offset
-        });
-
-        return {
-            items,
-            totalCount
-        };
-    }
-
-    async clear(options, tx = this.tagManager.tag_db) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        if (Util.nonemptyString(options.subject)) {
-            const subject = await this.findSubject(options.subject, tx);
-
-            if (subject === null) {
-                return 0;
-            }
-
-            options = {
-                ...options,
-                subjectId: subject.id
-            };
-        }
-
-        const result = await this._manager(tx).clear(options);
-        return result.changes ?? 0;
-    }
-
-    makeTag(subject, revision, tx = this.tagManager.tag_db) {
-        const data = this._manager(tx).restoreSnapshot(subject, revision);
+    makeTag(subject, revision) {
+        const data = this.restoreSnapshot(subject, revision);
         return Tag.from(data, true);
     }
 
-    validateUserRevert(actor, subject, latest, previous, restoredTag, tx = this.tagManager.tag_db) {
+    makeRevertedTag(subject, targetRevision, previous) {
+        const data = this.getRestoredSnapshot(subject, targetRevision, previous);
+        return Tag.from(data, true);
+    }
+
+    validateUserRevert(actor, subject, latest, previous, restoredTag) {
         if (!Util.nonemptyString(actor)) {
             throw new TagError("Only moderators can revert this revision");
         }
@@ -272,7 +124,7 @@ class TagRevisionManager {
             throw new TagError("No previous tag state exists");
         }
 
-        const snapshot = restoredTag ?? this.makeTag(subject, latest, tx);
+        const snapshot = restoredTag ?? this.makeTag(subject, latest);
 
         if (latest.operation === RevisionOperationTypes.revert) {
             throw new TagError("This tag edit has already been reverted");
@@ -307,8 +159,136 @@ class TagRevisionManager {
         return data;
     }
 
-    _manager(tx) {
-        return new RevisionManager(this.spec, tx);
+    async _buildListQuery(options, tx) {
+        options = ObjectUtil.guaranteeObject(options, "name");
+
+        let subjectId = options.subjectId;
+
+        if (Util.nonemptyString(options.name)) {
+            const subject = await this.findSubject(options.name, tx);
+
+            if (subject === null) {
+                return null;
+            }
+
+            subjectId = subject.id;
+        }
+
+        return {
+            target: this.spec.target,
+            actor: options.actor ?? null,
+            operation: options.operation ?? null,
+            from: options.from ?? null,
+            to: options.to ?? null,
+            subjectId
+        };
+    }
+
+    _normalizeSubjectInput(name) {
+        return this.manager.checkName(name);
+    }
+
+    _getSubjectErrorRef(input, subject) {
+        return input ?? subject?.key.name;
+    }
+
+    _authorizeGlobalSelection(options) {
+        if (!options.mod) {
+            throw new TagError("Only moderators can revert by revision ID");
+        }
+    }
+
+    async _buildRevertItem({ subject, latest, targetRevision, previous, matchedIds }, options, tx) {
+        const mod = options.mod ?? false;
+
+        if (!mod && targetRevision.id !== latest.id) {
+            throw new TagError("Only moderators can revert to a specific revision");
+        }
+
+        const restored = this.makeRevertedTag(subject, targetRevision, previous);
+
+        if (!mod) {
+            const reverted = await this.countRevertsOf(targetRevision, tx);
+
+            if (reverted > 0) {
+                throw new TagError("This tag edit has already been reverted");
+            }
+
+            this.validateUserRevert(options.actor, subject, latest, previous, restored);
+        }
+
+        const current = await tx.fetch(subject.key.name),
+            changed = this.getChanges(current, restored),
+            revision = previous?.subjectIndex ?? targetRevision.subjectIndex ?? targetRevision.id;
+
+        return {
+            subject,
+            latest,
+            targetRevision,
+            previous,
+            current,
+            restored,
+            changed,
+            hasChanges: !Util.empty(changed),
+            revision,
+            matchedIds
+        };
+    }
+
+    _orderRevertItems(items) {
+        return [...items.filter(item => item.restored === null), ...items.filter(item => item.restored !== null)];
+    }
+
+    async _applyRevertItem(item, options, tx, recheckLive) {
+        let current, changed;
+
+        if (recheckLive) {
+            current = await tx.fetch(item.subject.key.name);
+            changed = this.getChanges(current, item.restored);
+
+            if (Util.empty(changed)) {
+                return null;
+            }
+        } else {
+            current = item.current;
+            changed = item.changed;
+        }
+
+        const revisionOptions = this._buildRevertOptions(item, {
+            ...options,
+            actor: options.recordActor ?? options.actor
+        });
+
+        if (item.restored !== null && current === null) {
+            item.restored.setLastEdited();
+        }
+
+        const aliases = await this.manager._writeTag(current, item.restored, tx, false);
+        await this.recordRevert(item.subject, item.restored, changed, tx, revisionOptions);
+        await this.manager._recordAliasUpdates(aliases, tx, revisionOptions);
+
+        return {
+            tag: item.restored,
+            current,
+            target: item.targetRevision,
+            previous: item.previous,
+            revision: item.revision,
+            subject: item.subject,
+            matchedIds: item.matchedIds
+        };
+    }
+
+    _afterRevert(result) {
+        for (const item of result.items) {
+            this.manager._publishTagNames(item.current, item.tag);
+        }
+
+        if (Util.single(result.items) && Util.empty(result.skipped)) {
+            const first = Util.first(result.items);
+            getLogger().info(`Reverted tag: "${first.subject.key.name}" to revision: ${first.revision}`);
+        } else {
+            getLogger().info(`Batch reverted ${result.items.length} tag${Util.s(result.items)}.`);
+        }
     }
 }
 

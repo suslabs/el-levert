@@ -44,7 +44,7 @@ describe("RevisionManager", () => {
             }),
             manager = new RevisionManager(spec, db);
 
-        const create = await manager.recordCreate({ name: "alpha", body: "one", created: 1 }, { actor: "u1" });
+        const create = await manager.recordCreate({ name: "alpha", body: "one", created: 1 }, db, { actor: "u1" });
         expect(create).toMatchObject({
             operation: "create",
             changed: ["name", "body"],
@@ -57,6 +57,7 @@ describe("RevisionManager", () => {
         const update = await manager.recordUpdate(
             { name: "alpha", body: "one", created: 1 },
             { name: "beta", body: "two", created: 1 },
+            db,
             { actor: "u1" }
         );
         expect(update.changed).toEqual(["name", "body"]);
@@ -64,11 +65,12 @@ describe("RevisionManager", () => {
 
         const skipped = await manager.recordUpdate(
             { name: "beta", body: "two", created: 1 },
-            { name: "beta", body: "two", created: 1 }
+            { name: "beta", body: "two", created: 1 },
+            db
         );
         expect(skipped).toBeNull();
 
-        const remove = await manager.recordDelete({ name: "beta", body: "two", created: 1 });
+        const remove = await manager.recordDelete({ name: "beta", body: "two", created: 1 }, db);
         expect(remove).toMatchObject({
             operation: "delete",
             snapshot: null

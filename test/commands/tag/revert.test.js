@@ -6,6 +6,8 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
+    createInteractionCommandContext,
+    getButton,
     getCommand,
     renderCommandContent,
     renderCommandReply
@@ -68,7 +70,7 @@ describe("tag revert command", () => {
         const help = await renderCommandReply(runtime, command, "revert -h", { msg: userMsg });
         const usage = await run("revert");
 
-        expect(help.embeds[0].fields[0].value).toContain("Restores a tag to a previous revision");
+        expect(help.embeds[0].fields[0].value).toContain("Restores tags to previous revisions");
         expect(usage).toContain("<name> [revision_id]");
     });
 
@@ -168,5 +170,76 @@ describe("tag revert command", () => {
         expect(await run("delete unvedit --skip")).toContain("Deleted tag **unvedit**");
         expect(await run("revert unvedit")).toContain("Reverted tag **unvedit**");
         expect(await runtime.client.tagManager.fetch("unvedit")).not.toBeNull();
+    });
+
+    test("supports single global ID, multi-ID, range, and multi-tag reverts with confirmation", async () => {
+        const tagManager = runtime.client.tagManager;
+        const handler = runtime.client.interactionHandler;
+
+        await run("add alpha a1");
+        await run("add beta b1");
+        await run("edit alpha a2");
+        await run("edit beta b2");
+
+        const revs = (await tagManager.audit({}, { limit: 10 })).items.sort((a, b) => a.id - b.id);
+        const alphaEdit = revs[2].id;
+        const betaEdit = revs[3].id;
+
+        expect(await run(`revert ${alphaEdit}`, userMsg)).toContain("Only moderators can revert by revision ID");
+        expect(await run(`revert ${betaEdit}`, adminMsg)).toContain("Reverted tag **beta** to revision **#1**");
+        expect((await tagManager.fetch("beta")).body).toBe("b1");
+
+        await run("edit beta b3");
+        const revs2 = (await tagManager.audit({}, { limit: 10 })).items.sort((a, b) => a.id - b.id);
+        const betaEdit2 = revs2[revs2.length - 1].id;
+
+        const adminCtx = createInteractionCommandContext(runtime, "tag", {
+            author: { id: "admin-user", username: "admin" }
+        });
+
+        const prompt = await adminCtx.send(`revert ${alphaEdit} ${betaEdit2}`);
+        expect((await tagManager.fetch("alpha")).body).toBe("a2");
+        expect((await tagManager.fetch("beta")).body).toBe("b3");
+
+        const cancel = adminCtx.click(prompt, getButton(prompt, "cancel"));
+        await handler.execute(cancel);
+        expect((await cancel.fetchReply()).content).toContain("Cancelled");
+        expect((await tagManager.fetch("alpha")).body).toBe("a2");
+
+        const prompt2 = await adminCtx.send(`revert ${betaEdit2}-${alphaEdit}`);
+        const confirm = adminCtx.click(prompt2, getButton(prompt2, "confirm"));
+        await handler.execute(confirm);
+        expect((await confirm.fetchReply()).content).toContain("Reverted **2** tags");
+        expect((await tagManager.fetch("alpha")).body).toBe("a1");
+        expect((await tagManager.fetch("beta")).body).toBe("b1");
+
+        expect(await run("revert 999999", adminMsg)).toContain("doesn't exist");
+    });
+
+    test("supports multi-tag revert for owners and rejects stale confirmations", async () => {
+        const tagManager = runtime.client.tagManager;
+        const handler = runtime.client.interactionHandler;
+
+        await run("add first v1");
+        await run("add second s1");
+        await run("edit first v2");
+        await run("edit second s2");
+
+        const userCtx = createInteractionCommandContext(runtime, "tag", {
+            author: { id: "user-1", username: "alex" }
+        });
+
+        const stalePrompt = await userCtx.send("revert first second");
+        await run("edit first v3");
+
+        const staleClick = userCtx.click(stalePrompt, getButton(stalePrompt, "confirm"));
+        await handler.execute(staleClick);
+        expect((await staleClick.fetchReply()).content).toContain("changed");
+        expect((await tagManager.fetch("first")).body).toBe("v3");
+        expect((await tagManager.fetch("second")).body).toBe("s2");
+
+        expect(await run("revert first second --skip", userMsg)).toContain("Reverted **2** tags");
+        expect((await tagManager.fetch("first")).body).toBe("v2");
+        expect((await tagManager.fetch("second")).body).toBe("s1");
     });
 });

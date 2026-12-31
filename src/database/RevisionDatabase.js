@@ -149,6 +149,66 @@ class RevisionDatabase extends SqlDatabase {
         return RevisionUtil.revision(row);
     }
 
+    async fetchRevisionsByIds(ids) {
+        if (Util.empty(ids)) {
+            return [];
+        }
+
+        const rows = await this.revisionQueries.fetchByIds.all({
+            $ids: JSON.stringify(ids)
+        });
+
+        return RevisionUtil.revision(rows);
+    }
+
+    async fetchRevisionsByRange(fromId, toId) {
+        if (fromId > toId) {
+            [fromId, toId] = [toId, fromId];
+        }
+
+        const rows = await this.revisionQueries.fetchRange.all({
+            $fromId: fromId,
+            $toId: toId
+        });
+
+        return RevisionUtil.revision(rows);
+    }
+
+    async fetchRevisionsBySelection(selection, targets = null) {
+        selection = ObjectUtil.guaranteeObject(selection);
+
+        const ids = selection.ids ?? [],
+            ranges = selection.ranges ?? [];
+
+        const targetSet = targets === null ? null : new Set(ArrayUtil.guaranteeArray(targets, null, true)),
+            byId = new Map();
+
+        const matchesTarget = revision => targetSet === null || targetSet.has(revision.target);
+
+        const explicit = await this.fetchRevisionsByIds(ids);
+
+        for (const revision of explicit) {
+            if (matchesTarget(revision)) {
+                byId.set(revision.id, revision);
+            }
+        }
+
+        const missingIds = ids.filter(id => !byId.has(id));
+
+        for (const { from, to } of ranges) {
+            const matched = await this.fetchRevisionsByRange(from, to);
+
+            for (const revision of matched) {
+                if (matchesTarget(revision)) {
+                    byId.set(revision.id, revision);
+                }
+            }
+        }
+
+        const revisions = Array.from(byId.values()).sort((a, b) => a.id - b.id);
+        return { revisions, missingIds };
+    }
+
     async fetchRevisionBySubjectIndex(target, subjectId, subjectIndex) {
         const row = await this.revisionQueries.fetchBySubjectIndex.get({
             $target: target,

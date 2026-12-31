@@ -1,5 +1,7 @@
 import Tag from "../../structures/tag/Tag.js";
 import ReplyView from "../../structures/views/ReplyView.js";
+import ContentComponent from "../../structures/components/ContentComponent.js";
+import AttachmentComponent from "../../structures/components/AttachmentComponent.js";
 
 import { getClient } from "../../LevertClient.js";
 
@@ -9,6 +11,9 @@ import Util from "../Util.js";
 import DiscordUtil from "../DiscordUtil.js";
 import ObjectUtil from "../ObjectUtil.js";
 import DateUtil from "../date/DateUtil.js";
+
+const revisionIdRegex = /^\d+$/,
+    revisionRangeRegex = /^(\d+)-(\d+)$/;
 
 const RevisionAuditUtil = Object.freeze({
     createDetailResponse: async (detail, options) => {
@@ -132,11 +137,24 @@ const RevisionAuditUtil = Object.freeze({
         };
     },
 
+    createRevertConfirmReply: (header, lines, filename) => {
+        const description = paragraphs(lines),
+            reply = ReplyView.withEmbed(header, { description });
+
+        const { view, oversized } = getClient().replyDelivery.renderer.inspectEmbeds(reply, false);
+
+        if (oversized) {
+            return new ReplyView([new ContentComponent(header), AttachmentComponent.fromText(description, filename)]);
+        }
+
+        return view;
+    },
+
     parseRevisionId: value => {
         if (typeof value === "string") {
             value = value.trim();
 
-            if (!/^\d+$/.test(value)) {
+            if (!revisionIdRegex.test(value)) {
                 return null;
             }
 
@@ -144,6 +162,69 @@ const RevisionAuditUtil = Object.freeze({
         }
 
         return Number.isSafeInteger(value) && value > 0 ? value : null;
+    },
+
+    parseRevisionSelector: value => {
+        if (typeof value === "number") {
+            const id = RevisionAuditUtil.parseRevisionId(value);
+            return id === null ? null : { type: "id", id };
+        }
+
+        if (typeof value !== "string") {
+            return null;
+        }
+
+        value = value.trim();
+
+        if (revisionIdRegex.test(value)) {
+            const id = RevisionAuditUtil.parseRevisionId(value);
+            return id === null ? null : { type: "id", id };
+        }
+
+        const match = value.match(revisionRangeRegex);
+
+        if (match === null) {
+            return null;
+        }
+
+        let from = RevisionAuditUtil.parseRevisionId(match[1]),
+            to = RevisionAuditUtil.parseRevisionId(match[2]);
+
+        if (from === null || to === null) {
+            return null;
+        }
+
+        if (from > to) {
+            [from, to] = [to, from];
+        }
+
+        return { type: "range", from, to };
+    },
+
+    parseRevisionSelection: tokens => {
+        if (!Array.isArray(tokens) || Util.empty(tokens)) {
+            return null;
+        }
+
+        const idSet = new Set(),
+            ranges = [];
+
+        for (const token of tokens) {
+            const parsed = RevisionAuditUtil.parseRevisionSelector(token);
+
+            if (parsed === null) {
+                return null;
+            } else if (parsed.type === "id") {
+                idSet.add(parsed.id);
+            } else {
+                ranges.push({ from: parsed.from, to: parsed.to });
+            }
+        }
+
+        const ids = Array.from(idSet).sort((a, b) => a - b),
+            isMultiple = tokens.length > 1 || !Util.empty(ranges);
+
+        return { ids, ranges, isMultiple };
     },
 
     parseDates: ctx => {

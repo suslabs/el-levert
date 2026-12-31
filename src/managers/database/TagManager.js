@@ -8,7 +8,6 @@ import TagVM2 from "../../vm/vm2/TagVM2.js";
 import Tag from "../../structures/tag/Tag.js";
 
 import { TagTypes } from "../../structures/tag/TagTypes.js";
-import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
 import { fileContentTypes, binaryContentTypes, binaryExtensions } from "./TagContentTypes.js";
 
 import { getClient, getConfig, getLogger } from "../../LevertClient.js";
@@ -589,104 +588,20 @@ class TagManager extends DBManager {
     }
 
     async revert(name, revisionId, actor, options) {
-        if (!this.revisions.enabled) {
-            throw new TagError("Tag revisions are disabled");
-        }
+        const result = await this.revisions.revert(
+            { subject: name, revisionId },
+            TagManager._revertOptions(actor, options)
+        );
 
-        options = ObjectUtil.guaranteeObject(options);
+        return Util.first(result.items);
+    }
 
-        const mod = options.mod ?? false;
+    async inspectBatchRevert(request, actor, options) {
+        return await this.revisions.inspectRevert(request, TagManager._revertOptions(actor, options));
+    }
 
-        name = this.checkName(name);
-
-        const result = await this.tag_db.transactionImmediate(async tx => {
-            const subject = await this.revisions.findSubject(name, tx);
-
-            if (subject === null) {
-                throw new TagError("Tag revision history doesn't exist", name);
-            }
-
-            const latest = await this.revisions.fetchLatest(subject, tx);
-
-            if (latest === null) {
-                throw new TagError("Tag revision history doesn't exist", name);
-            }
-
-            let target;
-
-            if (revisionId == null) {
-                target = latest;
-            } else {
-                target = await this.revisions.fetchRevisionByIndex(subject, revisionId, tx);
-
-                if (target === null) {
-                    target = await this.revisions.fetchRevision(revisionId, tx);
-                }
-            }
-
-            if (target === null || target.subjectId !== subject.id) {
-                throw new TagError("Revision doesn't exist", revisionId);
-            } else if (!mod && target.id !== latest.id) {
-                throw new TagError("Only moderators can revert to a specific revision");
-            }
-
-            const previous = revisionId == null ? await this.revisions.fetchPrevious(target, tx) : target,
-                restored = this._getRevertedTag(subject, target, previous, tx);
-
-            if (!mod) {
-                const reverted = await this.revisions.countRevertsOf(target, tx);
-
-                if (reverted > 0) {
-                    throw new TagError("This tag edit has already been reverted");
-                }
-
-                this.revisions.validateUserRevert(actor, subject, latest, previous, restored, tx);
-            }
-
-            const current = await tx.fetch(subject.key.name),
-                changed = this.revisions.getChanges(current, restored, tx);
-
-            if (Util.empty(changed)) {
-                throw new TagError("Tag is already in the requested state", name);
-            }
-
-            const revisionOptions = {
-                ...options,
-                actor: options.actor ?? actor,
-                revertOf: target.id,
-                restores: restored === null ? null : (previous?.id ?? target.id)
-            };
-
-            if (restored !== null && current === null) {
-                restored.setLastEdited();
-            }
-
-            const aliases = await this._writeTag(current, restored, tx, false);
-            await this.revisions.recordRevert(subject, restored, changed, tx, revisionOptions);
-            await this._recordAliasUpdates(aliases, tx, revisionOptions);
-
-            const revision = previous?.subjectIndex ?? target.subjectIndex ?? target.id;
-
-            return {
-                tag: restored,
-                current,
-                target,
-                previous,
-                revision
-            };
-        });
-
-        this._publishTagNames(result.current, result.tag);
-
-        getLogger().info(`Reverted tag: "${name}" to revision: ${result.revision}`);
-
-        return {
-            tag: result.tag,
-            current: result.current,
-            target: result.target,
-            previous: result.previous,
-            revision: result.revision
-        };
+    async revertBatch(request, actor, options) {
+        return await this.revisions.revert(request, TagManager._revertOptions(actor, options));
     }
 
     async dump(flags = [false, "hidden"]) {
@@ -963,6 +878,11 @@ class TagManager extends DBManager {
         });
     }
 
+    static _revertOptions(actor, options) {
+        options = ObjectUtil.guaranteeObject(options);
+        return { ...options, actor, recordActor: options.actor ?? actor };
+    }
+
     static _checkDeleteTarget(current, expected) {
         if (typeof expected === "string") {
             return;
@@ -1080,14 +1000,6 @@ class TagManager extends DBManager {
         } else {
             return this.maxTagSize.text;
         }
-    }
-
-    _getRevertedTag(subject, target, previous, tx) {
-        if (target.operation === RevisionOperationTypes.create && previous === null) {
-            return null;
-        }
-
-        return this.revisions.makeTag(subject, previous ?? target, tx);
     }
 
     async _getTagNames() {
@@ -1255,7 +1167,6 @@ class TagManager extends DBManager {
                 after = await change(before, tx);
 
             await this._writeMutation(before, after, tx, options);
-
             return { before, after };
         });
 
@@ -1346,9 +1257,9 @@ class TagManager extends DBManager {
             return [];
         }
 
-        const updates = [];
-
         const directAliases = await tx.updateAliases(before.name, after.name);
+
+        const updates = [];
 
         for (const alias of directAliases) {
             alias.setLastEdited();

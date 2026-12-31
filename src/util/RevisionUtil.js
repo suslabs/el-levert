@@ -64,6 +64,31 @@ const RevisionUtil = Object.freeze({
         }
 
         return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, decodeFunc(key, value)]));
+    },
+
+    groupBySubject: revisions => {
+        const grouped = new Map();
+
+        for (const revision of revisions) {
+            if (!grouped.has(revision.subjectId)) {
+                grouped.set(revision.subjectId, []);
+            }
+
+            grouped.get(revision.subjectId).push(revision);
+        }
+
+        return grouped;
+    },
+
+    matchesExpectedLatest: (items, expected) => {
+        if (expected == null) {
+            return true;
+        }
+
+        return (
+            Object.keys(expected).length === items.length &&
+            items.every(item => expected[item.subject.id] === item.latest.id)
+        );
     }
 });
 

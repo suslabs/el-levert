@@ -374,7 +374,7 @@ class ReminderManager extends DBManager {
 
             for (const { entry, row } of batch) {
                 await tx.add(row);
-                await this.revisions.recordRevert(entry, row, tx, { actor: user, reason: ReminderReasons.restore });
+                await this.revisions.recordRestore(entry, row, tx, { actor: user, reason: ReminderReasons.restore });
             }
 
             return batch.map(item => item.row);
@@ -386,7 +386,7 @@ class ReminderManager extends DBManager {
     }
 
     auditDetail(id) {
-        return this.remind_db.transactionDeferred(tx => this.revisions.getDetail(id, tx));
+        return this.remind_db.transactionDeferred(tx => this.revisions.getDetail(id, null, tx));
     }
 
     startSendLoop() {

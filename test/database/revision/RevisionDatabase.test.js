@@ -251,6 +251,62 @@ describe("RevisionDatabase", () => {
         }
     });
 
+    test("fetches revisions by explicit IDs, reversed range, and mixed selection", async () => {
+        const db = createDb("selection.sqlite");
+        await db.create();
+        await db.load();
+
+        try {
+            const tagSubject = await db.createSubject("tag", { name: "t1" }, {});
+            const permSubject = await db.createSubject("perm_group", { name: "g1" }, {});
+
+            const tagRevs = [];
+
+            for (let i = 1; i <= 4; i++) {
+                tagRevs.push(
+                    await db.addRevision({
+                        target: "tag",
+                        subjectId: tagSubject.id,
+                        operation: i === 1 ? "create" : "update",
+                        key: { name: "t1" },
+                        changed: ["body"],
+                        snapshot: { name: "t1", body: `v${i}` }
+                    })
+                );
+            }
+
+            const permRev = await db.addRevision({
+                target: "perm_group",
+                subjectId: permSubject.id,
+                operation: "create",
+                key: { name: "g1" },
+                changed: ["level"],
+                snapshot: { name: "g1", level: 5 }
+            });
+
+            expect(await db.fetchRevisionsByIds([])).toEqual([]);
+            expect((await db.fetchRevisionsByIds([tagRevs[2].id, tagRevs[0].id])).map(r => r.id)).toEqual([
+                tagRevs[0].id,
+                tagRevs[2].id
+            ]);
+            expect((await db.fetchRevisionsByRange(tagRevs[3].id, tagRevs[1].id)).map(r => r.id)).toEqual([
+                tagRevs[1].id,
+                tagRevs[2].id,
+                tagRevs[3].id
+            ]);
+
+            const mixed = await db.fetchRevisionsBySelection(
+                { ids: [tagRevs[0].id, permRev.id, 999], ranges: [{ from: tagRevs[2].id, to: permRev.id }] },
+                ["tag"]
+            );
+
+            expect(mixed.revisions.map(r => r.id)).toEqual([tagRevs[0].id, tagRevs[2].id, tagRevs[3].id]);
+            expect(mixed.missingIds).toEqual([permRev.id, 999]);
+        } finally {
+            await db.close();
+        }
+    });
+
     test("clears single subject revision by subjectIndex without deleting matching global id", async () => {
         const db = createDb("single_clear.sqlite");
         await db.create();

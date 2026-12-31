@@ -6,7 +6,6 @@ import { DisabledGroup, OwnerGroup, OwnerUser } from "../../structures/permissio
 import Group from "../../structures/permission/Group.js";
 import User from "../../structures/permission/User.js";
 
-import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
 import {
     canManagePermissionLevel,
     resolvePermissionManageMode,
@@ -717,42 +716,21 @@ class PermissionManager extends DBManager {
     }
 
     async inspectRevert(targetData, revisionId) {
-        return await this._resolveRevertPlan(targetData, revisionId, this.perm_db);
+        const plan = await this.revisions.inspectRevert({ subject: targetData, revisionId }, { allowNoOp: true });
+        return Util.first(plan.items);
     }
 
     async revert(targetData, revisionId, options) {
-        options = ObjectUtil.guaranteeObject(options);
+        const result = await this.revisions.revert({ subject: targetData, revisionId }, options);
+        return Util.first(result.items).restored;
+    }
 
-        return await this.perm_db.transactionImmediate(async tx => {
-            const plan = await this._resolveRevertPlan(targetData, revisionId, tx),
-                { subject, targetRevision, previous, target, restored } = plan;
+    async inspectBatchRevert(request) {
+        return await this.revisions.inspectRevert(request);
+    }
 
-            const source = previous ?? targetRevision,
-                revision = { ...options, revertOf: targetRevision.id, restores: restored === null ? null : source.id };
-
-            let applied;
-
-            switch (target) {
-                case PermissionRevisionManager.groupTarget:
-                    applied = await this._revertGroup(plan, tx, revision);
-                    break;
-                case PermissionRevisionManager.userTarget:
-                    applied = await this._revertUser(plan, tx);
-                    break;
-                default:
-                    throw new PermissionError("Unknown permission revision target", target);
-            }
-
-            const changed = Object.keys(this.revisions.getDiff(target, applied.before, applied.after, tx));
-
-            if (Util.empty(changed)) {
-                throw new PermissionError("Permission is already in the requested state");
-            }
-
-            await this.revisions.recordRevert(target, subject, applied.after, changed, tx, revision);
-
-            return restored;
-        });
+    async revertBatch(request, options) {
+        return await this.revisions.revert(request, options);
     }
 
     static _groupNameRegex = /^[A-Za-z0-9\-_]+$/;
@@ -765,23 +743,6 @@ class PermissionManager extends DBManager {
         }
 
         return group;
-    }
-
-    _getRevertedEntity(subject, target, previous, tx) {
-        if (target.operation === RevisionOperationTypes.create && previous === null) {
-            return null;
-        }
-
-        const revision = previous ?? target;
-
-        switch (subject.target) {
-            case PermissionRevisionManager.groupTarget:
-                return this.revisions.makeGroup(subject, revision, tx);
-            case PermissionRevisionManager.userTarget:
-                return this.revisions.makeUser(subject, revision, tx);
-            default:
-                throw new PermissionError("Unknown permission revision target", subject.target);
-        }
     }
 
     _resolveManageUserId(id, validate) {
@@ -817,63 +778,6 @@ class PermissionManager extends DBManager {
         for (const entry of users) {
             entry.setUsername(records.get(entry.user)?.username);
         }
-    }
-
-    async _resolveRevertPlan(targetData, revisionId, tx) {
-        if (!this.revisions.enabled) {
-            throw new PermissionError("Permission revisions are disabled");
-        }
-
-        const subject = await this.revisions.findSubject(targetData, tx);
-
-        if (subject === null) {
-            throw new PermissionError("Permission revision history doesn't exist");
-        }
-
-        const latest = await this.revisions.fetchLatest(subject, tx);
-
-        if (latest === null) {
-            throw new PermissionError("Permission revision history doesn't exist");
-        }
-
-        let targetRevision;
-
-        if (revisionId == null) {
-            targetRevision = latest;
-        } else {
-            targetRevision = await this.revisions.fetchRevisionByIndex(subject, revisionId, tx);
-
-            if (targetRevision === null || targetRevision.subjectId !== subject.id) {
-                targetRevision = await this.revisions.fetchRevision(revisionId, tx);
-            }
-        }
-
-        if (
-            targetRevision === null ||
-            targetRevision.subjectId !== subject.id ||
-            targetRevision.target !== subject.target
-        ) {
-            throw new PermissionError("Revision doesn't exist", revisionId);
-        }
-
-        const previous = revisionId == null ? await this.revisions.fetchPrevious(targetRevision, tx) : targetRevision;
-
-        const target = targetRevision.target,
-            restored = this._getRevertedEntity(subject, targetRevision, previous, tx);
-
-        const isGroupTarget = target === PermissionRevisionManager.groupTarget,
-            currentGroup = isGroupTarget ? await tx.fetchGroup(subject.key.name) : null,
-            targetGroup = isGroupTarget ? null : await tx.fetchGroup(restored?.group ?? subject.key.group);
-
-        return {
-            subject,
-            targetRevision,
-            previous,
-            target,
-            restored,
-            currentGroup,
-            targetGroup
-        };
     }
 
     async _writeGroup(before, after, tx, options) {
@@ -915,57 +819,6 @@ class PermissionManager extends DBManager {
         } else {
             await tx.updateGroup(before, after);
         }
-    }
-
-    async _revertGroup(plan, tx, options) {
-        const { currentGroup, restored } = plan,
-            before = currentGroup?.getData() ?? null,
-            after = restored?.getData() ?? null;
-
-        const changed = Object.keys(this.revisions.getDiff(plan.target, before, after, tx));
-
-        if (Util.empty(changed)) {
-            throw new PermissionError("Permission is already in the requested state");
-        }
-
-        await this._writeGroup(currentGroup, restored, tx, options);
-
-        return {
-            before,
-            after
-        };
-    }
-
-    async _revertUser(plan, tx) {
-        const { subject, restored, targetGroup } = plan;
-
-        if (restored !== null && targetGroup === null) {
-            throw new PermissionError("Group doesn't exist", restored.group);
-        }
-
-        const { group, user } = subject.key,
-            current = await tx.fetchMembership(group, user);
-
-        if (current?.group !== restored?.group) {
-            if (current !== null) {
-                await tx.remove({ name: group }, current);
-            }
-
-            if (restored !== null) {
-                const existing = await tx.fetchMembership(targetGroup.name, restored.user);
-
-                if (existing !== null) {
-                    throw new PermissionError("User is already in group", existing);
-                }
-
-                await tx.add(targetGroup, restored);
-            }
-        }
-
-        return {
-            before: current?.getData() ?? null,
-            after: restored?.getData() ?? null
-        };
     }
 }
 

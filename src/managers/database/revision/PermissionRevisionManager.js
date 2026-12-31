@@ -6,241 +6,135 @@ import User from "../../../structures/permission/User.js";
 
 import PermissionRevisionTargets from "./PermissionRevisionTargets.js";
 
-import { getConfig } from "../../../LevertClient.js";
-
+import Util from "../../../util/Util.js";
 import ObjectUtil from "../../../util/ObjectUtil.js";
-import RevisionUtil from "../../../util/RevisionUtil.js";
-import DatabaseUtil from "../../../util/database/DatabaseUtil.js";
 
 import PermissionError from "../../../errors/PermissionError.js";
 
-class PermissionRevisionManager {
+class PermissionRevisionManager extends RevisionManager {
     static groupTarget = PermissionRevisionTargets.group;
     static userTarget = PermissionRevisionTargets.user;
-    static defaultListLimit = 10;
+
+    static messages = {
+        disabled: "Permission revisions are disabled",
+        noHistory: "Permission revision history doesn't exist",
+        alreadyInState: "Permission is already in the requested state",
+        selectedAlreadyInState: "Selected permissions are already in the requested state",
+        changed: "Permission revision history changed. Request revert again",
+        noChanges: "No permission changes to revert",
+        duplicateSubject: "Duplicate permission subject in revert selection"
+    };
 
     constructor(permissionManager) {
-        this.permissionManager = permissionManager;
-
-        this.groupSpec = new RevisionTargetSpec({
-            target: this.constructor.groupTarget,
+        const groupSpec = new RevisionTargetSpec({
+            target: PermissionRevisionManager.groupTarget,
             key: ["name"],
             trackedFields: ["name", "level"],
             label: key => key.name
         });
 
-        this.userSpec = new RevisionTargetSpec({
-            target: this.constructor.userTarget,
+        const userSpec = new RevisionTargetSpec({
+            target: PermissionRevisionManager.userTarget,
             key: ["user", "group"],
             trackedFields: ["user", "group"],
             label: key => `${key.user} in ${key.group}`
         });
 
-        this.specs = new Map([
-            [this.constructor.groupTarget, this.groupSpec],
-            [this.constructor.userTarget, this.userSpec]
-        ]);
+        super([groupSpec, userSpec], permissionManager, PermissionError);
+
+        this.groupSpec = groupSpec;
+        this.userSpec = userSpec;
     }
 
-    get enabled() {
-        return getConfig().enableAuditLog;
-    }
-
-    getLabel(target, key) {
-        return this._getSpec(target).getLabel(key);
-    }
-
-    async getDetail(id, data, tx = this.permissionManager.perm_db) {
-        const subject = await this.findSubject(data, tx);
-
-        if (subject === null) {
-            throw new PermissionError("Permission revision history doesn't exist");
-        }
-
-        let revision = await this.fetchRevisionByIndex(subject, id, tx);
-
-        if (revision === null) {
-            revision = await this.fetchRevision(id, tx);
-        }
-
-        if (revision === null || revision.subjectId !== subject.id) {
-            throw new PermissionError("Revision doesn't exist", id);
-        }
-
-        const previous = await this.fetchPrevious(revision, tx);
-
-        const spec = this._getSpec(subject.target),
-            manager = this._manager(spec, tx);
-
-        const before = manager.restoreSnapshot(subject, previous),
-            after = manager.restoreSnapshot(subject, revision);
-
-        return {
-            subject,
-            revision,
-            previous,
-            before,
-            after,
-            diff: manager.diff(before, after),
-            label: spec.getLabel(revision.key)
-        };
-    }
-
-    getDiff(target, before, after, tx = this.permissionManager.perm_db) {
-        const manager = this._manager(this._getSpec(target), tx),
-            beforeSnapshot = manager.getSnapshot(before),
-            afterSnapshot = manager.getSnapshot(after);
-
-        return manager.diff(beforeSnapshot, afterSnapshot);
-    }
-
-    async recordGroupCreate(group, tx, options) {
-        return await this._manager(this.groupSpec, tx).recordCreate(
+    async recordGroupCreate(group, tx = this.db, options) {
+        return await super.recordCreate(
             PermissionRevisionManager._groupData(group),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.groupSpec.target
         );
     }
 
-    async recordGroupUpdate(before, after, tx, options) {
-        return await this._manager(this.groupSpec, tx).recordUpdate(
+    async recordGroupUpdate(before, after, tx = this.db, options) {
+        return await super.recordUpdate(
             PermissionRevisionManager._groupData(before),
             PermissionRevisionManager._groupData(after),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.groupSpec.target
         );
     }
 
-    async recordGroupDelete(group, tx, options) {
-        return await this._manager(this.groupSpec, tx).recordDelete(
+    async recordGroupDelete(group, tx = this.db, options) {
+        return await super.recordDelete(
             PermissionRevisionManager._groupData(group),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.groupSpec.target
         );
     }
 
-    async recordUserCreate(group, user, tx, options) {
-        return await this._manager(this.userSpec, tx).recordCreate(
+    async recordUserCreate(group, user, tx = this.db, options) {
+        return await super.recordCreate(
             PermissionRevisionManager._userData(group, user),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.userSpec.target
         );
     }
 
-    async recordUserUpdate(before, after, tx, options) {
-        return await this._manager(this.userSpec, tx).recordUpdate(
+    async recordUserUpdate(before, after, tx = this.db, options) {
+        return await super.recordUpdate(
             PermissionRevisionManager._userData(before.group, before),
             PermissionRevisionManager._userData(after.group, after),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.userSpec.target
         );
     }
 
-    async recordUserDelete(group, user, tx, options) {
-        return await this._manager(this.userSpec, tx).recordDelete(
+    async recordUserDelete(group, user, tx = this.db, options) {
+        return await super.recordDelete(
             PermissionRevisionManager._userData(group, user),
-            RevisionUtil.pickOptions(options)
+            tx,
+            options,
+            this.userSpec.target
         );
     }
 
-    async recordRevert(target, subject, data, changed, tx, options) {
-        const spec = this._getSpec(target),
-            manager = this._manager(spec, tx),
-            snapshot = manager.getSnapshot(data);
-
-        return await manager.recordRevert(subject, snapshot, changed, RevisionUtil.pickOptions(options));
+    async recordRevert(subject, data, changed, tx = this.db, options) {
+        const snapshot = this.getSnapshot(data, subject.target);
+        return await super.recordRevert(subject, snapshot, changed, tx, options);
     }
 
-    async findSubject(data, tx = this.permissionManager.perm_db) {
-        const spec = this._getSpec(data.target),
+    async findSubject(data, tx = this.db) {
+        const spec = this.getSpec(data.target),
             key = spec.getKey(data);
 
-        return await this._manager(spec, tx).findSubject(key);
+        return await super.findSubject(key, tx, spec.target);
     }
 
-    async fetchRevision(id, tx = this.permissionManager.perm_db) {
-        return await tx.fetchRevision(id);
-    }
-
-    async fetchRevisionByIndex(subject, subjectIndex, tx = this.permissionManager.perm_db) {
-        return await tx.fetchRevisionBySubjectIndex(subject.target, subject.id, subjectIndex);
-    }
-
-    async fetchLatest(subject, tx = this.permissionManager.perm_db) {
-        return await tx.fetchLatest(subject.target, subject.id);
-    }
-
-    async fetchPrevious(revision, tx = this.permissionManager.perm_db) {
-        return await tx.fetchPrevious(revision);
-    }
-
-    async list(options, pagination, tx = this.permissionManager.perm_db) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        const queryOpts = {
-            target: options.target ?? null,
-            actor: options.actor ?? null,
-            operation: options.operation ?? null,
-            from: options.from ?? null,
-            to: options.to ?? null
-        };
-
-        if (options.subject != null) {
-            const subject = await this.findSubject(options.subject, tx);
-
-            if (subject === null) {
-                return { items: [], totalCount: 0 };
-            }
-
-            queryOpts.subjectId = subject.id;
-        }
-
-        const totalCount = await tx.countRevisions(queryOpts);
-
-        if (totalCount === 0) {
-            return { items: [], totalCount };
-        }
-
-        const { limit, offset } = DatabaseUtil.resolvePagination(
-            pagination,
-            PermissionRevisionManager.defaultListLimit
-        );
-
-        const items = await tx.listRevisions({
-            ...queryOpts,
-            limit,
-            offset
-        });
-
-        return { items, totalCount };
-    }
-
-    async clear(options, tx = this.permissionManager.perm_db) {
-        options = ObjectUtil.guaranteeObject(options);
-
-        if (options.subject != null) {
-            const subject = await this.findSubject(options.subject, tx);
-
-            if (subject === null) {
-                return 0;
-            }
-
-            const spec = this._getSpec(subject.target),
-                manager = this._manager(spec, tx),
-                result = await manager.clear({ ...options, subjectId: subject.id });
-
-            return result.changes;
-        }
-
-        const groupResult = await this._manager(this.groupSpec, tx).clear(options),
-            userResult = await this._manager(this.userSpec, tx).clear(options);
-
-        return groupResult.changes + userResult.changes;
-    }
-
-    makeGroup(subject, revision, tx = this.permissionManager.perm_db) {
-        const data = this._manager(this.groupSpec, tx).restoreSnapshot(subject, revision);
+    makeGroup(subject, revision) {
+        const data = this.restoreSnapshot(subject, revision, this.groupSpec.target);
         return Group.from(data, true);
     }
 
-    makeUser(subject, revision, tx = this.permissionManager.perm_db) {
-        const data = this._manager(this.userSpec, tx).restoreSnapshot(subject, revision);
+    makeUser(subject, revision) {
+        const data = this.restoreSnapshot(subject, revision, this.userSpec.target);
         return User.from(data, true);
+    }
+
+    makeRevertedEntity(subject, targetRevision, previous) {
+        const data = this.getRestoredSnapshot(subject, targetRevision, previous);
+
+        switch (subject.target) {
+            case PermissionRevisionManager.groupTarget:
+                return Group.from(data, true);
+            case PermissionRevisionManager.userTarget:
+                return User.from(data, true);
+            default:
+                throw new PermissionError("Unknown permission revision target", subject.target);
+        }
     }
 
     static _groupData(group) {
@@ -257,18 +151,180 @@ class PermissionRevisionManager {
         };
     }
 
-    _getSpec(target) {
-        const spec = this.specs.get(target);
+    async _buildListQuery(options, tx) {
+        options = ObjectUtil.guaranteeObject(options);
 
-        if (typeof spec === "undefined") {
-            throw new PermissionError("Unknown revision target", target);
+        const query = {
+            target: options.target ?? null,
+            actor: options.actor ?? null,
+            operation: options.operation ?? null,
+            from: options.from ?? null,
+            to: options.to ?? null
+        };
+
+        if (options.subject != null) {
+            const subject = await this.findSubject(options.subject, tx);
+
+            if (subject === null) {
+                return null;
+            }
+
+            query.subjectId = subject.id;
         }
 
-        return spec;
+        return query;
     }
 
-    _manager(spec, tx) {
-        return new RevisionManager(spec, tx);
+    async _buildRevertItem({ subject, latest, targetRevision, previous, matchedIds }, options, tx) {
+        const target = targetRevision.target,
+            restored = this.makeRevertedEntity(subject, targetRevision, previous);
+
+        const state = await this._readRevertState(subject, target, restored, tx),
+            changed = Object.keys(this.getDiff(state.before, state.after, target));
+
+        return {
+            subject,
+            latest,
+            targetRevision,
+            previous,
+            target,
+            restored,
+            currentGroup: state.currentGroup,
+            targetGroup: state.targetGroup,
+            state,
+            changed,
+            hasChanges: !Util.empty(changed),
+            matchedIds
+        };
+    }
+
+    _prepareRevertPlan(plan) {
+        const restoredGroups = new Map();
+
+        for (const item of plan.items) {
+            if (item.target === PermissionRevisionManager.groupTarget && item.restored !== null) {
+                restoredGroups.set(item.restored.name, item.restored);
+            }
+        }
+
+        for (const item of plan.items) {
+            if (item.target === PermissionRevisionManager.userTarget && item.targetGroup === null) {
+                const groupName = item.restored?.group ?? item.subject.key.group;
+                item.targetGroup = restoredGroups.get(groupName) ?? null;
+            }
+        }
+    }
+
+    _orderRevertItems(items) {
+        const isGroup = item => item.target === PermissionRevisionManager.groupTarget;
+
+        return [
+            ...items.filter(item => isGroup(item) && item.restored !== null),
+            ...items.filter(item => !isGroup(item)),
+            ...items.filter(item => isGroup(item) && item.restored === null)
+        ];
+    }
+
+    async _applyRevertItem(item, options, tx, recheckLive) {
+        let state, changed;
+
+        if (recheckLive) {
+            state = await this._readRevertState(item.subject, item.target, item.restored, tx);
+            changed = Object.keys(this.getDiff(state.before, state.after, item.target));
+
+            if (Util.empty(changed)) {
+                return null;
+            }
+        } else {
+            state = item.state;
+            changed = item.changed;
+        }
+
+        const revision = this._buildRevertOptions(item, options);
+
+        switch (item.target) {
+            case PermissionRevisionManager.groupTarget:
+                await this.manager._writeGroup(state.currentGroup, item.restored, tx, revision);
+                break;
+            case PermissionRevisionManager.userTarget:
+                await this._applyUserRevert(
+                    item.subject,
+                    item.restored,
+                    state.currentMembership,
+                    state.targetGroup,
+                    tx
+                );
+                break;
+            default:
+                throw new PermissionError("Unknown permission revision target", item.target);
+        }
+
+        await this.recordRevert(item.subject, state.after, changed, tx, revision);
+
+        return {
+            subject: item.subject,
+            target: item.target,
+            restored: item.restored,
+            label: this.getLabel(item.target, item.restored ?? item.subject.key),
+            matchedIds: item.matchedIds
+        };
+    }
+
+    _makeSkippedEntry(item) {
+        return {
+            ...super._makeSkippedEntry(item),
+            target: item.subject.target
+        };
+    }
+
+    async _readRevertState(subject, target, restored, tx) {
+        if (target === PermissionRevisionManager.groupTarget) {
+            const currentGroup = await tx.fetchGroup(subject.key.name);
+
+            return {
+                currentGroup,
+                currentMembership: null,
+                targetGroup: null,
+                before: currentGroup?.getData() ?? null,
+                after: restored?.getData() ?? null
+            };
+        } else {
+            const { group, user } = subject.key,
+                currentMembership = await tx.fetchMembership(group, user),
+                targetGroup = await tx.fetchGroup(restored?.group ?? group);
+
+            return {
+                currentGroup: null,
+                currentMembership,
+                targetGroup,
+                before: currentMembership?.getData() ?? null,
+                after: restored?.getData() ?? null
+            };
+        }
+    }
+
+    async _applyUserRevert(subject, restored, current, targetGroup, tx) {
+        if (restored !== null && targetGroup === null) {
+            throw new PermissionError("Group doesn't exist", restored.group);
+        }
+
+        const { group } = subject.key;
+
+        if (current?.group !== restored?.group) {
+            if (current !== null) {
+                await tx.remove({ name: group }, current);
+            }
+
+            if (restored !== null) {
+                const existing = await tx.fetchMembership(targetGroup.name, restored.user);
+
+                if (existing !== null) {
+                    throw new PermissionError("User is already in group", existing);
+                }
+
+                await tx.add(targetGroup, restored);
+            }
+        }
     }
 }
 

@@ -5,6 +5,8 @@ import {
     cleanupRuntime,
     createCommandMessage,
     createCommandRuntime,
+    createInteractionCommandContext,
+    getButton,
     getCommand,
     renderCommandContent,
     renderCommandReply
@@ -190,5 +192,89 @@ describe("permission revert command", () => {
         await permManager.updateGroup(coAdmins, "peer_admins", 7, true);
         expect(await run("revert group peer_admins")).toContain("Reverted permission subject");
         expect(await permManager.fetchGroup("co_admins")).toMatchObject({ level: 8 });
+    });
+
+    test("reverts deleted group and cascade-deleted memberships atomically via range with confirmation", async () => {
+        const permManager = runtime.client.permManager;
+        const handler = runtime.client.interactionHandler;
+
+        await run("add_group helpers 4");
+        await run("add helpers alice");
+
+        const beforeDelete = (await permManager.audit({}, { limit: 20 })).items;
+        const maxBefore = Math.max(0, ...beforeDelete.map(rev => rev.id));
+
+        await run("remove_group helpers");
+        expect(await permManager.fetchGroup("helpers")).toBeNull();
+
+        const afterDelete = (await permManager.audit({}, { limit: 20 })).items
+            .filter(rev => rev.id > maxBefore)
+            .sort((a, b) => a.id - b.id);
+        const startId = afterDelete[0].id;
+        const endId = afterDelete[afterDelete.length - 1].id;
+
+        const adminCtx = createInteractionCommandContext(runtime, "perm", {
+            author: { id: "admin-user", username: "admin" }
+        });
+
+        const prompt = await adminCtx.send(`revert ${startId}-${endId}`);
+        expect(await permManager.fetchGroup("helpers")).toBeNull();
+
+        const cancel = adminCtx.click(prompt, getButton(prompt, "cancel"));
+        await handler.execute(cancel);
+        expect((await cancel.fetchReply()).content).toContain("Cancelled");
+        expect(await permManager.fetchGroup("helpers")).toBeNull();
+
+        const prompt2 = await adminCtx.send(`revert ${startId}-${endId}`);
+        const confirm = adminCtx.click(prompt2, getButton(prompt2, "confirm"));
+        await handler.execute(confirm);
+
+        expect((await confirm.fetchReply()).content).toContain("Reverted **2** permission changes");
+        expect(await permManager.fetchGroup("helpers")).toMatchObject({ level: 4 });
+        expect(await permManager.isInGroup("helpers", "alice-id")).toBeTruthy();
+    });
+
+    test("supports single global ID, multi-subject revert, permission checks, and stale confirmations", async () => {
+        const permManager = runtime.client.permManager;
+        const handler = runtime.client.interactionHandler;
+
+        await run("add_group mods 5");
+        await run("add_group helpers 3");
+        await run("update_group mods unchanged 6");
+        await run("update_group helpers unchanged 4");
+
+        const revs = (await permManager.audit({}, { limit: 20 })).items;
+        const helpersUpdate = revs.find(
+            rev =>
+                rev.target === PermissionRevisionTargets.group &&
+                rev.key.name === "helpers" &&
+                rev.operation === "update"
+        ).id;
+
+        expect(await run(`revert ${helpersUpdate}`)).toContain("Reverted permission subject");
+        expect(await permManager.fetchGroup("helpers")).toMatchObject({ level: 3 });
+
+        await run("update_group helpers unchanged 4");
+
+        const adminCtx = createInteractionCommandContext(runtime, "perm", {
+            author: { id: "admin-user", username: "admin" }
+        });
+
+        const stalePrompt = await adminCtx.send("revert group mods helpers");
+        await run("update_group mods unchanged 7");
+
+        const staleClick = adminCtx.click(stalePrompt, getButton(stalePrompt, "confirm"));
+        await handler.execute(staleClick);
+        expect((await staleClick.fetchReply()).content).toContain("changed");
+        expect(await permManager.fetchGroup("mods")).toMatchObject({ level: 7 });
+
+        expect(await run("revert group mods helpers --skip")).toContain("Reverted **2** permission changes");
+        expect(await permManager.fetchGroup("mods")).toMatchObject({ level: 6 });
+        expect(await permManager.fetchGroup("helpers")).toMatchObject({ level: 3 });
+
+        const bosses = await permManager.addGroup("bosses", 9, true);
+        await permManager.updateGroup(bosses, null, 4, true);
+        expect(await run("revert group helpers bosses --skip")).toContain("higher than or equal to your own");
+        expect(await permManager.fetchGroup("helpers")).toMatchObject({ level: 3 });
     });
 });
