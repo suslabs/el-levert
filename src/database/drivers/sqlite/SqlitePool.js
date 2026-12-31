@@ -1,8 +1,7 @@
 import EventEmitter from "node:events";
 
-import genericPool from "generic-pool";
-
 import SqlitePoolConnection from "./SqlitePoolConnection.js";
+import ResourcePool from "../../../structures/pool/ResourcePool.js";
 
 import { PoolEvents } from "./PoolEvents.js";
 
@@ -181,7 +180,7 @@ class SqlitePool extends EventEmitter {
 
     _createPool() {
         this._setOptions();
-        this.pool = genericPool.createPool(this._createPoolFactory(), this.options);
+        this.pool = new ResourcePool(this._createPoolFactory(), this.options);
 
         this.pool.on(PoolEvents.factoryCreateError, err => this.emit(PoolEvents.factoryCreateError, err));
         this.pool.on(PoolEvents.factoryDestroyError, err => this.emit(PoolEvents.factoryDestroyError, err));

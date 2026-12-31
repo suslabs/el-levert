@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import crypto from "node:crypto";
 
-import genericPool from "generic-pool";
+import ResourcePool from "../../../structures/pool/ResourcePool.js";
 
 import Util from "../../../util/Util.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
@@ -134,7 +134,7 @@ class VM2ProcPool {
             return runner;
         }.bind(this);
 
-        const pool = genericPool.createPool(factory, {
+        const pool = new ResourcePool(factory, {
             min: this.min,
             max: this.max
         });
