@@ -89,31 +89,10 @@ describe("perm command", () => {
             expect(await run("add missing alice")).toContain("doesn't exist");
             expect(await run("add bosses alice")).toContain("higher than or equal to your own");
 
-            runtime.client.findUsers = async () => [];
             expect(await run("add mods ghost")).toContain("User `ghost` not found");
-
-            runtime.client.findUsers = async () => [
-                {
-                    id: "alice-id",
-                    user: {
-                        id: "alice-id",
-                        username: "alice"
-                    }
-                }
-            ];
 
             expect(await run("add mods alice")).toContain("Added user alice");
             expect(await run("add mods alice")).toContain("already a part");
-
-            runtime.client.findUsers = async () => [
-                {
-                    id: "carol-id",
-                    user: {
-                        id: "carol-id",
-                        username: "carol"
-                    }
-                }
-            ];
 
             vi.spyOn(runtime.client.permManager, "add").mockRejectedValueOnce(new PermissionError("Insert failed"));
             expect(await run("add mods carol")).toContain("Insert failed");
@@ -160,18 +139,7 @@ describe("perm command", () => {
             expect(await run("remove")).toContain("group_name");
             expect(await run("remove bad* alice")).toContain("must consist");
 
-            runtime.client.findUsers = async () => [];
             expect(await run("remove mods ghost")).toContain("User `ghost` not found");
-
-            runtime.client.findUsers = async query => [
-                {
-                    id: `${query}-id`,
-                    user: {
-                        id: `${query}-id`,
-                        username: query
-                    }
-                }
-            ];
 
             expect(await run("remove missing alice")).toContain("doesn't exist");
             expect(await run("remove bosses boss")).toContain("higher than or equal to your own");
@@ -192,7 +160,6 @@ describe("perm command", () => {
 
             expect(await run("remove_all")).toContain("<user>");
 
-            runtime.client.findUsers = async () => [];
             expect(await run("remove_all ghost")).toContain("User `ghost` not found");
 
             vi.spyOn(runtime.client.permManager, "removeAll").mockResolvedValueOnce(true);
@@ -200,16 +167,6 @@ describe("perm command", () => {
 
             vi.spyOn(runtime.client.permManager, "removeAll").mockResolvedValueOnce(false);
             expect(await run("remove_all ghost", ownerMsg)).toContain("doesn't have any permissions");
-
-            runtime.client.findUsers = async query => [
-                {
-                    id: `${query}-id`,
-                    user: {
-                        id: `${query}-id`,
-                        username: query
-                    }
-                }
-            ];
 
             expect(await run("remove_all boss")).toContain("higher than or equal to your own");
             expect(await run("remove_all alice")).toContain("Removed alice");
@@ -290,7 +247,7 @@ describe("perm command", () => {
             );
         });
 
-        test("parent self and user identity helpers enforce policy and mention parsing", async () => {
+        test("parent self checks enforce policy on users and groups", async () => {
             const command = getCommand(runtime, "perm"),
                 mods = await runtime.client.permManager.addGroup("mods", 5, true),
                 admins = await runtime.client.permManager.fetchGroup("admins");
@@ -308,12 +265,6 @@ describe("perm command", () => {
             expect((await command.checkSelfGroup(actorCtx, admins, "edit admins")).render(true)).toContain(
                 "Can't edit admins."
             );
-
-            expect(command.parseFallbackUserId("  <@123456789012345678>  ")).toBe("123456789012345678");
-            expect(command.parseFallbackUserId("<@!123456789012345678>")).toBe("123456789012345678");
-            expect(command.parseFallbackUserId("ghost")).toBe("ghost");
-            expect(command.parseFallbackUserId("   ")).toBeNull();
-            await expect(command.findTargetUser(actorCtx, "   ")).resolves.toBeNull();
 
             runtime.client.permManager.setManagePolicy({ allowSelf: true });
             expect(command.checkSelfUser(actorCtx, "admin-user", "modify self")).toBeNull();
@@ -399,16 +350,6 @@ describe("perm command", () => {
                     await matrixRuntime.client.permManager.add(joinedMods, "admin-user", true);
                     const bosses = await matrixRuntime.client.permManager.addGroup("bosses", 9, true);
                     await matrixRuntime.client.permManager.add(bosses, "boss-user", true);
-
-                    matrixRuntime.client.findUsers = async query => [
-                        {
-                            id: query === "admin" ? "admin-user" : `${query}-id`,
-                            user: {
-                                id: query === "admin" ? "admin-user" : `${query}-id`,
-                                username: query
-                            }
-                        }
-                    ];
 
                     const actorMsg = createCommandMessage("%perm", {
                         author: {

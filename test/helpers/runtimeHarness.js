@@ -187,31 +187,9 @@ function buildDefaultDiscordFns(tempDir) {
         botId: "900000000000000001",
         fetchMessage: async () => null,
         fetchMessages: async () => [],
-        findUserById: async id => ({
-            id,
-            username: `name-${id}`,
-            user: {
-                id,
-                username: `name-${id}`
-            },
-            send: async () => undefined
-        }),
-        findUsers: async query => {
-            const id = query.endsWith("-id") ? query : `${query}-id`,
-                username = query.endsWith("-id") ? query.slice(0, -3) : query;
-
-            return [
-                {
-                    id,
-                    user: {
-                        id,
-                        username
-                    },
-                    nickname: null,
-                    displayName: username
-                }
-            ];
-        },
+        fetchUser: async () => null,
+        fetchMember: async () => null,
+        searchGuildMembers: async () => [],
         _attachmentRoot: tempDir
     };
 }
@@ -224,6 +202,7 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
         "managers",
         Managers,
         {
+            userManager: [],
             tagManager: [],
             permManager: [config.enablePermissions],
             commandManager: [],
@@ -312,6 +291,10 @@ async function createRuntime(options = {}) {
 
     if (!loadManagers) {
         client.permManager = new Managers.permManager(false);
+
+        if (options.loadUsers) {
+            await client.loadComponents("managers", { userManager: Managers.userManager }, { userManager: [] });
+        }
     }
 
     if (!loadVMs) {
@@ -354,6 +337,10 @@ async function cleanupRuntime(runtime) {
     const { client, tempDir } = runtime;
 
     try {
+        if (client._eventLoader?.loaded) {
+            client._unloadEvents();
+        }
+
         if (client.components.get("handler")?.loaded) {
             client._unloadHandlers();
         }
@@ -364,10 +351,6 @@ async function cleanupRuntime(runtime) {
 
         if (client.components.get("manager")?.loaded) {
             await client._unloadManagers();
-        }
-
-        if (client._eventLoader?.loaded) {
-            client._unloadEvents();
         }
 
         await client.client?.destroy();

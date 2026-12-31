@@ -80,6 +80,10 @@ describe("DiscordUtil", () => {
         }
     });
 
+    test("formats partial user objects without throwing", () => {
+        expect(DiscordUtil.formatUser({ id: "123" }).render(false)).toBe("123");
+    });
+
     test("identifies and parses attachment URLs", () => {
         const url = "https://cdn.discordapp.com/attachments/123456789/987654321/image.png?ex=6500&is=6400&hm=abcd",
             bareUrl = "https://cdn.discordapp.com/attachments/123456789/987654321/image.png",

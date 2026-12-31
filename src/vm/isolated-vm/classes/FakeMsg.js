@@ -1,5 +1,7 @@
 import FakeUser from "./FakeUser.js";
 
+import UserRecord from "../../../structures/user/UserRecord.js";
+
 import DiscordUtil from "../../../util/DiscordUtil.js";
 import VMUtil from "../../../util/vm/VMUtil.js";
 
@@ -32,6 +34,8 @@ class FakeMsg {
                 fixedReplyMsg = new FakeMsg(reply, true).fixedMsg;
             }
         }
+
+        const author = UserRecord.fromUser(msg.author, msg.member);
 
         const fixedMsg = VMUtil.removeCircularReferences({
             channelId: msg.channelId,
@@ -87,7 +91,7 @@ class FakeMsg {
                 rateLimitPerUser: channel?.rateLimitPerUser
             },
 
-            author: new FakeUser(msg.member ?? msg.author).fixedUser,
+            author: new FakeUser(author).fixedUser,
 
             guild: {
                 id: guild?.id,

@@ -1,9 +1,9 @@
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
-import Util from "../../util/Util.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 class PermAddCommand {
     static info = {
@@ -14,42 +14,35 @@ class PermAddCommand {
         allowed: "admin",
         args: "<group_name> <user>",
         description: "Assign a user to an existing permission group.",
-        usage: "- <group_name>: Name of the permission group.\n- <user>: Target user by mention, username, or Discord ID.",
+        usage: "Give a group and a unique exact name, mention, ID, me or self. Quote names with spaces.",
         parser: {
             requireArgs: true
         },
-        arguments: [
-            {
-                name: "groupName",
-                kind: "positional",
-                index: 0
-            },
-            {
-                name: "userName",
-                kind: "positional",
-                index: 1
-            }
-        ]
+        arguments: [{ name: "target", kind: "list", type: "string" }]
     };
 
     async handler(ctx) {
-        let g_name = ctx.arg("groupName"),
-            u_name = ctx.arg("userName");
-
-        if (Util.empty(g_name) || Util.empty(u_name)) {
+        if (!ctx.parseArgs().valid) {
             return this.formatUsageReply();
         }
 
-        {
-            let err;
-            [g_name, err] = getClient().permManager.checkName(g_name, false);
+        const args = ctx.arg("target");
 
-            if (err !== null) {
-                return fmt`${configEmoji("warn")} ${err}.`;
-            }
+        if (args.length < 2) {
+            return this.formatUsageReply();
         }
 
-        const group = await getClient().permManager.fetchGroup(g_name);
+        const [groupName, ...parts] = args,
+            u_name = parts.join(" ");
+
+        const manager = getClient().permManager,
+            [g_name, nameError] = manager.checkName(groupName, false);
+
+        if (nameError !== null) {
+            return fmt`${configEmoji("warn")} ${nameError}.`;
+        }
+
+        const group = await manager.fetchGroup(g_name);
 
         if (group === null) {
             return fmt`${configEmoji("warn")} Group ${bold(g_name)} doesn't exist.`;
@@ -63,10 +56,10 @@ class PermAddCommand {
             }
         }
 
-        const targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
+        const { target: targetUser, error } = await UserCommandUtil.resolve(ctx, u_name, { live: true });
 
-        if (targetUser === null) {
-            return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
+        if (error) {
+            return fmt`${configEmoji("warn")} ${error}`;
         }
 
         {
@@ -77,12 +70,12 @@ class PermAddCommand {
             }
         }
 
-        if (await getClient().permManager.isInGroup(g_name, targetUser.id)) {
+        if (await manager.isInGroup(g_name, targetUser.id)) {
             return fmt`${configEmoji("warn")} User ${DiscordUtil.formatUser(targetUser)} is already a part of the group ${bold(g_name)}.`;
         }
 
         try {
-            await getClient().permManager.add(group, targetUser.id, false, {
+            await manager.add(group, targetUser.id, false, {
                 actor: ctx.author.id
             });
         } catch (err) {

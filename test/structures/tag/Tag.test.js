@@ -13,6 +13,7 @@ let TagBitField;
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
+        loadUsers: true,
         loadVMs: false
     });
 
@@ -196,19 +197,11 @@ describe("Tag", () => {
     });
 
     test("formats owners, raw output, time info, and equality helpers", async () => {
-        runtime.client.findUserById = id =>
-            id === "found"
-                ? {
-                      user: { username: "alice" },
-                      nickname: "ally"
-                  }
-                : null;
-        runtime.client.findUsers = () => [
-            {
-                user: { username: "member" },
-                nickname: "mem"
-            }
-        ];
+        const user = { id: "found", username: "alice", globalName: null, bot: false };
+        const guild = { id: "1", members: { cache: new Map() } };
+        guild.members.cache.set(user.id, { id: user.id, user, guild, nickname: "mem" });
+        runtime.client.client.guilds.cache.set(guild.id, guild);
+        runtime.client.client.users.cache.set(user.id, user);
 
         const plain = new Tag({
             name: "plain",
@@ -222,14 +215,10 @@ describe("Tag", () => {
         expect(plain.setOwner("found")).toBe(true);
         expect(plain.setBody("next", { type: TagTypes.defaults.type })).toBe(true);
         expect(plain.getSize()).toBeGreaterThan(0);
-        expect(await plain.getOwner()).toBe("alice(ally)");
-        expect(await plain.getOwner(false)).toEqual({
-            user: { username: "alice" },
-            nickname: "ally"
-        });
-        expect(await new Tag({ name: "x", owner: "0" }).getOwner()).toBe("invalid");
-        expect(await new Tag({ name: "x", owner: "missing" }).getOwner()).toBe("not found");
-        expect(await new Tag({ name: "x", owner: "found" }).getOwner(true, true, "1")).toBe("member(mem)");
+        expect(await plain.getOwner()).toMatchObject({ username: "alice", nickname: null });
+        expect(await new Tag({ name: "x", owner: "0" }).getOwner()).toBeNull();
+        expect(await new Tag({ name: "x", owner: "missing" }).getOwner()).toBeNull();
+        expect(await plain.getOwner("1")).toMatchObject({ username: "alice", nickname: "mem" });
 
         expect(plain.format().render(false)).toBe("renamed");
         expect(plain.getRaw()).toBe("next");
@@ -249,7 +238,8 @@ describe("Tag", () => {
         expect(await plain.getInfo()).toEqual(
             expect.objectContaining({
                 name: "renamed",
-                owner: "alice(ally)",
+                owner: "alice",
+                ownerId: "found",
                 type: "text",
                 language: undefined,
                 rawType: 1,

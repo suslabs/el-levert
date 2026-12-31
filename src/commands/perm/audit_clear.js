@@ -16,7 +16,7 @@ class PermAuditClearCommand {
         args: "[subject] [revision_id] [end_revision_id] [--options]",
         description:
             "Clear permission audit history as the bot owner. Wipes revision entries matching the given criteria and resets the autoincrement sequence on a full wipe.",
-        usage: "Supply a group name or user/group with an exact username, mention or ID. Give one revision number, two inclusive bounds, or --from and --to dates. With no arguments this clears all permission history.",
+        usage: "Supply a group name or user/group with an exact name, mention, ID, me or self. Give one revision number, two inclusive bounds, or --from and --to dates. With no arguments this clears all permission history.",
         arguments: [
             {
                 name: "from",

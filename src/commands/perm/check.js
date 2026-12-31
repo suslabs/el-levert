@@ -3,6 +3,7 @@ import { getClient } from "../../LevertClient.js";
 import { fmt, bold, code, codeBlock, configEmoji, list } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 function formatGroups(groups) {
     if (Util.multiple(groups)) {
@@ -22,7 +23,7 @@ class PermCheckCommand {
         subcommand: true,
         args: "[user]",
         description: "Show a user's assigned permission groups and effective permission level.",
-        usage: "- [user]: Username, mention, or user ID to check permissions for (defaults to yourself).",
+        usage: "- [user]: Name, mention or ID. Omit for yourself or use me or self. Quote names containing spaces.",
         arguments: [
             {
                 name: "userName",
@@ -33,28 +34,25 @@ class PermCheckCommand {
     };
 
     async handler(ctx) {
-        let user = ctx.author;
+        const { target, error } = await UserCommandUtil.resolve(ctx, ctx.arg("userName"), {
+            defaultSelf: true,
+            fallback: true
+        });
 
-        const u_name = ctx.arg("userName");
-
-        if (!Util.empty(u_name)) {
-            const targetUser = await this.parentCmd.findTargetUser(ctx, u_name);
-
-            user = targetUser ?? {
-                id: this.parentCmd.parseFallbackUserId(u_name) ?? u_name,
-                username: u_name
-            };
+        if (error) {
+            return fmt`${configEmoji("warn")} ${error}`;
         }
 
-        const subject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`;
+        const subject = target.isSelf ? "You have" : fmt`User ${code(target.username)} has`;
 
-        const groups = await getClient().permManager.fetch(user.id);
+        const manager = getClient().permManager,
+            groups = await manager.fetch(target.id);
 
         if (groups === null) {
             return fmt`${configEmoji("info")} ${subject} ${bold("no")} permissions.`;
         }
 
-        const maxLevel = await getClient().permManager.maxLevel(groups);
+        const maxLevel = await manager.maxLevel(groups);
 
         const header = fmt`${configEmoji("info")} ${subject} the following permissions (Level: ${bold(maxLevel)}):`,
             format = formatGroups(groups);

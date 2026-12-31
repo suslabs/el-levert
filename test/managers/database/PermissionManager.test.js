@@ -26,6 +26,7 @@ async function createManager(enabled = true) {
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
+        loadUsers: true,
         loadVMs: false
     });
 
@@ -36,12 +37,12 @@ beforeEach(async () => {
     managers = [];
 
     runtime.client.owner = "owner-id";
-    runtime.client.findUserById = id => {
+    runtime.client.fetchUser = id => {
         if (id === "404") {
-            throw new Error("not found");
+            throw new TypeError("not found");
         }
 
-        return { id, username: `name-${id}` };
+        return { id, username: `name-${id}`, bot: false, globalName: null };
     };
 });
 
@@ -121,7 +122,7 @@ describe("PermissionManager", () => {
         await manager.add(mods, "shared", true);
         await manager.add(helpers, "shared", true);
 
-        const lookup = vi.spyOn(runtime.client, "findUserById");
+        const lookup = vi.spyOn(runtime.client.userManager, "getUsers");
         const list = vi.spyOn(manager.perm_db, "listUsers");
         const options = { fetchUsernames: true };
 
@@ -132,7 +133,7 @@ describe("PermissionManager", () => {
         expect(first.items[0].users[0]).not.toBe(manager.owner);
         expect(manager.owner.username).toBe("");
         expect(list).not.toHaveBeenCalled();
-        expect(lookup.mock.calls).toEqual([["owner-id"]]);
+        expect(lookup.mock.calls).toEqual([[new Set(["owner-id"])]]);
         lookup.mockClear();
 
         const page = await manager.listGroups(options, { page: 2, limit: 2 });
@@ -143,7 +144,7 @@ describe("PermissionManager", () => {
         ]);
         expect(page.items[0].users[0].id).not.toBe(page.items[1].users[0].id);
         expect(list.mock.calls).toEqual([[["helpers", "mods"]]]);
-        expect(lookup.mock.calls).toEqual([["shared"]]);
+        expect(lookup.mock.calls).toEqual([[new Set(["shared"])]]);
 
         expect(await manager.listGroups(options, { offset: 5 })).toEqual({ totalCount: 5, items: [] });
         expect(list).toHaveBeenCalledTimes(1);

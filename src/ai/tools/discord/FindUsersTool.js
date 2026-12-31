@@ -16,7 +16,7 @@ class FindUsersTool extends AITool {
         emoji: "👥",
         phase: AIPhases.searching,
         description:
-            "Identify server members or bots by name, nickname, mention or ID. A unique exact match is final: stop retrieval and do not web search.",
+            "Find members and bots in shared servers by name, nickname, mention or ID. Stop retrieval only when the result confirms a unique exact match.",
         parameters: ToolParams.object(
             {
                 query: ToolParams.string("Name, nickname, @mention or user ID."),
@@ -39,46 +39,43 @@ class FindUsersTool extends AITool {
     }
 
     async execute(args, session) {
-        const query = String(args.query ?? "")
-            .trim()
-            .replace(FindUsersTool._mentionPrefixRegex, "");
+        let query = this.requireString(args, "query");
+        query = query.replace(/^@/, "").trim();
 
         if (Util.empty(query)) {
             throw new AIError("query is required");
         }
 
         const limit = this.getLimit(args),
-            found = await getClient().findUsers(query, { sv_id: session.request.guildId, limit });
+            result = await getClient().userManager.search(query, {
+                guildId: session.request.guildId,
+                onlyMembers: true,
+                limit
+            });
 
-        const lower = query.toLowerCase(),
-            matches = found.map(member => FindUsersTool._formatUser(member, lower));
+        const { exactCount, complete } = result,
+            unique = complete && exactCount === 1,
+            records = unique ? result.matches.slice(0, 1) : result.matches;
 
-        const exact = matches.filter(match => match.exactMatch);
+        const matches = records.map((record, i) => ({
+            ...DiscordUtil.getUserSummary(record, record.member),
+            exactMatch: i < exactCount
+        }));
 
-        if (Util.single(exact)) {
-            return { matches: exact, note: "Unique exact match. Stop retrieval; do not web search." };
-        }
-
-        return { matches, note: FindUsersTool._getNote(matches, exact) };
+        return { matches, note: FindUsersTool._getNote(result) };
     }
 
-    static _mentionPrefixRegex = /^@/;
+    static _getNote(result) {
+        const { matches, exactCount, complete } = result;
 
-    static _formatUser(member, lower) {
-        const user = member.user,
-            names = [user.id, user.username, user.globalName, member.nickname, member.displayName];
-
-        return {
-            ...DiscordUtil.getUserSummary(user, member),
-            exactMatch: names.some(name => typeof name === "string" && name.toLowerCase() === lower)
-        };
-    }
-
-    static _getNote(matches, exact) {
-        if (Util.empty(matches)) {
+        if (!complete) {
+            return "Search incomplete. Ask for a mention or ID.";
+        } else if (Util.empty(matches)) {
             return "No users matched.";
-        } else if (Util.multiple(exact)) {
-            return "Several exact matches; ask which one is meant.";
+        } else if (exactCount > 1) {
+            return "Several exact matches. Ask which one is meant.";
+        } else if (exactCount === 1) {
+            return "Unique exact match. Stop retrieval and do not web search.";
         } else {
             return "Partial matches only.";
         }

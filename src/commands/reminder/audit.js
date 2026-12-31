@@ -11,9 +11,9 @@ import { getClient, getConfig, getLogger } from "../../LevertClient.js";
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import DiscordUtil from "../../util/DiscordUtil.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 
 function parseId(text) {
@@ -25,7 +25,7 @@ function parseId(text) {
     return Number.isSafeInteger(id) ? id : null;
 }
 
-function parseFilters(args) {
+function parseFilters(ctx, args) {
     const { user, owner, reminder, operation } = args;
 
     let { from, to } = args;
@@ -33,7 +33,7 @@ function parseFilters(args) {
     const filters = {};
 
     if (typeof user !== "undefined") {
-        filters.actor = DiscordUtil.parseUserToken(user);
+        filters.actor = UserCommandUtil.readId(ctx, user);
 
         if (filters.actor === null) {
             return null;
@@ -41,7 +41,7 @@ function parseFilters(args) {
     }
 
     if (typeof owner !== "undefined") {
-        filters.owner = DiscordUtil.parseUserToken(owner);
+        filters.owner = UserCommandUtil.readId(ctx, owner);
 
         if (filters.owner === null) {
             return null;
@@ -174,7 +174,7 @@ class ReminderAuditCommand {
         args: "[revision_id] [--options]",
         description:
             "Privately inspect reminder history. With no filters, show all changes newest first. Supply a global revision number alone for its details.",
-        usage: "Filter by --user (actor), --owner, --op (import, create, update, delete, revert), --from and --to. Combine --owner with --reminder to follow a reminder across restores. Use --page and --limit (1 to 20) or --all for the complete matching history. Examples: --op delete --page 2, --from 2026-01-01 --all.",
+        usage: "Use --user or --actor for the person who made a change and --owner for the reminder owner. Both accept me, self, an ID or a mention. Combine --owner with --reminder to follow a reminder across restores. Filter with --op, --from and --to. Use --page and --limit (1 to 20) or --all. Try --owner me --op delete --page 2.",
         arguments: [
             ...Paginator.getArguments(),
             { name: "user", kind: "option", aliases: ["actor"] },
@@ -227,7 +227,7 @@ class ReminderAuditCommand {
         let filters;
 
         try {
-            filters = parseFilters(args);
+            filters = parseFilters(ctx, args);
         } catch (err) {
             if (err.name !== "UtilError") {
                 throw err;

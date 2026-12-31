@@ -10,6 +10,7 @@ import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 async function getDetail(id, subject) {
     let detail;
@@ -32,8 +33,9 @@ async function getDetail(id, subject) {
 }
 
 function createView(filters, text) {
-    const perSubject = filters.subject !== null,
-        scope = perSubject ? fmt` for ${bold(text)}` : "";
+    const perSubject = filters.subject !== null;
+
+    const scope = perSubject ? fmt` for ${bold(text)}` : "";
 
     const getLabel = revision => getClient().permManager.revisions.getLabel(revision.target, revision.key);
 
@@ -62,9 +64,9 @@ class PermAuditCommand {
         allowed: "admin",
         args: "[subject] [revision_id] [--options]",
         description: "View permission revisions or inspect a revision diff. Use --all to list all changes.",
-        usage: `- [subject]: A group name or user/group with an exact username, mention or ID.
+        usage: `- [subject]: A group name or user/group with an exact name, mention, ID, me or self.
 - [revision_id]: The number in the subject list, or a global ID for that subject if no local number matches.
-- --user, --actor <id>: Filter by author ID.
+- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention or unknown.
 - --target <type>: Filter by permission_group or permission_user.
 - --op, --operation <op>: Filter by operation.
 - --from <date>, --to <date>: Filter by date range.
@@ -117,6 +119,10 @@ class PermAuditCommand {
         }
 
         if (id !== null) {
+            if (["user", "operation", "target", "from", "to"].some(name => typeof ctx.arg(name) !== "undefined")) {
+                return fmt`${configEmoji("warn")} List filters apply to revision lists only.`;
+            }
+
             return await getDetail(id, subject);
         }
 
@@ -126,10 +132,16 @@ class PermAuditCommand {
             return fmt`${configEmoji("warn")} ${dates.error}`;
         }
 
+        const { actor, error } = await UserCommandUtil.resolveActor(ctx);
+
+        if (error) {
+            return fmt`${configEmoji("warn")} ${error}`;
+        }
+
         const filters = {
             subject,
             target: ctx.arg("target"),
-            actor: ctx.arg("user"),
+            actor,
             operation: ctx.arg("operation"),
             ...dates
         };

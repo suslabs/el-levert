@@ -3,35 +3,16 @@ import { PermissionManageModes } from "../../structures/permission/PermissionMan
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import DiscordUtil from "../../util/DiscordUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 import PermissionError from "../../errors/PermissionError.js";
 
 function formatSelfWarning(action) {
     return fmt`${configEmoji("warn")} Can't ${action}.`;
-}
-
-async function resolveMembershipUser(ctx, text) {
-    const id = DiscordUtil.parseUserToken(text);
-
-    if (id !== null) {
-        return id;
-    }
-
-    if (/[<>]/.test(text)) {
-        return null;
-    }
-
-    const name = text.toLowerCase(),
-        matches = await getClient().findUsers(text, { sv_id: ctx.guildId });
-
-    // A fuzzy result must never redirect a clear or revert to another membership.
-    const exact = matches.filter(match => match.id === text || match.user.username.toLowerCase() === name);
-    return Util.single(exact) ? Util.first(exact).id : null;
 }
 
 class PermCommand {
@@ -67,27 +48,6 @@ class PermCommand {
         return getConfig().enablePermissions;
     }
 
-    async findTargetUser(ctx, query) {
-        query = String(query ?? "").trim();
-
-        if (Util.empty(query)) {
-            return null;
-        }
-
-        const find = Util.first(await getClient().findUsers(query, { sv_id: ctx.guildId }));
-        return find?.user ?? null;
-    }
-
-    parseFallbackUserId(text) {
-        text = String(text ?? "").trim();
-
-        if (Util.empty(text)) {
-            return null;
-        }
-
-        return DiscordUtil.parseUserToken(text) ?? text;
-    }
-
     async resolveSubject(ctx, text, type) {
         const parts = text.split("/");
         type ??= Util.single(parts) ? "group" : "membership";
@@ -116,19 +76,19 @@ class PermCommand {
             return { subject };
         }
 
-        const [key, userError] = manager.checkUserId(parts[0], false);
+        const { id, error } = await UserCommandUtil.resolveKey(ctx, parts[0]);
+
+        if (error) {
+            return { error };
+        }
+
+        const [key, userError] = manager.checkUserId(id, false);
 
         if (userError !== null) {
             return { error: fmt`${userError}.` };
         }
 
-        const user = await resolveMembershipUser(ctx, key);
-
-        if (user === null) {
-            return { error: fmt`Could not identify ${code(key)}. Supply a user ID or mention.` };
-        }
-
-        const subject = { target: PermissionRevisionTargets.user, user, group: name };
+        const subject = { target: PermissionRevisionTargets.user, user: key, group: name };
         return { subject };
     }
 

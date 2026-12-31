@@ -81,10 +81,10 @@ let DiscordUtil = {
             nickname = options.nickname ?? null;
 
         if (TypeTester.isObject(user)) {
-            const targetUser = user.user ?? user;
+            const targetUser = TypeTester.isObject(user.user) && !("username" in user) ? user.user : user;
 
-            username = targetUser.username;
-            id = targetUser.id ?? id;
+            username = targetUser.username ?? null;
+            id = targetUser.id ?? user.id ?? id;
             nickname ??= user.nickname ?? null;
         } else if (id !== null) {
             username = user;

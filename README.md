@@ -290,6 +290,14 @@ Argument notation used below:
 - `[value]` means optional
 - `"quoted text"` means keep the text together as one argument
 
+### Finding users
+
+Use `me` or `self` in a user slot for your own account. A mention, ID or name that resolves to you works the same way. Quote a name containing spaces, for example `%tag list "Ada North"`. Use an ID or mention to disambiguate a name or refer to an account called `me` or `self`. A change such as `%tag chown example @Ada` or `%perm add moderators @Ada` needs a live recipient. Select an actual Discord mention or supply a unique exact name. A partial name can work for reading a list.
+
+The bot remembers accounts it sees in Discord events, cached at startup or returned by lookups. It creates `user_db.db` under `dbPath` and saves the latest username, global name, bot flag and observation times. This lets you search for a displayed username after a restart or departure. Discord has no global name directory for bots. An unseen account needs an ID or mention. Nicknames come from current shared servers and are never archived. When Discord reports a rename the bot checks the new name and updates its record. An unavailable account can still have a last known label in history.
+
+For tag and permission audit lists, `--actor` and `--user` select whoever made the change. Use a unique exact name, ID, mention, `me`, `self` or the literal `unknown` for unattributed changes. Omit the option for all actors.
+
 ### Interactive Pagination
 
 Multi-page results in commands (`tag list`, `tag search`, `tag fullsearch`, `tag leaderboard`, `tag audit`, `perm list`, `reminder list`) support interactive button pagination and standard command options:
@@ -371,7 +379,7 @@ Main actions:
 - `search (text) [max_results / all]` searches tag names
 - `fullsearch (query) [max_results / all]` searches inside tag bodies
 - `random (prefix)` picks a random matching tag
-- `count [all/new/script/me/user]` shows counts by scope or type
+- `count [all/new/script/me/self/user]` counts all tags when omitted. Use `script` for scripts or `self` for your tags.
 - `leaderboard (count/size/uses/user) [user|limit] [mode]` shows tag leaderboards or user leaderboard stats
 - `quota` shows how much tag space (in kb) and how many tags you are using against allowed limits
 - `dump [inline/full] [spaces]` exports tags. `full` sends a JSON file
@@ -401,8 +409,10 @@ Examples:
 - `%tag alias shout stream echo_tag $ | upper` creates an alias tag using a pipeline
 - `%tag aliases example` lists all aliases pointing to `example`
 - `%tag leaderboard count` shows global tag count rankings per user
-- `%tag leaderboard user` shows your leaderboard positions and tags
-- `%tag leaderboard user example_user` shows leaderboard positions and tags for `example_user`
+- `%tag leaderboard user` shows your leaderboard positions
+- `%tag leaderboard user example_user` shows positions for `example_user`
+- `%tag leaderboard uses 10` lists ten tags per page. A Discord ID in place of 10 shows that user's usage.
+- `%tag leaderboard user "Ada North" uses`, `%tag leaderboard user uses "Ada North"` and `%tag leaderboard uses user "Ada North"` show the same user's usage
 - `%tag leaderboard user uses` shows your tags ranked by usage
 - `%tag uses example` shows how many times `example` has been used
 
@@ -524,10 +534,10 @@ Base usage:
 Main actions:
 
 - `list [--page <number>] [--limit <number>] [--all]` shows groups, levels and members. An oversized page is attached as a file. Use `--all` for the whole list.
-- `check (user)` shows a user's permissions
+- `check [user]` shows your permissions when omitted or another user's permissions when supplied
 - `add (group_name) (user)` adds a user to a group
 - `remove (group_name) (user)` removes a user from a group
-- `remove_all (user)` removes all groups from a user
+- `remove_all (user)` removes all groups from a user. Only the bot owner can recover a missing account using its stored key.
 - `add_group (group_name) (level)` creates a group
 - `remove_group (group_name)` deletes a group
 - `update_group (group_name) [new_name/unchanged] [new_level/unchanged]` updates a group
@@ -545,6 +555,7 @@ Examples:
 - `%perm audit moderators` lists revisions for the `moderators` group
 - `%perm audit moderators 12345` shows the before/after diff for revision `12345`
 - `%perm audit alice/moderators` lists revisions for one membership
+- `%perm audit "Ada North/moderators" --actor me` shows changes you made to that membership. A bare `me` in the subject slot names a group.
 - `%perm audit --target permission_group --operation update` lists group updates
 - `%perm audit_clear` clears all permission audit history (bot owner only)
 - `%perm audit_clear moderators` clears the group history
@@ -589,6 +600,7 @@ Main actions:
 - `snooze (index) [duration]` delays a reminder by a duration (default: 10m)
 - `remove (index)` removes one reminder
 - `remove_all` removes all reminders
+- `audit [revision_id] [--actor user] [--owner user] [--reminder number]` delivers administrative history privately. Actor and owner accept only `me`, `self`, a mention or an ID. The reminder number requires an owner. For example, `%reminder audit --actor self --owner me` shows changes you made to your own reminders.
 
 Recurring reminders and scheduling:
 
@@ -905,7 +917,8 @@ Main differences:
 - `msg.reply` exits the script right away
 - `util.fetchMessage(ch_id | null, msg_id)` allows fetching a single message
 - `util.fetchMessages` accepts message fetch options
-- `util.findUserById` allows fetching a user that is not necessarily in the same server as the bot
+- `util.findUserById(id)` fetches a live account. Pass `{ live: false }` as the second argument to allow a stored identity.
+- `util.findUsers(query, options)` searches shared servers and observed accounts. Choose `{ onlyMembers: true }` for shared members or `{ live: true }` to exclude unavailable accounts. Historical identities lack live profile and guild fields.
 - Script HTTP requests (`request` / `fetch`) block localhost/private IP addresses and `file://` URLs by default unless `allowLocalhostRequests` or `allowFilesystemRequests` is enabled in `config/config.json`
 
 Output rules:

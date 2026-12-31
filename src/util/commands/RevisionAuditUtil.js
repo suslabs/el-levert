@@ -23,7 +23,18 @@ const RevisionAuditUtil = Object.freeze({
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-        const actor = await getClient().formatUser(revision.actor);
+        const ids = new Set([revision.actor]);
+
+        for (const field of ["owner", "user"]) {
+            if (Object.hasOwn(diff, field)) {
+                const { before, after } = diff[field];
+                ids.add(before);
+                ids.add(after);
+            }
+        }
+
+        const users = await getClient().userManager.getUsers(ids),
+            actor = DiscordUtil.formatUser(users.get(revision.actor) ?? revision.actor);
 
         let version = options.version ?? null;
 
@@ -37,14 +48,12 @@ const RevisionAuditUtil = Object.freeze({
             }
         }
 
-        const fields = await Promise.all(
-            Object.entries(diff).map(async ([name, value]) => {
-                const before = await RevisionAuditUtil._formatDiffValue(name, value.before),
-                    after = await RevisionAuditUtil._formatDiffValue(name, value.after);
+        const fields = Object.entries(diff).map(([name, value]) => {
+            const before = RevisionAuditUtil._formatDiffValue(name, value.before, users),
+                after = RevisionAuditUtil._formatDiffValue(name, value.after, users);
 
-                return { name, before, after };
-            })
-        );
+            return { name, before, after };
+        });
 
         const header = fmt`${configEmoji("info")} ${titlePrefix} ${bold("#" + revNum)} for ${bold(label)}:`;
 
@@ -100,15 +109,16 @@ const RevisionAuditUtil = Object.freeze({
 
         const useSubjectIndex = options.perSubject ?? false;
 
-        const formattedRevisions = await Promise.all(
-            revisions.map(async revision => {
-                const label = getLabel(revision),
-                    revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
+        const ids = new Set(revisions.map(revision => revision.actor)),
+            users = await getClient().userManager.getUsers(ids);
 
-                const actor = await getClient().formatUser(revision.actor);
-                return fmt`#${revNum} ${bold(revision.operation)} ${label} - ${actor} - ${timestamp(revision.created)}\nChanged: ${revision.changed.join(", ")}`;
-            })
-        );
+        const formattedRevisions = revisions.map(revision => {
+            const label = getLabel(revision),
+                revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
+
+            const actor = DiscordUtil.formatUser(users.get(revision.actor) ?? revision.actor);
+            return fmt`#${revNum} ${bold(revision.operation)} ${label} - ${actor} - ${timestamp(revision.created)}\nChanged: ${revision.changed.join(", ")}`;
+        });
 
         return paragraphs(formattedRevisions);
     },
@@ -208,7 +218,7 @@ const RevisionAuditUtil = Object.freeze({
         return { subject, fromId, toId };
     },
 
-    _formatDiffValue: async (field, value) => {
+    _formatDiffValue: (field, value, users) => {
         if (value === null) {
             return "<missing>";
         } else if (typeof value === "undefined") {
@@ -220,7 +230,7 @@ const RevisionAuditUtil = Object.freeze({
                 return Tag.formatType(value);
             case "owner":
             case "user":
-                return await getClient().formatUser(value);
+                return DiscordUtil.formatUser(users.get(value) ?? value);
             case "bin":
                 return fmt`[binary data: ${Util.getByteLength(value)} bytes]`;
             default:

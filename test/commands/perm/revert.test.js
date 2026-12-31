@@ -148,7 +148,6 @@ describe("permission revert command", () => {
         permManager.setManagePolicy({ allowSameLevel: true });
         expect(await run("revert group admins")).toContain("Can't revert a group you are a part of.");
 
-        runtime.client.findUsers = async () => [];
         expect(await run("revert membership 0/mods")).toContain("Invalid user ID");
         expect(await run("revert membership <@!123456789012345678>/mods")).toContain("doesn't exist");
 

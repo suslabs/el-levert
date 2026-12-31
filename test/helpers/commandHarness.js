@@ -7,11 +7,11 @@ import ReplyResult from "../../src/structures/command/ReplyResult.js";
 
 import Util from "../../src/util/Util.js";
 
-import { createDiscordMessage, createDiscordInteraction } from "./discordStubs.js";
+import { createDiscordMessage, createDiscordInteraction, createDiscordUser } from "./discordStubs.js";
 import { cleanupRuntime, createRuntime } from "./runtimeHarness.js";
 
-function createCommandRuntime(options = {}) {
-    return createRuntime({
+async function createCommandRuntime(options = {}) {
+    const runtime = await createRuntime({
         loadManagers: true,
         loadVMs: options.loadVMs ?? false,
         loadHandlers: options.loadHandlers ?? false,
@@ -22,6 +22,21 @@ function createCommandRuntime(options = {}) {
         discordOverrides: options.discordOverrides,
         clientOverrides: options.clientOverrides
     });
+
+    const users = runtime.client.client.users.cache;
+    for (const username of ["alice", "alex", "bob", "boss", "carol", "newowner", "nobody", "owner", "peer"]) {
+        const id = `${username}-id`;
+        users.set(id, createDiscordUser({ id, username, globalName: id }));
+    }
+
+    users.set("admin-user", createDiscordUser({ id: "admin-user", username: "admin" }));
+    users.set("user-1", createDiscordUser({ id: "user-1", username: "name-user-1" }));
+
+    if (!options.discordOverrides?.fetchUser && !options.clientOverrides?.fetchUser) {
+        runtime.client.fetchUser = async id => users.get(id) ?? null;
+    }
+
+    return runtime;
 }
 
 function getCommand(runtime, name) {

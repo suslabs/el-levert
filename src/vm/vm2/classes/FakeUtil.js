@@ -15,8 +15,34 @@ const FakeUtil = Object.freeze({
         reply.reply = format;
     },
 
-    findUsers: (name, options) => {
-        return getClient().findUsers(name, options);
+    findUsers: async query => {
+        const manager = getClient().userManager;
+
+        const id = typeof query === "string" ? DiscordUtil.parseUserToken(query.trim()) : null;
+
+        let matches;
+
+        if (id === null) {
+            ({ matches } = await manager.search(query, { onlyMembers: true }));
+        } else {
+            const record = await manager.getUser(id, { live: true });
+            matches = record === null ? [] : [record];
+        }
+
+        return matches.map(record => {
+            const { id, username, globalName, bot, nickname, member } = record,
+                user = { id, username, globalName, bot };
+
+            return {
+                ...user,
+                user,
+                nickname,
+                displayName: nickname ?? globalName ?? username,
+                guildId: member?.guild.id,
+                joinedTimestamp: member?.joinedTimestamp,
+                roles: member?._roles
+            };
+        });
     },
 
     dumpTags: () => {

@@ -37,7 +37,9 @@ Embeds accept `author`, `color`, `hexColor`, `description`, `fields`, `footer`, 
 - `util.findTags(query)` returns matching tag names and `util.dumpTags()` lists every tag name.
 - `util.executeTag(name, args)` runs another tag's code inside the current script (sharing its globals) and returns its output.
 - `util.executeTagSafe(name, args)` runs another tag in its own sandbox and returns its output, so it can't change the current script's globals.
-- `util.fetchMessage(channelId, messageId)`, `util.fetchMessages(channelId, options)`, `util.findUsers(query)` and `util.findUserById(id)` read messages and members the asking user can access.
+- `util.fetchMessage(channelId, messageId)` and `util.fetchMessages(channelId, options)` read messages the asking user can access.
+- `util.findUsers(query, options)` searches shared servers and observed accounts by username, nickname, global name, mention or ID. Pass a preferred guild ID or an options object with `guildId` and a positive integer `limit`. Use `onlyMembers: true` to restrict results to shared servers or `live: true` to require a current account. Script searches treat `me` and `self` as names.
+- `util.findUserById(id)` returns a live account or null. Pass `{ live: false }` for a last known identity or `{ onlyMembers: true }` to require a shared server. Stored identities include names, ID and bot status. Only a native user supplies avatar URLs and only a membership supplies a guild ID and roles.
 - `util.delay(ms)` waits without using CPU time.
 
 ## Drawing images and making games

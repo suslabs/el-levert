@@ -9,8 +9,8 @@ import { getClient, getConfig } from "../../LevertClient.js";
 import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
-import DateUtil from "../../util/date/DateUtil.js";
 import RevisionAuditUtil from "../../util/commands/RevisionAuditUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 function getLabel(revision) {
     return revision.key.name ?? "unknown";
@@ -51,7 +51,7 @@ class TagAuditCommand {
 Calling without a tag name shows the full audit log across all tags. Providing a revision ID displays the full before/after diff for that revision.`,
         usage: `- [tag_name]: Target tag to view revisions for.
 - [revision_id]: Specific revision ID to inspect diff.
-- --user, --actor <user>: Filter revisions by author.
+- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention or unknown.
 - --operation, --op <op>: Filter by operation (import, create, update, delete, revert).
 - --from <date>, --to <date>: Filter by date or time range.
 - --page <number>: Page number of results (default: 1).
@@ -96,113 +96,70 @@ Calling without a tag name shows the full audit log across all tags. Providing a
     }
 
     async handler(ctx) {
+        if (!ctx.parseArgs().valid) {
+            return this.formatUsageReply();
+        }
+
         const firstArg = ctx.arg("firstArg"),
             secondArg = ctx.arg("secondArg");
 
-        if (!Util.empty(secondArg)) {
-            const detailId = RevisionAuditUtil.parseRevisionId(secondArg);
+        const scoped = !Util.empty(secondArg),
+            detailId = RevisionAuditUtil.parseRevisionId(scoped ? secondArg : firstArg);
 
-            if (detailId === null) {
-                return fmt`${configEmoji("warn")} Invalid revision ID: ${code(secondArg)}.`;
-            }
-
-            return await getDetail(detailId, firstArg);
+        if (scoped && detailId === null) {
+            return fmt`${configEmoji("warn")} Invalid revision ID: ${code(secondArg)}.`;
         }
 
-        let tagName = null;
-
-        if (!Util.empty(firstArg)) {
-            const detailId = RevisionAuditUtil.parseRevisionId(firstArg);
-
-            if (detailId !== null) {
-                return await getDetail(detailId);
+        if (detailId !== null) {
+            if (["user", "operation", "from", "to"].some(name => typeof ctx.arg(name) !== "undefined")) {
+                return fmt`${configEmoji("warn")} List filters apply to revision lists only.`;
             }
 
-            tagName = firstArg.toLowerCase();
+            return await getDetail(detailId, scoped ? firstArg : undefined);
         }
 
-        const dates = DateUtil.parseRange(ctx.arg("from"), ctx.arg("to"));
+        const tagName = Util.empty(firstArg) ? null : firstArg.toLowerCase();
+
+        const dates = RevisionAuditUtil.parseDates(ctx);
 
         if (dates.error) {
             return fmt`${configEmoji("warn")} ${dates.error}`;
         }
 
-        const { from, to } = dates;
+        const { actor, error } = await UserCommandUtil.resolveActor(ctx);
+
+        if (error) {
+            return fmt`${configEmoji("warn")} ${error}`;
+        }
 
         const filterOpts = {
             name: tagName,
-            actor: ctx.arg("user") ?? null,
+            actor,
             operation: ctx.arg("operation") ?? null,
-            from,
-            to
+            ...dates
         };
 
-        const paginationOpts = Paginator.getOptions(ctx, {
-            defaultLimit: TagAuditCommand.defaultLimit,
-            maxLimit: TagAuditCommand.maxLimit
-        });
+        const perSubject = tagName !== null;
 
-        const isPerSubject = Util.nonemptyString(tagName),
-            scopeLabel = isPerSubject ? fmt` for ${bold(tagName)}` : "";
+        const scope = perSubject ? fmt` for ${bold(tagName)}` : "";
 
-        const dumpHeader = fmt`${configEmoji("info")} Tag audit${scopeLabel}:`;
-
-        if (paginationOpts.all) {
-            const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
-
-            if (Util.empty(allRevisions)) {
-                return fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
-            }
-
-            return await Paginator.dumpAll(ctx, {
-                items: allRevisions,
-                dumpHeader,
-                formatDump: items =>
-                    RevisionAuditUtil.formatRevisionList(items, getLabel, {
-                        perSubject: isPerSubject
-                    }),
-                filename: "tag_audit.txt"
-            });
-        }
-
-        const initialRes = await getClient().tagManager.audit(filterOpts, paginationOpts);
-
-        if (initialRes.totalCount === 0) {
-            return fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`;
-        }
-
-        return await new PageView({
-            initialData: {
-                items: initialRes.items,
-                totalCount: initialRes.totalCount,
-                page: paginationOpts.page ?? 1
-            },
+        const view = new PageView({
             defaultLimit: TagAuditCommand.defaultLimit,
             maxLimit: TagAuditCommand.maxLimit,
-
-            fetch: async ({ page, limit, offset }) => {
-                return await getClient().tagManager.audit(filterOpts, { page, limit, offset });
-            },
-
+            fetch: page => getClient().tagManager.audit(filterOpts, page),
             render: async (items, { page }) => {
-                const header = fmt`${configEmoji("info")} Tag audit page ${bold(page)}${scopeLabel}:`;
+                const header = fmt`${configEmoji("info")} Tag audit page ${bold(page)}${scope}:`;
 
-                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, {
-                    perSubject: isPerSubject
-                });
-
+                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, { perSubject });
                 return ReplyView.withEmbed(header, embed);
             },
-
-            dumpHeader,
-            formatDump: async () => {
-                const { items: allRevisions } = await getClient().tagManager.audit(filterOpts, { all: true });
-                return RevisionAuditUtil.formatRevisionList(allRevisions, getLabel, {
-                    perSubject: isPerSubject
-                });
-            },
+            emptyMessage: fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`,
+            dumpHeader: fmt`${configEmoji("info")} Tag audit${scope}:`,
+            formatDump: items => RevisionAuditUtil.formatRevisionList(items, getLabel, { perSubject }),
             filename: "tag_audit.txt"
-        }).send(ctx, { pageOptions: paginationOpts });
+        });
+
+        return await view.send(ctx);
     }
 }
 

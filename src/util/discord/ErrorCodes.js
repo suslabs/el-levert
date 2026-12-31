@@ -1,4 +1,4 @@
-import { RESTJSONErrorCodes } from "discord.js";
+import { DiscordjsErrorCodes, RESTJSONErrorCodes } from "discord.js";
 
 const ErrorCodes = Object.freeze({
     channelInaccessible: [RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess],
@@ -12,6 +12,14 @@ const ErrorCodes = Object.freeze({
     unknownMember: [RESTJSONErrorCodes.UnknownMember],
     unknownMessage: [RESTJSONErrorCodes.UnknownMessage],
     unknownUser: [RESTJSONErrorCodes.UnknownUser],
+    lookupUnavailable: [
+        RESTJSONErrorCodes.MissingAccess,
+        RESTJSONErrorCodes.MissingPermissions,
+        DiscordjsErrorCodes.GuildMembersTimeout,
+        "ETIMEDOUT",
+        "ECONNRESET",
+        "UND_ERR_CONNECT_TIMEOUT"
+    ],
     unknownWebhook: [RESTJSONErrorCodes.UnknownWebhook],
 
     missingAccess: [RESTJSONErrorCodes.MissingAccess],

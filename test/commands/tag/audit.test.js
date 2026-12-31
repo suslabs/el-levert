@@ -145,6 +145,11 @@ describe("tag audit command", () => {
         expect(await run("audit missing --limit 5")).toContain("Found **no** tag revisions");
     });
 
+    test("returns a warning instead of throwing on invalid date filters", async () => {
+        expect(await run("audit --from not-a-date")).toContain(":warning:");
+        expect(await run('audit --from ""')).toContain("Supply a date");
+    });
+
     test("only lets the owner clear tag audit history", async () => {
         await run("add alpha one", userMsg);
 

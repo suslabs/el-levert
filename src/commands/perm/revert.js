@@ -45,7 +45,7 @@ class PermRevertCommand {
         allowed: "admin",
         args: "<group|membership> <subject> [revision_id]",
         description: "Restore a permission group or membership to a previous state or undo the latest change.",
-        usage: "Use group group_name or membership user/group_name with an exact username, mention or ID. Give a global revision ID or a subject number. Omit the number to undo the latest change.",
+        usage: "Use group group_name or membership user/group_name with an exact name, mention, ID, me or self. Give a global revision ID or a subject number. Omit the number to undo the latest change.",
         parser: { requireArgs: true },
         arguments: [{ name: "revertData", kind: "list", type: "string" }]
     };

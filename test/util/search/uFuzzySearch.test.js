@@ -117,4 +117,16 @@ describe("createuFuzzySearch", () => {
         expect(boundaryMatch.results).toContain("tag_name");
         expect(boundaryMatch.results).not.toContain("tagname");
     });
+
+    test("supports unicode fuzzy matching across scripts when unicode is enabled", () => {
+        const searcher = createuFuzzySearch({ unicode: true });
+        const haystack = ["alex31", "foo_bar", "josé", "алекс", "猫ねこ", "hello_world"];
+
+        expect(searcher.search(haystack, "31").results).toEqual(["alex31"]);
+        expect(searcher.search(haystack, "foo_bar").results).toEqual(["foo_bar"]);
+        expect(searcher.search(haystack, "josé").results).toEqual(["josé"]);
+        expect(searcher.search(haystack, "алек").results).toEqual(["алекс"]);
+        expect(searcher.search(haystack, "猫").results).toEqual(["猫ねこ"]);
+        expect(searcher.search(haystack, "hello").results).toEqual(["hello_world"]);
+    });
 });

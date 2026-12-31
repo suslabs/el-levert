@@ -360,33 +360,13 @@ class Tag extends BaseStructure {
         return (Util.getByteLength(body) + Util.getByteLength(this.args)) / Util.dataBytes.kilobyte;
     }
 
-    async getOwner(username = true, onlyMembers = false, sv_id) {
+    async getOwner(guildId = null) {
         if (Util.empty(this.owner) || this.owner === this.constructor.invalidValues.owner) {
-            return username ? "invalid" : null;
+            return null;
         }
 
         const { getClient } = await import("../../LevertClient.js");
-
-        let owner;
-
-        if (onlyMembers) {
-            owner = Util.first(
-                await getClient().findUsers(this.owner, {
-                    onlyMembers,
-                    sv_id
-                })
-            );
-        } else {
-            owner = await getClient().findUserById(this.owner);
-        }
-
-        if (owner == null) {
-            return username ? "not found" : null;
-        } else if (!username) {
-            return owner;
-        }
-
-        return owner.user.username + (owner.nickname ? `(${owner.nickname})` : "");
+        return await getClient().userManager.getUser(this.owner, { guildId, searchMembers: guildId !== null });
     }
 
     async getUsage() {
@@ -397,11 +377,6 @@ class Tag extends BaseStructure {
     async getAliases() {
         const { getClient } = await import("../../LevertClient.js");
         return (await getClient().tagManager.fetchAliases(this.name)) ?? [];
-    }
-
-    async formatOwner(options) {
-        const { getClient } = await import("../../LevertClient.js");
-        return await getClient().formatUser(this.owner, options);
     }
 
     formatName() {
@@ -544,6 +519,9 @@ class Tag extends BaseStructure {
                 ? "none"
                 : Util.trimString(this.args, bodyLimit, null, { showDiff: true });
 
+            const owner = await this.getOwner(),
+                missing = this.owner === this.constructor.invalidValues.owner ? "invalid" : "not found";
+
             const info = {
                 hops: this.hops,
                 isAlias: this.isAlias,
@@ -555,7 +533,7 @@ class Tag extends BaseStructure {
                 isScript: this.isScript,
                 isBinary: this.isBinary,
                 isHidden: this.isHidden,
-                owner: await this.getOwner(),
+                owner: owner?.username ?? missing,
                 ownerId: this.owner,
                 args,
                 ...this.getTimeInfo(false),

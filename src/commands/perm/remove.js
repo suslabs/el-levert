@@ -2,9 +2,10 @@ import ConfirmationPrompt from "../../structures/views/ConfirmationPrompt.js";
 
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, configEmoji } from "../../structures/text/format.js";
 
 import DiscordUtil from "../../util/DiscordUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 class PermRemoveCommand {
     static info = {
@@ -14,7 +15,7 @@ class PermRemoveCommand {
         allowed: "admin",
         args: "<group_name> <user> [--skip]",
         description: "Remove one user from an existing permission group.",
-        usage: "Supply a group name and one user mention, username or Discord ID. Use --skip to remove immediately.",
+        usage: "Give a group and a unique exact name, mention, ID, me or self. Quote names with spaces. Use --skip to remove immediately.",
         parser: { requireArgs: true },
         arguments: [ConfirmationPrompt.skipArg, { name: "target", kind: "list" }]
     };
@@ -53,10 +54,10 @@ class PermRemoveCommand {
                 return fmt`${configEmoji("warn")} Group ${bold(name)} doesn't exist.`;
             }
 
-            const user = await this.parentCmd.findTargetUser(ctx, userName);
+            const { target: user, error } = await UserCommandUtil.resolve(ctx, userName, { live: true });
 
-            if (user === null) {
-                return fmt`${configEmoji("warn")} User ${code(userName)} not found.`;
+            if (error) {
+                return fmt`${configEmoji("warn")} ${error}`;
             }
 
             userId = user.id;
@@ -68,9 +69,8 @@ class PermRemoveCommand {
                 return fmt`${configEmoji("warn")} This confirmation is no longer valid. Request removal again.`;
             }
 
-            ({ group, member } = data);
+            ({ group, member, userText } = data);
             userId = member.user;
-            userText = await getClient().formatUser(userId);
         }
 
         const action = fmt(false)`remove user ${userText} from a group`,
@@ -96,7 +96,7 @@ class PermRemoveCommand {
             if (!skip) {
                 const confirmation = new ConfirmationPrompt(
                     this,
-                    { group, member },
+                    { group, member, userText },
                     { args: ctx.argsText, label: "Remove" }
                 );
 

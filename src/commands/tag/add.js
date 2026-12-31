@@ -1,6 +1,6 @@
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
+import { fmt, configEmoji } from "../../structures/text/format.js";
 
 class TagAddCommand {
     static info = {
@@ -89,18 +89,11 @@ class TagAddCommand {
                 throw err;
             }
 
-            switch (err.message) {
-                case "Tag already exists": {
-                    const existingTag = err.ref,
-                        owner = await existingTag.getOwner(),
-                        ownerText =
-                            owner === "not found" ? " tag owner not found." : fmt` and is owned by ${code(owner)}.`;
-
-                    return fmt`${configEmoji("warn")} Tag ${bold(t_name)} already exists,${ownerText}`;
-                }
-                default:
-                    return fmt`${configEmoji("warn")} ${err.message}.`;
+            if (err.message === "Tag already exists") {
+                return await this.parentCmd.formatDuplicate(err.ref);
             }
+
+            return fmt`${configEmoji("warn")} ${err.message}.`;
         }
 
         return this.parentCmd.formatTagReply("Created", tag, t_name, parsed);

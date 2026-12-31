@@ -602,14 +602,10 @@ describe("Merged Branch Coverage", () => {
             vi.spyOn(runtime.client.tagManager, "add").mockRejectedValueOnce(new TagError("Create failed"));
             expect(await run("add beta body")).toContain("Create failed");
 
-            const takenErr = new TagError("Tag already exists", {
-                getOwner: () => Promise.resolve("not found")
-            });
+            await addTag(runtime, "departed", "old", "missing-owner");
+            expect(await run("add departed body")).toContain("tag owner not found");
 
-            vi.spyOn(runtime.client.tagManager, "add").mockRejectedValueOnce(takenErr);
-            expect(await run("add gamma body")).toContain("tag owner not found");
-
-            vi.spyOn(runtime.client.tagManager, "add").mockRejectedValueOnce(new Error("storage offline"));
+            vi.spyOn(runtime.client.tagManager, "add").mockRejectedValueOnce(new TypeError("storage offline"));
             await expect(run("add delta body")).rejects.toThrow("storage offline");
 
             await addTag(runtime, "target", "payload");
@@ -637,18 +633,7 @@ describe("Merged Branch Coverage", () => {
             expect(await run("chown add target")).toContain("is a __command__");
             expect(await run("chown alpha")).toContain("Invalid target user");
 
-            runtime.client.findUsers = () => [];
             expect(await run("chown alpha ghost")).toContain("User `ghost` not found");
-
-            runtime.client.findUsers = query => [
-                {
-                    id: `${query}-id`,
-                    user: {
-                        id: `${query}-id`,
-                        username: query
-                    }
-                }
-            ];
 
             expect(await run("chown missing alex")).toContain("doesn't exist");
             expect(await run("chown locked alex")).toContain("only edit your own tags");
@@ -736,18 +721,13 @@ describe("Merged Branch Coverage", () => {
             expect(await run("owner bad*")).toContain("must consist");
             expect(await run("owner missing")).toContain("doesn't exist");
 
-            const tag = await runtime.client.tagManager.fetch("alpha");
-            vi.spyOn(runtime.client.tagManager, "fetch").mockResolvedValueOnce(tag);
-            vi.spyOn(tag, "getOwner").mockResolvedValueOnce(null).mockResolvedValueOnce(null);
-            expect(await run("owner alpha", guildMsg)).toContain("Tag owner not found");
+            await addTag(runtime, "departed", "old", "missing-owner");
+            expect(await run("owner departed", guildMsg)).toContain("Tag owner not found");
 
-            vi.spyOn(runtime.client.tagManager, "fetch").mockResolvedValueOnce(tag);
-            vi.spyOn(tag, "getOwner").mockResolvedValueOnce({
-                user: {
-                    username: "alex"
-                },
-                nickname: "ally"
-            });
+            const guild = { id: guildMsg.guildId, members: { cache: new Map() } };
+            const user = runtime.client.client.users.cache.get("user-1");
+            guild.members.cache.set(user.id, { id: user.id, user, guild, nickname: "ally" });
+            runtime.client.client.guilds.cache.set(guild.id, guild);
             expect(await run("owner alpha", guildMsg)).toContain("also known as **ally**");
 
             expect(await run("set_type alpha version new", adminMsg)).toContain("Updated tag **alpha**");
@@ -761,40 +741,20 @@ describe("Merged Branch Coverage", () => {
         test("covers list, count, search, random, leaderboard, dump, and fullsearch branches", async () => {
             expect(await run("list")).toContain("You don't have any tags");
 
-            runtime.client.findUsers = () => [];
             expect(await run("list ghost")).toContain("User `ghost` not found");
             expect(await run("count ghost")).toContain("User `ghost` not found");
 
-            runtime.client.findUsers = query => [
-                {
-                    id: `${query}-id`,
-                    user: {
-                        id: `${query}-id`,
-                        username: query
-                    }
-                }
-            ];
-
+            const users = runtime.client.client.users.cache;
+            users.set("ghost-id", { ...users.get("alex-id"), id: "ghost-id", username: "ghost" });
             expect(await run("list ghost")).toContain("User `ghost` has **no** tags");
 
-            vi.spyOn(runtime.client.tagManager, "list").mockResolvedValueOnce({
-                totalCount: 2,
-                items: [
-                    {
-                        format: () => "alpha"
-                    },
-                    {
-                        format: () => "beta"
-                    }
-                ]
-            });
-
-            expect(await renderCommandReply(runtime, command, "list", { msg: userMsg })).toMatchObject({
-                content: ":information_source: You have the following tags:"
-            });
+            expect(await run("leaderboard count")).toContain("There are **no** tags registered");
 
             await addTag(runtime, "alpha", "body");
             await addTag(runtime, "scripted", "return 1;", "user-1", { type: "ivm" });
+            const tags = await render("list");
+            expect(tags.content).toContain("You have the following tags:");
+            expect(tags.embeds[0].description).toContain("alpha");
 
             expect(await run("count me")).toContain("You have");
             expect(await run("count all")).toContain("There are");
@@ -854,63 +814,18 @@ describe("Merged Branch Coverage", () => {
             expect(await run("leaderboard nope")).toContain("has **no** tags");
             expect(await run("leaderboard count nope")).toContain("Invalid limit");
 
-            vi.spyOn(runtime.client.tagManager, "leaderboard").mockResolvedValueOnce({
-                items: [],
-                totalCount: 0
-            });
-            expect(await run("leaderboard count")).toContain("There are **no** tags registered");
+            const count = await render("leaderboard count 1");
+            expect(count.content).toContain("Tag count leaderboard:");
+            expect(count.embeds[0].description).toContain("**2** tags");
 
-            vi.spyOn(runtime.client.tagManager, "leaderboard").mockResolvedValueOnce({
-                items: [
-                    {
-                        user: {
-                            username: "alex"
-                        },
-                        count: 2
-                    }
-                ],
-                totalCount: 1
-            });
+            const size = await render("leaderboard size 1");
+            expect(size.content).toContain("Tag size leaderboard:");
+            expect(size.embeds[0].description).toContain("name-user-1");
 
-            expect(await renderCommandReply(runtime, command, "leaderboard count 1", { msg: userMsg })).toMatchObject({
-                content: ":information_source: Tag count leaderboard:"
-            });
-
-            vi.spyOn(runtime.client.tagManager, "leaderboard").mockResolvedValueOnce({
-                items: [
-                    {
-                        user: {
-                            username: "alex"
-                        },
-                        quota: 1.5
-                    }
-                ],
-                totalCount: 1
-            });
-
-            expect(await renderCommandReply(runtime, command, "leaderboard size 1", { msg: userMsg })).toMatchObject({
-                content: ":information_source: Tag size leaderboard:"
-            });
-
-            vi.spyOn(runtime.client.tagManager, "leaderboard").mockResolvedValueOnce({
-                items: [
-                    {
-                        name: "alpha",
-                        count: 3,
-                        exists: true
-                    },
-                    {
-                        name: "beta",
-                        count: 2,
-                        exists: false
-                    }
-                ],
-                totalCount: 2
-            });
-
-            expect(await renderCommandReply(runtime, command, "leaderboard usage 2", { msg: userMsg })).toMatchObject({
-                content: ":information_source: Tag usage leaderboard:"
-            });
+            await runtime.client.tagManager.execute(await runtime.client.tagManager.fetch("alpha"));
+            const usage = await render("leaderboard usage 2");
+            expect(usage.content).toContain("Tag usage leaderboard:");
+            expect(usage.embeds[0].description).toContain("alpha");
 
             vi.spyOn(runtime.client.tagManager, "dump").mockResolvedValueOnce([]);
             expect(await run("dump")).toContain("There are **no** tags registered");

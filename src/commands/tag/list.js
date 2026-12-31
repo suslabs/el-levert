@@ -10,6 +10,7 @@ import { fmt, bold, code, configEmoji, list, paragraphs } from "../../structures
 
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 function formatTagList(tags, startIndex = 0) {
     return list(
@@ -43,7 +44,7 @@ class TagListCommand {
         subcommand: true,
         args: "[user] [--page <num>] [--limit <num>] [--all]",
         description: "List all tags registered under your account, or under another specified user's account.",
-        usage: "- [user]: Username, mention, or user ID to inspect tags for (defaults to yourself).",
+        usage: "Omit the user for your tags or use me, self, a name, mention or ID. Quote names containing spaces.",
         arguments: [
             ...Paginator.getArguments(),
             {
@@ -55,93 +56,43 @@ class TagListCommand {
     };
 
     async handler(ctx) {
-        let user = ctx.author;
+        const { target: user, error } = await UserCommandUtil.resolve(ctx, ctx.arg("userName"), { defaultSelf: true });
 
-        const u_name = ctx.arg("userName");
-
-        if (Util.nonemptyString(u_name)) {
-            const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
-
-            if (typeof find === "undefined") {
-                return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
-            }
-
-            user = find.user;
+        if (error) {
+            return fmt`${configEmoji("warn")} ${error}`;
         }
 
-        const userSubject = user === ctx.author ? "You have" : fmt`User ${code(user.username)} has`,
+        const userSubject = user.isSelf ? "You have" : fmt`User ${code(user.username)} has`,
             header = fmt`${configEmoji("info")} ${userSubject} the following tags:`;
 
-        const formatEmpty = () => {
-            if (user === ctx.author) {
-                const usage = this.getSubcmd("dump").formatArgsHelp("").render(false);
-                return fmt`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
-            }
+        let emptyMessage;
 
-            return fmt`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
-        };
+        if (user.isSelf) {
+            const usage = this.getSubcmd("dump").formatArgsHelp("").render(false);
+            emptyMessage = fmt`${configEmoji("info")} You don't have any tags. If you want to see the list of all available tags, use ${code(usage)}.`;
+        } else {
+            emptyMessage = fmt`${configEmoji("info")} ${userSubject} ${bold("no")} tags.`;
+        }
 
-        const paginationOpts = Paginator.getOptions(ctx, {
-            defaultLimit: TagListCommand.defaultLimit
+        const view = new PageView({
+            defaultLimit: TagListCommand.defaultLimit,
+            fetch: page => getClient().tagManager.list({ user: user.id }, page),
+            render: (items, { page, pageSize, totalCount }) => {
+                const offset = (page - 1) * pageSize,
+                    description = formatTagList(items, offset);
+
+                const footer = { text: `${totalCount} total tag${Util.s(totalCount)}` };
+
+                const embed = { description, footer };
+                return ReplyView.withEmbed(header, embed);
+            },
+            emptyMessage,
+            dumpHeader: header,
+            formatDump: formatFullTags,
+            filename: "tags.txt"
         });
 
-        const listOptions = {
-            user: user.id,
-            all: Boolean(paginationOpts.all)
-        };
-
-        if (paginationOpts.all) {
-            const { items } = await getClient().tagManager.list(listOptions, { all: true });
-
-            if (Util.empty(items)) {
-                return formatEmpty();
-            }
-
-            return await Paginator.dumpAll(ctx, {
-                items,
-                dumpHeader: header,
-                formatDump: formatFullTags,
-                filename: "tags.txt"
-            });
-        }
-
-        const { items, totalCount } = await getClient().tagManager.list(listOptions, paginationOpts);
-
-        if (totalCount === 0) {
-            return formatEmpty();
-        }
-
-        const footer = `${totalCount} total tag${Util.s(totalCount)}`;
-
-        return await new PageView({
-            defaultLimit: TagListCommand.defaultLimit,
-            initialData: {
-                items,
-                totalCount,
-                page: paginationOpts.page ?? 1
-            },
-
-            fetch: async ({ page, limit, offset }) =>
-                await getClient().tagManager.list(listOptions, {
-                    page,
-                    limit,
-                    offset
-                }),
-
-            render: (items, { page, pageSize }) => {
-                const startIndex = (page - 1) * pageSize,
-                    desc = formatTagList(items, startIndex);
-
-                return ReplyView.withEmbed(header, { description: desc, footer: { text: footer } });
-            },
-
-            dumpHeader: header,
-            formatDump: async () => {
-                const allTags = await getClient().tagManager.list(listOptions, { all: true });
-                return formatFullTags(allTags.items);
-            },
-            filename: "tags.txt"
-        }).send(ctx, { pageOptions: paginationOpts });
+        return await view.send(ctx);
     }
 }
 

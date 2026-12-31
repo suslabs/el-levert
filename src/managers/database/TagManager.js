@@ -820,13 +820,7 @@ class TagManager extends DBManager {
         return Util.randomElement(tags) ?? null;
     }
 
-    async leaderboard(options, pagination) {
-        options = ObjectUtil.guaranteeObject(options, "type");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
-
-        const type = options.type,
-            resolveUsers = options.resolveUsers ?? true;
-
+    async leaderboard(type, pagination) {
         const { limit, offset } = DatabaseUtil.resolvePagination(pagination, TagManager.defaultLeaderboardLimit);
 
         if (limit !== -1 && (!Number.isInteger(limit) || limit < 1)) {
@@ -857,8 +851,13 @@ class TagManager extends DBManager {
                 throw new TagError("Invalid leaderboard type: " + type, type);
         }
 
-        if (resolveUsers) {
-            await this.resolveLeaderboardUsers(leaderboard, type);
+        if (type === "count" || type === "size") {
+            const ids = leaderboard.map(entry => entry.user),
+                users = await getClient().userManager.getUsers(ids);
+
+            for (const entry of leaderboard) {
+                entry.username = users.get(entry.user)?.username ?? "NOT FOUND";
+            }
         }
 
         return { items: leaderboard, totalCount };
@@ -869,35 +868,8 @@ class TagManager extends DBManager {
         return quota ?? { quota: 0, count: 0 };
     }
 
-    async resolveLeaderboardUsers(leaderboard, type) {
-        const defaultUser = { username: "NOT FOUND" };
-
-        switch (type) {
-            case "count":
-            case "size":
-                await Promise.all(
-                    leaderboard.map(async entry => {
-                        if (TypeTester.isObject(entry.user) && entry.user.username) {
-                            return;
-                        }
-
-                        const user = await getClient()
-                            .findUserById(entry.user)
-                            .catch(() => null);
-
-                        entry.user = user ?? defaultUser;
-                    })
-                );
-
-                break;
-        }
-
-        return leaderboard;
-    }
-
     async userLeaderboard(options, pagination) {
         options = ObjectUtil.guaranteeObject(options, "user");
-        pagination = ObjectUtil.guaranteeObject(pagination, "limit");
 
         const user = options.user,
             onlyUsed = options.onlyUsed ?? false;

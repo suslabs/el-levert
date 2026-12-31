@@ -15,7 +15,6 @@ import DiscordUtil from "../util/DiscordUtil.js";
 import { isErrorCode } from "../util/discord/ErrorCodes.js";
 import StreamUtil from "../util/misc/StreamUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
-import createuFuzzySearch from "../util/search/uFuzzySearch.js";
 
 import ClientError from "../errors/ClientError.js";
 
@@ -134,19 +133,6 @@ class DiscordClient {
     static defaultUserOptions = {
         cache: true
     };
-
-    static defaultUsersOptions = {
-        onlyMembers: false,
-        searchMembers: true,
-        limit: 10,
-        window: 5
-    };
-
-    static defaultUsersFetchOptions = {
-        limit: 50
-    };
-
-    static memberSearcher = createuFuzzySearch();
 
     static emulatableUserFields = [
         { name: "id", type: "string" },
@@ -374,6 +360,28 @@ class DiscordClient {
         return guild;
     }
 
+    async fetchUser(id, options) {
+        options = ObjectUtil.guaranteeObject(options);
+        ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultUserOptions);
+
+        let user;
+        [id, user] = DiscordClient._parseDiscordId(id, "user", User, true);
+
+        if (user !== null) {
+            return user;
+        }
+
+        try {
+            return await this.client.users.fetch(id, { force: !options.cache });
+        } catch (err) {
+            if (isErrorCode("unknownUser", err)) {
+                return null;
+            }
+
+            throw err;
+        }
+    }
+
     async fetchMember(sv_id, user_id, options) {
         options = ObjectUtil.guaranteeObject(options);
         ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultMemberOptions);
@@ -385,25 +393,34 @@ class DiscordClient {
         }
 
         let member;
-        [user_id, member] = DiscordClient._parseDiscordId(user_id, "member", GuildMember);
+        [user_id, member] = DiscordClient._parseDiscordId(user_id, "member", GuildMember, true);
 
         if (member !== null) {
             return member;
         }
 
         try {
-            member = await guild.members.fetch(user_id, {
-                force: !options.cache
-            });
+            return await guild.members.fetch({ user: user_id, force: !options.cache });
         } catch (err) {
-            if (isErrorCode("unknownMember", err)) {
+            if (isErrorCode("unknownMember", err) || isErrorCode("unknownGuild", err)) {
                 return null;
             }
 
             throw err;
         }
+    }
 
-        return member;
+    async searchGuildMembers(guild, query, limit) {
+        try {
+            const members = await guild.members.fetch({ query, limit });
+            return Array.from(members.values());
+        } catch (err) {
+            if (isErrorCode("unknownGuild", err)) {
+                return [];
+            }
+
+            throw err;
+        }
     }
 
     async fetchChannel(ch_id, options) {
@@ -509,7 +526,7 @@ class DiscordClient {
 
         if (Util.empty(Object.keys(override)) && user_id !== "0") {
             try {
-                const user = await this.findUserById(user_id);
+                const user = await this.fetchUser(user_id);
 
                 if (user !== null) {
                     return user;
@@ -1011,145 +1028,6 @@ class DiscordClient {
         }
     }
 
-    async findUserById(user_id, options) {
-        options = ObjectUtil.guaranteeObject(options);
-        ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultUserOptions);
-
-        let user;
-        [user_id, user] = DiscordClient._parseDiscordId(user_id, "user", User);
-
-        if (user !== null) {
-            user.user = user;
-            return user;
-        }
-
-        try {
-            user = await this.client.users.fetch(user_id, {
-                force: !options.cache
-            });
-        } catch (err) {
-            if (isErrorCode("unknownUser", err)) {
-                return null;
-            }
-
-            throw err;
-        }
-
-        user.user = user;
-        return user;
-    }
-
-    async formatUser(user, options) {
-        const identity = await this.resolveUserIdentity(user);
-        return DiscordUtil.formatUser(identity, null, options);
-    }
-
-    async resolveUserIdentity(user) {
-        if (Util.empty(user) || user === "0") {
-            return null;
-        }
-
-        if (TypeTester.isObject(user) && Util.nonemptyString(user.username)) {
-            return user;
-        }
-
-        const userId = typeof user === "string" ? user : user?.id;
-
-        let fetched = null;
-
-        try {
-            fetched = await this.findUserById(userId);
-        } catch {}
-
-        return { id: userId, username: fetched?.username ?? null };
-    }
-
-    async findUsers(query, options, fetchOptions) {
-        query = String(query ?? "").trim();
-
-        if (Util.empty(query)) {
-            throw new ClientError("No query provided");
-        }
-
-        options = ObjectUtil.guaranteeObject(options, "sv_id");
-        ObjectUtil.setValuesWithDefaults(options, options, this.constructor.defaultUsersOptions);
-
-        fetchOptions = ObjectUtil.guaranteeObject(fetchOptions);
-        ObjectUtil.setValuesWithDefaults(fetchOptions, fetchOptions, this.constructor.defaultUsersFetchOptions);
-
-        const sv_id = options.sv_id ?? options.guildId ?? options.guild?.id,
-            fallbackGuildId = typeof sv_id === "string" ? sv_id : null;
-
-        const currentGuild = fallbackGuildId === null ? null : await this.fetchGuild(fallbackGuildId),
-            currentGuildId = currentGuild?.id ?? fallbackGuildId;
-
-        const allGuilds = Array.from(this.client.guilds.cache.values()),
-            otherGuilds = currentGuildId === null ? allGuilds : allGuilds.filter(guild => guild.id !== currentGuildId);
-
-        const foundId = Util.first(DiscordUtil.findUserIds(query)),
-            foundMention = Util.first(DiscordUtil.findMentions(query)),
-            user_id = foundId ?? foundMention;
-
-        if (typeof user_id !== "undefined") {
-            if (options.searchMembers) {
-                const member = await this._findMember(currentGuild, otherGuilds, user_id, options.window);
-
-                if (member !== null) {
-                    return [member];
-                }
-            }
-
-            if (options.onlyMembers) {
-                return [];
-            }
-
-            const cachedUser = this.client.users.cache.get(user_id);
-
-            if (typeof cachedUser !== "undefined") {
-                cachedUser.user = cachedUser;
-                return [cachedUser];
-            }
-
-            const user = await this.findUserById(user_id);
-
-            if (user === null) {
-                return [];
-            }
-
-            user.user = user;
-            return [user];
-        }
-
-        if (!options.searchMembers) {
-            return [];
-        }
-
-        if (currentGuild !== null) {
-            const currentCached = this._getCachedGuildMembers(currentGuild),
-                currentCachedRanked = this._rankMembers(currentCached, query, options.limit);
-
-            if (!Util.empty(currentCachedRanked)) {
-                return currentCachedRanked;
-            }
-
-            const currentMembers = await this._searchGuildMembers(currentGuild, query, fetchOptions.limit),
-                currentFetchedRanked = this._rankMembers(currentMembers, query, options.limit);
-
-            if (!Util.empty(currentFetchedRanked)) {
-                return currentFetchedRanked;
-            }
-        }
-
-        const otherCached = otherGuilds.flatMap(guild => this._getCachedGuildMembers(guild)),
-            otherCachedRanked = this._rankMembers(otherCached, query, options.limit);
-
-        if (!Util.empty(otherCachedRanked)) {
-            return otherCachedRanked;
-        }
-
-        return await this._searchGuildsInWindows(otherGuilds, query, options.limit, fetchOptions.limit, options.window);
-    }
-
     killProcess() {
         FunctionUtil.apply(this.onKill, this);
 
@@ -1252,89 +1130,6 @@ class DiscordClient {
 
         this._eventLoader.removeListeners();
         delete this._eventLoader;
-    }
-
-    async _findMember(currentGuild, otherGuilds, user_id, windowSize) {
-        if (currentGuild !== null) {
-            const cached = currentGuild.members.cache.get(user_id);
-
-            if (typeof cached !== "undefined") {
-                return cached;
-            }
-        }
-
-        for (const guild of otherGuilds) {
-            const cached = guild.members.cache.get(user_id);
-
-            if (typeof cached !== "undefined") {
-                return cached;
-            }
-        }
-
-        if (currentGuild !== null) {
-            const member = await this.fetchMember(currentGuild, user_id);
-
-            if (member !== null) {
-                return member;
-            }
-        }
-
-        for (let i = 0; i < otherGuilds.length; i += windowSize) {
-            const batch = otherGuilds.slice(i, i + windowSize);
-
-            const members = await Promise.all(batch.map(guild => this.fetchMember(guild, user_id))),
-                member = members.find(Boolean);
-
-            if (typeof member !== "undefined") {
-                return member;
-            }
-        }
-
-        return null;
-    }
-
-    _rankMembers(members, query, limit) {
-        if (Util.empty(members)) {
-            return [];
-        }
-
-        const uniqueMembers = ArrayUtil.unique(members, "id");
-
-        return this.constructor.memberSearcher.search(uniqueMembers, query, {
-            maxResults: limit,
-            searchKey: "displayName"
-        }).results;
-    }
-
-    _getCachedGuildMembers(guild) {
-        return Array.from(guild.members.cache.values());
-    }
-
-    async _searchGuildMembers(guild, query, limit) {
-        try {
-            const members = await guild.members.fetch({ query, limit });
-            return Array.isArray(members) ? members : Array.from(members.values());
-        } catch {
-            return [];
-        }
-    }
-
-    async _searchGuildsInWindows(guilds, query, limit, fetchLimit, windowSize) {
-        for (let i = 0; i < guilds.length; i += windowSize) {
-            const batch = guilds.slice(i, i + windowSize);
-
-            const batchMembers = (
-                await Promise.all(batch.map(guild => this._searchGuildMembers(guild, query, fetchLimit)))
-            ).flat();
-
-            const ranked = this._rankMembers(batchMembers, query, limit);
-
-            if (!Util.empty(ranked)) {
-                return ranked;
-            }
-        }
-
-        return [];
     }
 
     async _resolveSearchChannels(guild, member, options, checkAccess) {

@@ -292,24 +292,24 @@ describe("TagVM", () => {
             ];
         };
 
-        runtime.client.findUserById = async id =>
+        runtime.client.fetchUser = async id =>
             createDiscordUser({
                 id,
                 username: `user-${id}`,
                 globalName: `global-${id}`
             });
 
-        runtime.client.findUsers = async query => [
-            {
-                ...createDiscordUser({
-                    id: `${query}-1`,
-                    username: `user-${query}`
-                }),
-                nickname: `nick-${query}`,
-                displayName: `display-${query}`,
-                _roles: ["role-1"]
-            }
-        ];
+        const guild = { id: "shared", members: { cache: new Map() } };
+        const user = createDiscordUser({ id: "alpha-1", username: "user-alpha" });
+        guild.members.cache.set(user.id, {
+            id: user.id,
+            user,
+            guild,
+            nickname: "nick-alpha",
+            displayName: "display-alpha",
+            _roles: ["role-1"]
+        });
+        runtime.client.client.guilds.cache.set(guild.id, guild);
 
         await expect(
             vm.runScript(
@@ -345,7 +345,7 @@ describe("TagVM", () => {
             vm.runScript("(async () => (await util.findUserById('abc')).globalName)()", { msg })
         ).resolves.toBe("global-abc");
 
-        runtime.client.findUserById = async () => null;
+        runtime.client.fetchUser = async () => null;
 
         await expect(
             vm.runScript("(async () => (await util.findUserById('missing')) === null)()", { msg })
@@ -357,6 +357,18 @@ describe("TagVM", () => {
                 { msg }
             )
         ).resolves.toBe("display-alpha:role-1");
+
+        runtime.client.client.guilds.cache.clear();
+        runtime.client.userManager.observe(user);
+        await runtime.client.userManager.flush();
+
+        const search = expression => vm.runScript(`(async () => ${expression})()`, { msg });
+        await expect(search("(await util.findUsers('alpha'))[0].username")).resolves.toBe("user-alpha");
+        await expect(search("(await util.findUsers('alpha', { onlyMembers: true })).length")).resolves.toBe("0");
+        await expect(search("(await util.findUsers('alpha', { live: true })).length")).resolves.toBe("0");
+        await expect(search("(await util.findUserById('alpha-1', { live: false })).username")).resolves.toBe(
+            "user-alpha"
+        );
     });
 
     test("sanitizes malformed http request config through the real vm helper path", async () => {

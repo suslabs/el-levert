@@ -50,12 +50,16 @@ class ReminderDelivery {
         let sent = false;
 
         try {
-            const user = await getClient().findUserById(reminder.user),
-                current = await this.manager.isCurrent(reminder, idx);
+            const recipient = await getClient().userManager.getUser(reminder.user, {
+                searchMembers: false,
+                live: true
+            });
 
-            if (!current) {
+            if (!(await this.manager.isCurrent(reminder, idx))) {
                 return;
-            } else if (user === null) {
+            }
+
+            if (recipient === null) {
                 await this.manager.completeOccurrence(reminder, idx, null);
                 return;
             }
@@ -66,9 +70,10 @@ class ReminderDelivery {
             const continuation = next === null ? "" : fmt`\nNext occurrence: ${reminder.getTimestamp(next)}.`,
                 out = fmt`You set a reminder for ${reminder.format(at)}${continuation}`;
 
-            getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(user).render(false)}...`);
+            getLogger().info(`Sending reminder to ${DiscordUtil.formatUser(recipient).render(false)}...`);
 
-            const prompt = new SnoozePrompt(reminder, user, { at }),
+            const user = recipient.user,
+                prompt = new SnoozePrompt(reminder, user, { at }),
                 message = await prompt.send(new CommandContext({ author: user }), out);
 
             if (message == null) {

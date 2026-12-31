@@ -17,7 +17,7 @@ beforeEach(async () => {
 
     send = vi.fn(data => defaultReplyValue(data, String(send.mock.calls.length)));
     lookup = vi.fn(id => createDiscordUser({ id, send }));
-    runtime.client.findUserById = lookup;
+    runtime.client.fetchUser = lookup;
     manager = runtime.client.reminderManager;
     manager.startSendLoop();
     delivery = manager.delivery;

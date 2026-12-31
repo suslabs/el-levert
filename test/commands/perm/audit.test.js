@@ -98,6 +98,19 @@ describe("permission audit command", () => {
         const audit = await renderPage("audit alice/moderators --limit 5");
         expect(audit.embeds).toHaveLength(1);
         expect(audit.embeds[0].description).toContain("alice-id in moderators");
+
+        const users = runtime.client.client.users.cache;
+        users.delete("owner-id");
+        const ownerNamed = { ...users.get("alice-id"), id: "100000000000000099", username: "owner" };
+        users.set(ownerNamed.id, ownerNamed);
+        await runtime.client.permManager.add(
+            await runtime.client.permManager.fetchGroup("moderators"),
+            ownerNamed.id,
+            true
+        );
+
+        const ownerAudit = await renderPage("audit owner/moderators --limit 5");
+        expect(ownerAudit.embeds[0].description).toContain(`${ownerNamed.id} in moderators`);
     });
 
     test("uses the listed subject index, rejects foreign IDs and follows renamed memberships", async () => {
@@ -145,7 +158,7 @@ describe("permission audit command", () => {
         await manager.add(group, id, true);
         await manager.remove(group, id, true);
 
-        const lookup = vi.spyOn(runtime.client, "findUsers").mockResolvedValue([]);
+        const lookup = vi.spyOn(runtime.client.userManager, "search");
         expect(await run(`audit <@!${id}>/mods 2`)).toContain(`${id} in mods`);
         expect(await run(`audit_clear <@${id}>/mods`, ownerMsg)).toContain("Cleared **2**");
         expect(await run(`audit ${id}/mods`)).toContain("Found **no**");
@@ -158,7 +171,7 @@ describe("permission audit command", () => {
         const manager = runtime.client.permManager;
         const history = await manager.audit({}, { all: true });
         const clear = vi.spyOn(manager, "clearAudit");
-        const lookup = vi.spyOn(runtime.client, "findUsers").mockResolvedValue([]);
+        const lookup = vi.spyOn(runtime.client.userManager, "search");
 
         expect(await run("audit_clear alice/mods")).toContain("Only the bot owner");
         for (const scope of [
@@ -178,11 +191,10 @@ describe("permission audit command", () => {
         }
         expect(lookup).not.toHaveBeenCalled();
 
-        expect(await run("audit_clear alice/mods", ownerMsg)).toContain("Could not identify");
-        const alice = { id: "alice-id", user: { username: "alice" } };
-        lookup.mockResolvedValue([alice]);
+        expect(await run("audit_clear missing_user/mods", ownerMsg)).toContain("Could not identify");
         expect(await run("audit_clear ali/mods", ownerMsg)).toContain("Could not identify");
-        lookup.mockResolvedValue([alice, { id: "another-id", user: { username: "Alice" } }]);
+        const users = runtime.client.client.users.cache;
+        users.set("another-id", { ...users.get("alice-id"), id: "another-id", username: "Alice" });
         expect(await run("audit_clear alice/mods", ownerMsg)).toContain("Could not identify");
         expect(await run("revert membership alice/mods")).toContain("Could not identify");
         expect(await run("audit alice/mods")).toContain("Could not identify");

@@ -137,6 +137,29 @@ afterEach(async () => {
 }, 30000);
 
 describe("AITool", () => {
+    test("find_users counts distinct identities before the AI limit and qualifies incomplete results", async () => {
+        const tool = new FindUsersTool();
+        const session = createSession();
+        const guild = { id: "shared", members: { cache: new Map() } };
+        runtime.client.client.guilds.cache.set(guild.id, guild);
+
+        for (const id of ["1", "2"]) {
+            const user = { id, username: "user" + id, globalName: "Alex", bot: false };
+            guild.members.cache.set(id, { id, guild, user, displayName: "Alex", nickname: null });
+        }
+
+        const args = { query: "@Alex", limit: 1 };
+        const ambiguous = await tool.execute(args, session);
+        expect(ambiguous.matches).toHaveLength(1);
+        expect(ambiguous.note).toContain("Several exact");
+        guild.members.cache.delete("1");
+        expect((await tool.execute(args, session)).note).toContain("Stop retrieval");
+        expect((await tool.execute({ query: "Ale" }, session)).note).toContain("Partial");
+        expect((await tool.execute({ query: "zzz" }, session)).note).toContain("No users");
+        runtime.client.searchGuildMembers = vi.fn().mockRejectedValue({ code: "ETIMEDOUT" });
+        expect((await tool.execute(args, session)).note).toContain("incomplete");
+    });
+
     test("validates required metadata and methods on construction", () => {
         expect(() => new AITool()).toThrow("Tool must have info");
 

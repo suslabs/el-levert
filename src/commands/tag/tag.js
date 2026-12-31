@@ -265,6 +265,13 @@ class TagCommand {
         return null;
     }
 
+    async formatDuplicate(tag) {
+        const owner = await tag.getOwner(),
+            detail = owner === null ? " tag owner not found." : fmt` and is owned by ${code(owner.username)}.`;
+
+        return fmt`${configEmoji("warn")} Tag ${bold(tag.name)} already exists,${detail}`;
+    }
+
     async checkOwner(tag, ctx, action) {
         if (tag === null) {
             return null;
@@ -272,7 +279,8 @@ class TagCommand {
 
         if (tag.owner !== ctx.author.id && !getClient().permManager.allowed(ctx.perm, "mod")) {
             const owner = await tag.getOwner(),
-                ownerText = owner === "not found" ? " Tag owner not found." : fmt` The tag is owned by ${code(owner)}.`;
+                ownerText =
+                    owner === null ? " Tag owner not found." : fmt` The tag is owned by ${code(owner.username)}.`;
 
             return fmt`${configEmoji("warn")} You can only ${action} your own tags.${ownerText}`;
         }

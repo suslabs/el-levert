@@ -8,6 +8,17 @@ const defaultUFuzzyOptions = Object.freeze({
     alpha: "a-z"
 });
 
+const unicodeUFuzzyOptions = Object.freeze({
+    unicode: true,
+    alpha: null,
+    interSplit: "[^\\p{L}\\d']+",
+    intraSplit: "\\p{Ll}\\p{Lu}",
+    interBound: "[^\\p{L}\\d]",
+    intraBound: "\\p{L}\\d|\\d\\p{L}|\\p{Ll}\\p{Lu}",
+    intraChars: "[\\p{L}\\d']",
+    intraContr: "'\\p{L}{1,2}\\b"
+});
+
 function outputResult(results, ranges, oversized, hasInfo, total) {
     const other = { oversized, hasInfo };
 
@@ -72,10 +83,11 @@ function slice(sorted, offset = 0, limit = null, options) {
 function createuFuzzySearch(options) {
     options = ObjectUtil.guaranteeObject(options);
 
-    const uFuzzyOptions = {
-        ...defaultUFuzzyOptions,
-        ...options
-    };
+    const baseOptions = options.unicode ? unicodeUFuzzyOptions : defaultUFuzzyOptions,
+        uFuzzyOptions = {
+            ...baseOptions,
+            ...options
+        };
 
     const uf = new uFuzzy(uFuzzyOptions);
 

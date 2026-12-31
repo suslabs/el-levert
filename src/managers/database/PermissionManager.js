@@ -682,7 +682,7 @@ class PermissionManager extends DBManager {
             users.unshift(this.owner.clone());
         }
 
-        if (fetchUsernames) {
+        if (fetchUsernames && !Util.empty(users)) {
             await this._resolveUsernames(users);
         }
 
@@ -852,20 +852,11 @@ class PermissionManager extends DBManager {
     }
 
     async _resolveUsernames(users) {
-        const memberships = ArrayUtil.groupByMap(users, "user");
+        const ids = new Set(users.map(entry => entry.user)),
+            records = await getClient().userManager.getUsers(ids);
 
-        for (const [id, entries] of memberships) {
-            let user = null;
-
-            try {
-                user = await getClient().findUserById(id);
-            } catch (err) {
-                getLogger().error("Could not fetch permission user:", err);
-            }
-
-            for (const entry of entries) {
-                entry.setUsername(user?.username);
-            }
+        for (const entry of users) {
+            entry.setUsername(records.get(entry.user)?.username);
         }
     }
 

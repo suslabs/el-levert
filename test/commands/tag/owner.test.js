@@ -13,34 +13,12 @@ let runtime;
 let msg;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime({
-        discordOverrides: {
-            findUsers: async query => {
-                if (query === "user-1") {
-                    return [
-                        {
-                            id: "user-1",
-                            user: {
-                                id: "user-1",
-                                username: "owner"
-                            },
-                            nickname: "nick"
-                        }
-                    ];
-                }
-
-                return [];
-            },
-            findUserById: async id => ({
-                id,
-                username: "owner",
-                user: {
-                    id,
-                    username: "owner"
-                }
-            })
-        }
-    });
+    runtime = await createCommandRuntime();
+    const guild = { id: "guild-1", members: { cache: new Map() } };
+    const user = runtime.client.client.users.cache.get("user-1");
+    user.username = "owner";
+    guild.members.cache.set(user.id, { id: user.id, user, guild, nickname: "nick" });
+    runtime.client.client.guilds.cache.set(guild.id, guild);
 
     msg = createCommandMessage("%tag owner", {
         guild: {

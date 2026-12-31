@@ -248,6 +248,25 @@ class LevertClient extends DiscordClient {
             return groupInfo;
         };
 
+        const loadingFailed = err => {
+            const loaded = compInstances.filter(([name, instance]) => this[name] === instance);
+            this[collectionName] = Object.fromEntries(loaded);
+            groupInfo.loaded = true;
+
+            const rethrow = () => {
+                throw err;
+            };
+
+            return Util.maybeAsyncThen(
+                () => this.unloadComponents(groupName, { showLogMessages }),
+                rethrow,
+                cleanupError => {
+                    this.logger.error("Could not unwind component load:", cleanupError);
+                    throw err;
+                }
+            );
+        };
+
         const compLoading = compName => {
             if (showLogMessages && showLoadingMessages) {
                 this.logger.info(`Loading ${groupName}: ${compName}...`);
@@ -272,7 +291,11 @@ class LevertClient extends DiscordClient {
 
         loadingStarted();
 
-        return Util.maybeAsyncThen(() => ArrayUtil.maybeAsyncForEach(compInstances, loadComponent), loadingFinished);
+        return Util.maybeAsyncThen(
+            () => ArrayUtil.maybeAsyncForEach(compInstances, loadComponent),
+            loadingFinished,
+            loadingFailed
+        );
     }
 
     unloadComponents(groupName, options) {
@@ -283,6 +306,8 @@ class LevertClient extends DiscordClient {
 
         let groupInfo;
         ({ info: groupInfo, groupName } = this._getCompsInfo(groupName));
+
+        const failures = [];
 
         const unloadingStarted = () => {
             if (showLogMessages) {
@@ -305,6 +330,13 @@ class LevertClient extends DiscordClient {
             this.components.delete(groupName);
 
             groupInfo.loaded = false;
+
+            if (!Util.empty(failures)) {
+                throw Util.single(failures)
+                    ? Util.first(failures)
+                    : new AggregateError(failures, "Component unload failed");
+            }
+
             return groupInfo;
         };
 
@@ -326,7 +358,11 @@ class LevertClient extends DiscordClient {
             compUnloading(compName);
             return Util.maybeAsyncThen(
                 () => compInst.unload(),
-                () => compUnloaded(compName)
+                () => compUnloaded(compName),
+                err => {
+                    failures.push(err);
+                    delete this[compName];
+                }
             );
         };
 
@@ -601,6 +637,7 @@ class LevertClient extends DiscordClient {
         }
 
         await this.loadComponents("managers", Managers, {
+            userManager: [],
             tagManager: [],
             permManager: [this.config.enablePermissions],
             commandManager: [],
@@ -817,19 +854,23 @@ class LevertClient extends DiscordClient {
 
         this._setOtherConfigs();
 
-        await ModuleUtil.resolveBarrel(Managers);
-        await this._loadManagers();
-        this._loadHandlers();
+        try {
+            await ModuleUtil.resolveBarrel(Managers);
+            await this._loadManagers();
+            this._loadHandlers();
 
-        await this._loadEvents();
+            await this._loadEvents();
 
-        await ModuleUtil.resolveBarrel(VMs);
-        this._loadVMs();
+            await ModuleUtil.resolveBarrel(VMs);
+            this._loadVMs();
 
-        await this.login(token, true);
-
-        await this._setActivityFromConfig();
-        this.reminderManager.startSendLoop();
+            await this.login(token, true);
+            await this._setActivityFromConfig();
+            this.reminderManager?.startSendLoop();
+        } catch (err) {
+            await this._unwindStartup();
+            throw err;
+        }
 
         if (this.config.enableGlobalHandler) {
             registerGlobalErrorHandler(this.logger);
@@ -843,6 +884,38 @@ class LevertClient extends DiscordClient {
         this._setupInputManager();
 
         return time;
+    }
+
+    async _unwindStartup() {
+        const cleanup = [];
+
+        if (this._eventLoader?.loaded) {
+            cleanup.push(() => this._unloadEvents());
+        }
+
+        if (this.components.has("handler")) {
+            cleanup.push(() => this._unloadHandlers());
+        }
+
+        if (this.components.has("VM")) {
+            cleanup.push(() => this._unloadVMs());
+        }
+
+        if (this.components.has("manager")) {
+            cleanup.push(() => this._unloadManagers());
+        }
+
+        cleanup.push(() => this.logout());
+
+        for (const cb of cleanup) {
+            try {
+                await cb();
+            } catch (err) {
+                this.logger.error("Could not clean up failed startup:", err);
+            }
+        }
+
+        this.buildClient();
     }
 
     async _stopBot(kill = false) {
@@ -867,9 +940,12 @@ class LevertClient extends DiscordClient {
         this._unloadHandlers();
         this._unloadVMs();
 
-        await this._unloadManagers();
-        await this.logout(kill);
-        this._setStopped();
+        try {
+            await this._unloadManagers();
+        } finally {
+            await this.logout(kill);
+            this._setStopped();
+        }
 
         return this._logStoppedTime();
     }

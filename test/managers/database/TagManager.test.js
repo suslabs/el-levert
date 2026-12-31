@@ -25,6 +25,7 @@ async function createManager(enabled = true) {
 beforeEach(async () => {
     runtime = await createRuntime({
         loadManagers: false,
+        loadUsers: true,
         loadVMs: false
     });
 
@@ -52,12 +53,12 @@ beforeEach(async () => {
     vi.spyOn(runtime.client.tagVM2, "runScript").mockImplementation(
         (body, values, options) => `tagVM2:${body}:${values.args}:${values.tag.name}:${options?.language ?? "none"}`
     );
-    runtime.client.findUserById = id => {
+    runtime.client.fetchUser = id => {
         if (id === "u9") {
-            return Promise.reject(new Error("missing"));
+            return Promise.reject(new TypeError("missing"));
         }
 
-        return Promise.resolve({ id, username: `name-${id}` });
+        return Promise.resolve({ id, username: `name-${id}`, bot: false, globalName: null });
     };
 }, 20000);
 
@@ -136,15 +137,18 @@ describe("TagManager", () => {
             }
         });
 
-        const { items: sizeLeaderboard } = await manager.leaderboard({ type: "size" }, { limit: 10 });
-        expect(sizeLeaderboard.some(entry => entry.user.username === "NOT FOUND")).toBe(true);
+        const lookup = vi.spyOn(runtime.client.userManager, "getUsers");
+        const { items: sizeLeaderboard } = await manager.leaderboard("size", { limit: 10 });
+        expect(sizeLeaderboard).toContainEqual(expect.objectContaining({ user: "u9", username: "NOT FOUND" }));
+        expect(lookup).toHaveBeenCalledOnce();
 
         await manager.execute(await manager.fetch("roll1"), "");
         await manager.delete(await manager.fetch("roll1"));
         expect(await manager.count("u3")).toBe(1);
         expect(await manager.tag_db.usageFetch("roll1")).toBe(1);
 
-        const { items: usageLeaderboard } = await manager.leaderboard({ type: "usage" }, { limit: 10 });
+        const { items: usageLeaderboard } = await manager.leaderboard("usage", { limit: 10 });
+        expect(lookup).toHaveBeenCalledOnce();
         expect(usageLeaderboard).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ name: "plain_alias", count: 1, exists: true }),

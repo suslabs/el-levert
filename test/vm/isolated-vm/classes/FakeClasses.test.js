@@ -6,11 +6,10 @@ import FakeMsg from "../../../../src/vm/isolated-vm/classes/FakeMsg.js";
 import FakeTag from "../../../../src/vm/isolated-vm/classes/FakeTag.js";
 import FakeUser from "../../../../src/vm/isolated-vm/classes/FakeUser.js";
 import Tag from "../../../../src/structures/tag/Tag.js";
+import UserRecord from "../../../../src/structures/user/UserRecord.js";
 
 describe("isolated-vm fake classes", () => {
     test("covers FakeUser and FakeTag edge cases", () => {
-        expect(new FakeUser().fixedUser).toEqual({});
-        expect(new FakeUser(null).fixedUser).toEqual({});
         expect(new FakeTag(undefined, "   ").fixedTag).toEqual({});
 
         const member = {
@@ -47,12 +46,19 @@ describe("isolated-vm fake classes", () => {
             }
         };
 
-        expect(new FakeUser(member).fixedUser).toMatchObject({
+        const record = UserRecord.fromUser(member.user, member);
+        expect(new FakeUser(record).fixedUser).toMatchObject({
             id: "user-1",
             guildId: "guild-1",
             displayName: "Display",
             roles: ["role-1"]
         });
+
+        const stored = new FakeUser(record.clone()).fixedUser;
+        expect(stored).toMatchObject({ username: "tester", displayName: "Tester", nickname: null });
+        expect(stored).not.toHaveProperty("roles");
+        expect(stored).not.toHaveProperty("avatarURL");
+        expect(stored).not.toHaveProperty("lastSeen");
 
         expect(new FakeTag(new Tag({ name: "alpha", body: "body", owner: "owner" }), "  args  ").fixedTag).toEqual({
             args: "args",

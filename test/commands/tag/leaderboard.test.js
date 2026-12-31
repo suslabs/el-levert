@@ -13,22 +13,8 @@ import {
 let runtime;
 
 beforeEach(async () => {
-    runtime = await createCommandRuntime({
-        clientOverrides: {
-            findUsers: async query => {
-                if (query === "unknown") {
-                    return [];
-                }
-
-                return [
-                    {
-                        id: query,
-                        user: { id: query, username: query }
-                    }
-                ];
-            }
-        }
-    });
+    runtime = await createCommandRuntime();
+    runtime.client.client.users.cache.clear();
     await addTag(runtime, "alpha", "one", "user-1");
     await addTag(runtime, "beta", "two", "user-1");
     await addTag(runtime, "gamma", "three", "user-2");
@@ -120,6 +106,14 @@ describe("tag leaderboard command", () => {
 
         const noUsageUsesUser2 = await renderCommandContent(runtime, command, "leaderboard uses user-2");
         expect(noUsageUsesUser2).toContain("User `user-2` has **no** tags with usage.");
+
+        const upperModesOut = await renderCommandReply(runtime, command, "leaderboard USES USER");
+        expect(upperModesOut.content).toContain("Your tag usage:");
+        expect(upperModesOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
+
+        const upperTargetOut = await renderCommandReply(runtime, command, "leaderboard user user-1 USAGE");
+        expect(upperTargetOut.content).toContain("Your tag usage:");
+        expect(upperTargetOut.embeds[0].description).toContain("1. `alpha`: **2** uses");
     });
 
     test("handles user leaderboard errors and empty tag states", async () => {

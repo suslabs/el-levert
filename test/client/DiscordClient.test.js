@@ -222,13 +222,6 @@ describe("DiscordClient", () => {
                 {
                     id: "message-id"
                 }
-            ])
-            .mockReturnValueOnce(["user-id", null])
-            .mockReturnValueOnce([
-                "user-id",
-                {
-                    id: "user-id"
-                }
             ]);
 
         expect(await client.fetchGuild("guild-id")).toEqual({
@@ -253,6 +246,7 @@ describe("DiscordClient", () => {
         expect(await client.fetchMember("guild-id", "member-id")).toEqual({
             id: "member-id"
         });
+        expect(guild.members.fetch).toHaveBeenCalledWith({ user: "member-id", force: false });
 
         const channel = {
             isTextBased: () => true,
@@ -265,34 +259,16 @@ describe("DiscordClient", () => {
             id: "message-id"
         });
 
-        client.client.users.fetch.mockResolvedValueOnce({
-            id: "user-id",
-            username: "alex"
-        });
-        expect(await client.findUserById("user-id")).toMatchObject({
-            id: "user-id",
-            user: {
-                id: "user-id"
-            }
-        });
-
-        expect(
-            await client.findUserById({
-                id: "user-id"
-            })
-        ).toMatchObject({
-            id: "user-id",
-            user: {
-                id: "user-id"
-            }
-        });
+        const user = Object.freeze({ id: "user-id", username: "alex" });
+        client.client.users.fetch.mockResolvedValueOnce(user);
+        expect(await client.fetchUser("user-id", { cache: false })).toBe(user);
+        expect(client.client.users.fetch).toHaveBeenCalledWith("user-id", { force: true });
     });
 
     test("handles missing ids and access checks while fetching channels and message collections", async () => {
         const client = createClient();
 
         await expect(client.fetchGuild("id", null)).resolves.toBeUndefined();
-        await expect(client.findUsers("   ")).rejects.toThrow("No query provided");
 
         vi.spyOn(DiscordClient, "_parseDiscordId")
             .mockReturnValueOnce([
@@ -378,187 +354,25 @@ describe("DiscordClient", () => {
         ).toEqual(["one", "two"]);
     });
 
-    test("covers additional findUsers branches for null queries, only-members, and member searches", async () => {
+    test("passes member refresh and gateway query options through the native API", async () => {
         const client = createClient();
-        client.client.guilds.cache = new Map([
-            [
-                "guild",
-                {
-                    members: {
-                        cache: new Map(),
-                        fetch: vi.fn().mockResolvedValue(
-                            new Map([
-                                [
-                                    "1",
-                                    {
-                                        id: "1",
-                                        displayName: "Alpha"
-                                    }
-                                ],
-                                [
-                                    "2",
-                                    {
-                                        id: "2",
-                                        displayName: "Alpha"
-                                    }
-                                ]
-                            ])
-                        )
-                    }
-                }
-            ]
-        ]);
+        const member = { id: "123" };
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(member)
+            .mockResolvedValueOnce(new Collection([[member.id, member]]));
+        const guild = { members: { fetch } };
+        client.client.guilds.fetch.mockResolvedValue(guild);
 
-        await expect(client.findUsers(null)).rejects.toThrow("No query provided");
+        expect(await client.fetchMember("guild", member.id, { cache: false })).toBe(member);
+        expect(fetch).toHaveBeenCalledWith({ user: member.id, force: true });
+        expect(await client.searchGuildMembers(guild, "Alpha", 7)).toEqual([member]);
+        expect(fetch).toHaveBeenLastCalledWith({ query: "Alpha", limit: 7 });
 
-        client.fetchGuild = vi.fn().mockResolvedValue({
-            members: {
-                cache: new Map(),
-                fetch: vi.fn().mockResolvedValue(new Map())
-            }
-        });
-        client.fetchMember = vi.fn().mockResolvedValue(null);
-        expect(
-            await client.findUsers("123456789012345678", {
-                sv_id: "guild",
-                onlyMembers: true
-            })
-        ).toEqual([]);
-
-        expect(
-            await client.findUsers("Alpha", {
-                searchMembers: false
-            })
-        ).toEqual([]);
-
-        const result = await client.findUsers(
-            "Alpha",
-            {
-                limit: 1
-            },
-            {
-                limit: 7
-            }
-        );
-
-        expect(result).toEqual([
-            {
-                id: "1",
-                displayName: "Alpha"
-            }
-        ]);
-    });
-
-    test("finds in current server first and falls back to other servers if not found", async () => {
-        const client = createClient();
-
-        const currentGuild = {
-            id: "current-guild",
-            members: {
-                cache: new Map(),
-                fetch: vi.fn().mockResolvedValue(new Map([["10", { id: "10", displayName: "LocalUser" }]]))
-            }
-        };
-
-        const otherGuild = {
-            id: "other-guild",
-            members: {
-                cache: new Map(),
-                fetch: vi.fn().mockResolvedValue(new Map([["20", { id: "20", displayName: "RemoteUser" }]]))
-            }
-        };
-
-        client.client.guilds.cache = new Map([
-            ["current-guild", currentGuild],
-            ["other-guild", otherGuild]
-        ]);
-        client.fetchGuild = vi.fn().mockImplementation(async id => {
-            if (id === "current-guild") return currentGuild;
-            if (id === "other-guild") return otherGuild;
-            return null;
-        });
-
-        const resLocal = await client.findUsers("Local", { sv_id: "current-guild" });
-        expect(resLocal).toEqual([{ id: "10", displayName: "LocalUser" }]);
-        expect(otherGuild.members.fetch).not.toHaveBeenCalled();
-
-        const resRemote = await client.findUsers("Remote", { sv_id: "current-guild" });
-        expect(resRemote).toEqual([{ id: "20", displayName: "RemoteUser" }]);
-        expect(otherGuild.members.fetch).toHaveBeenCalledWith({ query: "Remote", limit: 50 });
-    });
-
-    test("searches cached members first and processes other guilds in windows", async () => {
-        const client = createClient();
-
-        const currentGuild = {
-            id: "guild-0",
-            members: {
-                cache: new Map([["111111111111111111", { id: "111111111111111111", displayName: "CachedCurrent" }]]),
-                fetch: vi.fn()
-            }
-        };
-
-        const otherGuild1 = {
-            id: "guild-1",
-            members: {
-                cache: new Map([["222222222222222222", { id: "222222222222222222", displayName: "CachedRemote" }]]),
-                fetch: vi.fn()
-            }
-        };
-
-        const otherGuild2 = {
-            id: "guild-2",
-            members: {
-                cache: new Map(),
-                fetch: vi
-                    .fn()
-                    .mockResolvedValue(
-                        new Map([["333333333333333333", { id: "333333333333333333", displayName: "FetchedBatch1" }]])
-                    )
-            }
-        };
-
-        const otherGuild3 = {
-            id: "guild-3",
-            members: {
-                cache: new Map(),
-                fetch: vi
-                    .fn()
-                    .mockResolvedValue(
-                        new Map([["444444444444444444", { id: "444444444444444444", displayName: "FetchedBatch2" }]])
-                    )
-            }
-        };
-
-        client.client.guilds.cache = new Map([
-            ["guild-0", currentGuild],
-            ["guild-1", otherGuild1],
-            ["guild-2", otherGuild2],
-            ["guild-3", otherGuild3]
-        ]);
-        client.fetchGuild = vi.fn().mockImplementation(async id => client.client.guilds.cache.get(id) ?? null);
-
-        const resCurrentCached = await client.findUsers("CachedCurrent", { sv_id: "guild-0" });
-        expect(resCurrentCached).toEqual([{ id: "111111111111111111", displayName: "CachedCurrent" }]);
-        expect(currentGuild.members.fetch).not.toHaveBeenCalled();
-
-        const resOtherCached = await client.findUsers("CachedRemote", { sv_id: "guild-0" });
-        expect(resOtherCached).toEqual([{ id: "222222222222222222", displayName: "CachedRemote" }]);
-        expect(otherGuild1.members.fetch).not.toHaveBeenCalled();
-
-        const resWindowed = await client.findUsers("FetchedBatch1", {
-            sv_id: "guild-0",
-            window: 2
-        });
-        expect(resWindowed).toEqual([{ id: "333333333333333333", displayName: "FetchedBatch1" }]);
-        expect(otherGuild2.members.fetch).toHaveBeenCalled();
-        expect(otherGuild3.members.fetch).not.toHaveBeenCalled();
-
-        const resIdCached = await client.findUsers("111111111111111111", { sv_id: "guild-0" });
-        expect(resIdCached).toEqual([{ id: "111111111111111111", displayName: "CachedCurrent" }]);
-
-        const resRemoteIdCached = await client.findUsers("222222222222222222", { sv_id: "guild-0" });
-        expect(resRemoteIdCached).toEqual([{ id: "222222222222222222", displayName: "CachedRemote" }]);
+        fetch.mockRejectedValueOnce({ code: RESTJSONErrorCodes.UnknownGuild });
+        expect(await client.searchGuildMembers(guild, "Alpha", 7)).toEqual([]);
+        fetch.mockRejectedValueOnce(new ClientError("gateway timeout"));
+        await expect(client.searchGuildMembers(guild, "Alpha", 7)).rejects.toThrow("gateway timeout");
     });
 
     test("covers fetchMember, fetchChannel, fetchMessage, and fetchMessages error branches", async () => {
@@ -734,52 +548,26 @@ describe("DiscordClient", () => {
         await expect(messagesClient.fetchMessages("channel-id")).rejects.toThrow("history failed");
     });
 
-    test("covers findUserById and findUsers fallback, validation, and process shutdown branches", async () => {
+    test("keeps native users intact and distinguishes unknown accounts from failed requests", async () => {
         const client = createClient();
+        const user = await client.emulateUser("123", { username: "alex" });
+        expect(await client.fetchUser(user)).toBe(user);
+        expect(user).not.toHaveProperty("user");
+        expect(client.client.users.fetch).not.toHaveBeenCalled();
 
-        client.client.users.fetch.mockRejectedValueOnce({
-            code: RESTJSONErrorCodes.UnknownUser
-        });
-        expect(await client.findUserById("user-id", null)).toBeNull();
+        client.client.users.fetch.mockResolvedValueOnce(user);
+        expect(await client.fetchUser({ id: user.id })).toBe(user);
+        expect(client.client.users.fetch).toHaveBeenCalledWith(user.id, { force: false });
+        expect(user).not.toHaveProperty("user");
 
-        client.client.users.fetch.mockRejectedValueOnce({
-            code: RESTJSONErrorCodes.UnknownUser
-        });
-        expect(await client.findUserById("user-id")).toBeNull();
+        client.client.users.fetch.mockRejectedValueOnce({ code: RESTJSONErrorCodes.UnknownUser });
+        expect(await client.fetchUser("missing", null)).toBeNull();
+        client.client.users.fetch.mockRejectedValueOnce(new ClientError("lookup failed"));
+        await expect(client.fetchUser("user-id")).rejects.toThrow("lookup failed");
+        await expect(client.fetchUser(null)).rejects.toThrow("No user ID provided");
+    });
 
-        client.client.users.fetch.mockRejectedValueOnce(new Error("lookup failed"));
-        await expect(client.findUserById("user-id")).rejects.toThrow("lookup failed");
-
-        client.client.guilds.cache = new Map([
-            [
-                "guild",
-                {
-                    members: {
-                        cache: new Map(),
-                        fetch: vi.fn().mockResolvedValue(new Map())
-                    }
-                }
-            ]
-        ]);
-        expect(await client.findUsers("query", null)).toEqual([]);
-
-        client.fetchMember = vi.fn().mockResolvedValueOnce({
-            id: "123456789012345678",
-            guild: "guild-1",
-            displayName: "Alpha"
-        });
-        expect(await client.findUsers("<@123456789012345678>")).toEqual([
-            {
-                id: "123456789012345678",
-                guild: "guild-1",
-                displayName: "Alpha"
-            }
-        ]);
-
-        client.fetchMember = vi.fn().mockResolvedValueOnce(null);
-        client.findUserById = vi.fn().mockResolvedValueOnce(null);
-        expect(await client.findUsers("123456789012345678")).toEqual([]);
-
+    test("runs the kill hook before shutdown", () => {
         const exitClient = createClient();
         exitClient.onKill = vi.fn();
 
@@ -818,6 +606,7 @@ describe("DiscordClient", () => {
         const usersSpy = vi.fn().mockImplementation(data => data);
         client.client.users._add = usersSpy;
 
+        client.client.users.fetch.mockRejectedValue({ code: RESTJSONErrorCodes.UnknownUser });
         client.fetchGuild = vi.fn().mockResolvedValue(null);
         client.fetchChannel = vi.fn().mockResolvedValue(null);
         client.fetchMember = vi.fn().mockResolvedValue(null);
@@ -826,12 +615,10 @@ describe("DiscordClient", () => {
         expect(userObj.id).toBe("11111");
         expect(userObj.username).toBe("dummy-user");
 
-        client.findUserById = vi.fn().mockResolvedValue({ id: "22222", username: "real-user" });
+        client.client.users.fetch.mockResolvedValueOnce({ id: "22222", username: "real-user" });
         const existingUser = await client.emulateUser("22222");
         expect(existingUser.id).toBe("22222");
         expect(existingUser.username).toBe("real-user");
-        client.findUserById = vi.fn().mockResolvedValue(null);
-
         const guild = await client.emulateGuild("12345");
         expect(guild.id).toBe("12345");
         expect(guild.name).toBe("dummy-guild");
@@ -991,7 +778,6 @@ describe("DiscordClient", () => {
     test("emulates entity overrides from option objects", async () => {
         const client = createClient();
         client.client.users._add = vi.fn().mockImplementation(data => data);
-        client.findUserById = vi.fn().mockResolvedValue(null);
         client.fetchGuild = vi.fn().mockResolvedValue(null);
         client.fetchChannel = vi.fn().mockResolvedValue(null);
         client.fetchMember = vi.fn().mockResolvedValue(null);
@@ -1005,7 +791,7 @@ describe("DiscordClient", () => {
         expect(user.username).toBe("custom-user");
         expect(user.globalName).toBe("custom-global");
         expect(user.bot).toBe(true);
-        expect(client.findUserById).not.toHaveBeenCalled();
+        expect(client.client.users.fetch).not.toHaveBeenCalled();
 
         const guild = await client.emulateGuild("22222", {
             name: "custom-guild"

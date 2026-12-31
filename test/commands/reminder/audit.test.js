@@ -83,6 +83,9 @@ describe("reminder audit", () => {
         expect(file.attachment.toString()).toContain("delete");
         expect(file.attachment.toString()).not.toMatch(/\bcreate\b|private/);
         expect(query).toHaveBeenCalledTimes(1);
+
+        await ctx.send("audit --owner me --actor SELF --all");
+        expect(query.mock.calls.at(-1)[0]).toMatchObject({ actor: user, owner: user });
     });
 
     test("binds pages to the admin's DM and checks the current actor and command generation", async () => {

@@ -3,6 +3,7 @@ import { getClient } from "../../LevertClient.js";
 import { fmt, bold, code, configEmoji, number } from "../../structures/text/format.js";
 
 import Util from "../../util/Util.js";
+import UserCommandUtil from "../../util/commands/UserCommandUtil.js";
 
 class TagCountCommand {
     static info = {
@@ -12,7 +13,7 @@ class TagCountCommand {
         args: "[scope]",
         description:
             "Counts registered tags. Can count total tags, new-format tags, script tags, or tags owned by you or a specific user.",
-        usage: "- [scope]: Filter count by 'all', 'new', 'scripts', or a target username/mention.",
+        usage: "Omit for all tags or supply all, new, script, me, self, a name, mention or ID. Quote names with spaces.",
         arguments: [
             {
                 name: "subject",
@@ -26,11 +27,11 @@ class TagCountCommand {
     async handler(ctx) {
         const u_name = ctx.arg("subject");
 
-        let user = null,
-            flag = null,
-            own = false;
+        let user = null;
 
-        if (!Util.empty(u_name)) {
+        let flag = null;
+
+        if (typeof u_name !== "undefined") {
             switch (u_name) {
                 case "all":
                     break;
@@ -38,19 +39,14 @@ class TagCountCommand {
                 case "script":
                     flag = u_name;
                     break;
-                case "me":
-                    own = true;
-                    user = ctx.author;
-
-                    break;
                 default: {
-                    const find = Util.first(await getClient().findUsers(u_name, { sv_id: ctx.guildId }));
+                    const { target, error } = await UserCommandUtil.resolve(ctx, u_name);
 
-                    if (typeof find === "undefined") {
-                        return fmt`${configEmoji("warn")} User ${code(u_name)} not found.`;
+                    if (error) {
+                        return fmt`${configEmoji("warn")} ${error}`;
                     }
 
-                    user = find.user;
+                    user = target;
 
                     break;
                 }
@@ -62,7 +58,7 @@ class TagCountCommand {
 
         const registered = count > 0 ? number(count) : "no";
 
-        if (own) {
+        if (user?.isSelf) {
             return fmt`${configEmoji("info")} You have ${bold(registered)} tag${Util.s(count)}.`;
         } else if (user !== null) {
             return fmt`${configEmoji("info")} User ${code(user.username)} has ${bold(registered)} tag${Util.s(count)}.`;

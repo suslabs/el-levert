@@ -52,14 +52,10 @@ class TagOwnerCommand {
             return fmt`${configEmoji("warn")} Tag ${bold(t_name)} doesn't exist.`;
         }
 
-        let owner = await tag.getOwner(false, true, ctx.guildId);
+        const owner = await tag.getOwner(ctx.guildId);
 
         if (owner === null) {
-            owner = await tag.getOwner(false);
-
-            if (owner === null) {
-                return fmt`${configEmoji("warn")} Tag owner not found.`;
-            }
+            return fmt`${configEmoji("warn")} Tag owner not found.`;
         }
 
         const ownerText = DiscordUtil.formatUser(owner, null, {

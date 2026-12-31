@@ -161,26 +161,42 @@ const FakeUtil = Object.freeze({
         return new ExternalCopy(msgs).copyInto();
     },
 
-    findUserById: async user_id => {
-        let user = await getClient().findUserById(user_id);
+    findUserById: async (id, options) => {
+        options = ObjectUtil.guaranteeObject(options);
 
-        if (user === null) {
+        const live = options.live ?? true,
+            onlyMembers = options.onlyMembers ?? false,
+            searchMembers = options.searchMembers ?? onlyMembers;
+
+        const record = await getClient().userManager.getUser(id, {
+            guildId: options.guildId,
+            window: options.window,
+            live,
+            onlyMembers,
+            searchMembers
+        });
+
+        if (record === null) {
             return null;
         }
 
-        user = new FakeUser(user).fixedUser;
+        const user = new FakeUser(record).fixedUser;
         return new ExternalCopy(user).copyInto();
     },
 
     findUsers: async (query, options) => {
-        options = ObjectUtil.guaranteeObject(options, "sv_id");
+        options = ObjectUtil.guaranteeObject(options, "guildId");
 
-        let users = await getClient().findUsers(query, {
-            ...options,
-            onlyMembers: true
+        const { matches } = await getClient().userManager.search(query, {
+            guildId: options.guildId,
+            limit: options.limit,
+            window: options.window,
+            searchMembers: options.searchMembers,
+            onlyMembers: options.onlyMembers,
+            live: options.live
         });
 
-        users = users.map(user => new FakeUser(user).fixedUser);
+        const users = matches.map(record => new FakeUser(record).fixedUser);
         return new ExternalCopy(users).copyInto();
     },
 

@@ -6,7 +6,6 @@ let runtime;
 
 beforeEach(async () => {
     runtime = await createRuntime({
-        loadManagers: false,
         loadVMs: false
     });
 });
@@ -20,7 +19,7 @@ describe("ready event", () => {
         const event = (await import("../../src/events/ready.js")).default;
         const readySpy = vi.spyOn(runtime.client, "onReady").mockImplementation(() => {});
 
-        await event.listener();
+        event.listener(runtime.client.client);
         expect(readySpy).toHaveBeenCalledOnce();
     });
 });

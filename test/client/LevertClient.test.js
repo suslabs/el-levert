@@ -24,6 +24,31 @@ afterEach(async () => {
 });
 
 describe("LevertClient", () => {
+    test("releases startup resources, retries and drains observed users across restart", async () => {
+        const client = runtime.client;
+        Object.assign(client.config, { enableEval: false, enableReminders: false, enablePermissions: false });
+        const failure = new TypeError("login rejected");
+        vi.spyOn(client, "login").mockRejectedValueOnce(failure).mockResolvedValue();
+
+        const initial = client.client;
+        await expect(client._startBot()).rejects.toBe(failure);
+        expect(client.components.size).toBe(0);
+        expect(client.userManager).toBeUndefined();
+        expect(initial.listenerCount("userUpdate")).toBe(0);
+
+        await client._startBot();
+        const first = client.userManager;
+        const account = { id: "100000000000000021", username: "ada.n", globalName: null, bot: false };
+        first.observe(account);
+        await client._restartBot();
+        expect(first._loop.running).toBe(false);
+        expect(first.user_db).toBeUndefined();
+        expect(client.client.listenerCount("userUpdate")).toBe(1);
+        expect(await client.userManager.user_db.findByName(account.username)).toMatchObject([{ id: account.id }]);
+        await client._stopBot();
+        expect(client.components.size).toBe(0);
+    });
+
     test("lifecycle calls noop when already locked or in the wrong state", async () => {
         const client = runtime.client,
             startBot = vi.spyOn(client, "_startBot").mockResolvedValue(0),
