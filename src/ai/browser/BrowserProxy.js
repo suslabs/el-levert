@@ -1,6 +1,8 @@
 import { once } from "node:events";
 import http from "node:http";
 
+import WebProtocols from "../../util/misc/WebProtocols.js";
+
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
 
@@ -46,12 +48,13 @@ class BrowserProxy {
     _forward(req, res) {
         const target = URL.canParse(req.url) ? new URL(req.url) : null;
 
-        if (target?.protocol !== "http:") {
+        if (target?.protocol !== WebProtocols.http) {
             res.writeHead(httpStatusCodes.BAD_REQUEST).end();
             return;
         }
 
         const headers = { ...req.headers, host: target.host };
+
         delete headers["proxy-authorization"];
         delete headers["proxy-connection"];
 

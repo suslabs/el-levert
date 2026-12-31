@@ -1,6 +1,8 @@
 import TextOperation from "./TextOperation.js";
 import { textFormatKey } from "./TextFormats.js";
 
+import WebProtocols from "../../util/misc/WebProtocols.js";
+
 import Util from "../../util/Util.js";
 import DateUtil from "../../util/date/DateUtil.js";
 import ObjectUtil from "../../util/ObjectUtil.js";
@@ -218,7 +220,7 @@ class TextValues {
             throw new UtilError("Invalid text URL", value);
         }
 
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        if (!WebProtocols.has(parsed.protocol)) {
             throw new UtilError("Text links require an HTTP(S) URL", value);
         }
 

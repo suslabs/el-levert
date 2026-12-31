@@ -1,3 +1,5 @@
+import WebProtocols from "./WebProtocols.js";
+
 import Util from "../Util.js";
 import ArrayUtil from "../ArrayUtil.js";
 
@@ -57,7 +59,7 @@ const HTMLUtil = Object.freeze({
 
         try {
             const protocol = new URL(url).protocol;
-            return protocol === "http:" || protocol === "https:";
+            return WebProtocols.has(protocol);
         } catch {
             return false;
         }

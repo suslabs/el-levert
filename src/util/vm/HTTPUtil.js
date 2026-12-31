@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 
 import axios from "axios";
 
+import WebProtocols from "../misc/WebProtocols.js";
+
 import Util from "../Util.js";
 import TypeTester from "../TypeTester.js";
 import ArrayUtil from "../ArrayUtil.js";
@@ -87,8 +89,6 @@ const HTTPUtil = Object.freeze({
         str = beforeParams + params + hash;
         return str;
     },
-
-    webProtocols: new Set(["http:", "https:"]),
 
     blockedMessage: "Access to local/private IP addresses is blocked",
     jsonRequestRegex: /\.(json|geojson)(?:[?#]|$)/i,
@@ -367,7 +367,7 @@ const HTTPUtil = Object.freeze({
             return null;
         }
 
-        return HTTPUtil.webProtocols.has(parsed.protocol) ? parsed.hostname.toLowerCase() : null;
+        return WebProtocols.has(parsed.protocol) ? parsed.hostname.toLowerCase() : null;
     },
 
     getUrlBasename: url => {

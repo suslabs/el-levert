@@ -4,9 +4,10 @@ import { Readable, addAbortSignal } from "node:stream";
 
 import axios from "axios";
 
+import WebProtocols from "../../util/misc/WebProtocols.js";
+
 import Util from "../../util/Util.js";
 import ArrayUtil from "../../util/ArrayUtil.js";
-import HTTPUtil from "../../util/vm/HTTPUtil.js";
 import StreamUtil from "../../util/misc/StreamUtil.js";
 
 import VMError from "../../errors/VMError.js";
@@ -31,7 +32,7 @@ class VMHttpAdapter {
 
         const url = new URL(uri);
 
-        if (!HTTPUtil.webProtocols.has(url.protocol)) {
+        if (!WebProtocols.has(url.protocol)) {
             return await this._adapter(request);
         }
 
