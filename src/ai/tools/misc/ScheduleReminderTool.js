@@ -47,13 +47,13 @@ class ScheduleReminderTool extends AITool {
 
         if (intent === null) {
             if (hasEvery) {
-                throw new ReminderError("Invalid recurring interval or conflicting schedule options.", when);
+                throw new ReminderError("Invalid recurring interval or conflicting schedule options", when);
             } else {
-                throw new ReminderError("Invalid date or conflicting schedule options.", when);
+                throw new ReminderError("Invalid date or conflicting schedule options", when);
             }
         } else if (typeof intent.interval === "number" && intent.interval < ReminderSchedule.minInterval) {
             const min = Util.duration(ReminderSchedule.minInterval, { format: true });
-            throw new ReminderError(`Repeat interval must be at least ${min}.`, rawEvery);
+            throw new ReminderError(`Repeat interval must be at least ${min}`, rawEvery);
         }
 
         const schedule = ReminderSchedule.resolve(intent),

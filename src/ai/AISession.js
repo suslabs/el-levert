@@ -257,7 +257,7 @@ class AISession {
 
     proposeReminder(proposal) {
         if (this.reminders.length >= AISession.maxReminders) {
-            throw new AIError(`Maximum of ${AISession.maxReminders} reminder proposals per answer reached.`);
+            throw new AIError(`Maximum of ${AISession.maxReminders} reminder proposals per answer reached`);
         }
 
         this.reminders.push({ ...proposal, created: false });

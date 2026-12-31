@@ -78,7 +78,7 @@ class InteractionHandler extends Handler {
         return operation.run(() => ctx.runOperation(operation, action));
     }
 
-    async runOperationAction(ctx, action) {
+    async runOperation(ctx, action) {
         return await this._runScopedOperation(ctx, action, false);
     }
 

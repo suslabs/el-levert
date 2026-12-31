@@ -7,7 +7,7 @@ class ServerPacket extends Packet {
         super(...args);
 
         if (Object.hasOwn(this.constructor.prototype, "handleClient")) {
-            throw new PacketError(`${this.constructor.name} cannot define handleClient().`, this.constructor);
+            throw new PacketError(`${this.constructor.name} cannot define handleClient()`, this.constructor);
         }
     }
 }

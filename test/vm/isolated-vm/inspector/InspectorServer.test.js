@@ -315,7 +315,7 @@ describe("InspectorServer", () => {
                 server.createUserSession({
                     userId: "user-a"
                 })
-            ).toThrow("User already has an active inspector session.");
+            ).toThrow("User already has an active inspector session");
 
             const badReqRes = await new Promise((resolve, reject) => {
                 const socket = net.connect(port, "127.0.0.1", () => {

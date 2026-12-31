@@ -258,7 +258,7 @@ const EmulationCommandUtil = Object.freeze({
             tag = getClient().tagManager.emulateTag(tagOptions);
         } else {
             if (Util.empty(execTagName)) {
-                throw new CommandError("Missing required argument: tagName.");
+                throw new CommandError("Missing required argument: tagName");
             }
 
             tag = await getClient().tagManager.fetch(execTagName);

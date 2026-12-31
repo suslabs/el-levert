@@ -453,8 +453,42 @@ describe("MessageHandler", () => {
         );
         expect(handler.editReplyWithError).toHaveBeenCalledWith(msg, expect.any(Error), "command", "running");
 
-        await expect(handler.editFromContext(context, "edited")).resolves.toBe("edit");
+        await expect(handler.contextEdit(context, "edited")).resolves.toBe("edit");
         expect(handler.editReply).toHaveBeenLastCalledWith(msg, "edited");
+    });
+
+    test("keeps shared rate limiter alive until the last handler owner unloads", async () => {
+        MessageHandler.resetRateLimiter();
+
+        class FirstHandler extends MessageHandler {
+            static $name = "firstHandler";
+            execute() {}
+        }
+
+        class SecondHandler extends MessageHandler {
+            static $name = "secondHandler";
+            execute() {}
+        }
+
+        const RateLimiter = (await import("../../../src/util/misc/RateLimiter.js")).default;
+        const limiter = new RateLimiter(1, 5000);
+        MessageHandler.rateLimiter = limiter;
+
+        const first = new FirstHandler(true);
+        const second = new SecondHandler(true);
+        first.load();
+        second.load();
+
+        expect(limiter.check("shared-user")).toBe(true);
+        expect(limiter.check("shared-user")).toBe(false);
+
+        second.unload();
+        expect(MessageHandler.rateLimiter).toBe(limiter);
+        expect(limiter.check("shared-user")).toBe(false);
+
+        first.unload();
+        expect(MessageHandler.rateLimiter).not.toBe(limiter);
+        MessageHandler.resetRateLimiter();
     });
 
     test("clears prior message fields by default on edit and supports clear: false for partial edits", async () => {
@@ -593,7 +627,8 @@ describe("MessageHandler", () => {
         };
 
         const RateLimiter = (await import("../../../src/util/misc/RateLimiter.js")).default;
-        MessageHandler.rateLimiter = new RateLimiter(2, 5000);
+        const customLimiter = new RateLimiter(2, 5000);
+        MessageHandler.rateLimiter = customLimiter;
 
         expect(await handler.checkRateLimit(userMsg)).toBe(false);
         expect(await handler.checkRateLimit(userMsg)).toBe(false);
@@ -625,7 +660,8 @@ describe("MessageHandler", () => {
         expect(handler.reply).toHaveBeenCalledTimes(2);
 
         await handler.unload();
-        expect(handler.rateLimiter.getRemaining("user-123")).toBe(2);
+        expect(MessageHandler.rateLimiter).not.toBe(customLimiter);
+        expect(handler.rateLimiter.getCount("user-123")).toBe(0);
 
         MessageHandler.resetRateLimiter();
     });

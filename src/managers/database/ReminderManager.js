@@ -27,12 +27,12 @@ class ReminderManager extends DBManager {
     constructor(enabled) {
         super(enabled, "reminder", "remind_db", ReminderDatabase);
 
-        this.revisions = new ReminderRevisionManager();
+        this.revisions = new ReminderRevisionManager(this);
 
         this.maxMsgLength = Math.min(getConfig().reminderMsgLimit, DiscordUtil.msgCharLimit - 500);
 
         this.sendInterval = getConfig().reminderSendInterval;
-        this.delivery = null;
+        this.delivery = new ReminderDelivery(this);
 
         this._pending = new Map();
         this._lastDeliveries = new Map();
@@ -69,18 +69,18 @@ class ReminderManager extends DBManager {
         let oversized;
 
         if (Util.empty(remMsg)) {
-            msg = "Invalid reminder message.";
+            msg = "Invalid reminder message";
         } else if ((oversized = Util.overSizeLimits(remMsg, this.maxMsgLength, 1))) {
             const [chars, lines] = oversized;
 
             if (chars !== null) {
-                msg = `Reminder messages can be at most ${this.maxMsgLength} characters long.`;
+                msg = `Reminder messages can be at most ${this.maxMsgLength} characters long`;
                 ref = {
                     msgLength: chars,
                     maxLength: this.maxMsgLength
                 };
             } else if (lines !== null) {
-                msg = "Reminder messages can only contain a single line.";
+                msg = "Reminder messages can only contain a single line";
                 ref = {
                     lineCount: lines,
                     maxLines: 1
@@ -92,7 +92,7 @@ class ReminderManager extends DBManager {
     }
 
     isDeliveryBlocked(user, now) {
-        return this.delivery !== null && this.delivery.refusals.getActive(user, now) !== null;
+        return this.delivery.refusals.getActive(user, now) !== null;
     }
 
     info(user, target, now = Date.now()) {
@@ -390,11 +390,10 @@ class ReminderManager extends DBManager {
     }
 
     startSendLoop() {
-        if (!this.enabled || this.pollingDisabled || this.delivery !== null) {
+        if (!this.enabled || this.pollingDisabled || this.delivery.running) {
             return;
         }
 
-        this.delivery = new ReminderDelivery(this);
         this.delivery.start();
     }
 
@@ -451,8 +450,7 @@ class ReminderManager extends DBManager {
     }
 
     async unload() {
-        await this.delivery?.stop();
-        this.delivery = null;
+        await this.delivery.stop();
 
         this._lastDeliveries.clear();
         await super.unload(() => this._flushPending());

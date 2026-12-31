@@ -53,14 +53,16 @@ class PreviewHandler extends MessageHandler {
         PreviewHandler._logUsage(msg, match.raw);
         Benchmark.startTiming("preview_generate");
 
-        let prevMsg, sv_id, ch_id, msg_id;
+        let prevMsg;
 
         try {
-            [prevMsg, sv_id, ch_id, msg_id] = await this._resolveTarget(msg, match);
+            prevMsg = await this._resolveTarget(msg, match);
         } catch (err) {
             Benchmark.stopTiming("preview_generate", null);
             throw err;
         }
+
+        const { sv_id: guildId, ch_id: channelId, msg_id: messageId } = match;
 
         const attach = DiscordUtil.getFirstAttachment(prevMsg);
         const body = Util.empty(prevMsg.content) ? null : richBlock(TextFormats.discord, prevMsg.content);
@@ -79,7 +81,7 @@ class PreviewHandler extends MessageHandler {
         }
 
         if (prevMsg.channel.type !== ChannelType.DM) {
-            const msgUrl = DiscordUtil.getMessageUrl(prevMsg.guild?.id ?? sv_id, ch_id, msg_id);
+            const msgUrl = DiscordUtil.getMessageUrl(prevMsg.guild?.id ?? guildId, channelId, messageId);
             suffixParts.push(link("[Jump to Message]", msgUrl));
         }
 
@@ -224,7 +226,7 @@ class PreviewHandler extends MessageHandler {
             });
         }
 
-        return [prevMsg, sv_id, ch_id, msg_id];
+        return prevMsg;
     }
 }
 

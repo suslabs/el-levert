@@ -120,7 +120,7 @@ class WebsocketCommandHandler extends Handler {
 
     async _executeCommand(cmd, context) {
         const timeout = cmd.disableTimeout ? -1 : this.globalTimeLimit,
-            timeoutError = new CommandError(`Timed out executing command "${cmd.name}".`);
+            timeoutError = new CommandError(`Timed out executing command "${cmd.name}"`);
 
         try {
             return await Util.runWithTimeout(() => cmd.execute(context), timeoutError, timeout, {

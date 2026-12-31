@@ -14,7 +14,7 @@ class ComponentSession {
         const parts = [prefix, action, sessionId].map(String);
 
         if (parts.some(part => Util.empty(part))) {
-            throw new HandlerError("Component ID segments cannot be empty.");
+            throw new HandlerError("Component ID segments cannot be empty");
         }
 
         const route = parts.map(encodeURIComponent).join(ComponentSession._customIdSeparator),
@@ -176,7 +176,7 @@ class ComponentSession {
 
     static _checkCustomIdLength(id) {
         if (id.length > ComponentSession._maxCustomIdLength) {
-            throw new HandlerError(`Component ID exceeds the ${ComponentSession._maxCustomIdLength}-character limit.`);
+            throw new HandlerError(`Component ID exceeds the ${ComponentSession._maxCustomIdLength}-character limit`);
         }
     }
 

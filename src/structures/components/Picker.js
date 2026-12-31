@@ -25,7 +25,7 @@ class Picker {
 
     prepareRows(session, items) {
         if (items.length > Picker.maxOptions) {
-            throw new UtilError(`A picker supports at most ${Picker.maxOptions} options.`);
+            throw new UtilError(`A picker supports at most ${Picker.maxOptions} options`);
         }
 
         const revision = ++this._revision,

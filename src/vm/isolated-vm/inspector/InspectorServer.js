@@ -134,15 +134,15 @@ class InspectorServer extends HTTPWebSocketServer {
         options = ObjectUtil.guaranteeObject(options);
 
         if (this.mode !== InspectorModes.user) {
-            throw new VMError("User inspector isn't enabled.");
+            throw new VMError("User inspector isn't enabled");
         }
 
         const userId = options.userId;
 
         if (!Util.nonemptyString(userId)) {
-            throw new VMError("No user inspector id was provided.");
+            throw new VMError("No user inspector id was provided");
         } else if (this._sessionUsers.has(userId)) {
-            throw new VMError("User already has an active inspector session.");
+            throw new VMError("User already has an active inspector session");
         }
 
         const botName = getConfig().botName;

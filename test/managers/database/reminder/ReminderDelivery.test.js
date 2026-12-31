@@ -82,11 +82,11 @@ describe("ReminderDelivery", () => {
     test("does not start disabled loops or sweeps", () => {
         const disabled = new manager.constructor(false);
         disabled.startSendLoop();
-        expect(disabled.delivery).toBeNull();
+        expect(disabled.delivery.running).toBe(false);
         runtime.client.config.reminderSendInterval = -1;
         const stopped = new manager.constructor(true);
         stopped.startSendLoop();
-        expect(stopped.delivery).toBeNull();
+        expect(stopped.delivery.running).toBe(false);
     });
 
     test("rechecks the row after lookup and guards replacements once sends begin", async () => {

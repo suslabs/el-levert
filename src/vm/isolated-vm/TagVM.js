@@ -43,7 +43,7 @@ class TagVM extends VM {
         this.vmHttp = getConfig().vmHttp;
         this.signingEnabled = this.options.signingEnabled ?? false;
 
-        this._contextStack = new WeakMap();
+        this._contextStack = new Map();
         this._activeContexts = new Set();
     }
 

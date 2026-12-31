@@ -189,7 +189,7 @@ class Paginator {
         spec = ObjectUtil.guaranteeObject(spec);
 
         if (Array.isArray(spec.items) === (typeof spec.fetch === "function")) {
-            throw new UtilError("Pagination requires exactly one source of items.");
+            throw new UtilError("Pagination requires exactly one source of items");
         }
 
         Paginator._requireRenderer(spec);
@@ -295,7 +295,7 @@ class Paginator {
             !Number.isSafeInteger(result.totalCount) ||
             result.totalCount < result.items.length
         ) {
-            throw new UtilError("Invalid pagination result.");
+            throw new UtilError("Invalid pagination result");
         }
     }
 

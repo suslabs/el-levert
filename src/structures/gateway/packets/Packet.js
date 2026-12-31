@@ -12,7 +12,7 @@ class Packet {
         const op = this.constructor.op;
 
         if (typeof op !== "number") {
-            throw new PacketError(`${this.constructor.name} must define an op number.`);
+            throw new PacketError(`${this.constructor.name} must define an op number`);
         }
 
         return op;

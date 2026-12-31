@@ -22,7 +22,9 @@ class ReminderRevisionManager {
         return `${key.user} / reminder ${key.id}`;
     }
 
-    constructor() {
+    constructor(reminderManager) {
+        this.reminderManager = reminderManager;
+
         this.spec = new RevisionTargetSpec({
             target: Reminder.revisionTarget,
             key: ["user", "id"],
@@ -31,8 +33,12 @@ class ReminderRevisionManager {
         });
     }
 
+    get enabled() {
+        return getConfig().enableAuditLog;
+    }
+
     get restoreLimit() {
-        return getConfig().enableAuditLog ? getConfig().reminderRestoreLimit : 0;
+        return this.enabled ? getConfig().reminderRestoreLimit : 0;
     }
 
     async getDeleted(user, ids, tx) {

@@ -295,15 +295,33 @@ describe("BaseCommandContext vs CommandContext separation", () => {
         const message = { id: "msg-1" },
             handler = runtime.client.commandHandler,
             contextReply = vi.spyOn(handler, "contextReply").mockResolvedValue("replied"),
-            editFromContext = vi.spyOn(handler, "editFromContext").mockResolvedValue("edited");
+            contextEdit = vi.spyOn(handler, "contextEdit").mockResolvedValue("edited");
 
         const ctx = new CommandContext({ message, handler });
         await expect(ctx.sendTimeoutReply("Timed out")).resolves.toBe("replied");
         expect(contextReply).toHaveBeenCalledWith(ctx, "Timed out", {});
-        expect(editFromContext).not.toHaveBeenCalled();
+        expect(contextEdit).not.toHaveBeenCalled();
 
         await expect(ctx.sendTimeoutReply("Timed out again")).resolves.toBe("edited");
-        expect(editFromContext).toHaveBeenCalledExactlyOnceWith(ctx, "Timed out again", {});
+        expect(contextEdit).toHaveBeenCalledExactlyOnceWith(ctx, "Timed out again", {});
+    });
+
+    test("routes replyWithError through interaction or handler and aborts unlanded processing replies", async () => {
+        const message = { id: "msg-1" },
+            handler = runtime.client.commandHandler,
+            contextReplyWithError = vi.spyOn(handler, "contextReplyWithError").mockResolvedValue("err-reply");
+
+        const ctx = new CommandContext({ message, handler, processingReplySent: true });
+        await expect(ctx.replyWithError(new Error("boom"), "command", "running demo")).resolves.toBe("err-reply");
+        expect(ctx.processingAborted).toBe(true);
+        expect(ctx.processingReplySent).toBe(false);
+        expect(contextReplyWithError).toHaveBeenCalledExactlyOnceWith(
+            ctx,
+            expect.any(Error),
+            "command",
+            "running demo",
+            {}
+        );
     });
 
     test("disableTimeout disables the active operation and timeout hook", () => {

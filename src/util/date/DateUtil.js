@@ -60,11 +60,11 @@ const DateUtil = Object.freeze({
             to = DateUtil.parse(toText, options);
 
         if (Util.nonemptyString(fromText) && from === null) {
-            throw new UtilError(`Invalid date: \`${fromText}\`.`);
+            throw new UtilError(`Invalid date: \`${fromText}\``);
         } else if (Util.nonemptyString(toText) && to === null) {
-            throw new UtilError(`Invalid date: \`${toText}\`.`);
+            throw new UtilError(`Invalid date: \`${toText}\``);
         } else if (from !== null && to !== null && from > to) {
-            throw new UtilError("The start date must be before the end date.");
+            throw new UtilError("The start date must be before the end date");
         }
 
         return { from, to };

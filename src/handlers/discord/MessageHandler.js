@@ -13,6 +13,7 @@ import ArrayUtil from "../../util/ArrayUtil.js";
 import DiscordUtil from "../../util/DiscordUtil.js";
 import { isErrorCode } from "../../util/discord/ErrorCodes.js";
 import RateLimiter from "../../util/misc/RateLimiter.js";
+import SharedResource from "../../util/misc/SharedResource.js";
 
 function indexOut(out, i) {
     return i === null || i === 0 ? out : fmt`${out} ${i}`;
@@ -23,24 +24,29 @@ class MessageHandler extends Handler {
     static trackLimit = 100;
 
     static get rateLimiter() {
-        if (MessageHandler._rateLimiter === null) {
-            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig();
-
-            if (limit > 0 && window > 0) {
-                MessageHandler._rateLimiter = new RateLimiter(limit, window);
-            }
-        }
-
-        return MessageHandler._rateLimiter;
+        return MessageHandler._rateLimiter.get();
     }
 
     static set rateLimiter(val) {
-        MessageHandler._rateLimiter = val;
+        MessageHandler._rateLimiter.set(val);
     }
 
     static resetRateLimiter() {
-        MessageHandler._rateLimiter?.destroy();
-        MessageHandler._rateLimiter = null;
+        MessageHandler._rateLimiter.reset();
+    }
+
+    static logExecError(err, out) {
+        const action = FormattedText.materialize(out, false);
+        getLogger().error(`${Util.capitalize(action)} failed:`, err);
+    }
+
+    static formatErrorOutput(err, out) {
+        const errMsg = Util.getErrorMessage(err);
+
+        return {
+            content: fmt`${configEmoji("error")} Encountered exception while ${out}:`,
+            ...DiscordUtil.getFileAttach(errMsg, "error.js")
+        };
     }
 
     constructor(enabled, hasReplyTracker = true, options) {
@@ -161,10 +167,10 @@ class MessageHandler extends Handler {
 
         const first = Util.first(entries);
 
-        MessageHandler._logExecError(first.err, first.out);
+        MessageHandler.logExecError(first.err, first.out);
 
         const target = { msg, i, existing };
-        const data = MessageHandler._getErrorOutput(first.err, first.out);
+        const data = MessageHandler.formatErrorOutput(first.err, first.out);
 
         const edited = await this._editReply(target, data, { type: first.type, out: first.out }, options);
 
@@ -180,7 +186,7 @@ class MessageHandler extends Handler {
         return edited;
     }
 
-    async editFromContext(context, ...args) {
+    async contextEdit(context, ...args) {
         return await this.editReply(context.msg, ...args);
     }
 
@@ -188,16 +194,26 @@ class MessageHandler extends Handler {
         return await this.replyTracker.deleteWithCallback(msg, "reply", reply => reply.delete());
     }
 
-    async deleteReplyFromContext(context) {
+    async contextDeleteReply(context) {
         return await this.delete(context.msg);
+    }
+
+    load() {
+        MessageHandler._rateLimiter.acquire(this);
     }
 
     unload() {
         this.replyTracker.clear();
-        MessageHandler._rateLimiter?.clear();
+        MessageHandler._rateLimiter.release(this);
     }
 
-    static _rateLimiter = null;
+    static _rateLimiter = new SharedResource(
+        () => {
+            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig();
+            return limit > 0 && window > 0 ? new RateLimiter(limit, window) : null;
+        },
+        { destroy: limiter => limiter.destroy() }
+    );
 
     static _normalizeErrors(err, type, out) {
         const errs = ArrayUtil.guaranteeArray(err),
@@ -209,20 +225,6 @@ class MessageHandler extends Handler {
             type: types[i],
             out: outs[i]
         }));
-    }
-
-    static _logExecError(err, out) {
-        const action = FormattedText.materialize(out, false);
-        getLogger().error(`${Util.capitalize(action)} failed:`, err);
-    }
-
-    static _getErrorOutput(err, out) {
-        const errMsg = Util.getErrorMessage(err);
-
-        return {
-            content: fmt`${configEmoji("error")} Encountered exception while ${out}:`,
-            ...DiscordUtil.getFileAttach(errMsg, "error.js")
-        };
     }
 
     _sendTyping(msg) {
@@ -281,10 +283,10 @@ class MessageHandler extends Handler {
         }
 
         const { type, out } = report;
-        MessageHandler._logExecError(err, out);
+        MessageHandler.logExecError(err, out);
 
         try {
-            const data = MessageHandler._getErrorOutput(err, out),
+            const data = MessageHandler.formatErrorOutput(err, out),
                 reportOptions = { ...options, throwOnFailure: true };
 
             return await send(data, reportOptions);

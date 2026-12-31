@@ -25,11 +25,17 @@ class ReminderDelivery {
         this.refusals = new QuotaLimiter({
             fallbackDelay: Util.durationMillis.minute,
             maxFallbackDelay: Util.durationMillis.hour,
-            sweepInterval: Util.durationMillis.minute
+            sweepInterval: Util.durationMillis.minute,
+            autoStart: false
         });
     }
 
+    get running() {
+        return this.loop.running;
+    }
+
     start() {
+        this.refusals.start();
         this.loop.start();
         getLogger().info("Started reminder loop.");
     }

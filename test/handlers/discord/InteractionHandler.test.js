@@ -222,7 +222,7 @@ describe("InteractionHandler", () => {
                 case "shared":
                     return await actionCtx.runInteractionCommand(sharedWork);
                 case "independent":
-                    return await actionCtx.runIndependentInteraction(async () => {
+                    return await actionCtx.runInteractionIndependent(async () => {
                         independentOperation = actionCtx.operation;
                         const { session } = actionCtx.interactionContext;
                         session.bindOperation(independentOperation);

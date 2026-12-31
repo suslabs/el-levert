@@ -1,5 +1,8 @@
 import TextCommandContext from "./TextCommandContext.js";
 import InteractionCommandMessage from "../../interaction/InteractionCommandMessage.js";
+import MessageHandler from "../../../handlers/discord/MessageHandler.js";
+
+import { getLogger } from "../../../LevertClient.js";
 
 import Util from "../../../util/Util.js";
 import ArrayUtil from "../../../util/ArrayUtil.js";
@@ -108,12 +111,12 @@ class CommandContext extends TextCommandContext {
         return this.interactionContext.handler.runCommand(this, action);
     }
 
-    runIndependentInteraction(action) {
+    runInteractionIndependent(action) {
         return this.interactionContext.handler.runIndependent(this, action);
     }
 
     runInteractionOperation(action) {
-        return this.interactionContext.handler.runOperationAction(this, action);
+        return this.interactionContext.handler.runOperation(this, action);
     }
 
     runInteractionCancellation(action) {
@@ -220,6 +223,45 @@ class CommandContext extends TextCommandContext {
         }
     }
 
+    async replyWithError(err, type, out, options) {
+        options = ObjectUtil.guaranteeObject(options);
+
+        if (this.ephemeral && options.ephemeral == null) {
+            options = { ...options, ephemeral: true };
+        }
+
+        if (this.processingReplySent && !this._processingReplyLanded) {
+            this.abortProcessing();
+            this.processingReplySent = false;
+        }
+
+        this.markReplied();
+
+        if (this.isInteraction) {
+            MessageHandler.logExecError(err, out);
+
+            try {
+                const errorPayload = MessageHandler.formatErrorOutput(err, out),
+                    reportOptions = { ...options, throwOnFailure: true };
+
+                return await this.interactionContext.reply(errorPayload, reportOptions);
+            } catch (reportErr) {
+                if (options.signal?.aborted) {
+                    return null;
+                }
+
+                getLogger().error(`Reporting ${type} error failed:`, reportErr);
+                return null;
+            }
+        }
+
+        if (this.handler != null) {
+            return await this.handler.contextReplyWithError(this, err, type, out, options);
+        }
+
+        return null;
+    }
+
     async update(data, options) {
         options = ObjectUtil.guaranteeObject(options);
 
@@ -259,7 +301,7 @@ class CommandContext extends TextCommandContext {
             return await this.interactionContext.update(data, options);
         }
 
-        return await this.handler?.editFromContext(this, data, options);
+        return await this.handler?.contextEdit(this, data, options);
     }
 
     async deleteReply() {
@@ -267,7 +309,7 @@ class CommandContext extends TextCommandContext {
             return await this.interaction.deleteReply();
         }
 
-        return await this.handler?.deleteReplyFromContext(this);
+        return await this.handler?.contextDeleteReply(this);
     }
 
     _getOperationStack() {

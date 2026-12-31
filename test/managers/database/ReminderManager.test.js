@@ -153,7 +153,7 @@ describe("ReminderManager", () => {
         expect(manager.checkMessage(null)).toBeNull();
         expect(manager.checkMessage(123, false)).toEqual(["123", null]);
         expect(manager.checkMessage("  hello  ")).toBe("hello");
-        expect(manager.checkMessage("   ", false)).toEqual([null, "Invalid reminder message."]);
+        expect(manager.checkMessage("   ", false)).toEqual([null, "Invalid reminder message"]);
         expect(() => manager.checkMessage("a\nb")).toThrow("single line");
 
         const row = await manager.add("a", { now, start: now }, 123);

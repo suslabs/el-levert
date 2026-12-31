@@ -89,6 +89,7 @@ class CommandHandler extends MessageHandler {
     }
 
     load() {
+        super.load();
         this.userTracker.start();
     }
 
@@ -311,7 +312,7 @@ class CommandHandler extends MessageHandler {
         let outRes = null,
             outErr = null;
 
-        const timeout = fmt`Timed out executing command ${bold(cmd.name)}.`,
+        const timeout = fmt`Timed out executing command ${bold(cmd.name)}`,
             timeoutError = new CommandError(timeout.render(false));
 
         const timer = context.isInteraction ? null : this._startProcessingTimer(context);
@@ -355,7 +356,7 @@ class CommandHandler extends MessageHandler {
 
             const out = fmt`executing command ${bold(cmd.name)}`;
 
-            await this.contextReplyWithError(context, execErr, "command", out);
+            await context.replyWithError(execErr, "command", out);
             return;
         }
 
@@ -407,7 +408,7 @@ class CommandHandler extends MessageHandler {
     }
 
     async _sendTimeoutReply(context, timeout) {
-        return await context.sendTimeoutReply(fmt`${configEmoji("error")} ${timeout}`);
+        return await context.sendTimeoutReply(fmt`${configEmoji("error")} ${timeout}.`);
     }
 }
 
