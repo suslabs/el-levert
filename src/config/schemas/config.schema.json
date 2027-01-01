@@ -330,8 +330,7 @@
                 },
                 "models": {
                     "type": "array",
-                    "items": { "type": "string" },
-                    "minItems": 1
+                    "items": { "type": "string" }
                 },
                 "thinkingLevel": {
                     "type": ["string", "null"]
@@ -384,7 +383,6 @@
                 "icon",
                 "promptsPath",
                 "endpoints",
-                "models",
                 "thinkingLevel",
                 "toolThinkingLevel",
                 "maxSteps",
@@ -441,12 +439,40 @@
         "tags",
         "perm",
         "vm",
-        "ai",
         "globalHandler",
         "wrapEvents",
         "paths"
     ],
     "allOf": [
+        {
+            "if": {
+                "properties": {
+                    "features": {
+                        "type": "object",
+                        "properties": {
+                            "ai": { "const": true }
+                        },
+                        "required": ["ai"]
+                    }
+                },
+                "required": ["features"]
+            },
+            "then": {
+                "required": ["ai"],
+                "properties": {
+                    "ai": {
+                        "type": "object",
+                        "properties": {
+                            "models": {
+                                "type": "array",
+                                "minItems": 1
+                            }
+                        },
+                        "required": ["models"]
+                    }
+                }
+            }
+        },
         {
             "if": {
                 "properties": {

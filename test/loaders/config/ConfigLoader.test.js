@@ -339,6 +339,14 @@ describe("ConfigLoader", () => {
             data => (data.reminders.msgLimit = 3.5),
             data => (data.vm.memLimit = 0),
             data => (data.ai.maxSteps = 0),
+            data => {
+                data.features.ai = true;
+                data.ai.models = [];
+            },
+            data => {
+                data.features.ai = true;
+                delete data.ai;
+            },
             data => delete data.perm,
             data => delete data.perm.tagModeratorLevel,
             data => (data.perm.allowSameLevelManage = "true"),
@@ -392,5 +400,15 @@ describe("ConfigLoader", () => {
         userInspector.features.userVmInspector = true;
         userInspector.vm.inspector.userConnectTimeout = 1;
         expect(validate(userInspector)).toBe(true);
+
+        const aiDisabledEmptyModels = structuredClone(config);
+        aiDisabledEmptyModels.features.ai = false;
+        aiDisabledEmptyModels.ai.models = [];
+        expect(validate(aiDisabledEmptyModels)).toBe(true);
+
+        const aiDisabledOmitted = structuredClone(config);
+        aiDisabledOmitted.features.ai = false;
+        delete aiDisabledOmitted.ai;
+        expect(validate(aiDisabledOmitted)).toBe(true);
     });
 });
