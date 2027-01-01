@@ -107,6 +107,18 @@ describe("RevisionDatabase", () => {
             });
 
             expect(rev2.actor).toBe("unknown");
+
+            const rev3 = await db.addRevision({
+                target: "tag",
+                subjectId: subject.id,
+                operation: "import",
+                actor: "none",
+                key: { name: "default_actor" },
+                changed: ["body"],
+                snapshot: { name: "default_actor", body: "text3" }
+            });
+
+            expect(rev3.actor).toBe("none");
         } finally {
             await db.close();
         }

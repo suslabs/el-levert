@@ -50,7 +50,7 @@ class TagAuditCommand {
 Calling without a tag name shows the full audit log across all tags. Providing a revision ID displays the full before/after diff for that revision.`,
         usage: `- [tag_name]: Target tag to view revisions for.
 - [revision_id]: Specific revision ID to inspect diff.
-- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention or unknown.
+- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention, none or unknown.
 - --operation, --op <op>: Filter by operation (import, create, update, delete, revert).
 - --from <date>, --to <date>: Filter by date or time range.
 - --page <number>: Page number of results (default: 1).

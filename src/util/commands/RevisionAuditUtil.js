@@ -3,6 +3,8 @@ import ReplyView from "../../structures/views/ReplyView.js";
 import ContentComponent from "../../structures/components/ContentComponent.js";
 import AttachmentComponent from "../../structures/components/AttachmentComponent.js";
 
+import RevisionActors from "../../structures/revision/RevisionActors.js";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, bold, code, configEmoji, keyValues, paragraphs, timestamp } from "../../structures/text/format.js";
@@ -28,7 +30,11 @@ const RevisionAuditUtil = Object.freeze({
         const { revision, diff } = detail,
             revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-        const ids = new Set([revision.actor]);
+        const ids = new Set();
+
+        if (!RevisionActors.has(revision.actor)) {
+            ids.add(revision.actor);
+        }
 
         for (const field of ["owner", "user"]) {
             if (Object.hasOwn(diff, field)) {
@@ -39,7 +45,7 @@ const RevisionAuditUtil = Object.freeze({
         }
 
         const users = await getClient().userManager.getUsers(ids),
-            actor = DiscordUtil.formatUser(users.get(revision.actor) ?? revision.actor);
+            actor = RevisionAuditUtil._formatActor(revision.actor, users) ?? code(RevisionActors.none);
 
         let version = options.version ?? null;
 
@@ -114,14 +120,19 @@ const RevisionAuditUtil = Object.freeze({
 
         const useSubjectIndex = options.perSubject ?? false;
 
-        const ids = new Set(revisions.map(revision => revision.actor)),
+        const ids = new Set(revisions.map(revision => revision.actor).filter(actor => !RevisionActors.has(actor))),
             users = await getClient().userManager.getUsers(ids);
 
         const formattedRevisions = revisions.map(revision => {
             const label = getLabel(revision),
                 revNum = useSubjectIndex ? (revision.subjectIndex ?? revision.id) : revision.id;
 
-            const actor = DiscordUtil.formatUser(users.get(revision.actor) ?? revision.actor);
+            const actor = RevisionAuditUtil._formatActor(revision.actor, users);
+
+            if (actor === null) {
+                return fmt`#${revNum} ${bold(revision.operation)} ${label} - ${timestamp(revision.created)}\nChanged: ${revision.changed.join(", ")}`;
+            }
+
             return fmt`#${revNum} ${bold(revision.operation)} ${label} - ${actor} - ${timestamp(revision.created)}\nChanged: ${revision.changed.join(", ")}`;
         });
 
@@ -306,6 +317,16 @@ const RevisionAuditUtil = Object.freeze({
         }
 
         return { subject, fromId, toId };
+    },
+
+    _formatActor: (actor, users) => {
+        if (actor === RevisionActors.none) {
+            return null;
+        } else if (actor === RevisionActors.unknown) {
+            return code(RevisionActors.unknown);
+        } else {
+            return DiscordUtil.formatUser(users.get(actor) ?? actor);
+        }
     },
 
     _formatDiffValue: (field, value, users) => {

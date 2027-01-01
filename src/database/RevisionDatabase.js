@@ -1,5 +1,7 @@
 import SqlDatabase from "./SqlDatabase.js";
 
+import RevisionActors from "../structures/revision/RevisionActors.js";
+
 import dbFilenames from "./config/dbFilenames.json" assert { type: "json" };
 
 import Util from "../util/Util.js";
@@ -113,7 +115,7 @@ class RevisionDatabase extends SqlDatabase {
         let actor = typeof data.actor === "string" ? data.actor.trim() : "";
 
         if (Util.empty(actor)) {
-            actor = "unknown";
+            actor = RevisionActors.unknown;
         }
 
         const changed = ArrayUtil.guaranteeArray(data.changed, null, true)

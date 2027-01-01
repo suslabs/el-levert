@@ -95,7 +95,11 @@ describe("ReminderRevisionManager", () => {
             end: now + day,
             msg: null
         });
-        expect((await manager.audit({ owner: "b" })).items.map(item => item.operation)).toEqual(["delete", "import"]);
+        const legacyAudit = (await manager.audit({ owner: "b" })).items;
+        expect(legacyAudit.map(item => item.operation)).toEqual(["delete", "import"]);
+        expect(legacyAudit[0].actor).toBe("b");
+        expect(legacyAudit[1].actor).toBe("none");
+        expect(legacyAudit[1].reason).toBe("resync");
     });
 
     test("skips malformed predecessors, rolls back a failed second revert and excludes competing restores", async () => {

@@ -65,7 +65,7 @@ class PermAuditCommand {
         description: "View permission revisions or inspect a revision diff. Use --all to list all changes.",
         usage: `- [subject]: A group name or user/group with an exact name, mention, ID, me or self.
 - [revision_id]: The number in the subject list, or a global ID for that subject if no local number matches.
-- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention or unknown.
+- --user, --actor <user>: Filter by author using me, self, an exact name, ID, mention, none or unknown.
 - --target <type>: Filter by permission_group or permission_user.
 - --op, --operation <op>: Filter by operation.
 - --from <date>, --to <date>: Filter by date range.

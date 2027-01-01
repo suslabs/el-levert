@@ -1,3 +1,5 @@
+import RevisionActors from "../../structures/revision/RevisionActors.js";
+
 import { getClient } from "../../LevertClient.js";
 
 import { fmt, code } from "../../structures/text/format.js";
@@ -33,6 +35,18 @@ const UserCommandUtil = Object.freeze({
 
     readId: (ctx, text) => UserCommandUtil.parse(ctx, text).id ?? null,
 
+    readActor: (ctx, text) => {
+        if (typeof text !== "undefined") {
+            const lower = String(text).trim().toLowerCase();
+
+            if (RevisionActors.has(lower)) {
+                return lower;
+            }
+        }
+
+        return UserCommandUtil.readId(ctx, text);
+    },
+
     resolveActor: async ctx => {
         let text = ctx.arg("user");
 
@@ -42,8 +56,10 @@ const UserCommandUtil = Object.freeze({
 
         text = String(text).trim();
 
-        if (text.toLowerCase() === "unknown") {
-            return { actor: "unknown" };
+        const lower = text.toLowerCase();
+
+        if (RevisionActors.has(lower)) {
+            return { actor: lower };
         }
 
         const { id, error } = await UserCommandUtil.resolveKey(ctx, text);

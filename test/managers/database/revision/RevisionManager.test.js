@@ -83,4 +83,38 @@ describe("RevisionManager", () => {
             }
         });
     });
+
+    test("supports authorless import baselines and skips baselines on no-op updates", async () => {
+        const spec = new RevisionTargetSpec({
+                target: "thing",
+                key: ["name"],
+                staticFields: ["created"],
+                trackedFields: ["name", "body"]
+            }),
+            manager = new RevisionManager(spec, db);
+
+        const noop = await manager.recordUpdate(
+            { name: "untracked", body: "same", created: 1 },
+            { name: "untracked", body: "same", created: 1 },
+            db,
+            { actor: "u1" }
+        );
+        expect(noop).toBeNull();
+        expect(await manager.findSubject({ name: "untracked" }, db)).toBeNull();
+        expect((await manager.list({}, { limit: 10 }, db)).totalCount).toBe(0);
+
+        const imported = await manager.recordImport({ name: "legacy", body: "initial", created: 1 }, db, {
+            actor: "u1",
+            reason: "seed"
+        });
+        expect(manager.isBaseline(imported)).toBe(true);
+        expect(imported).toMatchObject({
+            operation: "import",
+            actor: "none",
+            reason: "seed",
+            changed: ["name", "body"],
+            snapshot: { name: "legacy", body: "initial" }
+        });
+        expect(manager.isBaseline({ operation: "update" })).toBe(false);
+    });
 });

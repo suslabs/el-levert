@@ -24,7 +24,7 @@ function parseFilters(ctx, args) {
     const filters = {};
 
     if (typeof user !== "undefined") {
-        filters.actor = UserCommandUtil.readId(ctx, user);
+        filters.actor = UserCommandUtil.readActor(ctx, user);
 
         if (filters.actor === null) {
             return null;
@@ -164,7 +164,7 @@ class ReminderAuditCommand {
         args: "[revision_id] [--options]",
         description:
             "Privately inspect reminder history. With no filters, show all changes newest first. Supply a global revision number alone for its details.",
-        usage: "Use --user or --actor for the person who made a change and --owner for the reminder owner. Both accept me, self, an ID or a mention. Combine --owner with --reminder to follow a reminder across restores. Filter with --op, --from and --to. Use --page and --limit (1 to 20) or --all. Try --owner me --op delete --page 2.",
+        usage: "Use --user or --actor for the person who made a change (also accepts none or unknown) and --owner for the reminder owner. Both accept me, self, an ID or a mention. Combine --owner with --reminder to follow a reminder across restores. Filter with --op, --from and --to. Use --page and --limit (1 to 20) or --all. Try --owner me --op delete --page 2.",
         arguments: [
             ...Paginator.getArguments(),
             { name: "user", kind: "option", aliases: ["actor"] },

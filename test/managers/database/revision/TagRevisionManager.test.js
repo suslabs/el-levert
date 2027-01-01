@@ -193,7 +193,9 @@ describe("TagRevisionManager", () => {
         await manager.edit(await manager.fetch("unv"), "edited body", {}, true, { actor: "u1" });
 
         const { items: editRevs } = await manager.audit({ name: "unv" });
-        expect(editRevs.map(r => r.operation)).toEqual(expect.arrayContaining(["import", "update"]));
+        expect(editRevs.map(r => r.operation)).toEqual(["update", "import"]);
+        expect(editRevs.find(r => r.operation === "import").actor).toBe("none");
+        expect(editRevs.find(r => r.operation === "update").actor).toBe("u1");
 
         await manager.revert("unv", null, "u1", { actor: "u1" });
         expect((await manager.fetch("unv")).body).toBe("initial body");
@@ -217,5 +219,14 @@ describe("TagRevisionManager", () => {
         expect(await manager.fetch("unv")).toBeNull();
         await manager.revert("unv", null, "u1", { actor: "u1" });
         expect(await manager.fetch("unv")).not.toBeNull();
+
+        await manager.tag_db.quotaCreate("u_noop");
+        const noopTag = new Tag({ name: "unv_noop", body: "same", owner: "u_noop" });
+        await manager.tag_db.add(noopTag);
+        const storedNoop = await manager.fetch("unv_noop");
+        expect(
+            await manager.revisions.recordUpdate(storedNoop, storedNoop, manager.tag_db, { actor: "u_noop" })
+        ).toBeNull();
+        expect((await manager.audit({ name: "unv_noop" })).items).toHaveLength(0);
     });
 });

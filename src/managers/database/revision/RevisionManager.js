@@ -1,3 +1,4 @@
+import RevisionActors from "../../../structures/revision/RevisionActors.js";
 import RevisionOperationTypes from "../../../structures/revision/RevisionOperationTypes.js";
 
 import { getConfig } from "../../../LevertClient.js";
@@ -12,6 +13,7 @@ import RevisionError from "../../../errors/RevisionError.js";
 
 class RevisionManager {
     static defaultListLimit = 10;
+    static baselineOperation = RevisionOperationTypes.import;
 
     static messages = {
         disabled: "Revisions are disabled",
@@ -207,6 +209,33 @@ class RevisionManager {
         return { items, totalCount };
     }
 
+    isBaseline(revision) {
+        return revision?.operation === RevisionManager.baselineOperation;
+    }
+
+    async recordImport(data, tx = this.db, options, target = this.spec?.target) {
+        if (!this.enabled) {
+            return null;
+        }
+
+        const spec = this.getSpec(target),
+            subject = await this.ensureSubject(data, tx, spec.target);
+
+        const snapshot = spec.getSnapshot(data),
+            changed = Object.keys(snapshot);
+
+        const baseOptions = this._buildBaselineOptions(options);
+        return await this._addRevision(
+            spec,
+            subject,
+            RevisionManager.baselineOperation,
+            snapshot,
+            changed,
+            baseOptions,
+            tx
+        );
+    }
+
     async recordCreate(data, tx = this.db, options, target = this.spec?.target) {
         if (!this.enabled) {
             return null;
@@ -232,10 +261,19 @@ class RevisionManager {
         options = this._prepareRecordOptions(options, "update");
 
         const spec = this.getSpec(target),
-            subject = await this.ensureSubject(before, tx, spec.target);
+            oldSnapshot = spec.getSnapshot(before),
+            snapshot = spec.getSnapshot(after);
 
-        await this._ensureBaseline(spec, subject, before, options, tx);
-        return await this._recordUpdateSnapshot(spec, subject, before, after, options, tx);
+        const changed = RevisionUtil.changedFields(oldSnapshot, snapshot);
+
+        if (Util.empty(changed) && options.resync == null) {
+            return null;
+        }
+
+        const subject = await this.ensureSubject(before, tx, spec.target);
+        await this._ensureBaseline(spec, subject, before, options, tx, oldSnapshot);
+
+        return await this._writeUpdateSnapshot(spec, subject, before, after, snapshot, changed, options, tx);
     }
 
     async recordDelete(data, tx = this.db, options, target = this.spec?.target) {
@@ -593,7 +631,12 @@ class RevisionManager {
 
     _afterRevert() {}
 
-    async _ensureBaseline(spec, subject, data, options, tx) {
+    _buildBaselineOptions(options) {
+        const base = options?.resync ?? options;
+        return { ...RevisionUtil.pickOptions(base), actor: RevisionActors.none };
+    }
+
+    async _ensureBaseline(spec, subject, data, options, tx, snapshot = null) {
         const latest = await tx.fetchLatest(spec.target, subject.id);
 
         if (latest !== null && options.resync == null) {
@@ -603,11 +646,19 @@ class RevisionManager {
         const before = latest === null ? null : this.restoreSnapshot(subject, latest, spec.target);
 
         if (before === null) {
-            const snapshot = spec.getSnapshot(data),
-                changed = Object.keys(snapshot);
+            const baseSnapshot = snapshot ?? spec.getSnapshot(data),
+                changed = Object.keys(baseSnapshot);
 
-            const baseOptions = options.resync ?? { actor: options.actor };
-            await this._addRevision(spec, subject, RevisionOperationTypes.import, snapshot, changed, baseOptions, tx);
+            const baseOptions = this._buildBaselineOptions(options);
+            await this._addRevision(
+                spec,
+                subject,
+                RevisionManager.baselineOperation,
+                baseSnapshot,
+                changed,
+                baseOptions,
+                tx
+            );
         } else {
             await this._recordUpdateSnapshot(spec, subject, before, data, options.resync, tx);
         }
@@ -618,6 +669,14 @@ class RevisionManager {
             snapshot = spec.getSnapshot(after),
             changed = RevisionUtil.changedFields(oldSnapshot, snapshot);
 
+        if (Util.empty(changed)) {
+            return null;
+        }
+
+        return await this._writeUpdateSnapshot(spec, subject, before, after, snapshot, changed, options, tx);
+    }
+
+    async _writeUpdateSnapshot(spec, subject, before, after, snapshot, changed, options, tx) {
         if (Util.empty(changed)) {
             return null;
         }

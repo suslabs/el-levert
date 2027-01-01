@@ -1,5 +1,7 @@
 import BaseStructure from "../BaseStructure.js";
 
+import RevisionActors from "./RevisionActors.js";
+
 import ObjectUtil from "../../util/ObjectUtil.js";
 
 class Revision extends BaseStructure {
@@ -9,7 +11,7 @@ class Revision extends BaseStructure {
         subjectId: 0,
         subjectIndex: 1,
         operation: "",
-        actor: "unknown",
+        actor: RevisionActors.unknown,
         created: 0,
         key: {},
         changed: [],
