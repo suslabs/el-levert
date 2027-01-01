@@ -132,18 +132,16 @@ class AIReplyControls {
     }
 
     renderRows(followUps = this.followUps, trace = this.trace, reminders = this.reminders) {
-        const rows = [];
+        const rows = [],
+            choiceButtons = [],
+            navButtons = [];
 
         if (!Util.empty(followUps)) {
-            const buttons = followUps.map((_, i) => {
+            for (let i = 0; i < followUps.length; i++) {
                 const id = this.view.buildCustomId(AIReplyControls.followUpAction, { index: i });
-                return new ButtonComponent({ id, label: String(i + 1) });
-            });
-
-            rows.push(new ControlRowComponent(buttons));
+                choiceButtons.push(new ButtonComponent({ id, label: String(i + 1) }));
+            }
         }
-
-        const navButtons = [];
 
         if (this.canEditInPlace && (this.history.canGoBack || this.history.canGoForward)) {
             const canBack = this.history.canGoBack || this.view.showingCancelled;
@@ -175,13 +173,21 @@ class AIReplyControls {
         }
 
         if (this.createReply !== null) {
-            navButtons.push(
-                new ButtonComponent({
-                    id: this.view.buildCustomId(AIReplyControls.askAction),
-                    label: "Ask…",
-                    style: ButtonStyle.Secondary
-                })
-            );
+            const askButton = new ButtonComponent({
+                id: this.view.buildCustomId(AIReplyControls.askAction),
+                label: "Ask…",
+                style: ButtonStyle.Secondary
+            });
+
+            if (choiceButtons.length < ControlRowComponent.maxButtons) {
+                choiceButtons.push(askButton);
+            } else {
+                navButtons.push(askButton);
+            }
+        }
+
+        if (!Util.empty(choiceButtons)) {
+            rows.push(new ControlRowComponent(choiceButtons));
         }
 
         if (!Util.empty(navButtons)) {

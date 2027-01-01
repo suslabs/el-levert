@@ -285,6 +285,42 @@ describe("AIReplyView", () => {
         ]);
     });
 
+    test("places Ask… inline with follow-ups and wraps it when the row already has 5 choices", async () => {
+        const CommandContext = (await import("../../../src/structures/command/context/CommandContext.js")).default;
+        const ctx = new CommandContext({ message: createDiscordMessage("%ask query") });
+        const askView = new AIReplyView(runtime.client.replyDelivery.renderer, {
+            createReply: () => null
+        });
+        askView.createSession(ctx, { id: "inline-1", timeout: 0 });
+
+        const makeResult = count => ({
+            answer: "Answer.",
+            sources: [],
+            followUps: Array.from({ length: count }, (_, i) => AIAnswerParser.describeFollowUp(`Option ${i + 1}?`)),
+            files: [],
+            images: [],
+            models: ["test-model"],
+            tokens: 1,
+            reasoning: 0,
+            elapsed: 1000
+        });
+
+        const inlinePayload = render(askView.renderResult(makeResult(2)));
+        expect(inlinePayload.components).toHaveLength(1);
+        expect(inlinePayload.components[0].toJSON().components.map(button => button.label)).toEqual(["1", "2", "Ask…"]);
+
+        const wrappedPayload = render(askView.renderResult(makeResult(5)));
+        expect(wrappedPayload.components).toHaveLength(2);
+        expect(wrappedPayload.components[0].toJSON().components.map(button => button.label)).toEqual([
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+        ]);
+        expect(wrappedPayload.components[1].toJSON().components.map(button => button.label)).toEqual(["Ask…"]);
+    });
+
     test("renders errors with a red border and no footer", () => {
         const embed = embedOf(view.renderError(new AIError("ran out of time")));
 
