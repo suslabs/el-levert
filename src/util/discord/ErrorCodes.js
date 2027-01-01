@@ -1,5 +1,7 @@
 import { DiscordjsErrorCodes, RESTJSONErrorCodes } from "discord.js";
 
+import { transientNetworkCodes } from "../misc/NetworkErrors.js";
+
 const ErrorCodes = Object.freeze({
     channelInaccessible: [RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess],
     guildInaccessible: [RESTJSONErrorCodes.UnknownGuild, RESTJSONErrorCodes.MissingAccess],
@@ -16,9 +18,7 @@ const ErrorCodes = Object.freeze({
         RESTJSONErrorCodes.MissingAccess,
         RESTJSONErrorCodes.MissingPermissions,
         DiscordjsErrorCodes.GuildMembersTimeout,
-        "ETIMEDOUT",
-        "ECONNRESET",
-        "UND_ERR_CONNECT_TIMEOUT"
+        ...transientNetworkCodes
     ],
     unknownWebhook: [RESTJSONErrorCodes.UnknownWebhook],
 

@@ -8,7 +8,8 @@ const transientNetworkCodes = new Set([
     "ENOTFOUND",
     "EAI_AGAIN",
     "ECONNREFUSED",
-    "ERR_STREAM_PREMATURE_CLOSE"
+    "ERR_STREAM_PREMATURE_CLOSE",
+    "UND_ERR_CONNECT_TIMEOUT"
 ]);
 
 function isAbortError(err) {

@@ -13,13 +13,14 @@ import ObjectUtil from "../../util/ObjectUtil.js";
 import AbortContext from "../../util/misc/AbortContext.js";
 import QuotaLimiter from "../../util/misc/QuotaLimiter.js";
 import { httpStatusCodes } from "../../util/misc/HttpStatusCodes.js";
+import { isAbortError, isTransientNetworkError } from "../../util/misc/NetworkErrors.js";
 
 import AIError from "../../errors/AIError.js";
 
 class WebSearcher {
     static keyedBackends = [KeenableSearch, TavilySearch];
 
-    static fallbackErrors = new Set(["AIError", "AxiosError", "CanceledError", "AbortError", "TimeoutError"]);
+    static fallbackErrors = new Set(["AIError", "AxiosError", "TimeoutError"]);
     static cooldownStatuses = new Set([
         httpStatusCodes.ACCEPTED,
         httpStatusCodes.UNAUTHORIZED,
@@ -74,7 +75,11 @@ class WebSearcher {
     }
 
     static _canFallBack(err) {
-        return WebSearcher.fallbackErrors.has(err.name);
+        if (isAbortError(err) || isTransientNetworkError(err)) {
+            return true;
+        }
+
+        return this.fallbackErrors.has(err.name);
     }
 
     static _getFailureInfo(err) {
