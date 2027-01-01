@@ -63,7 +63,7 @@ class OpenRouterProvider extends AIProvider {
         };
     }
 
-    async readStream(stream, onParts) {
+    async readStream(stream, onParts, signal = null) {
         const parts = [],
             calls = [];
 
@@ -74,7 +74,7 @@ class OpenRouterProvider extends AIProvider {
         let finishReason = null,
             error = null;
 
-        for await (const event of SSEUtil.readEvents(stream)) {
+        for await (const event of SSEUtil.readEvents(stream, signal)) {
             if (event === OpenRouterProvider.doneEvent) {
                 continue;
             }
@@ -86,6 +86,7 @@ class OpenRouterProvider extends AIProvider {
             error = data.error ?? error;
 
             if (typeof choice === "undefined") {
+                await onParts([]);
                 continue;
             }
 

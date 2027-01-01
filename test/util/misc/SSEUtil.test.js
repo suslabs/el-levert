@@ -25,7 +25,30 @@ describe("SSEUtil", () => {
     });
 
     test("decodes multi-byte characters split between chunks", async () => {
-        const bytes = Buffer.from("data: 1️⃣\n\n");
-        expect(await collect(Readable.from([bytes.subarray(0, 8), bytes.subarray(8)]))).toEqual(["1️⃣"]);
+        const bytes = Buffer.from("data: 1️⃣\n\n"),
+            stream = Readable.from([bytes.subarray(0, 8), bytes.subarray(8)]);
+
+        expect(await collect(stream)).toEqual(["1️⃣"]);
+        expect(stream.destroyed).toBe(true);
+    });
+
+    test("aborts a stalled SSE stream via AbortSignal and destroys it", async () => {
+        const stream = new Readable({ read() {} }),
+            controller = new AbortController();
+
+        const reading = (async () => {
+            const events = [];
+
+            for await (const event of SSEUtil.readEvents(stream, controller.signal)) {
+                events.push(event);
+            }
+
+            return events;
+        })();
+
+        controller.abort(new DOMException("Timed out", "AbortError"));
+
+        await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+        expect(stream.destroyed).toBe(true);
     });
 });

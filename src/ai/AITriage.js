@@ -13,6 +13,8 @@ import ToolParams from "../util/ai/ToolParams.js";
 import AIError from "../errors/AIError.js";
 
 class AITriage {
+    static thinkingLevel = "low";
+
     static baseProperties = Object.freeze({
         effort: ToolParams.string("How much work the question needs.", { enum: AIEfforts.values }),
         lookup: ToolParams.string(
@@ -64,7 +66,7 @@ class AITriage {
                     responseSchema
                 }
             },
-            { stepSignal }
+            { stepSignal, thinkingLevel: AITriage.thinkingLevel }
         );
 
         return AITriage._parse(text, names, aiManager.promptGuard, triageTools);

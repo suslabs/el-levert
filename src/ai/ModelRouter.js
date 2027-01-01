@@ -174,6 +174,23 @@ class ModelRouter {
     }
 
     static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
+    static _transientNetworkCodes = new Set([
+        "ECONNRESET",
+        "ETIMEDOUT",
+        "EPIPE",
+        "ECONNABORTED",
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ECONNREFUSED",
+        "ERR_STREAM_PREMATURE_CLOSE"
+    ]);
+
+    static _isTransientError(err) {
+        return (
+            this._transientNetworkCodes.has(err?.code) ||
+            (err?.name === "AxiosError" && typeof err.response === "undefined")
+        );
+    }
 
     static _isKeyRejected(status) {
         return [httpStatusCodes.UNAUTHORIZED, httpStatusCodes.FORBIDDEN].includes(status);
@@ -229,7 +246,7 @@ class ModelRouter {
             });
 
         if (stream && !isSuccessStatus(res.status)) {
-            const text = (await StreamUtil.read(res.data)).toString();
+            const text = (await StreamUtil.read(res.data, Infinity, options.signal)).toString();
             res.data = ObjectUtil.parseJson(text, { error: { message: text } });
         }
 
@@ -255,7 +272,7 @@ class ModelRouter {
         }
 
         const out = options.stream
-            ? await provider.readStream(res.data, options.onParts)
+            ? await provider.readStream(res.data, options.onParts, options.signal)
             : provider.parseResponse(res.data);
 
         return { res, out, thinkingFallback };
@@ -295,10 +312,17 @@ class ModelRouter {
             return FunctionUtil.call(onParts, parts);
         };
 
-        const toolStep = options.toolStep ?? false,
-            thinkingLevel = state.noThinking.has(spec.id)
-                ? null
-                : this._getProviderFor(spec).getThinkingLevel(toolStep);
+        const toolStep = options.toolStep ?? false;
+
+        let thinkingLevel;
+
+        if (state.noThinking.has(spec.id)) {
+            thinkingLevel = null;
+        } else if (typeof options.thinkingLevel !== "undefined") {
+            thinkingLevel = options.thinkingLevel;
+        } else {
+            thinkingLevel = this._getProviderFor(spec).getThinkingLevel(toolStep);
+        }
 
         const requestOptions = {
             stream,
@@ -428,6 +452,15 @@ class ModelRouter {
                     } else if (err.ref?.stepAborted) {
                         recordAttempt({ outcome: "step_aborted" });
                         throw err;
+                    } else if (ModelRouter._isTransientError(err)) {
+                        recordAttempt({ outcome: "network_error", reason: this.redactLogText(err.message) });
+                        this._fail(state, spec, i, stream, `lost connection (${err.code ?? err.name})`, null);
+
+                        if (stream) {
+                            await FunctionUtil.apply(options.onRestart, options);
+                        }
+
+                        continue;
                     } else if (!stream || err.name !== "AIError") {
                         recordAttempt({ outcome: "error", reason: this.redactLogText(err.message) });
                         throw err;

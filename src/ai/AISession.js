@@ -183,7 +183,8 @@ class AISession {
         const out = await aiManager.router.generate(body, this.state, {
             timeLeft: this.timeLeft,
             signal: this.signal,
-            stepSignal: options.stepSignal ?? this.stepSignal
+            stepSignal: options.stepSignal ?? this.stepSignal,
+            thinkingLevel: options.thinkingLevel
         });
 
         const text = AIUtil.getText(out.parts).trim();

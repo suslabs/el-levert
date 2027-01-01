@@ -31,4 +31,15 @@ describe("StreamUtil", () => {
         expect(size).toBe(4);
         expect(stream.destroyed).toBe(true);
     });
+
+    test("aborts a stalled stream via AbortSignal and destroys it", async () => {
+        const stream = new Readable({ read() {} }),
+            controller = new AbortController();
+
+        const pending = StreamUtil.read(stream, Infinity, controller.signal);
+        controller.abort(new DOMException("Timed out", "AbortError"));
+
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        expect(stream.destroyed).toBe(true);
+    });
 });

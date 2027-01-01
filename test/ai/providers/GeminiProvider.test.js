@@ -36,7 +36,16 @@ describe("GeminiProvider", () => {
             thinkingLevel: "low"
         });
         expect(thinking.url).toBe("https://gemini.test/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse");
-        expect(thinking.data.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+        expect(thinking.data.generationConfig.thinkingConfig).toEqual({
+            thinkingLevel: "low",
+            includeThoughts: true
+        });
+
+        const nonStreamThinking = provider.buildRequest("gemini-2.5-flash", "gk-1", body, {
+            stream: false,
+            thinkingLevel: "low"
+        });
+        expect(nonStreamThinking.data.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
     });
 
     test("keeps native model parts when switching to Gemini", () => {
@@ -116,5 +125,51 @@ describe("GeminiProvider", () => {
 
         await expect(provider.readStream(sse(["{bad-json"]), async () => {})).rejects.toThrow("malformed stream data");
         await expect(provider.readStream(sse(["null"]), async () => {})).rejects.toThrow("malformed stream data");
+    });
+
+    test("filters pure thought chunks while keeping thoughtSignature and refreshing onParts", async () => {
+        const events = [
+            { usageMetadata: { totalTokenCount: 1 } },
+            { candidates: [{ content: { parts: [{ text: "thinking...", thought: true }] } }] },
+            {
+                candidates: [
+                    {
+                        content: {
+                            parts: [{ text: "signed", thought: true, thoughtSignature: "sig-1" }, { text: "answer" }]
+                        },
+                        finishReason: "STOP"
+                    }
+                ]
+            }
+        ];
+
+        const stream = Readable.from(events.map(event => Buffer.from(`data: ${JSON.stringify(event)}\n\n`))),
+            calls = [];
+
+        const result = await provider.readStream(stream, parts => {
+            calls.push(parts);
+        });
+
+        expect(calls).toEqual([
+            [],
+            [],
+            [{ text: "signed", thought: true, thoughtSignature: "sig-1" }, { text: "answer" }]
+        ]);
+        expect(result.parts).toEqual([
+            { text: "signed", thought: true, thoughtSignature: "sig-1" },
+            { text: "answer" }
+        ]);
+        expect(result.finishReason).toBe("STOP");
+    });
+
+    test("aborts a stalled Gemini stream via AbortSignal and destroys it", async () => {
+        const stream = new Readable({ read() {} }),
+            controller = new AbortController();
+
+        const pending = provider.readStream(stream, () => {}, controller.signal);
+        controller.abort(new DOMException("Timed out", "AbortError"));
+
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        expect(stream.destroyed).toBe(true);
     });
 });

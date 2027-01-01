@@ -9,7 +9,7 @@ import Util from "../../src/util/Util.js";
 
 const second = Util.durationMillis.second;
 
-let runtime, ModelRouter, OpenRouterProvider;
+let runtime, ModelRouter, GeminiProvider, OpenRouterProvider;
 
 beforeAll(async () => {
     runtime = await createRuntime({
@@ -18,6 +18,7 @@ beforeAll(async () => {
     });
 
     ModelRouter = (await import("../../src/ai/ModelRouter.js")).default;
+    GeminiProvider = (await import("../../src/ai/providers/GeminiProvider.js")).default;
     OpenRouterProvider = (await import("../../src/ai/providers/OpenRouterProvider.js")).default;
 });
 
@@ -422,5 +423,111 @@ describe("ModelRouter", () => {
 
         expect(state.trace).toHaveLength(ModelRouter.maxTraceEntries);
         expect(state.trace.at(-1).name).toBe(`t${ModelRouter.maxTraceEntries + 9}`);
+    });
+
+    test("destroys a stalled stream on timeout and falls back to the next model", async () => {
+        const stalled = new Readable({ read() {} });
+
+        const http = {
+            request: vi
+                .fn()
+                .mockResolvedValueOnce({ status: 200, data: stalled })
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: Readable.from([
+                        Buffer.from(
+                            `data: ${JSON.stringify({
+                                candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }]
+                            })}\n\n`
+                        )
+                    ])
+                })
+        };
+
+        const provider = new GeminiProvider(http, ["gk-1"], {
+            endpoint: "https://gemini.test/v1beta",
+            thinkingLevel: "high"
+        });
+        const models = ["gemini-first", "gemini-second"].map(model =>
+            ModelRouter.parseModel(model, ["gemini"], "gemini")
+        );
+        const router = new ModelRouter(http, new Map([["gemini", provider]]), models, {
+            requestTimeout: second
+        });
+        const state = router.createState();
+
+        const result = await router.stream({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, state, {
+            timeLeft: 5 * second
+        });
+
+        expect(stalled.destroyed).toBe(true);
+        expect(result.parts).toEqual([{ text: "ok" }]);
+        expect(state.trace.map(entry => [entry.model, entry.outcome])).toEqual([
+            ["gemini-first", "timeout"],
+            ["gemini-second", "ok"]
+        ]);
+    });
+
+    test("falls back to the next key or model on transient network errors", async () => {
+        const resetErr = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+        const axiosNetErr = Object.assign(new Error("Network Error"), { name: "AxiosError" });
+
+        const http = {
+            request: vi
+                .fn()
+                .mockRejectedValueOnce(resetErr)
+                .mockRejectedValueOnce(axiosNetErr)
+                .mockResolvedValueOnce({
+                    status: 200,
+                    data: { candidates: [{ content: { parts: [{ text: "recovered" }] } }] }
+                })
+        };
+
+        const provider = new GeminiProvider(http, ["gk-1", "gk-2"], {
+            endpoint: "https://gemini.test/v1beta",
+            thinkingLevel: "high"
+        });
+        const models = ["gemini-first", "gemini-second"].map(model =>
+            ModelRouter.parseModel(model, ["gemini"], "gemini")
+        );
+        const router = new ModelRouter(http, new Map([["gemini", provider]]), models);
+        const state = router.createState();
+
+        const result = await router.generate({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, state, {
+            timeLeft: 5
+        });
+
+        expect(result.parts).toEqual([{ text: "recovered" }]);
+        expect(state.trace.map(entry => [entry.model, entry.key, entry.outcome])).toEqual([
+            ["gemini-first", 1, "network_error"],
+            ["gemini-first", 2, "network_error"],
+            ["gemini-second", 1, "ok"]
+        ]);
+    });
+
+    test("honors options.thinkingLevel override", async () => {
+        const http = {
+            request: vi.fn().mockResolvedValueOnce({
+                status: 200,
+                data: { candidates: [{ content: { parts: [{ text: "fast" }] } }] }
+            })
+        };
+
+        const provider = new GeminiProvider(http, ["gk-1"], {
+            endpoint: "https://gemini.test/v1beta",
+            thinkingLevel: "high"
+        });
+        const models = ["gemini-first"].map(model => ModelRouter.parseModel(model, ["gemini"], "gemini"));
+        const router = new ModelRouter(http, new Map([["gemini", provider]]), models);
+        const state = router.createState();
+
+        await router.generate({ contents: [{ role: "user", parts: [{ text: "classify" }] }] }, state, {
+            timeLeft: 5,
+            thinkingLevel: "low"
+        });
+
+        expect(http.request.mock.calls[0][0].data.generationConfig.thinkingConfig).toEqual({
+            thinkingLevel: "low"
+        });
     });
 });

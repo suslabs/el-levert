@@ -57,7 +57,7 @@ class GeminiProvider extends AIProvider {
         const method = stream ? GeminiProvider.streamMethod : GeminiProvider.generateMethod;
 
         const contents = body.contents.map(({ providerContext: _, ...content }) => content),
-            data = GeminiProvider._withThinking({ ...body, contents }, thinkingLevel);
+            data = GeminiProvider._withThinking({ ...body, contents }, thinkingLevel, stream);
 
         return {
             url: HTTPUtil.joinUrl(this.endpoint, "models", `${encodeURIComponent(model)}:${method}`),
@@ -73,7 +73,7 @@ class GeminiProvider extends AIProvider {
         };
     }
 
-    async readStream(stream, onParts) {
+    async readStream(stream, onParts, signal = null) {
         let parts = [],
             usage = null;
 
@@ -81,7 +81,7 @@ class GeminiProvider extends AIProvider {
             blockReason = null,
             error = null;
 
-        for await (const event of SSEUtil.readEvents(stream)) {
+        for await (const event of SSEUtil.readEvents(stream, signal)) {
             const data = AIProvider.parseStreamEvent(event),
                 candidate = Util.first(data.candidates);
 
@@ -90,14 +90,17 @@ class GeminiProvider extends AIProvider {
             error = data.error ?? error;
 
             if (typeof candidate === "undefined") {
+                await onParts([]);
                 continue;
             }
 
-            const chunkParts = candidate.content?.parts ?? [];
+            const chunkParts = candidate.content?.parts ?? [],
+                visibleParts = chunkParts.filter(part => !part.thought || typeof part.thoughtSignature !== "undefined");
+
             finishReason = candidate.finishReason ?? finishReason;
 
-            parts.push(...chunkParts);
-            await onParts(chunkParts);
+            parts.push(...visibleParts);
+            await onParts(visibleParts);
         }
 
         return {
@@ -165,14 +168,16 @@ class GeminiProvider extends AIProvider {
         return details.find(detail => detail?.["@type"] === type) ?? null;
     }
 
-    static _withThinking(body, thinkingLevel) {
+    static _withThinking(body, thinkingLevel, stream = false) {
         if (thinkingLevel === null) {
             return body;
         }
 
+        const thinkingConfig = stream ? { thinkingLevel, includeThoughts: true } : { thinkingLevel };
+
         const generationConfig = {
             ...body.generationConfig,
-            thinkingConfig: { thinkingLevel }
+            thinkingConfig
         };
 
         return {
