@@ -404,6 +404,7 @@ class RevisionManager {
             target: options.target ?? this.spec?.target ?? null,
             actor: options.actor ?? null,
             operation: options.operation ?? null,
+            hidden: RevisionUtil.normalizeHidden(options.hidden),
             from: options.from ?? null,
             to: options.to ?? null
         };

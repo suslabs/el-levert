@@ -298,12 +298,15 @@ class RevisionDatabase extends SqlDatabase {
     static _filterParams(options) {
         options = ObjectUtil.guaranteeObject(options);
 
+        const hidden = RevisionUtil.normalizeHidden(options.hidden);
+
         return {
             $target: options.target ?? null,
             $subjectId: options.subjectId ?? null,
             $keyUser: options.keyUser ?? null,
             $actor: options.actor ?? null,
             $operation: options.operation ?? null,
+            $hidden: hidden === null ? null : JSON.stringify(hidden),
             $from: options.from ?? null,
             $to: options.to ?? null
         };

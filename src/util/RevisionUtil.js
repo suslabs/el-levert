@@ -21,6 +21,20 @@ const RevisionUtil = Object.freeze({
         });
     },
 
+    normalizeHidden: hidden => {
+        if (hidden == null) {
+            return null;
+        }
+
+        const values = ArrayUtil.unique(
+            ArrayUtil.guaranteeArray(hidden, null, true)
+                .map(value => (typeof value === "string" ? value.trim() : value))
+                .filter(Util.nonemptyString)
+        );
+
+        return Util.empty(values) ? null : values;
+    },
+
     diff: (before, after) => {
         before = ObjectUtil.guaranteeObject(before);
         after = ObjectUtil.guaranteeObject(after);

@@ -155,11 +155,8 @@ class PermissionRevisionManager extends RevisionManager {
         options = ObjectUtil.guaranteeObject(options);
 
         const query = {
-            target: options.target ?? null,
-            actor: options.actor ?? null,
-            operation: options.operation ?? null,
-            from: options.from ?? null,
-            to: options.to ?? null
+            ...super._buildListQuery(options),
+            target: options.target ?? null
         };
 
         if (options.subject != null) {

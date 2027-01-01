@@ -375,4 +375,40 @@ describe("RevisionDatabase", () => {
             await db.close();
         }
     });
+
+    test("filters out hidden operations across listRevisions and countRevisions", async () => {
+        const db = createDb("hidden_ops.sqlite");
+        await db.create();
+        await db.load();
+
+        try {
+            const subject = await db.createSubject("tag", { name: "h1" }, {});
+
+            for (const operation of ["import", "update", "delete", "revert"]) {
+                await db.addRevision({
+                    target: "tag",
+                    subjectId: subject.id,
+                    operation,
+                    actor: operation === "import" ? "none" : "u1",
+                    key: { name: "h1" },
+                    changed: ["body"],
+                    snapshot: operation === "delete" ? null : { name: "h1", body: operation }
+                });
+            }
+
+            const base = { target: "tag", limit: 10 };
+            expect(await db.countRevisions({ ...base, hidden: null })).toBe(4);
+            expect(await db.countRevisions({ ...base, hidden: [] })).toBe(4);
+
+            const noImport = await db.listRevisions({ ...base, hidden: "import" });
+            expect(noImport.map(r => r.operation)).toEqual(["revert", "delete", "update"]);
+            expect(await db.countRevisions({ ...base, hidden: "import" })).toBe(3);
+
+            const filtered = await db.listRevisions({ ...base, hidden: ["import", "update"] });
+            expect(filtered.map(r => r.operation)).toEqual(["revert", "delete"]);
+            expect(await db.countRevisions({ ...base, hidden: ["import", "update"] })).toBe(2);
+        } finally {
+            await db.close();
+        }
+    });
 });

@@ -95,11 +95,13 @@ class ReminderRevisionManager extends RevisionManager {
     async _buildListQuery(filters, tx) {
         filters = ObjectUtil.guaranteeObject(filters);
 
-        const { owner, reminder, actor, operation, from, to } = filters,
-            query = { target: this.spec.target, keyUser: owner, actor, operation, from, to };
+        const query = {
+            ...super._buildListQuery(filters),
+            keyUser: filters.owner ?? null
+        };
 
-        if (reminder != null) {
-            const subject = await this.findSubject({ user: owner, id: reminder }, tx);
+        if (filters.reminder != null) {
+            const subject = await this.findSubject({ user: filters.owner, id: filters.reminder }, tx);
 
             if (subject === null) {
                 return null;

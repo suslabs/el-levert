@@ -117,4 +117,28 @@ describe("RevisionManager", () => {
         });
         expect(manager.isBaseline({ operation: "update" })).toBe(false);
     });
+
+    test("excludes hidden operations given as string or array in list()", async () => {
+        const spec = new RevisionTargetSpec({
+                target: "thing",
+                key: ["name"],
+                staticFields: ["created"],
+                trackedFields: ["name", "body"]
+            }),
+            manager = new RevisionManager(spec, db);
+
+        await manager.recordImport({ name: "a", body: "v0", created: 1 }, db);
+        await manager.recordUpdate({ name: "a", body: "v0", created: 1 }, { name: "a", body: "v1", created: 1 }, db, {
+            actor: "u1"
+        });
+        await manager.recordDelete({ name: "a", body: "v1", created: 1 }, db, { actor: "u1" });
+
+        const hideImport = await manager.list({ hidden: "import" }, { limit: 10 }, db);
+        expect(hideImport.totalCount).toBe(2);
+        expect(hideImport.items.map(r => r.operation)).toEqual(["delete", "update"]);
+
+        const hideMultiple = await manager.list({ hidden: ["import", "delete"] }, { limit: 10 }, db);
+        expect(hideMultiple.totalCount).toBe(1);
+        expect(hideMultiple.items.map(r => r.operation)).toEqual(["update"]);
+    });
 });

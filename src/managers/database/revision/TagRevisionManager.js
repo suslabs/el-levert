@@ -162,7 +162,7 @@ class TagRevisionManager extends RevisionManager {
     async _buildListQuery(options, tx) {
         options = ObjectUtil.guaranteeObject(options, "name");
 
-        let subjectId = options.subjectId;
+        const query = super._buildListQuery(options);
 
         if (Util.nonemptyString(options.name)) {
             const subject = await this.findSubject(options.name, tx);
@@ -171,17 +171,12 @@ class TagRevisionManager extends RevisionManager {
                 return null;
             }
 
-            subjectId = subject.id;
+            query.subjectId = subject.id;
+        } else if (options.subjectId != null) {
+            query.subjectId = options.subjectId;
         }
 
-        return {
-            target: this.spec.target,
-            actor: options.actor ?? null,
-            operation: options.operation ?? null,
-            from: options.from ?? null,
-            to: options.to ?? null,
-            subjectId
-        };
+        return query;
     }
 
     _normalizeSubjectInput(name) {
