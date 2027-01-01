@@ -1,6 +1,6 @@
 import { getClient } from "../../LevertClient.js";
 
-import { fmt, bold, configEmoji } from "../../structures/text/format.js";
+import { fmt, bold, code, configEmoji } from "../../structures/text/format.js";
 
 class VersionCommand {
     static info = {
@@ -10,7 +10,10 @@ class VersionCommand {
     };
 
     handler() {
-        return fmt`${configEmoji("info")} Current bot version: ${bold(getClient().version)}`;
+        const { version, commit } = getClient();
+
+        const out = commit === null ? bold(version) : fmt`${bold(version)} (${code(commit)})`;
+        return fmt`${configEmoji("info")} Current bot version: ${out}`;
     }
 }
 

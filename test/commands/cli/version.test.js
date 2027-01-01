@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import version from "../../../version.js";
+import version, { commit } from "../../../version.js";
 
 import {
     cleanupRuntime,
@@ -26,7 +26,11 @@ afterEach(async () => {
 
 describe("cli version command", () => {
     test("returns the current bot version", async () => {
-        const command = getCliCommand(runtime, "version");
-        await expect(executeCliCommand(command, "")).resolves.toContain(version);
+        const command = getCliCommand(runtime, "version"),
+            out = await executeCliCommand(command, "");
+
+        expect(commit).toMatch(/^[0-9a-f]+$/i);
+        expect(out).toContain(version);
+        expect(out).toContain(commit);
     });
 });

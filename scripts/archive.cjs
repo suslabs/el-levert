@@ -19,7 +19,16 @@ const topLevelExcludes = [
     "AGENTS.md"
 ];
 
-const tarExcludes = ["node_modules", ".git", "config/auth.json", "config/auth.env", "*.log", "*.tar.gz", "*.tgz"];
+const tarExcludes = [
+    "node_modules",
+    ".git/modules",
+    ".git/worktrees",
+    "config/auth.json",
+    "config/auth.env",
+    "*.log",
+    "*.tar.gz",
+    "*.tgz"
+];
 
 const defaultExcludes = [...topLevelExcludes, ...tarExcludes];
 

@@ -6,7 +6,10 @@ class VersionCommand {
     };
 
     handler() {
-        return `Current bot version: ${getClient().version}`;
+        const { version, commit } = getClient();
+
+        const out = commit === null ? version : `${version} (${commit})`;
+        return `Current bot version: ${out}`;
     }
 }
 

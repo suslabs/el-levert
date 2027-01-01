@@ -1,7 +1,7 @@
 import DiscordClient from "./client/DiscordClient.js";
 import DiscordReplySender from "./client/reply/DiscordReplySender.js";
 
-import version from "../version.js";
+import version, { commit } from "../version.js";
 
 import createLogger from "./logger/createLogger.js";
 import getDefaultLoggerConfig from "./logger/DefaultLoggerConfig.js";
@@ -46,6 +46,7 @@ class LevertClient extends DiscordClient {
         setClient(this);
 
         this.version = version;
+        this.commit = commit;
         this.setAuth(auth);
         this.setConfigs(configs);
 

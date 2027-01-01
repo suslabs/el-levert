@@ -35,7 +35,7 @@ describe("deploy scripts preserve-config option", () => {
             childProcess
                 .execFileSync("tar", ["-ztf", file], { encoding: "utf8" })
                 .split(/\r?\n/)
-                .map(line => line.replace(/^[./\\]+/, "").trim())
+                .map(line => line.replace(/^(?:\.[/\\])+/, "").trim())
                 .filter(Boolean);
 
         const defaultEntries = listEntries(withConfig),
@@ -47,6 +47,7 @@ describe("deploy scripts preserve-config option", () => {
         expect(preservedEntries.some(entry => entry === "config" || entry.startsWith("config/"))).toBe(false);
         expect(preservedEntries).toContain("src/config/schemas/config.schema.json");
         expect(preservedEntries).toContain("src/loaders/config/ConfigLoader.js");
+        expect(preservedEntries).toContain(".git/HEAD");
     });
 
     test("unarchive safeguards and restores existing config directory files when preserveConfig is enabled", () => {
