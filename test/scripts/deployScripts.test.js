@@ -45,6 +45,8 @@ describe("deploy scripts preserve-config option", () => {
             true
         );
         expect(preservedEntries.some(entry => entry === "config" || entry.startsWith("config/"))).toBe(false);
+        expect(preservedEntries).toContain("src/config/schemas/config.schema.json");
+        expect(preservedEntries).toContain("src/loaders/config/ConfigLoader.js");
     });
 
     test("unarchive safeguards and restores existing config directory files when preserveConfig is enabled", () => {

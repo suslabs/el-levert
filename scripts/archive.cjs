@@ -5,12 +5,10 @@ const path = require("node:path");
 const yargs = require("yargs");
 const { hideBin } = require("yargs/helpers");
 
-const defaultExcludes = [
-    "node_modules",
+const topLevelExcludes = [
     "db",
     "vendor",
     "logs",
-    ".git",
     ".vscode",
     ".agents",
     ".deploy",
@@ -18,13 +16,12 @@ const defaultExcludes = [
     "coverage",
     "scratch",
     "stoat-compat",
-    "AGENTS.md",
-    "config/auth.json",
-    "config/auth.env",
-    "*.log",
-    "*.tar.gz",
-    "*.tgz"
+    "AGENTS.md"
 ];
+
+const tarExcludes = ["node_modules", ".git", "config/auth.json", "config/auth.env", "*.log", "*.tar.gz", "*.tgz"];
+
+const defaultExcludes = [...topLevelExcludes, ...tarExcludes];
 
 const sensitivePatterns = ["config/auth.json", "config/auth.env", ".env"];
 
@@ -82,24 +79,26 @@ function archive(options = {}) {
         fs.mkdirSync(outDir, { recursive: true });
     }
 
-    const allExcludes = [...defaultExcludes];
+    const rootExcludes = [...topLevelExcludes],
+        recursiveExcludes = [...tarExcludes];
 
     if (preserveConfig) {
-        allExcludes.push("config");
+        rootExcludes.push("config");
     }
 
     if (Array.isArray(options.exclude)) {
-        allExcludes.push(...options.exclude);
+        recursiveExcludes.push(...options.exclude);
     } else if (typeof options.exclude === "string") {
-        allExcludes.push(options.exclude);
+        recursiveExcludes.push(options.exclude);
     }
 
-    const excludeArgs = allExcludes.flatMap(item => ["--exclude", item]);
+    const allRootExcludes = [...rootExcludes, ...recursiveExcludes],
+        excludeArgs = recursiveExcludes.flatMap(item => ["--exclude", item]);
 
     const outBasename = path.basename(outputPath);
 
     const entries = fs.readdirSync(repoRoot).filter(entry => {
-        if (allExcludes.includes(entry)) {
+        if (allRootExcludes.includes(entry)) {
             return false;
         }
 
