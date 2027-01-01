@@ -44,7 +44,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true,
         config: {
-            globalTimeLimit: 60000
+            commands: { globalTimeLimit: 60000 }
         }
     });
 

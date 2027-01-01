@@ -59,7 +59,7 @@ class ComponentSession {
         this.view = options.view;
 
         this.interactionMode = options.interactionMode ?? InteractionModes.ephemeralOthers;
-        this.timeout = options.timeout ?? getConfig().interactionTimeout;
+        this.timeout = options.timeout ?? getConfig().commands.interactionTimeout;
         this.onDestroy = options.onDestroy ?? null;
 
         this._operation = options.operation ?? null;

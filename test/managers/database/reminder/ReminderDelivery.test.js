@@ -11,7 +11,11 @@ const now = new Date(2026, 8, 24, 15, 23).getTime();
 let runtime, manager, delivery, send, lookup;
 
 beforeEach(async () => {
-    runtime = await createRuntime({ loadVMs: false, loadHandlers: true, config: { reminderSendInterval: hour } });
+    runtime = await createRuntime({
+        loadVMs: false,
+        loadHandlers: true,
+        config: { reminders: { sendInterval: hour } }
+    });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
 
@@ -83,7 +87,7 @@ describe("ReminderDelivery", () => {
         const disabled = new manager.constructor(false);
         disabled.startSendLoop();
         expect(disabled.delivery.running).toBe(false);
-        runtime.client.config.reminderSendInterval = -1;
+        runtime.client.config.reminders.sendInterval = -1;
         const stopped = new manager.constructor(true);
         stopped.startSendLoop();
         expect(stopped.delivery.running).toBe(false);

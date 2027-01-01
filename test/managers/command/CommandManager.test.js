@@ -28,8 +28,10 @@ beforeEach(async () => {
         config: {
             wrapEvents: false,
             cmdPrefix: "!",
-            bridgeBotIds: ["bridge"],
-            bridgeBotMessageFormat: config.bridgeBotMessageFormat,
+            bridge: {
+                botIds: ["bridge"],
+                messageFormat: config.bridge.messageFormat
+            },
             perm: {
                 maxGroupNameLength: 16,
                 tagModeratorLevel: 5,
@@ -41,9 +43,9 @@ beforeEach(async () => {
     tempDir = path.join(runtime.tempDir, "commands");
     await fs.mkdir(tempDir, { recursive: true });
 
-    runtime.client.config.commandsPath = tempDir;
-    runtime.client.config.cliCommandsPath = path.join(tempDir, "cli");
-    runtime.client.config.websocketCommandsPath = path.join(tempDir, "websocket");
+    runtime.client.config.paths.commands = tempDir;
+    runtime.client.config.paths.cliCommands = path.join(tempDir, "cli");
+    runtime.client.config.paths.websocketCommands = path.join(tempDir, "websocket");
     new ConfigLoader(runtime.client.logger)._setBridgeBotConfig(runtime.client.config);
     runtime.client._setOtherConfigs();
 
@@ -110,10 +112,12 @@ describe("CommandManager", () => {
         const settings = runtime.client.config;
         Object.assign(settings, {
             cmdPrefix: ".",
-            bridgeBotIds: ["bridge", "relay"],
-            bridgeBotMessageFormats: {
-                bridge: "bridge (?<content>)",
-                relay: ["relay (?<content>)", "forwarded (?<content>)", "notice(?: (?<content>))?"]
+            bridge: {
+                botIds: ["bridge", "relay"],
+                messageFormats: {
+                    bridge: "bridge (?<content>)",
+                    relay: ["relay (?<content>)", "forwarded (?<content>)", "notice(?: (?<content>))?"]
+                }
             }
         });
         new ConfigLoader(runtime.client.logger)._setBridgeBotConfig(settings);

@@ -120,7 +120,7 @@ describe("permission revert command", () => {
     });
 
     test("disallows permission revert when enableAuditLog is false", async () => {
-        runtime.client.config.enableAuditLog = false;
+        runtime.client.config.features.auditLog = false;
 
         const subject = { target: PermissionRevisionTargets.group, name: "moderators" };
         await expect(runtime.client.permManager.revert(subject, 1, { actor: "admin-user" })).rejects.toThrow(

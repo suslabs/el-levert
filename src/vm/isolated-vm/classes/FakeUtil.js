@@ -25,8 +25,8 @@ const FakeUtil = Object.freeze({
         timeLimit: getClient().tagVM.timeLimit,
         inspectorEnabled: getClient().tagVM.enableInspector,
 
-        outCharLimit: getConfig().outCharLimit,
-        outLineLimit: getConfig().outLineLimit
+        outCharLimit: getConfig().limits.outCharLimit,
+        outLineLimit: getConfig().limits.outLineLimit
     }),
 
     delay: (context, ms) => {

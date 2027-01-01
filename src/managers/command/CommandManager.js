@@ -13,14 +13,14 @@ class CommandManager extends TextCommandManager {
     static commandClass = Command;
 
     constructor(enabled) {
-        const commandsDir = getConfig().commandsPath,
+        const commandsDir = getConfig().paths.commands,
             commandPrefix = getConfig().cmdPrefix;
 
         // prettier-ignore
         super(enabled, commandsDir, commandPrefix, {
             excludeDirs: [
-                getConfig().cliCommandsPath,
-                getConfig().websocketCommandsPath
+                getConfig().paths.cliCommands,
+                getConfig().paths.websocketCommands
             ]
         });
     }

@@ -9,8 +9,8 @@ beforeEach(async () => {
         loadManagers: false,
         loadVMs: false,
         config: {
-            enableWebsocket: true,
-            websocketPort: 0
+            features: { websocket: true },
+            server: { websocketPort: 0 }
         }
     });
 

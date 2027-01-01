@@ -14,7 +14,7 @@ beforeEach(async () => {
         loadManagers: true,
         loadVMs: false,
         config: {
-            enableCliCommands: true,
+            features: { cliCommands: true },
             cliCmdPrefix: "!"
         }
     });

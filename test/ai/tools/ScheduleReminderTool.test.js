@@ -30,7 +30,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true,
         loadVMs: false,
-        config: { enableAI: true },
+        config: { features: { ai: true } },
         auth: { geminiKey: "test-key" }
     });
     ({ default: AITool } = await import("../../../src/ai/tools/AITool.js"));
@@ -51,22 +51,22 @@ describe("ScheduleReminderTool and owner-only Set reminder control", () => {
         expect(AITool.expectedErrors.has("ReminderError")).toBe(true);
 
         const tool = new ScheduleReminderTool();
-        const prevConfig = runtime.client.config.enableReminders;
+        const prevConfig = runtime.client.config.features.reminders;
         const prevEnabled = runtime.client.reminderManager.enabled;
 
         try {
-            runtime.client.config.enableReminders = true;
+            runtime.client.config.features.reminders = true;
             runtime.client.reminderManager.enabled = true;
             expect(tool.isAvailable(createSession())).toBe(true);
 
-            runtime.client.config.enableReminders = false;
+            runtime.client.config.features.reminders = false;
             expect(tool.isAvailable(createSession())).toBe(false);
 
-            runtime.client.config.enableReminders = true;
+            runtime.client.config.features.reminders = true;
             runtime.client.reminderManager.enabled = false;
             expect(tool.isAvailable(createSession())).toBe(false);
         } finally {
-            runtime.client.config.enableReminders = prevConfig;
+            runtime.client.config.features.reminders = prevConfig;
             runtime.client.reminderManager.enabled = prevEnabled;
         }
     });

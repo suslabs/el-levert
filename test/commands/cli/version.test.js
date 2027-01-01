@@ -15,7 +15,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadVMs: false,
         config: {
-            enableCliCommands: true
+            features: { cliCommands: true }
         }
     });
 });

@@ -45,8 +45,8 @@ class TagVM2 extends VM {
 
         this.vmOptions = this.options.vmOptions ?? defaultVMOptions;
 
-        this.memLimit = Util.normalizeLimit(getConfig().otherMemLimit);
-        this.timeLimit = Util.normalizeLimit(getConfig().otherTimeLimit);
+        this.memLimit = Util.normalizeLimit(getConfig().vm.otherMemLimit);
+        this.timeLimit = Util.normalizeLimit(getConfig().vm.otherTimeLimit);
     }
 
     createProcPool() {

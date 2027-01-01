@@ -209,7 +209,7 @@ describe("permission audit command", () => {
         const disabledRuntime = await createCommandRuntime({
                 loadHandlers: true,
                 config: {
-                    enableAuditLog: false
+                    features: { auditLog: false }
                 }
             }),
             disabledCmd = getCommand(disabledRuntime, "perm");

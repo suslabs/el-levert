@@ -127,9 +127,8 @@ async function setup(script, options = {}) {
         loadHandlers: true,
         loadVMs: options.loadVMs ?? false,
         config: {
-            enableAI: true,
-            enableEval: options.loadVMs ?? false,
-            globalTimeLimit: options.globalTimeLimit,
+            features: { ai: true, eval: options.loadVMs ?? false },
+            commands: { globalTimeLimit: options.globalTimeLimit },
             ai: {
                 endpoints: { gemini: `${server.url}/v1beta`, openrouter: `${server.url}/api/v1` },
                 models: options.models ?? ["test-model"],
@@ -888,7 +887,7 @@ describe("a command", () => {
 
         expect(script).toEqual([]);
 
-        messages.get("q-4-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.interactionTimeout;
+        messages.get("q-4-answer").editedTimestamp = Date.now() - 2 * runtime.client.config.commands.interactionTimeout;
 
         const expired = createUserMsg("q-7", "still there?", replyTo("q-4-answer"));
         await expect(handler.execute(expired)).resolves.toBe(false);
@@ -2964,7 +2963,7 @@ describe("a command", () => {
     });
 
     test("reports that AI is unavailable when AIManager failed to initialize", async () => {
-        runtime = await createCommandRuntime({ config: { enableAI: true } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } } });
 
         expect(runtime.client.aiManager.enabled).toBe(false);
 

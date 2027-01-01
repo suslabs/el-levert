@@ -14,7 +14,7 @@ let runtime, view, AIReplyView, AIAnswerParser, AISession, AIRequest;
 beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadHandlers: true,
-        config: { enableAI: true },
+        config: { features: { ai: true } },
         auth: { geminiKey: "test-key" }
     });
     ({ default: AIAnswerParser } = await import("../../../src/ai/AIAnswerParser.js"));

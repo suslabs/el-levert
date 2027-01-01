@@ -82,25 +82,27 @@ class ConfigLoader extends BaseConfigLoader {
     }
 
     _setBridgeBotConfig(config = this.data) {
-        delete config.bridgeBotExp;
-        delete config.bridgeBotExps;
+        const bridge = (config.bridge ??= {});
 
-        const botIds = config.bridgeBotIds,
-            messageFormats = config.bridgeBotMessageFormats ?? config.bridgeBotMessageFormat;
+        delete bridge.exp;
+        delete bridge.exps;
+
+        const botIds = bridge.botIds ?? [],
+            messageFormats = bridge.messageFormats ?? bridge.messageFormat;
 
         let enabled = !Util.empty(botIds);
 
         if (!enabled) {
-            config.useBridgeBot = false;
-            config.individualBridgeBotFormats = false;
+            bridge.enabled = false;
+            bridge.individualFormats = false;
             return config;
         }
 
         const individual = TypeTester.isObject(messageFormats) && !Array.isArray(messageFormats);
-        config.individualBridgeBotFormats = individual;
+        bridge.individualFormats = individual;
 
         if (individual) {
-            config.bridgeBotExps = new Map();
+            bridge.exps = new Map();
 
             for (let i = botIds.length - 1; i >= 0; i--) {
                 const id = botIds[i],
@@ -109,7 +111,7 @@ class ConfigLoader extends BaseConfigLoader {
                 const [exp, valid] = this._parseBridgeBotFormat(format);
 
                 if (valid) {
-                    config.bridgeBotExps.set(id, exp);
+                    bridge.exps.set(id, exp);
                 } else {
                     this.logger?.warn(`No/invalid regex for bot "${id}".`);
                     botIds.splice(i, 1);
@@ -121,7 +123,7 @@ class ConfigLoader extends BaseConfigLoader {
             const [exp, valid] = this._parseBridgeBotFormat(messageFormats);
 
             if (valid) {
-                config.bridgeBotExp = exp;
+                bridge.exp = exp;
             } else {
                 this.logger?.warn("No/invalid bridge bot regex provided.");
                 enabled = false;
@@ -132,23 +134,29 @@ class ConfigLoader extends BaseConfigLoader {
             this.logger?.warn("Bridge bot support was disabled.");
         }
 
-        config.useBridgeBot = enabled;
+        bridge.enabled = enabled;
         return config;
     }
 
     _setTagLimits(config = this.data) {
-        if (TypeTester.isObject(config.maxTagSize)) {
-            for (const [type, limit] of Object.entries(config.maxTagSize)) {
-                config.maxTagSize[type] = Util.normalizeLimit(limit, { allowZero: true, round: false });
+        const tags = config.tags;
+
+        if (!TypeTester.isObject(tags)) {
+            return config;
+        }
+
+        if (TypeTester.isObject(tags.maxSize)) {
+            for (const [type, limit] of Object.entries(tags.maxSize)) {
+                tags.maxSize[type] = Util.normalizeLimit(limit, { allowZero: true, round: false });
             }
         }
 
-        if (typeof config.maxQuota !== "undefined") {
-            config.maxQuota = Util.normalizeLimit(config.maxQuota, { allowZero: true, round: false });
+        if (typeof tags.maxQuota !== "undefined") {
+            tags.maxQuota = Util.normalizeLimit(tags.maxQuota, { allowZero: true, round: false });
         }
 
-        if (typeof config.maxTagCount !== "undefined") {
-            config.maxTagCount = Util.normalizeLimit(config.maxTagCount, { allowZero: true, round: true });
+        if (typeof tags.maxCount !== "undefined") {
+            tags.maxCount = Util.normalizeLimit(tags.maxCount, { allowZero: true, round: true });
         }
 
         return config;
@@ -175,14 +183,14 @@ class ConfigLoader extends BaseConfigLoader {
     }
 
     async _setRequestAuth(config) {
-        const vmHttp = config.vmHttp;
+        const vmHttp = config.vm.http;
 
         vmHttp.signingEnabled = false;
 
         delete vmHttp.httpPrivateKey;
         delete vmHttp.httpPublicKey;
 
-        const paths = config.enableEval ? ConfigLoader.getHttpKeyPaths(vmHttp.requestAuth) : null;
+        const paths = config.features?.eval ? ConfigLoader.getHttpKeyPaths(vmHttp.requestAuth) : null;
 
         if (paths === null) {
             return;

@@ -24,8 +24,8 @@ class ExternalVM extends VM {
     constructor(enabled = true, options) {
         super(enabled, options);
 
-        this.memLimit = Util.normalizeLimit(getConfig().otherMemLimit);
-        this.timeLimit = Util.normalizeLimit(getConfig().otherTimeLimit);
+        this.memLimit = Util.normalizeLimit(getConfig().vm.otherMemLimit);
+        this.timeLimit = Util.normalizeLimit(getConfig().vm.otherTimeLimit);
 
         this.codes = ReturnCodes;
 

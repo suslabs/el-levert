@@ -34,7 +34,7 @@ class ReminderCommand {
     };
 
     load() {
-        if (!getConfig().enableReminders) {
+        if (!getConfig().features.reminders) {
             return false;
         }
 

@@ -425,10 +425,7 @@ describe("Merged Branch Coverage", () => {
                 loadVMs: false,
                 loadHandlers: true,
                 config: {
-                    vmInspector: {
-                        enable: true,
-                        enableUser: true
-                    }
+                    features: { vmInspector: true, userVmInspector: true }
                 }
             });
 

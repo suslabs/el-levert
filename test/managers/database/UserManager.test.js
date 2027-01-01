@@ -22,7 +22,9 @@ function member(group, account, nickname) {
 }
 
 beforeEach(async () => {
-    runtime = await createRuntime({ config: { enablePermissions: false, enableReminders: false, enableAI: false } });
+    runtime = await createRuntime({
+        config: { features: { permissions: false, reminders: false, ai: false } }
+    });
     client = runtime.client;
     manager = client.userManager;
 });

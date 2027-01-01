@@ -25,7 +25,7 @@ beforeEach(async () => {
         loadManagers: true,
         loadVMs: true,
         loadHandlers: true,
-        config: { globalTimeLimit: Util.durationMillis.minute }
+        config: { commands: { globalTimeLimit: Util.durationMillis.minute } }
     });
 
     ({ default: CommandHandler } = await import("../../../src/handlers/discord/CommandHandler.js"));
@@ -744,8 +744,8 @@ describe("CommandHandler", () => {
         expect(clearReplies).toHaveBeenCalledTimes(1);
         expect(destroyUserTracker).toHaveBeenCalledTimes(1);
 
-        const previousLimit = runtime.client.config.globalTimeLimit;
-        runtime.client.config.globalTimeLimit = -1;
+        const previousLimit = runtime.client.config.commands.globalTimeLimit;
+        runtime.client.config.commands.globalTimeLimit = -1;
 
         try {
             const unlimitedHandler = new CommandHandler(true);
@@ -756,7 +756,7 @@ describe("CommandHandler", () => {
 
             await unlimitedHandler.unload();
         } finally {
-            runtime.client.config.globalTimeLimit = previousLimit;
+            runtime.client.config.commands.globalTimeLimit = previousLimit;
         }
     });
 });

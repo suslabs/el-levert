@@ -31,7 +31,7 @@ class ReminderRevisionManager extends RevisionManager {
     }
 
     get restoreLimit() {
-        return this.enabled ? getConfig().reminderRestoreLimit : 0;
+        return this.enabled ? getConfig().reminders.restoreLimit : 0;
     }
 
     async getDeleted(user, ids, tx = this.db) {

@@ -56,12 +56,12 @@ describe("ReminderRevisionManager", () => {
             [100, 11],
             [10, 9]
         ]) {
-            runtime.client.config.reminderRestoreLimit = limit;
+            runtime.client.config.reminders.restoreLimit = limit;
             expect(await manager.listDeleted("a")).toHaveLength(count);
             expect(await manager.listDeleted("b")).toHaveLength(1);
         }
 
-        runtime.client.config.reminderRestoreLimit = 0;
+        runtime.client.config.reminders.restoreLimit = 0;
         await expect(manager.listDeleted("a")).rejects.toThrow("disabled");
         await manager.remove("a", [{ idx: 0 }]);
         const subject = await manager.audit({ owner: "a", reminder: ids[0] }, { all: true });
@@ -72,19 +72,19 @@ describe("ReminderRevisionManager", () => {
         expect((await manager.auditDetail(revert.id)).before).toBeNull();
         expect((await manager.auditDetail(revert.id)).after.id).toBe(restored.id);
         expect((await manager.audit({ owner: "a", operation: "delete" })).totalCount).toBe(13);
-        runtime.client.config.reminderRestoreLimit = 100;
+        runtime.client.config.reminders.restoreLimit = 100;
         await expect(manager.restore("a", [first], { now })).rejects.toThrow("unavailable");
     });
 
     test("audits an observed correction after disabled writes and imports an untracked baseline", async () => {
         const row = await manager.add("a", { now, start: now, interval: hour });
-        runtime.client.config.enableAuditLog = false;
+        runtime.client.config.features.auditLog = false;
         await manager.completeOccurrence(row, 0, { messageId: "1" });
         await manager.edit("a", { idx: 0 }, { now, end: now + day });
         await manager.add("b", { now, start: now + day }, "legacy");
         await expect(manager.listDeleted("a")).rejects.toThrow("disabled");
 
-        runtime.client.config.enableAuditLog = true;
+        runtime.client.config.features.auditLog = true;
         await manager.remove("a", [{ idx: 0 }]);
         await manager.remove("b", [{ idx: 0 }]);
         const audit = await manager.audit({ owner: "a" });
@@ -109,7 +109,7 @@ describe("ReminderRevisionManager", () => {
         expect(await manager.listDeleted("a")).toHaveLength(2);
 
         const targets = entries.slice(0, 2).map(({ id }, idx) => ({ id, idx }));
-        runtime.client.config.reminderMsgLimit = 1;
+        runtime.client.config.reminders.msgLimit = 1;
         manager.maxMsgLength = 1;
         await expect(manager.restore("a", targets, { now })).rejects.toThrow("characters");
         manager.maxMsgLength = 512;

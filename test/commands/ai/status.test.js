@@ -20,11 +20,9 @@ describe("ask status & Trace button", () => {
         runtime = await createCommandRuntime({
             loadHandlers: true,
             config: {
-                enableAI: true,
-                enablePermissions: true,
+                features: { ai: true, permissions: true, aiTrace: true },
                 ai: {
-                    models: ["gemini-test", "openrouter:vendor/free:free"],
-                    enableTrace: true
+                    models: ["gemini-test", "openrouter:vendor/free:free"]
                 }
             },
             auth: { owner: "owner-1", geminiKey: "gem-secret", openrouterKey: "or-secret" }
@@ -64,9 +62,7 @@ describe("ask status & Trace button", () => {
         runtime = await createCommandRuntime({
             loadHandlers: true,
             config: {
-                enableAI: true,
-                enablePermissions: true,
-                ai: { enableTrace: true }
+                features: { ai: true, permissions: true, aiTrace: true }
             },
             auth: { owner: "owner-1", geminiKey: "gem-secret" }
         });

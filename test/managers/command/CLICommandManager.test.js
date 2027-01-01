@@ -28,7 +28,7 @@ beforeEach(async () => {
 
     tempDir = path.join(runtime.tempDir, "cli");
     await fs.mkdir(tempDir, { recursive: true });
-    runtime.client.config.cliCommandsPath = tempDir;
+    runtime.client.config.paths.cliCommands = tempDir;
 
     ({ default: CLICommandManager } = await import("../../../src/managers/command/CLICommandManager.js"));
 });

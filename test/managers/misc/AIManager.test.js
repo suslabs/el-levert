@@ -26,7 +26,7 @@ describe("AIManager", () => {
     });
 
     test("logs an error and marks AI unavailable when no AI key is provided", async () => {
-        runtime = await createRuntime({ loadManagers: false, config: { enableAI: true } });
+        runtime = await createRuntime({ loadManagers: false, config: { features: { ai: true } } });
 
         const errorSpy = vi.spyOn(runtime.client.logger, "error"),
             { default: AIManager } = await import("../../../src/managers/misc/AIManager.js");
@@ -50,7 +50,7 @@ describe("AIManager", () => {
         try {
             runtime = await createRuntime({
                 loadManagers: false,
-                config: { enableAI: true, ai: { promptsPath } },
+                config: { features: { ai: true }, ai: { promptsPath } },
                 auth: { geminiKey: "test-key" }
             });
 
@@ -75,7 +75,7 @@ describe("AIManager", () => {
         }));
 
         runtime = await createCommandRuntime({
-            config: { enableAI: true },
+            config: { features: { ai: true } },
             auth: { geminiKey: "test-key", keenableKey: "keen-key" }
         });
 
@@ -93,7 +93,7 @@ describe("AIManager", () => {
     });
 
     test("marks search_web tool unavailable when WebSearcher has no backends", async () => {
-        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } }, auth: { geminiKey: "test-key" } });
 
         const manager = runtime.client.aiManager,
             errorSpy = vi.spyOn(runtime.client.logger, "error");
@@ -111,7 +111,7 @@ describe("AIManager", () => {
 
     test("enables search_images only when an image-capable search backend such as Tavily is configured", async () => {
         runtime = await createCommandRuntime({
-            config: { enableAI: true },
+            config: { features: { ai: true } },
             auth: { geminiKey: "test-key", keenableKey: "keen-key" }
         });
 
@@ -128,7 +128,7 @@ describe("AIManager", () => {
         await cleanupRuntime(runtime);
 
         runtime = await createCommandRuntime({
-            config: { enableAI: true },
+            config: { features: { ai: true } },
             auth: { geminiKey: "test-key", tavilyKey: "tavily-key" }
         });
 
@@ -149,7 +149,7 @@ describe("AIManager", () => {
     });
 
     test("loads the answer and triage prompts without template placeholders", async () => {
-        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } }, auth: { geminiKey: "test-key" } });
 
         const { prompt, triage } = runtime.client.aiManager;
 
@@ -158,7 +158,7 @@ describe("AIManager", () => {
     });
 
     test("offers quick questions only the tools that answer general facts and members", async () => {
-        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } }, auth: { geminiKey: "test-key" } });
 
         const tools = runtime.client.aiManager.tools;
 
@@ -183,7 +183,7 @@ describe("AIManager", () => {
     });
 
     test("fetches page text through the AI web tool", async () => {
-        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } }, auth: { geminiKey: "test-key" } });
 
         const manager = runtime.client.aiManager;
         const url = "https://example.com/notes";
@@ -217,7 +217,7 @@ describe("AIManager", () => {
             }
         }
 
-        runtime = await createCommandRuntime({ config: { enableAI: true }, auth: { geminiKey: "test-key" } });
+        runtime = await createCommandRuntime({ config: { features: { ai: true } }, auth: { geminiKey: "test-key" } });
 
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ai-docs-"));
 
@@ -283,7 +283,7 @@ describe("AIManager", () => {
 
     test("loads its config and tools", async () => {
         runtime = await createCommandRuntime({
-            config: { enableAI: true },
+            config: { features: { ai: true } },
             auth: { geminiKey: "test-key" }
         });
 
@@ -327,7 +327,7 @@ describe("AIManager", () => {
 
     test("stores and expires AI conversations across unload and TTL", async () => {
         runtime = await createCommandRuntime({
-            config: { enableAI: true },
+            config: { features: { ai: true } },
             auth: { geminiKey: "test-key" }
         });
 

@@ -45,7 +45,7 @@ describe("reminder audit", () => {
             "Could not deliver reminder audit:",
             expect.objectContaining({ message: "secret" })
         );
-        runtime.client.config.enableAuditLog = false;
+        runtime.client.config.features.auditLog = false;
         await runtime.client.commandManager.reloadCommands();
         expect(getCommand(runtime, "r").getSubcmd("audit")).toBeNull();
     });
@@ -54,7 +54,7 @@ describe("reminder audit", () => {
         await addAdmin(runtime, user);
         await ctx.send('add 1h "private"');
         await ctx.send("remove 1");
-        runtime.client.config.reminderRestoreLimit = 0;
+        runtime.client.config.reminders.restoreLimit = 0;
         const query = vi.spyOn(manager, "audit");
 
         for (const input of [
@@ -117,7 +117,7 @@ describe("reminder audit", () => {
 
     test("uses the configured disabled-permissions behavior without an independent gate", async () => {
         await cleanupRuntime(runtime);
-        runtime = await createCommandRuntime({ loadHandlers: true, config: { enablePermissions: false } });
+        runtime = await createCommandRuntime({ loadHandlers: true, config: { features: { permissions: false } } });
         ctx = createInteractionCommandContext(runtime, "r", { author: createDiscordUser({ id: user, send: dm }) });
         await ctx.send("audit");
         expect(dm).toHaveBeenCalledTimes(1);

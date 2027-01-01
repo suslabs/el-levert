@@ -45,7 +45,7 @@ class PermCommand {
     static validUnchangedArgs = new Set(Object.values(this.unchangedArgs));
 
     load() {
-        return getConfig().enablePermissions;
+        return getConfig().features.permissions;
     }
 
     async resolveSubject(ctx, text, type) {

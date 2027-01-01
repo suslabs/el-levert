@@ -27,7 +27,7 @@ class AskCommand {
     };
 
     load() {
-        if (!getConfig().enableAI) {
+        if (!getConfig().features.ai) {
             return false;
         }
     }

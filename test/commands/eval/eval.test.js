@@ -46,9 +46,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadVMs: true,
         config: {
-            enableEval: true,
-            enableOtherLangs: false,
-            enableVM2: false,
+            features: { eval: true, otherLangs: false, vm2: false },
             timeLimit: Util.durationMillis.second
         }
     });
@@ -168,7 +166,7 @@ describe("eval command", () => {
         runtime = await createCommandRuntime({
             loadVMs: false,
             config: {
-                enableEval: false
+                features: { eval: false }
             }
         });
 
@@ -183,9 +181,7 @@ describe("Merged Branch Coverage", () => {
         runtime = await createCommandRuntime({
             loadVMs: false,
             config: {
-                enableEval: true,
-                enableOtherLangs: true,
-                enableVM2: true
+                features: { eval: true, otherLangs: true, vm2: true }
             }
         });
 
@@ -323,11 +319,7 @@ describe("Merged Branch Coverage", () => {
                 loadVMs: false,
                 loadHandlers: true,
                 config: {
-                    enableEval: true,
-                    vmInspector: {
-                        enable: true,
-                        enableUser: true
-                    }
+                    features: { eval: true, vmInspector: true, userVmInspector: true }
                 }
             });
 

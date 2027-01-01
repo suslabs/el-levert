@@ -168,7 +168,7 @@ describe("SedHandler", () => {
         const sequentialSecond = await handler.generateSed(msg, "sed/foo/bar/ /bar/baz/S");
         expect(renderEmbed(sequentialSecond).description).toBe("baz");
 
-        runtime.client.config.sedMode = "sequential";
+        runtime.client.config.sed.mode = "sequential";
 
         try {
             const configDefaultSeq = await handler.generateSed(msg, "sed/foo/bar/ /bar/baz/");
@@ -179,7 +179,7 @@ describe("SedHandler", () => {
             const parOverride = await handler.generateSed(msg, "sed/foo/bar/P /bar/foo/");
             expect(renderEmbed(parOverride).description).toBe("bar foo");
         } finally {
-            runtime.client.config.sedMode = "parallel";
+            runtime.client.config.sed.mode = "parallel";
         }
     });
 

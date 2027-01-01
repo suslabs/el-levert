@@ -26,7 +26,7 @@ afterEach(async () => {
 describe("LevertClient", () => {
     test("releases startup resources, retries and drains observed users across restart", async () => {
         const client = runtime.client;
-        Object.assign(client.config, { enableEval: false, enableReminders: false, enablePermissions: false });
+        Object.assign(client.config.features, { eval: false, reminders: false, permissions: false });
         const failure = new TypeError("login rejected");
         vi.spyOn(client, "login").mockRejectedValueOnce(failure).mockResolvedValue();
 

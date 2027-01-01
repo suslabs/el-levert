@@ -16,7 +16,10 @@ class LevertClient {
 
         this.config = {
             ...config,
-            enableAuditLog: options.enableAuditLog ?? false
+            features: {
+                ...config?.features,
+                auditLog: options.enableAuditLog ?? false
+            }
         };
 
         this.reactions = {};

@@ -82,9 +82,11 @@ async function setup(signingEnabled = true, config = {}) {
         loadVMs: true,
         config: {
             botName,
-            memLimit: 64,
-            timeLimit: 5 * Util.durationMillis.second,
-            vmHttp: { signingEnabled, httpPublicKey },
+            vm: {
+                memLimit: 64,
+                timeLimit: 5 * Util.durationMillis.second,
+                http: { signingEnabled, httpPublicKey }
+            },
             ...config
         },
         auth: { httpPrivateKey }
@@ -217,7 +219,12 @@ describe("VM HTTP request authentication", () => {
     }, 20000);
 
     test("omits Discord attribution for CLI and WebSocket eval", async () => {
-        const { requests } = await setup(true, { enableCliCommands: true, enableWebsocket: true });
+        const { requests } = await setup(true, {
+            features: {
+                cliCommands: true,
+                websocket: true
+            }
+        });
         const cli = getCliCommand(runtime, "vm_eval");
         const websocket = runtime.client.websocketCommandManager.searchCommands("vm_eval");
         const code = `msg.author.id + ":" + ${requestStatus({ url: `${api.url}/receive` })}`;

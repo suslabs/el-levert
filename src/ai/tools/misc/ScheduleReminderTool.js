@@ -30,7 +30,7 @@ class ScheduleReminderTool extends AITool {
     static quick = true;
 
     isAvailable() {
-        return getConfig().enableReminders && getClient().reminderManager.enabled;
+        return getConfig().features.reminders && getClient().reminderManager.enabled;
     }
 
     getStatus(args) {

@@ -26,8 +26,8 @@ class Handler {
         this.priority = options.priority ?? this.constructor.priority;
         this.handlesMessages = options.handlesMessages ?? this.constructor.handlesMessages;
 
-        const minResponseTime = options.minResponseTime ?? getConfig().minResponseTime,
-            globalTimeLimit = options.globalTimeLimit ?? getConfig().globalTimeLimit;
+        const minResponseTime = options.minResponseTime ?? getConfig().commands.minResponseTime,
+            globalTimeLimit = options.globalTimeLimit ?? getConfig().commands.globalTimeLimit;
 
         this.minResponseTime = Util.normalizeLimit(minResponseTime);
         this.globalTimeLimit = Util.normalizeLimit(globalTimeLimit);

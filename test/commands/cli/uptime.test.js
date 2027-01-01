@@ -13,7 +13,7 @@ beforeEach(async () => {
     runtime = await createCommandRuntime({
         loadVMs: false,
         config: {
-            enableCliCommands: true
+            features: { cliCommands: true }
         }
     });
     runtime.client._startedAt = Date.UTC(2026, 0, 1, 0, 0, 0);

@@ -21,7 +21,7 @@ class HttpKeyGenerator {
 
         const [config] = await loader.load();
 
-        const paths = ConfigLoader.getHttpKeyPaths(config.vmHttp.requestAuth);
+        const paths = ConfigLoader.getHttpKeyPaths(config.vm.http.requestAuth);
 
         if (paths === null) {
             console.log("VM HTTP signing is disabled in config/config.json.");

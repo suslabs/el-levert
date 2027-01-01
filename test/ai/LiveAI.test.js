@@ -110,7 +110,7 @@ describe("Live AI integration checks", () => {
         "Keenable search returns live text results without images and disables search_images without Tavily",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: { ...aiConfig, allowLocalhostRequests: true } },
+                config: { features: { ai: true }, ai: { ...aiConfig, allowLocalhostRequests: true } },
                 auth: pickAuth(["gemini", "openrouter", "keenable"])
             });
 
@@ -157,7 +157,7 @@ describe("Live AI integration checks", () => {
         "Tavily powers search_images with verified image URLs while search_web omits images",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: aiConfig },
+                config: { features: { ai: true }, ai: aiConfig },
                 auth: pickAuth(["gemini", "openrouter", "tavily"])
             });
 
@@ -204,7 +204,7 @@ describe("Live AI integration checks", () => {
         async () => {
             runtime = await createCommandRuntime({
                 config: {
-                    enableAI: true,
+                    features: { ai: true },
                     ai: { ...aiConfig, models: modelsByProvider.gemini }
                 },
                 auth: pickAuth(["gemini"])
@@ -282,7 +282,7 @@ describe("Live AI integration checks", () => {
         async () => {
             runtime = await createCommandRuntime({
                 config: {
-                    enableAI: true,
+                    features: { ai: true },
                     ai: { ...aiConfig, models: modelsByProvider.openrouter }
                 },
                 auth: pickAuth(["openrouter"])
@@ -332,7 +332,7 @@ describe("Live AI integration checks", () => {
         "AITriage classifies quick banter, image requests, restricted recipe queries, and prompt leaks live",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: aiConfig },
+                config: { features: { ai: true }, ai: aiConfig },
                 modpacks: packModpacks,
                 auth: llmAuth()
             });
@@ -386,7 +386,7 @@ describe("Live AI integration checks", () => {
         "AIManager answers quick prompts, runs tool calling (overclock + questbook), and preserves conversation history",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: { ...aiConfig, allowLocalhostRequests: true } },
+                config: { features: { ai: true }, ai: { ...aiConfig, allowLocalhostRequests: true } },
                 modpacks: packModpacks,
                 auth: llmAuth()
             });
@@ -458,7 +458,7 @@ describe("Live AI integration checks", () => {
 
             runtime = await createCommandRuntime({
                 config: {
-                    enableAI: true,
+                    features: { ai: true },
                     ai: { ...aiConfig, allowLocalhostRequests: true, models: modelsByProvider.gemini }
                 },
                 auth: pickAuth(["gemini"])
@@ -487,7 +487,7 @@ describe("Live AI integration checks", () => {
         "AIManager searches the web live with Keenable via search_web while search_images stays unavailable",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: aiConfig },
+                config: { features: { ai: true }, ai: aiConfig },
                 auth: llmAuth(["keenable"])
             });
 
@@ -520,7 +520,7 @@ describe("Live AI integration checks", () => {
         "AIManager finds and shows web images end-to-end via search_images and show_image with live Tavily",
         async () => {
             runtime = await createCommandRuntime({
-                config: { enableAI: true, ai: aiConfig },
+                config: { features: { ai: true }, ai: aiConfig },
                 auth: llmAuth(["tavily"])
             });
 
@@ -554,8 +554,7 @@ describe("Live AI integration checks", () => {
 
             runtime = await createCommandRuntime({
                 config: {
-                    enableAI: true,
-                    enableEval: true,
+                    features: { ai: true, eval: true },
                     ai: { ...aiConfig, allowLocalhostRequests: true }
                 },
                 auth: llmAuth()

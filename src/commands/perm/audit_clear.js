@@ -35,7 +35,7 @@ class PermAuditClearCommand {
     };
 
     load() {
-        return getConfig().enableAuditLog;
+        return getConfig().features.auditLog;
     }
 
     async handler(ctx) {

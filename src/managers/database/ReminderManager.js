@@ -29,9 +29,9 @@ class ReminderManager extends DBManager {
 
         this.revisions = new ReminderRevisionManager(this);
 
-        this.maxMsgLength = Math.min(getConfig().reminderMsgLimit, DiscordUtil.msgCharLimit - 500);
+        this.maxMsgLength = Math.min(getConfig().reminders.msgLimit, DiscordUtil.msgCharLimit - 500);
 
-        this.sendInterval = getConfig().reminderSendInterval;
+        this.sendInterval = getConfig().reminders.sendInterval;
         this.delivery = new ReminderDelivery(this);
 
         this._pending = new Map();

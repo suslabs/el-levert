@@ -20,7 +20,7 @@ class PreviewHandler extends MessageHandler {
     static $name = "previewHandler";
 
     constructor(enabled) {
-        const minResponseTime = Math.max(0, getConfig().minResponseTime);
+        const minResponseTime = Math.max(0, getConfig().commands.minResponseTime);
 
         super(enabled, true, {
             minResponseTime: minResponseTime + 0.5 * Util.durationMillis.second

@@ -23,8 +23,8 @@ beforeEach(async () => {
         loadManagers: true,
         loadVMs: false,
         config: {
-            enableWebsocket: true,
-            websocketPort: 8081
+            features: { websocket: true },
+            server: { websocketPort: 8081 }
         }
     });
 

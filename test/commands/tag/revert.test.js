@@ -26,12 +26,12 @@ async function run(args, msg = userMsg) {
 
 async function addUnversionedTag(name, body) {
     const { config, tagManager } = runtime.client;
-    config.enableAuditLog = false;
+    config.features.auditLog = false;
 
     try {
         await addTag(runtime, name, body, userMsg.author.id);
     } finally {
-        config.enableAuditLog = true;
+        config.features.auditLog = true;
     }
 
     expect(await tagManager.revisions.findSubject(name)).toBeNull();

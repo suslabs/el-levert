@@ -33,7 +33,7 @@ function formatEvalError(err) {
     const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
 
     return DiscordUtil.formatErrorEmbed(header, err, {
-        charLimit: getConfig().errorCharLimit
+        charLimit: getConfig().limits.errorCharLimit
     });
 }
 
@@ -65,7 +65,7 @@ class EvalCommand {
     };
 
     load() {
-        if (!getConfig().enableEval) {
+        if (!getConfig().features.eval) {
             return false;
         }
 
@@ -73,12 +73,12 @@ class EvalCommand {
         this.subcommands.length = 0;
         this.subcommands.push("langs", "key");
 
-        if (getConfig().enableOtherLangs) {
+        if (getConfig().features.otherLangs) {
             this.subcommands.push("c", "cpp", "py");
             Object.assign(this.langNames, altLangNames);
         }
 
-        if (getConfig().enableVM2) {
+        if (getConfig().features.vm2) {
             this.subcommands.push("vm2");
         }
     }
@@ -105,7 +105,7 @@ class EvalCommand {
                         fmt`${configEmoji("error")} Downloading attachment failed:`,
                         err,
                         {
-                            charLimit: getConfig().errorCharLimit
+                            charLimit: getConfig().limits.errorCharLimit
                         }
                     )
                 };
@@ -197,7 +197,7 @@ class EvalCommand {
 
                 return DiscordUtil.formatErrorEmbed(compileHeader, evalOut.compileOutput, {
                     filename: "compile_error.js",
-                    charLimit: getConfig().errorCharLimit
+                    charLimit: getConfig().limits.errorCharLimit
                 });
             default:
                 return fmt`${configEmoji("error")} ${getClient().externalVM.codes[resCode]}.`;

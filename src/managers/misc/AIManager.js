@@ -129,7 +129,7 @@ class AIManager extends Manager {
             this.rateLimiter = new RateLimiter(aiConfig.maxRequests, aiConfig.rateLimitWindow);
 
             this.conversations = new TimedStore({
-                ttl: getConfig().interactionTimeout,
+                ttl: getConfig().commands.interactionTimeout,
                 sweepInterval: AIManager.conversationSweepInterval
             });
 

@@ -28,7 +28,7 @@ class ExecuteJavascriptTool extends AITool {
     static maxOutputLength = 4000;
 
     isAvailable(session) {
-        return getConfig().enableEval && session.request.hasMessage;
+        return getConfig().features.eval && session.request.hasMessage;
     }
 
     getStatus() {

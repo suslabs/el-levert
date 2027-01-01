@@ -18,7 +18,7 @@ class Vm2EvalCommand {
     };
 
     load() {
-        return getConfig().enableVM2;
+        return getConfig().features.vm2;
     }
 
     async handler(ctx) {
@@ -36,7 +36,7 @@ class Vm2EvalCommand {
             const header = fmt`${configEmoji("error")} Encountered exception while executing script:`;
 
             return DiscordUtil.formatErrorEmbed(header, err, {
-                charLimit: getConfig().errorCharLimit
+                charLimit: getConfig().limits.errorCharLimit
             });
         }
     }

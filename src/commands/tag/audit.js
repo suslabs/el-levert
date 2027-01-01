@@ -91,7 +91,7 @@ Calling without a tag name shows the full audit log across all tags. Providing a
     };
 
     load() {
-        return getConfig().enableAuditLog;
+        return getConfig().features.auditLog;
     }
 
     async handler(ctx) {

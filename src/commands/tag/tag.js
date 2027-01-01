@@ -202,7 +202,7 @@ class TagCommand {
             } else {
                 return parseError(
                     DiscordUtil.formatErrorEmbed(fmt`${configEmoji("error")} Downloading attachment failed:`, err, {
-                        charLimit: getConfig().errorCharLimit
+                        charLimit: getConfig().limits.errorCharLimit
                     })
                 );
             }
@@ -445,7 +445,7 @@ class TagCommand {
                     header = fmt`${configEmoji("error")} Encountered exception while executing tag${target}:`;
 
                 return DiscordUtil.formatErrorEmbed(header, err, {
-                    charLimit: getConfig().errorCharLimit
+                    charLimit: getConfig().limits.errorCharLimit
                 });
             }
         }

@@ -295,7 +295,7 @@ class InspectorLaunchView extends InteractiveView {
         const header = fmt`${configEmoji("error")} Encountered exception while executing ${this.label}:`;
 
         return DiscordUtil.formatErrorEmbed(header, err, {
-            charLimit: getConfig().errorCharLimit
+            charLimit: getConfig().limits.errorCharLimit
         });
     }
 }

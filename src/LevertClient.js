@@ -83,7 +83,7 @@ class LevertClient extends DiscordClient {
         if (!this.useBridgeBot || id == null) {
             return false;
         } else {
-            return this.config.bridgeBotIds.includes(id);
+            return this.config.bridge.botIds.includes(id);
         }
     }
 
@@ -99,11 +99,11 @@ class LevertClient extends DiscordClient {
         this.config = config;
         this.reactions = reactions;
         this.modpacks = modpacks;
-        this.replyDelivery = new DiscordReplySender(config);
+        this.replyDelivery = new DiscordReplySender(config.limits);
 
         this.setOptions({
-            wrapEvents: this.config.wrapEvents,
-            eventsDir: config.eventsPath,
+            wrapEvents: config.wrapEvents,
+            eventsDir: config.paths?.events,
             pingReply: config.pingReply,
             mentionUsers: config.mentionUsers
         });
@@ -474,28 +474,29 @@ class LevertClient extends DiscordClient {
         delete this.bridgeBotExp;
         delete this.bridgeBotExps;
 
-        this.useBridgeBot = this.config.useBridgeBot ?? false;
-        this.individualBridgeBotFormats = this.config.individualBridgeBotFormats ?? false;
+        const bridge = this.config.bridge;
+
+        this.useBridgeBot = bridge?.enabled ?? false;
+        this.individualBridgeBotFormats = bridge?.individualFormats ?? false;
 
         if (!this.useBridgeBot) {
             return;
         }
 
         if (this.individualBridgeBotFormats) {
-            this.bridgeBotExps = this.config.bridgeBotExps;
+            this.bridgeBotExps = bridge.exps;
         } else {
-            this.bridgeBotExp = this.config.bridgeBotExp;
+            this.bridgeBotExp = bridge.exp;
         }
     }
 
     _setupLogger() {
         this._deleteLogger();
 
-        const logFile = this.config.logFile,
-            logLevel = this.config.logLevel;
+        const logger = this.config.logger,
+            config = getDefaultLoggerConfig(this.config.botName, logger.file, true, logger.level);
 
-        const config = getDefaultLoggerConfig(this.config.botName, logFile, true, logLevel);
-        config.debugLogRetentionDays = this.config.debugLogRetentionDays;
+        config.debugLogRetentionDays = logger.debugRetentionDays;
         this.logger = createLogger(config);
         this._wrapEvent = wrapEvent.bind(undefined, this.logger);
     }
@@ -627,12 +628,12 @@ class LevertClient extends DiscordClient {
 
             {
                 commandHandler: [],
-                previewHandler: [this.config.enablePreviews],
+                previewHandler: [this.config.features.previews],
                 reactionHandler: this.reactions.enableReacts,
-                sedHandler: this.config.enableSed,
+                sedHandler: this.config.features.sed,
                 interactionHandler: [],
-                cliCommandHandler: this.config.enableCliCommands,
-                websocketCommandHandler: this.config.enableWebsocket
+                cliCommandHandler: this.config.features.cliCommands,
+                websocketCommandHandler: this.config.features.websocket
             },
 
             {
@@ -656,9 +657,11 @@ class LevertClient extends DiscordClient {
     }
 
     async _loadManagers() {
+        const features = this.config.features;
+
         let knowledge = false;
 
-        if (this.config.enableAI) {
+        if (features.ai) {
             const ai = this.config.ai;
 
             const http = {
@@ -672,18 +675,18 @@ class LevertClient extends DiscordClient {
         await this.loadComponents("managers", Managers, {
             userManager: [],
             tagManager: [],
-            permManager: [this.config.enablePermissions],
+            permManager: [features.permissions],
             commandManager: [],
-            reminderManager: this.config.enableReminders,
-            cliCommandManager: this.config.enableCliCommands,
-            websocketCommandManager: this.config.enableWebsocket,
-            serverManager: this.config.enableWebsocket || (this.config.enableEval && this.config.vmInspector.enable),
+            reminderManager: features.reminders,
+            cliCommandManager: features.cliCommands,
+            websocketCommandManager: features.websocket,
+            serverManager: features.websocket || (features.eval && features.vmInspector),
             gatewayManager: {
-                enabled: this.config.enableWebsocket,
-                args: [true, this.config.serverHost, this.config.websocketPort]
+                enabled: features.websocket,
+                args: [true, this.config.server.host, this.config.server.websocketPort]
             },
             inputManager: {
-                enabled: this.config.enableCliCommands,
+                enabled: features.cliCommands,
                 args: [
                     true,
                     ">",
@@ -698,7 +701,7 @@ class LevertClient extends DiscordClient {
                 args: [true, this.modpacks]
             },
             aiManager: {
-                enabled: this.config.enableAI,
+                enabled: features.ai,
                 args: [true, aiKeys]
             }
         });
@@ -709,12 +712,13 @@ class LevertClient extends DiscordClient {
     }
 
     _loadVMs() {
-        const { signingEnabled, httpPublicKey } = this.config.vmHttp;
+        const features = this.config.features,
+            { signingEnabled, httpPublicKey } = this.config.vm.http;
 
         const vmArgs = {
-            tagVM: [this.config.enableEval, { signingEnabled, httpPrivateKey: vmHttpPrivateKey, httpPublicKey }],
-            tagVM2: [this.config.enableVM2],
-            externalVM: [this.config.enableOtherLangs]
+            tagVM: [features.eval, { signingEnabled, httpPrivateKey: vmHttpPrivateKey, httpPublicKey }],
+            tagVM2: [features.vm2],
+            externalVM: [features.otherLangs]
         };
 
         this.loadComponents("VMs", VMs, vmArgs, {
@@ -729,14 +733,15 @@ class LevertClient extends DiscordClient {
     }
 
     _addDiscordTransports() {
-        if (!this.config.logToDiscord) {
+        if (!this.config.features.discordLog) {
             return;
         }
 
         this.logger.info("Adding Discord transport(s)...");
 
-        const useChannel = !Util.empty(this.config.logChannelId),
-            useWebhook = !Util.empty(this.config.logWebhook);
+        const logger = this.config.logger,
+            useChannel = !Util.empty(logger.channelId),
+            useWebhook = !Util.empty(logger.webhook);
 
         if (!useChannel && !useWebhook) {
             this.logger.error("Can't add Discord transports. No channel id or a webhook url was provided.");
@@ -744,7 +749,7 @@ class LevertClient extends DiscordClient {
         }
 
         const commonOpts = {
-            ...getDefaultDiscordConfig(this.config.discordLogLevel),
+            ...getDefaultDiscordConfig(logger.discordLevel),
             client: this.client
         };
 
@@ -752,7 +757,7 @@ class LevertClient extends DiscordClient {
             try {
                 const transport = new ChannelTransport({
                     ...commonOpts,
-                    channelId: this.config.logChannelId
+                    channelId: logger.channelId
                 });
 
                 this.logger.info("Added channel transport.");
@@ -766,7 +771,7 @@ class LevertClient extends DiscordClient {
             try {
                 const transport = new WebhookTransport({
                     ...commonOpts,
-                    url: this.config.logWebhook
+                    url: logger.webhook
                 });
 
                 this.logger.info("Added webhook transport.");
@@ -797,7 +802,7 @@ class LevertClient extends DiscordClient {
     }
 
     async _setActivityFromConfig() {
-        if (!this.config.setActivity) {
+        if (!this.config.features.activity) {
             return;
         }
 
@@ -809,7 +814,7 @@ class LevertClient extends DiscordClient {
     }
 
     _setupInputManager() {
-        if (!this.config.enableCliCommands) {
+        if (!this.config.features.cliCommands) {
             return;
         }
 
@@ -818,7 +823,7 @@ class LevertClient extends DiscordClient {
     }
 
     _disableInputManager() {
-        if (!this.config.enableCliCommands) {
+        if (!this.config.features.cliCommands) {
             return;
         }
 
@@ -826,7 +831,7 @@ class LevertClient extends DiscordClient {
     }
 
     _setupGatewayManager() {
-        if (!this.config.enableWebsocket) {
+        if (!this.config.features.websocket) {
             return;
         }
 
@@ -835,7 +840,7 @@ class LevertClient extends DiscordClient {
     }
 
     _disableGatewayManager() {
-        if (!this.config.enableWebsocket) {
+        if (!this.config.features.websocket) {
             return;
         }
 
@@ -905,7 +910,7 @@ class LevertClient extends DiscordClient {
             throw err;
         }
 
-        if (this.config.enableGlobalHandler) {
+        if (this.config.globalHandler) {
             registerGlobalErrorHandler(this.logger);
         }
 
@@ -964,7 +969,7 @@ class LevertClient extends DiscordClient {
         this.logger.info("Stopping bot...");
         this._removeDiscordTransports();
 
-        if (this.config.enableGlobalHandler) {
+        if (this.config.globalHandler) {
             removeGlobalErrorHandler();
         }
 
@@ -1028,7 +1033,7 @@ class LevertClient extends DiscordClient {
 
         await this._startBot();
 
-        if (this.config.enableCliCommands) {
+        if (this.config.features.cliCommands) {
             return Benchmark.stopTiming("__t1__2");
         } else {
             return this._logRestartedTime();

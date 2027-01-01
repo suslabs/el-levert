@@ -10,8 +10,10 @@ beforeAll(async () => {
         loadManagers: false,
         loadVMs: false,
         config: {
-            otherMemLimit: 64,
-            otherTimeLimit: 5
+            vm: {
+                otherMemLimit: 64,
+                otherTimeLimit: 5
+            }
         }
     });
 

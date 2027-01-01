@@ -93,7 +93,7 @@ function createSession(overrides = {}) {
 beforeEach(async () => {
     runtime = await createRuntime({
         loadVMs: false,
-        config: { enableAI: true, enableEval: false },
+        config: { features: { ai: true, eval: false } },
         auth: { geminiKey: "test-key", tavilyKey: "tavily-key" }
     });
 

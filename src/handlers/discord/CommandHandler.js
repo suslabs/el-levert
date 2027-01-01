@@ -26,8 +26,8 @@ class CommandHandler extends MessageHandler {
     constructor(enabled) {
         super(enabled, true);
 
-        this.commandWaitTime = Util.normalizeLimit(getConfig().commandWaitTime);
-        this.replyTimeout = getConfig().interactionTimeout;
+        this.commandWaitTime = Util.normalizeLimit(getConfig().commands.waitTime);
+        this.replyTimeout = getConfig().commands.interactionTimeout;
 
         const userSweepInterval = this.globalTimeLimit === -1 ? 0 : 2 * this.globalTimeLimit;
         this.userTracker = new UserTracker(userSweepInterval, {

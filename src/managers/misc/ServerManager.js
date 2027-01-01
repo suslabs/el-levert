@@ -18,8 +18,8 @@ class ServerManager extends Manager {
     constructor(enabled = true, options) {
         super(enabled, options);
 
-        this.limit = this.options.limit ?? getConfig().apiRateLimit;
-        this.window = this.options.window ?? getConfig().apiRateLimitWindow;
+        this.limit = this.options.limit ?? getConfig().server.rateLimit;
+        this.window = this.options.window ?? getConfig().server.rateLimitWindow;
 
         this.servers = new Map();
         this.rateLimiter = new RateLimiter(this.limit, this.window, {

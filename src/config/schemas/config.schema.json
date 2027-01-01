@@ -8,274 +8,11 @@
             "type": "string",
             "minLength": 1
         },
-        "logFile": {
-            "type": "string"
-        },
-        "importLogFile": {
-            "type": "string"
-        },
-        "eventsPath": {
-            "type": "string"
-        },
-        "commandsPath": {
-            "type": "string"
-        },
-        "cliCommandsPath": {
-            "type": "string"
-        },
-        "websocketCommandsPath": {
-            "type": "string"
-        },
-        "dbPath": {
-            "type": "string"
-        },
-        "logLevel": {
-            "type": "string"
-        },
-        "debugLogRetentionDays": {
-            "type": "integer",
-            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-        },
         "cmdPrefix": {
             "type": "string"
         },
-        "enableCliCommands": {
-            "type": "boolean"
-        },
         "cliCmdPrefix": {
             "type": "string"
-        },
-        "enableWebsocket": {
-            "type": "boolean"
-        },
-        "serverHost": {
-            "type": "string"
-        },
-        "websocketPort": {
-            "type": "number"
-        },
-        "apiRateLimit": {
-            "type": "integer",
-            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-        },
-        "apiRateLimitWindow": {
-            "type": "integer",
-            "minimum": 1
-        },
-        "outCharLimit": {
-            "type": "number"
-        },
-        "outLineLimit": {
-            "type": "number"
-        },
-        "embedCharLimit": {
-            "type": "number"
-        },
-        "embedLineLimit": {
-            "type": "number"
-        },
-        "errorCharLimit": {
-            "type": "number"
-        },
-        "maxFileSize": {
-            "type": "number"
-        },
-        "commandRateLimit": {
-            "type": "number"
-        },
-        "commandRateLimitWindow": {
-            "type": "number"
-        },
-        "minResponseTime": {
-            "type": "number"
-        },
-        "globalTimeLimit": {
-            "type": "number"
-        },
-        "commandWaitTime": {
-            "type": "number"
-        },
-        "interactionTimeout": {
-            "type": "number"
-        },
-        "reminderMsgLimit": {
-            "type": "integer",
-            "minimum": 1
-        },
-        "reminderRestoreLimit": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 100
-        },
-        "reminderSendInterval": {
-            "type": "number"
-        },
-        "maxTagNameLength": {
-            "type": "number"
-        },
-        "tagNameRegex": {
-            "type": "string"
-        },
-        "maxTagSize": {
-            "type": "object",
-            "properties": {
-                "text": {
-                    "type": "number",
-                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-                },
-                "script": {
-                    "type": "number",
-                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-                },
-                "binary": {
-                    "type": "number",
-                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-                }
-            },
-            "required": ["text", "script", "binary"],
-            "additionalProperties": false
-        },
-        "maxQuota": {
-            "type": "number",
-            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-        },
-        "maxTagCount": {
-            "type": "integer",
-            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-        },
-        "memLimit": {
-            "type": "number",
-            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
-        },
-        "timeLimit": {
-            "type": "number"
-        },
-        "otherMemLimit": {
-            "type": "number"
-        },
-        "otherTimeLimit": {
-            "type": "number"
-        },
-        "vmInspector": {
-            "type": "object",
-            "properties": {
-                "enable": {
-                    "type": "boolean"
-                },
-                "enableUser": {
-                    "type": "boolean"
-                },
-                "connectTimeout": {
-                    "type": "number"
-                },
-                "userConnectTimeout": {
-                    "type": "number"
-                },
-                "userActionTimeout": {
-                    "type": "number"
-                },
-                "port": {
-                    "type": "number"
-                }
-            },
-            "required": ["enable", "enableUser", "connectTimeout", "userConnectTimeout", "userActionTimeout", "port"],
-            "additionalProperties": false,
-            "allOf": [
-                {
-                    "if": {
-                        "properties": {
-                            "enable": { "const": true },
-                            "enableUser": { "const": true }
-                        },
-                        "required": ["enable", "enableUser"]
-                    },
-                    "then": {
-                        "properties": {
-                            "userConnectTimeout": {
-                                "type": "integer",
-                                "minimum": 1
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "perm": {
-            "type": "object",
-            "properties": {
-                "maxGroupNameLength": {
-                    "type": "number"
-                },
-                "tagModeratorLevel": {
-                    "type": "number"
-                },
-                "permissionAdminLevel": {
-                    "type": "number"
-                },
-                "allowSameLevelManage": {
-                    "type": "boolean",
-                    "default": false
-                },
-                "allowSelfManage": {
-                    "type": "boolean",
-                    "default": false
-                }
-            },
-            "required": ["maxGroupNameLength", "tagModeratorLevel", "permissionAdminLevel"],
-            "additionalProperties": false
-        },
-        "enablePreviews": {
-            "type": "boolean"
-        },
-        "enableSed": {
-            "type": "boolean"
-        },
-        "sedMode": {
-            "type": "string",
-            "enum": ["parallel", "sequential"],
-            "default": "parallel"
-        },
-        "enableEval": {
-            "type": "boolean"
-        },
-        "enableAI": {
-            "type": "boolean"
-        },
-        "enableOtherLangs": {
-            "type": "boolean"
-        },
-        "enableVM2": {
-            "type": "boolean"
-        },
-        "enablePermissions": {
-            "type": "boolean"
-        },
-        "enableReminders": {
-            "type": "boolean"
-        },
-        "enableAuditLog": {
-            "type": "boolean"
-        },
-        "enableGlobalHandler": {
-            "type": "boolean"
-        },
-        "wrapEvents": {
-            "type": "boolean"
-        },
-        "setActivity": {
-            "type": "boolean"
-        },
-        "activity": {
-            "type": "object",
-            "properties": {
-                "type": {
-                    "type": "string"
-                },
-                "text": {
-                    "type": "string"
-                }
-            },
-            "required": ["type", "text"]
         },
         "mentionUsers": {
             "type": "boolean"
@@ -283,17 +20,53 @@
         "pingReply": {
             "type": "boolean"
         },
-        "logToDiscord": {
-            "type": "boolean"
+        "features": {
+            "type": "object",
+            "properties": {
+                "cliCommands": { "type": "boolean" },
+                "websocket": { "type": "boolean" },
+                "previews": { "type": "boolean" },
+                "sed": { "type": "boolean" },
+                "eval": { "type": "boolean" },
+                "ai": { "type": "boolean" },
+                "aiTrace": { "type": "boolean" },
+                "otherLangs": { "type": "boolean" },
+                "vm2": { "type": "boolean" },
+                "vmInspector": { "type": "boolean" },
+                "userVmInspector": { "type": "boolean" },
+                "permissions": { "type": "boolean" },
+                "reminders": { "type": "boolean" },
+                "auditLog": { "type": "boolean" },
+                "activity": { "type": "boolean" },
+                "discordLog": { "type": "boolean" }
+            },
+            "required": [
+                "cliCommands",
+                "websocket",
+                "previews",
+                "sed",
+                "eval",
+                "ai",
+                "otherLangs",
+                "vm2",
+                "vmInspector",
+                "userVmInspector",
+                "permissions",
+                "reminders",
+                "auditLog",
+                "activity",
+                "discordLog"
+            ],
+            "additionalProperties": false
         },
-        "discordLogLevel": {
-            "type": "string"
-        },
-        "logChannelId": {
-            "type": "string"
-        },
-        "logWebhook": {
-            "type": "string"
+        "activity": {
+            "type": "object",
+            "properties": {
+                "type": { "type": "string" },
+                "text": { "type": "string" }
+            },
+            "required": ["type", "text"],
+            "additionalProperties": false
         },
         "emoji": {
             "type": "object",
@@ -306,57 +79,224 @@
                 "waiting": { "type": "string" },
                 "clock": { "type": "string" }
             },
-            "required": ["info", "warn", "error", "ok", "invalid", "waiting", "clock"]
+            "required": ["info", "warn", "error", "ok", "invalid", "waiting", "clock"],
+            "additionalProperties": false
         },
-        "bridgeBotIds": {
-            "type": "array"
-        },
-        "bridgeBotMessageFormat": {
-            "type": "string"
-        },
-        "bridgeBotMessageFormats": {
-            "oneOf": [
-                {
-                    "type": "array"
-                },
-                {
-                    "type": "object"
-                }
-            ]
-        },
-        "vmHttp": {
+        "logger": {
             "type": "object",
             "properties": {
-                "maxUploadSize": {
-                    "type": "number"
+                "file": { "type": "string" },
+                "importFile": { "type": "string" },
+                "level": { "type": "string" },
+                "debugRetentionDays": {
+                    "type": "integer",
+                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
                 },
-                "maxDownloadSize": {
-                    "type": "number"
-                },
-                "maxRequests": {
-                    "type": "number"
+                "discordLevel": { "type": "string" },
+                "channelId": { "type": "string" },
+                "webhook": { "type": "string" }
+            },
+            "required": ["file", "importFile", "level", "discordLevel", "channelId", "webhook"],
+            "additionalProperties": false
+        },
+        "server": {
+            "type": "object",
+            "properties": {
+                "host": { "type": "string" },
+                "websocketPort": { "type": "number" },
+                "rateLimit": {
+                    "type": "integer",
+                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
                 },
                 "rateLimitWindow": {
-                    "type": "number"
-                },
-                "allowLocalhostRequests": {
-                    "type": "boolean"
-                },
-                "allowFilesystemRequests": {
-                    "type": "boolean"
-                },
-                "requestAuth": {
-                    "oneOf": [{ "type": "string", "minLength": 1 }, { "enum": [false, null] }]
+                    "type": "integer",
+                    "minimum": 1
                 }
             },
+            "required": ["host", "websocketPort", "rateLimit", "rateLimitWindow"],
+            "additionalProperties": false
+        },
+        "commands": {
+            "type": "object",
+            "properties": {
+                "rateLimit": { "type": "number" },
+                "rateLimitWindow": { "type": "number" },
+                "minResponseTime": { "type": "number" },
+                "globalTimeLimit": { "type": "number" },
+                "waitTime": { "type": "number" },
+                "interactionTimeout": { "type": "number" }
+            },
             "required": [
-                "maxUploadSize",
-                "maxDownloadSize",
-                "maxRequests",
+                "rateLimit",
                 "rateLimitWindow",
-                "allowLocalhostRequests",
-                "allowFilesystemRequests"
+                "minResponseTime",
+                "globalTimeLimit",
+                "waitTime",
+                "interactionTimeout"
             ],
+            "additionalProperties": false
+        },
+        "limits": {
+            "type": "object",
+            "properties": {
+                "outCharLimit": { "type": "number" },
+                "outLineLimit": { "type": "number" },
+                "embedCharLimit": { "type": "number" },
+                "embedLineLimit": { "type": "number" },
+                "errorCharLimit": { "type": "number" },
+                "maxFileSize": { "type": "number" }
+            },
+            "required": [
+                "outCharLimit",
+                "outLineLimit",
+                "embedCharLimit",
+                "embedLineLimit",
+                "errorCharLimit",
+                "maxFileSize"
+            ],
+            "additionalProperties": false
+        },
+        "sed": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["parallel", "sequential"],
+                    "default": "parallel"
+                }
+            },
+            "additionalProperties": false
+        },
+        "bridge": {
+            "type": "object",
+            "properties": {
+                "botIds": { "type": "array" },
+                "messageFormat": { "type": "string" },
+                "messageFormats": {
+                    "oneOf": [{ "type": "array" }, { "type": "object" }]
+                }
+            },
+            "required": ["botIds"],
+            "anyOf": [{ "required": ["messageFormat"] }, { "required": ["messageFormats"] }],
+            "additionalProperties": false
+        },
+        "reminders": {
+            "type": "object",
+            "properties": {
+                "msgLimit": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "restoreLimit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                },
+                "sendInterval": { "type": "number" }
+            },
+            "required": ["msgLimit", "sendInterval"],
+            "additionalProperties": false
+        },
+        "tags": {
+            "type": "object",
+            "properties": {
+                "maxNameLength": { "type": "number" },
+                "nameRegex": { "type": "string" },
+                "maxSize": {
+                    "type": "object",
+                    "properties": {
+                        "text": {
+                            "type": "number",
+                            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                        },
+                        "script": {
+                            "type": "number",
+                            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                        },
+                        "binary": {
+                            "type": "number",
+                            "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                        }
+                    },
+                    "required": ["text", "script", "binary"],
+                    "additionalProperties": false
+                },
+                "maxQuota": {
+                    "type": "number",
+                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                },
+                "maxCount": {
+                    "type": "integer",
+                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                }
+            },
+            "required": ["maxNameLength", "nameRegex", "maxSize", "maxQuota", "maxCount"],
+            "additionalProperties": false
+        },
+        "perm": {
+            "type": "object",
+            "properties": {
+                "maxGroupNameLength": { "type": "number" },
+                "tagModeratorLevel": { "type": "number" },
+                "permissionAdminLevel": { "type": "number" },
+                "allowSameLevelManage": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "allowSelfManage": {
+                    "type": "boolean",
+                    "default": false
+                }
+            },
+            "required": ["maxGroupNameLength", "tagModeratorLevel", "permissionAdminLevel"],
+            "additionalProperties": false
+        },
+        "vm": {
+            "type": "object",
+            "properties": {
+                "memLimit": {
+                    "type": "number",
+                    "anyOf": [{ "const": -1 }, { "minimum": 1 }]
+                },
+                "timeLimit": { "type": "number" },
+                "otherMemLimit": { "type": "number" },
+                "otherTimeLimit": { "type": "number" },
+                "inspector": {
+                    "type": "object",
+                    "properties": {
+                        "connectTimeout": { "type": "number" },
+                        "userConnectTimeout": { "type": "number" },
+                        "userActionTimeout": { "type": "number" },
+                        "port": { "type": "number" }
+                    },
+                    "required": ["connectTimeout", "userConnectTimeout", "userActionTimeout", "port"],
+                    "additionalProperties": false
+                },
+                "http": {
+                    "type": "object",
+                    "properties": {
+                        "maxUploadSize": { "type": "number" },
+                        "maxDownloadSize": { "type": "number" },
+                        "maxRequests": { "type": "number" },
+                        "rateLimitWindow": { "type": "number" },
+                        "allowLocalhostRequests": { "type": "boolean" },
+                        "allowFilesystemRequests": { "type": "boolean" },
+                        "requestAuth": {
+                            "oneOf": [{ "type": "string", "minLength": 1 }, { "enum": [false, null] }]
+                        }
+                    },
+                    "required": [
+                        "maxUploadSize",
+                        "maxDownloadSize",
+                        "maxRequests",
+                        "rateLimitWindow",
+                        "allowLocalhostRequests",
+                        "allowFilesystemRequests"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["memLimit", "timeLimit", "otherMemLimit", "otherTimeLimit", "inspector", "http"],
             "additionalProperties": false
         },
         "ai": {
@@ -390,9 +330,7 @@
                 },
                 "models": {
                     "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
+                    "items": { "type": "string" },
                     "minItems": 1
                 },
                 "thinkingLevel": {
@@ -413,15 +351,9 @@
                     "type": "integer",
                     "minimum": 1
                 },
-                "timeLimit": {
-                    "type": "number"
-                },
-                "unlimitedTimeForAdmins": {
-                    "type": "boolean"
-                },
-                "requestTimeout": {
-                    "type": "number"
-                },
+                "timeLimit": { "type": "number" },
+                "unlimitedTimeForAdmins": { "type": "boolean" },
+                "requestTimeout": { "type": "number" },
                 "modelCooldown": {
                     "type": "number",
                     "anyOf": [{ "const": -1 }, { "minimum": 0 }]
@@ -430,9 +362,7 @@
                     "type": "number",
                     "anyOf": [{ "const": -1 }, { "minimum": 0 }]
                 },
-                "maxDownloadSize": {
-                    "type": "number"
-                },
+                "maxDownloadSize": { "type": "number" },
                 "maxToolOutput": {
                     "type": "integer",
                     "minimum": 1
@@ -445,18 +375,9 @@
                     "type": "number",
                     "anyOf": [{ "const": -1 }, { "minimum": 0 }]
                 },
-                "followUpsAnyone": {
-                    "type": "boolean"
-                },
-                "followUpsEditAnswer": {
-                    "type": "boolean"
-                },
-                "enableTrace": {
-                    "type": "boolean"
-                },
-                "allowLocalhostRequests": {
-                    "type": "boolean"
-                }
+                "followUpsAnyone": { "type": "boolean" },
+                "followUpsEditAnswer": { "type": "boolean" },
+                "allowLocalhostRequests": { "type": "boolean" }
             },
             "required": [
                 "name",
@@ -482,81 +403,82 @@
                 "allowLocalhostRequests"
             ],
             "additionalProperties": false
+        },
+        "globalHandler": {
+            "type": "boolean"
+        },
+        "wrapEvents": {
+            "type": "boolean"
+        },
+        "paths": {
+            "type": "object",
+            "properties": {
+                "events": { "type": "string" },
+                "commands": { "type": "string" },
+                "cliCommands": { "type": "string" },
+                "websocketCommands": { "type": "string" },
+                "db": { "type": "string" }
+            },
+            "required": ["events", "commands", "cliCommands", "websocketCommands", "db"],
+            "additionalProperties": false
         }
     },
     "required": [
         "botName",
-        "logFile",
-        "importLogFile",
-        "eventsPath",
-        "commandsPath",
-        "cliCommandsPath",
-        "websocketCommandsPath",
-        "dbPath",
-        "logLevel",
         "cmdPrefix",
-        "enableCliCommands",
         "cliCmdPrefix",
-        "enableWebsocket",
-        "serverHost",
-        "websocketPort",
-        "apiRateLimit",
-        "apiRateLimitWindow",
-        "outCharLimit",
-        "outLineLimit",
-        "embedCharLimit",
-        "embedLineLimit",
-        "errorCharLimit",
-        "maxFileSize",
-        "commandRateLimit",
-        "commandRateLimitWindow",
-        "minResponseTime",
-        "globalTimeLimit",
-        "commandWaitTime",
-        "interactionTimeout",
-        "reminderMsgLimit",
-        "reminderSendInterval",
-        "maxTagNameLength",
-        "tagNameRegex",
-        "maxTagSize",
-        "maxQuota",
-        "maxTagCount",
-        "memLimit",
-        "timeLimit",
-        "otherMemLimit",
-        "otherTimeLimit",
-        "vmInspector",
-        "perm",
-        "enablePreviews",
-        "enableSed",
-        "enableEval",
-        "enableAI",
-        "enableOtherLangs",
-        "enableVM2",
-        "enablePermissions",
-        "enableReminders",
-        "enableAuditLog",
-        "enableGlobalHandler",
-        "wrapEvents",
-        "setActivity",
-        "activity",
         "mentionUsers",
         "pingReply",
-        "logToDiscord",
-        "discordLogLevel",
-        "logChannelId",
-        "logWebhook",
+        "features",
+        "activity",
         "emoji",
-        "bridgeBotIds",
-        "vmHttp",
-        "ai"
+        "logger",
+        "server",
+        "commands",
+        "limits",
+        "bridge",
+        "reminders",
+        "tags",
+        "perm",
+        "vm",
+        "ai",
+        "globalHandler",
+        "wrapEvents",
+        "paths"
     ],
-    "anyOf": [
+    "allOf": [
         {
-            "required": ["bridgeBotMessageFormat"]
-        },
-        {
-            "required": ["bridgeBotMessageFormats"]
+            "if": {
+                "properties": {
+                    "features": {
+                        "type": "object",
+                        "properties": {
+                            "vmInspector": { "const": true },
+                            "userVmInspector": { "const": true }
+                        },
+                        "required": ["vmInspector", "userVmInspector"]
+                    }
+                },
+                "required": ["features"]
+            },
+            "then": {
+                "properties": {
+                    "vm": {
+                        "type": "object",
+                        "properties": {
+                            "inspector": {
+                                "type": "object",
+                                "properties": {
+                                    "userConnectTimeout": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     ]
 }

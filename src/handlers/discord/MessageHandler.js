@@ -209,7 +209,7 @@ class MessageHandler extends Handler {
 
     static _rateLimiter = new SharedResource(
         () => {
-            const { commandRateLimit: limit, commandRateLimitWindow: window } = getConfig();
+            const { rateLimit: limit, rateLimitWindow: window } = getConfig().commands;
             return limit > 0 && window > 0 ? new RateLimiter(limit, window) : null;
         },
         { destroy: limiter => limiter.destroy() }

@@ -25,8 +25,8 @@ afterEach(async () => {
 
 async function createDispatcher(dispatch, options = {}) {
     if (options.bridgeBotIds != null) {
-        activeRuntime.client.config.useBridgeBot = true;
-        activeRuntime.client.config.bridgeBotIds = options.bridgeBotIds;
+        activeRuntime.client.config.bridge.enabled = true;
+        activeRuntime.client.config.bridge.botIds = options.bridgeBotIds;
     }
 
     activeRuntime.client._setOtherConfigs();
@@ -337,7 +337,7 @@ describe("MessageDispatcher", () => {
 
         const runtime = await createCommandRuntime({
             loadHandlers: true,
-            config: { commandWaitTime: -1 }
+            config: { commands: { waitTime: -1 } }
         });
 
         const sending = createGate();

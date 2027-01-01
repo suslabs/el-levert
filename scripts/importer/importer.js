@@ -177,7 +177,7 @@ async function loadTagManager() {
     }
 
     const config = await loadConfig(),
-        logger = setupLogger(loggerName, config.importLogFile);
+        logger = setupLogger(loggerName, config.logger.importFile);
 
     if (!Util.empty(input.path)) {
         try {

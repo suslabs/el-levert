@@ -173,11 +173,13 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             loadManagers: true,
             loadVMs: false,
             config: {
-                enableWebsocket: true,
-                serverHost: "127.0.0.1",
-                websocketPort: 0,
-                apiRateLimit: 5,
-                apiRateLimitWindow: 2 * Util.durationMillis.second
+                features: { websocket: true },
+                server: {
+                    host: "127.0.0.1",
+                    websocketPort: 0,
+                    rateLimit: 5,
+                    rateLimitWindow: 2 * Util.durationMillis.second
+                }
             }
         });
 
@@ -270,8 +272,10 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             loadManagers: false,
             loadVMs: false,
             config: {
-                apiRateLimit: 1,
-                apiRateLimitWindow: 5000
+                server: {
+                    rateLimit: 1,
+                    rateLimitWindow: 5000
+                }
             }
         });
 
@@ -313,8 +317,10 @@ describe("ServerManager and HTTPWebSocketServer", () => {
             loadManagers: false,
             loadVMs: false,
             config: {
-                apiRateLimit: 1,
-                apiRateLimitWindow: 200
+                server: {
+                    rateLimit: 1,
+                    rateLimitWindow: 200
+                }
             }
         });
 

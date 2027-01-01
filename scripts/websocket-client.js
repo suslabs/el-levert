@@ -10,8 +10,10 @@ import Util from "../src/util/Util.js";
 import ObjectUtil from "../src/util/ObjectUtil.js";
 
 const defaultConfig = {
-    serverHost: "127.0.0.1",
-    websocketPort: 8081
+    server: {
+        host: "127.0.0.1",
+        websocketPort: 8081
+    }
 };
 
 let config = defaultConfig;
@@ -20,8 +22,8 @@ try {
     config = ObjectUtil.parseJson(readFileSync("./config/config.json", "utf-8"), defaultConfig);
 } catch (err) {}
 
-const host = config.serverHost ?? "127.0.0.1",
-    port = config.websocketPort ?? 8081,
+const host = config.server?.host ?? "127.0.0.1",
+    port = config.server?.websocketPort ?? 8081,
     url = `ws://${host}:${port}`;
 
 let rl = null;

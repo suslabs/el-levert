@@ -63,7 +63,7 @@ class SedHandler extends MessageHandler {
             throw err;
         }
 
-        const mode = Util.first(parsedRules.modes) ?? getConfig().sedMode ?? SedModes.parallel;
+        const mode = Util.first(parsedRules.modes) ?? getConfig().sed?.mode ?? SedModes.parallel;
 
         try {
             newContent = RegexUtil.multipleReplace(sedMsg.content, parsedRules.rules, {

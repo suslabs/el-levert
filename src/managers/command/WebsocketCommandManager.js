@@ -10,7 +10,7 @@ class WebsocketCommandManager extends BaseCommandManager {
     static commandClass = WebsocketCommand;
 
     constructor(enabled) {
-        const commandsDir = getConfig().websocketCommandsPath;
+        const commandsDir = getConfig().paths.websocketCommands;
 
         super(enabled, commandsDir);
     }

@@ -47,7 +47,7 @@ class AIReplyControls {
     }
 
     get hasTrace() {
-        return Boolean(getConfig().ai.enableTrace) && !Util.empty(this.trace);
+        return Boolean(getConfig().features.aiTrace) && !Util.empty(this.trace);
     }
 
     get hasReminders() {
@@ -206,7 +206,7 @@ class AIReplyControls {
             }
         }
 
-        if (Boolean(getConfig().ai.enableTrace) && !Util.empty(trace)) {
+        if (Boolean(getConfig().features.aiTrace) && !Util.empty(trace)) {
             const traceId = this.view.buildCustomId(AIReplyControls.traceAction);
             extraButtons.push(new ButtonComponent({ id: traceId, label: "Trace" }));
         }

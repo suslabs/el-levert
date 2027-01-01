@@ -54,7 +54,7 @@ class DBManager extends Manager {
     }
 
     _setPaths() {
-        this._dbDir = getConfig().dbPath;
+        this._dbDir = getConfig().paths.db;
 
         const dbFilename = dbFilenames[this.dbName];
         this._dbPath = FileUtil.resolve(this._dbDir, dbFilename);

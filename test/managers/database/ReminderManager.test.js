@@ -129,11 +129,11 @@ describe("ReminderManager", () => {
 
     test("enforces configured and Discord message limits at the write boundary", async () => {
         const intent = { now, start: now };
-        runtime.client.config.reminderMsgLimit = 3;
+        runtime.client.config.reminders.msgLimit = 3;
         const small = new manager.constructor(true);
         expect(small.maxMsgLength).toBe(3);
         await expect(small.add("a", intent, "abcd")).rejects.toThrow("at most 3 characters");
-        runtime.client.config.reminderMsgLimit = 10000;
+        runtime.client.config.reminders.msgLimit = 10000;
         const capped = new manager.constructor(true);
         expect(capped.maxMsgLength).toBe(1500);
         await expect(capped.add("a", intent, "a".repeat(1501))).rejects.toThrow("at most 1500 characters");

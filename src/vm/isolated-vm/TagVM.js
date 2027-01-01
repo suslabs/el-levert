@@ -33,14 +33,18 @@ class TagVM extends VM {
     constructor(enabled, options) {
         super(enabled, options);
 
-        this.memLimit = getConfig().memLimit;
-        this.timeLimit = getConfig().timeLimit;
+        const config = getConfig(),
+            vm = config.vm,
+            features = config.features;
 
-        this.enableInspector = getConfig().vmInspector.enable;
-        this.enableUserInspector = this.enableInspector && (getConfig().vmInspector.enableUser ?? false);
+        this.memLimit = vm.memLimit;
+        this.timeLimit = vm.timeLimit;
+
+        this.enableInspector = features.vmInspector;
+        this.enableUserInspector = this.enableInspector && (features.userVmInspector ?? false);
         this.inspectorMode = this._getInspectorMode();
 
-        this.vmHttp = getConfig().vmHttp;
+        this.vmHttp = vm.http;
         this.signingEnabled = this.options.signingEnabled ?? false;
 
         this._contextStack = new Map();
@@ -210,13 +214,13 @@ class TagVM extends VM {
             return;
         }
 
-        const serverHost = getConfig().serverHost,
-            inspectorPort = getConfig().vmInspector.port;
+        const serverHost = getConfig().server.host,
+            inspectorPort = getConfig().vm.inspector.port;
 
         const options = {
             logPackets: TagVM.logInspectorPackets,
             mode: this.inspectorMode,
-            userInspectorActionTimeout: getConfig().vmInspector.userActionTimeout
+            userInspectorActionTimeout: getConfig().vm.inspector.userActionTimeout
         };
 
         this._inspectorServer = getClient().serverManager.create(
@@ -304,13 +308,13 @@ class TagVM extends VM {
         switch (this.inspectorMode) {
             case InspectorModes.console:
                 inspectorSession = this._inspectorServer.getConsoleSession();
-                connectTimeout = getConfig().vmInspector.connectTimeout;
+                connectTimeout = getConfig().vm.inspector.connectTimeout;
 
                 break;
             case InspectorModes.user:
                 if (options.enableInspector) {
                     inspectorSession = this._createUserInspectorSession(values, options);
-                    connectTimeout = getConfig().vmInspector.userConnectTimeout;
+                    connectTimeout = getConfig().vm.inspector.userConnectTimeout;
                 }
 
                 break;

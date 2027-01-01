@@ -11,8 +11,10 @@ beforeEach(async () => {
         loadManagers: false,
         loadVMs: false,
         config: {
-            minResponseTime: 20,
-            globalTimeLimit: 40
+            commands: {
+                minResponseTime: 20,
+                globalTimeLimit: 40
+            }
         }
     });
 
@@ -91,8 +93,10 @@ describe("Handler", () => {
         vi.useFakeTimers();
 
         const handler = new ExampleHandler(false, {
-            minResponseTime: -1,
-            globalTimeLimit: -1
+            commands: {
+                minResponseTime: -1,
+                globalTimeLimit: -1
+            }
         });
         expect(handler.execute("ignored")).toBe(false);
         expect(handler.delete()).toBe(false);

@@ -39,7 +39,7 @@ class RevisionManager {
     }
 
     get enabled() {
-        return getConfig().enableAuditLog;
+        return getConfig().features.auditLog;
     }
 
     getSpec(target = this.spec?.target) {

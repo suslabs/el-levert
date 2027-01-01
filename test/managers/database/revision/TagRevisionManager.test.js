@@ -166,7 +166,7 @@ describe("TagRevisionManager", () => {
         const liveRuntime = await createRuntime({
                 loadVMs: false,
                 config: {
-                    enableAuditLog: false
+                    features: { auditLog: false }
                 }
             }),
             manager = liveRuntime.client.tagManager;

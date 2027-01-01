@@ -24,7 +24,14 @@ let configDir;
 let logger;
 
 async function writeConfig(requestAuth) {
-    const data = { ...config, enableEval: true, vmHttp: { ...config.vmHttp, requestAuth } };
+    const data = {
+        ...config,
+        features: { ...config.features, eval: true },
+        vm: {
+            ...config.vm,
+            http: { ...config.vm.http, requestAuth }
+        }
+    };
     await fs.writeFile(path.join(configDir, "config.json"), JSON.stringify(data));
 }
 
@@ -70,10 +77,10 @@ describe("loadBotConfig", () => {
             reactions: expect.any(Object),
             modpacks: expect.any(Object)
         });
-        expect(out.configs.config.vmHttp.requestAuth).toBe(requestAuth);
-        expect(out.configs.config.vmHttp.signingEnabled).toBe(true);
-        expect(out.configs.config.vmHttp.httpPublicKey).toBe(httpPublicKey);
-        expect(out.configs.config.vmHttp).not.toHaveProperty("httpPrivateKey");
+        expect(out.configs.config.vm.http.requestAuth).toBe(requestAuth);
+        expect(out.configs.config.vm.http.signingEnabled).toBe(true);
+        expect(out.configs.config.vm.http.httpPublicKey).toBe(httpPublicKey);
+        expect(out.configs.config.vm.http).not.toHaveProperty("httpPrivateKey");
         expect(logger.warn).not.toHaveBeenCalled();
     });
 
@@ -84,7 +91,7 @@ describe("loadBotConfig", () => {
         const out = await loadBotConfig(logger);
 
         expect(out.auth).toEqual(auth);
-        expect(out.configs.config.vmHttp.signingEnabled).toBe(false);
+        expect(out.configs.config.vm.http.signingEnabled).toBe(false);
         expect(logger.warn).toHaveBeenCalledWith(
             `VM HTTP signing disabled. Key file not found: ${path.join(configDir, "missing.pem")}`
         );
@@ -97,8 +104,8 @@ describe("loadBotConfig", () => {
         const out = await loadBotConfig(logger);
 
         expect(out.auth).toEqual(auth);
-        expect(out.configs.config.vmHttp.signingEnabled).toBe(false);
-        expect(out.configs.config.vmHttp).not.toHaveProperty("httpPublicKey");
+        expect(out.configs.config.vm.http.signingEnabled).toBe(false);
+        expect(out.configs.config.vm.http).not.toHaveProperty("httpPublicKey");
         expect(logger.warn).toHaveBeenCalledWith(
             `VM HTTP signing disabled. Key file not found: ${path.join(configDir, "script-key.pub")}`
         );
@@ -123,7 +130,7 @@ describe("loadBotConfig", () => {
         const out = await loadBotConfig(logger);
 
         expect(out.auth).toEqual(auth);
-        expect(out.configs.config.vmHttp.signingEnabled).toBe(false);
+        expect(out.configs.config.vm.http.signingEnabled).toBe(false);
         expect(logger.warn).not.toHaveBeenCalled();
     });
 });
@@ -150,7 +157,7 @@ describe("generate-http-keys", () => {
 
             const loaded = await loadBotConfig(logger);
             expect(loaded.auth.httpPrivateKey).toBe(privatePem.trim());
-            expect(loaded.configs.config.vmHttp.httpPublicKey).toBe(publicPem);
+            expect(loaded.configs.config.vm.http.httpPublicKey).toBe(publicPem);
 
             await expect(generateKeys()).resolves.toMatchObject({ stdout: expect.stringContaining("already exist") });
             await expect(fs.readFile(privatePath, "utf8")).resolves.toBe(privatePem);

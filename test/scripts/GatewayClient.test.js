@@ -18,9 +18,11 @@ describe("Gateway protocol and GatewayClient", () => {
             loadHandlers: true,
             loadVMs: true,
             config: {
-                enableWebsocket: true,
-                serverHost: "127.0.0.1",
-                websocketPort: 0
+                features: { websocket: true },
+                server: {
+                    host: "127.0.0.1",
+                    websocketPort: 0
+                }
             }
         });
 

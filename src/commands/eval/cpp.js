@@ -14,7 +14,7 @@ class CppEvalCommand {
     };
 
     load() {
-        return getConfig().enableOtherLangs;
+        return getConfig().features.otherLangs;
     }
 
     handler(ctx) {

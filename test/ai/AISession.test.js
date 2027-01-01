@@ -35,7 +35,7 @@ async function setup(triage, turns, options = {}) {
 
     runtime = await createCommandRuntime({
         loadHandlers,
-        config: { enableAI: true, logLevel: "debug", ai },
+        config: { features: { ai: true }, logger: { level: "debug" }, ai },
         auth: { geminiKey: "test-key" },
         modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
     });
@@ -477,7 +477,7 @@ describe("AISession private prompt protection", () => {
 
         runtime = await createCommandRuntime({
             loadHandlers: false,
-            config: { enableAI: true, logLevel: "debug" },
+            config: { features: { ai: true }, logger: { level: "debug" } },
             auth: { geminiKey: "test-key" },
             modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
         });
@@ -543,7 +543,7 @@ describe("AISession private prompt protection", () => {
 
         runtime = await createCommandRuntime({
             loadHandlers: false,
-            config: { enableAI: true, logLevel: "debug" },
+            config: { features: { ai: true }, logger: { level: "debug" } },
             auth: { geminiKey: "test-key" },
             modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
         });
@@ -604,7 +604,7 @@ describe("AISession private prompt protection", () => {
 
         runtime = await createCommandRuntime({
             loadHandlers: false,
-            config: { enableAI: true, logLevel: "debug" },
+            config: { features: { ai: true }, logger: { level: "debug" } },
             auth: { geminiKey: "test-key" },
             modpacks: { nfu: { title: "Test Pack", guilds: ["guild-1"] } }
         });

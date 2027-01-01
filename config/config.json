@@ -1,88 +1,31 @@
 {
     "botName": "El Levert",
-    "logFile": "./logs/bot.log",
-    "importLogFile": "./logs/import.log",
-    "eventsPath": "./src/events",
-    "commandsPath": "./src/commands",
-    "cliCommandsPath": "./src/commands/cli",
-    "websocketCommandsPath": "./src/commands/websocket",
-    "dbPath": "./db",
-    "logLevel": "debug",
-    "debugLogRetentionDays": -1,
     "cmdPrefix": "%",
-    "enableCliCommands": true,
     "cliCmdPrefix": ".",
-    "enableWebsocket": true,
-    "serverHost": "127.0.0.1",
-    "websocketPort": 8081,
-    "apiRateLimit": 120,
-    "apiRateLimitWindow": 60,
-    "outCharLimit": 2000,
-    "outLineLimit": 16,
-    "embedCharLimit": 3000,
-    "embedLineLimit": 40,
-    "errorCharLimit": 1000,
-    "maxFileSize": 50,
-    "commandRateLimit": 60,
-    "commandRateLimitWindow": 60,
-    "minResponseTime": 0.1,
-    "globalTimeLimit": 60,
-    "commandWaitTime": 3,
-    "interactionTimeout": 300,
-    "reminderMsgLimit": 512,
-    "reminderRestoreLimit": 10,
-    "reminderSendInterval": 10,
-    "maxTagNameLength": 32,
-    "tagNameRegex": "^[A-Za-z0-9\\-_]+$",
-    "maxTagSize": {
-        "text": 100,
-        "script": 100,
-        "binary": 100
+    "mentionUsers": false,
+    "pingReply": true,
+    "features": {
+        "cliCommands": true,
+        "websocket": true,
+        "previews": true,
+        "sed": true,
+        "eval": true,
+        "ai": true,
+        "aiTrace": false,
+        "otherLangs": false,
+        "vm2": false,
+        "vmInspector": false,
+        "userVmInspector": false,
+        "permissions": true,
+        "reminders": true,
+        "auditLog": true,
+        "activity": false,
+        "discordLog": false
     },
-    "maxQuota": 1024000,
-    "maxTagCount": 10000,
-    "memLimit": 250,
-    "timeLimit": 60,
-    "otherMemLimit": 50,
-    "otherTimeLimit": 15,
-    "vmInspector": {
-        "enable": false,
-        "enableUser": false,
-        "connectTimeout": 60,
-        "userConnectTimeout": 180,
-        "userActionTimeout": 300,
-        "port": 8080
-    },
-    "perm": {
-        "maxGroupNameLength": 16,
-        "tagModeratorLevel": 1,
-        "permissionAdminLevel": 2,
-        "allowSameLevelManage": false,
-        "allowSelfManage": false
-    },
-    "enablePreviews": true,
-    "enableSed": true,
-    "sedMode": "parallel",
-    "enableEval": true,
-    "enableAI": true,
-    "enableOtherLangs": false,
-    "enableVM2": false,
-    "enablePermissions": true,
-    "enableReminders": true,
-    "enableAuditLog": true,
-    "enableGlobalHandler": true,
-    "wrapEvents": true,
-    "setActivity": false,
     "activity": {
         "type": "watching",
         "text": "example"
     },
-    "mentionUsers": false,
-    "pingReply": true,
-    "logToDiscord": false,
-    "discordLogLevel": "info",
-    "logChannelId": "",
-    "logWebhook": "",
     "emoji": {
         "info": ":information_source:",
         "warn": ":warning:",
@@ -92,16 +35,87 @@
         "waiting": ":hourglass_flowing_sand:",
         "clock": ":clock3:"
     },
-    "bridgeBotIds": [],
-    "bridgeBotMessageFormat": "\\*{2}.+?:\\*{2}\\s(?<content>)",
-    "vmHttp": {
-        "maxUploadSize": 50,
-        "maxDownloadSize": 50,
-        "maxRequests": 20,
-        "rateLimitWindow": 1,
-        "allowLocalhostRequests": false,
-        "allowFilesystemRequests": false,
-        "requestAuth": "./http-sign-key.pem"
+    "logger": {
+        "file": "./logs/bot.log",
+        "importFile": "./logs/import.log",
+        "level": "debug",
+        "debugRetentionDays": -1,
+        "discordLevel": "info",
+        "channelId": "",
+        "webhook": ""
+    },
+    "server": {
+        "host": "127.0.0.1",
+        "websocketPort": 8081,
+        "rateLimit": 120,
+        "rateLimitWindow": 60
+    },
+    "commands": {
+        "rateLimit": 60,
+        "rateLimitWindow": 60,
+        "minResponseTime": 0.1,
+        "globalTimeLimit": 60,
+        "waitTime": 3,
+        "interactionTimeout": 300
+    },
+    "limits": {
+        "outCharLimit": 2000,
+        "outLineLimit": 16,
+        "embedCharLimit": 3000,
+        "embedLineLimit": 40,
+        "errorCharLimit": 1000,
+        "maxFileSize": 50
+    },
+    "sed": {
+        "mode": "parallel"
+    },
+    "bridge": {
+        "botIds": [],
+        "messageFormat": "\\*{2}.+?:\\*{2}\\s(?<content>)"
+    },
+    "reminders": {
+        "msgLimit": 512,
+        "restoreLimit": 10,
+        "sendInterval": 10
+    },
+    "tags": {
+        "maxNameLength": 32,
+        "nameRegex": "^[A-Za-z0-9\\-_]+$",
+        "maxSize": {
+            "text": 100,
+            "script": 100,
+            "binary": 100
+        },
+        "maxQuota": 1024000,
+        "maxCount": 10000
+    },
+    "perm": {
+        "maxGroupNameLength": 16,
+        "tagModeratorLevel": 1,
+        "permissionAdminLevel": 2,
+        "allowSameLevelManage": false,
+        "allowSelfManage": false
+    },
+    "vm": {
+        "memLimit": 250,
+        "timeLimit": 60,
+        "otherMemLimit": 50,
+        "otherTimeLimit": 15,
+        "inspector": {
+            "connectTimeout": 60,
+            "userConnectTimeout": 180,
+            "userActionTimeout": 300,
+            "port": 8080
+        },
+        "http": {
+            "maxUploadSize": 50,
+            "maxDownloadSize": 50,
+            "maxRequests": 20,
+            "rateLimitWindow": 1,
+            "allowLocalhostRequests": false,
+            "allowFilesystemRequests": false,
+            "requestAuth": "./http-sign-key.pem"
+        }
     },
     "ai": {
         "name": "Large Language Rabbit",
@@ -145,7 +159,15 @@
         "rateLimitWindow": 60,
         "followUpsAnyone": true,
         "followUpsEditAnswer": true,
-        "enableTrace": false,
         "allowLocalhostRequests": false
+    },
+    "globalHandler": true,
+    "wrapEvents": true,
+    "paths": {
+        "events": "./src/events",
+        "commands": "./src/commands",
+        "cliCommands": "./src/commands/cli",
+        "websocketCommands": "./src/commands/websocket",
+        "db": "./db"
     }
 }

@@ -53,10 +53,14 @@ describe("TagVM", () => {
         runtime = await createRuntime({
             loadManagers: true,
             config: {
-                enableEval: true,
-                vmInspector: { enable: false },
-                memLimit: 64,
-                timeLimit: 50
+                features: {
+                    eval: true,
+                    vmInspector: false
+                },
+                vm: {
+                    memLimit: 64,
+                    timeLimit: 50
+                }
             }
         });
 
@@ -630,13 +634,17 @@ describe("TagVM inspector sessions", () => {
     async function setup(mode) {
         runtime = await createRuntime({
             config: {
-                memLimit: 64,
-                timeLimit: 5 * Util.durationMillis.second,
-                vmInspector: {
-                    enable: true,
-                    enableUser: mode === InspectorModes.user,
-                    connectTimeout: Util.durationMillis.second,
-                    userConnectTimeout: Util.durationMillis.second
+                features: {
+                    vmInspector: true,
+                    userVmInspector: mode === InspectorModes.user
+                },
+                vm: {
+                    memLimit: 64,
+                    timeLimit: 5 * Util.durationMillis.second,
+                    inspector: {
+                        connectTimeout: Util.durationMillis.second,
+                        userConnectTimeout: Util.durationMillis.second
+                    }
                 }
             }
         });
@@ -1027,10 +1035,14 @@ describe("TagVM unlimited timeLimit", () => {
         runtime = await createRuntime({
             loadManagers: true,
             config: {
-                enableEval: true,
-                vmInspector: { enable: false },
-                memLimit: 64,
-                timeLimit: -1
+                features: {
+                    eval: true,
+                    vmInspector: false
+                },
+                vm: {
+                    memLimit: 64,
+                    timeLimit: -1
+                }
             }
         });
 
@@ -1174,9 +1186,9 @@ describe("TagVM unlimited timeLimit", () => {
         expect(
             await vm.runScript(
                 "util.outCharLimit === " +
-                    runtime.client.config.outCharLimit +
+                    runtime.client.config.limits.outCharLimit +
                     " && util.outLineLimit === " +
-                    runtime.client.config.outLineLimit,
+                    runtime.client.config.limits.outLineLimit,
                 { msg }
             )
         ).toBe("true");
@@ -1219,13 +1231,17 @@ describe("TagVM unlimited timeLimit", () => {
         await cleanupRuntime(runtime);
         runtime = await createRuntime({
             config: {
-                memLimit: 64,
-                timeLimit: 5 * Util.durationMillis.second,
-                vmInspector: {
-                    enable: true,
-                    enableUser: true,
-                    connectTimeout: Util.durationMillis.second,
-                    userConnectTimeout: Util.durationMillis.second
+                features: {
+                    vmInspector: true,
+                    userVmInspector: true
+                },
+                vm: {
+                    memLimit: 64,
+                    timeLimit: 5 * Util.durationMillis.second,
+                    inspector: {
+                        connectTimeout: Util.durationMillis.second,
+                        userConnectTimeout: Util.durationMillis.second
+                    }
                 }
             }
         });

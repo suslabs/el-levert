@@ -13,7 +13,9 @@ beforeEach(async () => {
         loadManagers: false,
         loadVMs: false,
         config: {
-            minResponseTime: 0
+            commands: {
+                minResponseTime: 0
+            }
         }
     });
 
@@ -144,7 +146,9 @@ describe("Merged Branch Coverage", () => {
             loadManagers: false,
             loadVMs: false,
             config: {
-                minResponseTime: 0
+                commands: {
+                    minResponseTime: 0
+                }
             }
         });
 

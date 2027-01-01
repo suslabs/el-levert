@@ -12,46 +12,126 @@ import Util from "../../src/util/Util.js";
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
 function buildDefaultConfig(tempDir, overrides = {}) {
-    const { vmInspector, vmHttp, ai, perm, ...rest } = overrides;
+    const {
+        features,
+        activity,
+        emoji,
+        logger,
+        server,
+        commands,
+        limits,
+        sed,
+        bridge,
+        reminders,
+        tags,
+        perm,
+        vm,
+        ai,
+        paths,
+        ...rest
+    } = overrides;
 
     return {
         botName: "Test Bot",
-        dbPath: tempDir,
-        commandsPath: path.join(repoRoot, "src/commands"),
-        cliCommandsPath: path.join(repoRoot, "src/commands/cli"),
-        websocketCommandsPath: path.join(repoRoot, "src/commands/websocket"),
-        eventsPath: path.join(repoRoot, "src/events"),
         cmdPrefix: "%",
-        wrapEvents: false,
-        enablePermissions: true,
-        enableReminders: true,
-        enableAuditLog: true,
-        enableEval: true,
-        enableOtherLangs: false,
-        enableVM2: false,
-        enablePreviews: true,
-        enableSed: true,
-        sedMode: "parallel",
-        enableCliCommands: false,
-        enableWebsocket: false,
-        serverHost: "127.0.0.1",
-        websocketPort: 0,
-        apiRateLimit: 120,
-        apiRateLimitWindow: 60 * Util.durationMillis.second,
-        enableGlobalHandler: false,
-        logToDiscord: false,
-        logFile: path.join(tempDir, "test.log"),
-        logLevel: "error",
-        discordLogLevel: "error",
-        logChannelId: "",
-        logWebhook: "",
-        bridgeBotIds: [],
-        pingReply: true,
+        cliCmdPrefix: ".",
         mentionUsers: false,
-        setActivity: false,
+        pingReply: true,
+        features: {
+            cliCommands: false,
+            websocket: false,
+            previews: true,
+            sed: true,
+            eval: true,
+            ai: false,
+            aiTrace: false,
+            otherLangs: false,
+            vm2: false,
+            vmInspector: false,
+            userVmInspector: false,
+            permissions: true,
+            reminders: true,
+            auditLog: true,
+            activity: false,
+            discordLog: false,
+            ...features
+        },
         activity: {
             type: "PLAYING",
-            text: "tests"
+            text: "tests",
+            ...activity
+        },
+        emoji: {
+            info: ":information_source:",
+            warn: ":warning:",
+            error: ":no_entry_sign:",
+            ok: ":white_check_mark:",
+            invalid: ":police_car:",
+            waiting: ":hourglass_flowing_sand:",
+            clock: ":clock3:",
+            ...emoji
+        },
+        logger: {
+            file: path.join(tempDir, "test.log"),
+            importFile: path.join(tempDir, "import.log"),
+            level: "error",
+            discordLevel: "error",
+            channelId: "",
+            webhook: "",
+            ...logger
+        },
+        server: {
+            host: "127.0.0.1",
+            websocketPort: 0,
+            rateLimit: 120,
+            rateLimitWindow: 60 * Util.durationMillis.second,
+            ...server
+        },
+        commands: {
+            rateLimit: 60,
+            rateLimitWindow: 60000,
+            minResponseTime: 100,
+            globalTimeLimit: 60000,
+            waitTime: 3000,
+            interactionTimeout: 300000,
+            ...commands
+        },
+        limits: {
+            outCharLimit: 1900,
+            outLineLimit: 30,
+            embedCharLimit: 5900,
+            embedLineLimit: 30,
+            errorCharLimit: 1000,
+            maxFileSize: 10 * Util.dataBytes.megabyte,
+            ...limits
+        },
+        sed: {
+            mode: "parallel",
+            ...sed
+        },
+        bridge: {
+            botIds: [],
+            messageFormat: "",
+            ...bridge
+        },
+        reminders: {
+            msgLimit: 512,
+            restoreLimit: 10,
+            sendInterval: 10,
+            ...reminders
+        },
+        tags: {
+            maxNameLength: 32,
+            nameRegex: "^[A-Za-z0-9\\-_]+$",
+            maxQuota: 10000,
+            maxCount: 1000,
+            ...tags,
+            maxSize: {
+                text: 8,
+                script: 8,
+                binary: 8,
+                ...tags?.maxSize
+            }
         },
         perm: {
             maxGroupNameLength: 16,
@@ -61,39 +141,34 @@ function buildDefaultConfig(tempDir, overrides = {}) {
             allowSelfManage: false,
             ...perm
         },
-        maxQuota: 10000,
-        maxTagCount: 1000,
-        maxTagSize: {
-            text: 8,
-            script: 8,
-            binary: 8
+        vm: {
+            memLimit: 16,
+            timeLimit: 50,
+            otherMemLimit: 16,
+            otherTimeLimit: 2,
+            ...vm,
+            inspector: {
+                connectTimeout: 60000,
+                userConnectTimeout: 30000,
+                userActionTimeout: 300000,
+                port: overrides.inspectorPort ?? 0,
+                ...vm?.inspector
+            },
+            http: {
+                maxUploadSize: 50 * Util.dataBytes.megabyte,
+                maxDownloadSize: 50 * Util.dataBytes.megabyte,
+                maxRequests: 20,
+                rateLimitWindow: 1000,
+                allowLocalhostRequests: true,
+                allowFilesystemRequests: false,
+                signingEnabled: false,
+                ...vm?.http
+            }
         },
-        maxTagNameLength: 32,
-        tagNameRegex: "^[A-Za-z0-9\\-_]+$",
-        reminderSendInterval: 10,
-        reminderMsgLimit: 512,
-        reminderRestoreLimit: 10,
-        memLimit: 16,
-        timeLimit: 50,
-        otherMemLimit: 16,
-        otherTimeLimit: 2,
-        commandWaitTime: 3000,
-        interactionTimeout: 300000,
-        vmInspector: {
-            enable: false,
-            enableUser: false,
-            connectTimeout: 60000,
-            userConnectTimeout: 30000,
-            userActionTimeout: 300000,
-            port: overrides.inspectorPort ?? 0,
-            ...vmInspector
-        },
-        enableAI: false,
         ai: {
             name: "Test Rabbit",
             icon: "https://example.test/icon.png",
             promptsPath: path.join(repoRoot, "src/ai/prompts"),
-            endpoints: { gemini: "http://127.0.0.1:1/v1beta", openrouter: "http://127.0.0.1:1/api/v1" },
             models: ["test-model"],
             thinkingLevel: "minimal",
             toolThinkingLevel: "low",
@@ -111,35 +186,22 @@ function buildDefaultConfig(tempDir, overrides = {}) {
             followUpsAnyone: true,
             followUpsEditAnswer: false,
             allowLocalhostRequests: true,
-            ...ai
+            ...ai,
+            endpoints: {
+                gemini: "http://127.0.0.1:1/v1beta",
+                openrouter: "http://127.0.0.1:1/api/v1",
+                ...ai?.endpoints
+            }
         },
-        vmHttp: {
-            maxUploadSize: 50 * Util.dataBytes.megabyte,
-            maxDownloadSize: 50 * Util.dataBytes.megabyte,
-            maxRequests: 20,
-            rateLimitWindow: 1000,
-            allowLocalhostRequests: true,
-            allowFilesystemRequests: false,
-            signingEnabled: false,
-            ...vmHttp
-        },
-        outCharLimit: 1900,
-        outLineLimit: 30,
-        embedCharLimit: 5900,
-        embedLineLimit: 30,
-        errorCharLimit: 1000,
-        maxFileSize: 10 * Util.dataBytes.megabyte,
-        commandRateLimit: 60,
-        commandRateLimitWindow: 60000,
-        minResponseTime: 100,
-        emoji: {
-            info: ":information_source:",
-            warn: ":warning:",
-            error: ":no_entry_sign:",
-            ok: ":white_check_mark:",
-            invalid: ":police_car:",
-            waiting: ":hourglass_flowing_sand:",
-            clock: ":clock3:"
+        globalHandler: false,
+        wrapEvents: false,
+        paths: {
+            events: path.join(repoRoot, "src/events"),
+            commands: path.join(repoRoot, "src/commands"),
+            cliCommands: path.join(repoRoot, "src/commands/cli"),
+            websocketCommands: path.join(repoRoot, "src/commands/websocket"),
+            db: tempDir,
+            ...paths
         },
         ...rest
     };
@@ -198,24 +260,26 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
     const ModuleUtil = (await import("../../src/util/misc/ModuleUtil.js")).default;
     await ModuleUtil.resolveBarrel(Managers);
 
+    const features = config.features;
+
     await client.loadComponents(
         "managers",
         Managers,
         {
             userManager: [],
             tagManager: [],
-            permManager: [config.enablePermissions],
+            permManager: [features.permissions],
             commandManager: [],
-            reminderManager: config.enableReminders,
-            cliCommandManager: config.enableCliCommands,
-            websocketCommandManager: config.enableWebsocket,
-            serverManager: config.enableWebsocket || (config.enableEval && config.vmInspector.enable),
+            reminderManager: features.reminders,
+            cliCommandManager: features.cliCommands,
+            websocketCommandManager: features.websocket,
+            serverManager: features.websocket || (features.eval && features.vmInspector),
             gatewayManager: {
-                enabled: config.enableWebsocket,
-                args: [true, config.serverHost, config.websocketPort]
+                enabled: features.websocket,
+                args: [true, config.server.host, config.server.websocketPort]
             },
             inputManager: {
-                enabled: config.enableCliCommands,
+                enabled: features.cliCommands,
                 args: [
                     true,
                     ">",
@@ -225,7 +289,7 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
                 ]
             },
             knowledgeManager: {
-                enabled: config.enableAI,
+                enabled: features.ai,
                 args: [true, { definitions: {} }]
             },
             modpackManager: {
@@ -233,7 +297,7 @@ async function loadRuntimeManagers(client, Managers, config, auth) {
                 args: [true, client.modpacks]
             },
             aiManager: {
-                enabled: config.enableAI,
+                enabled: features.ai,
                 args: [true, Managers.aiManager.getKeys(auth)]
             }
         },
@@ -273,8 +337,8 @@ async function createRuntime(options = {}) {
         modpacks = options.modpacks ?? {},
         auth = buildDefaultAuth(options.auth);
 
-    if (config.vmInspector.enable && config.vmInspector.port === 0) {
-        config.vmInspector.port = await getInspectorPort();
+    if (config.features.vmInspector && config.vm.inspector.port === 0) {
+        config.vm.inspector.port = await getInspectorPort();
     }
 
     const client = new LevertClient(auth, {
@@ -284,7 +348,7 @@ async function createRuntime(options = {}) {
     });
 
     const loadManagers = options.loadManagers ?? true,
-        loadVMs = options.loadVMs ?? (config.enableEval || config.enableVM2 || config.enableOtherLangs);
+        loadVMs = options.loadVMs ?? (config.features.eval || config.features.vm2 || config.features.otherLangs);
 
     silenceLogger(client.logger);
     Object.assign(client, buildDefaultDiscordFns(tempDir), options.discordOverrides);

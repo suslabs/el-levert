@@ -220,7 +220,7 @@ describe("DBImporter", () => {
         const liveRuntime = await createRuntime({
                 loadVMs: false,
                 config: {
-                    enableAuditLog: false
+                    features: { auditLog: false }
                 }
             }),
             logger = {
@@ -237,7 +237,7 @@ describe("DBImporter", () => {
             expect(await liveRuntime.client.tagManager.revisions.findSubject("imported_one")).toBeNull();
             expect((await liveRuntime.client.tagManager.audit({ name: "imported_one" })).items).toHaveLength(0);
 
-            liveRuntime.client.config.enableAuditLog = true;
+            liveRuntime.client.config.features.auditLog = true;
 
             await liveRuntime.client.tagManager.add("imported_two", "body", "u1", { type: "text" });
 
@@ -254,11 +254,11 @@ describe("DBImporter", () => {
 
         _resetClient();
         const client1 = new LevertClient({ test: 1 }, {});
-        expect(client1.config.enableAuditLog).toBe(false);
+        expect(client1.config.features.auditLog).toBe(false);
 
         _resetClient();
         const client2 = new LevertClient({ test: 1 }, {}, { enableAuditLog: true });
-        expect(client2.config.enableAuditLog).toBe(true);
+        expect(client2.config.features.auditLog).toBe(true);
 
         _resetClient();
     });

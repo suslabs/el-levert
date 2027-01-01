@@ -14,10 +14,14 @@ async function createContext(options = {}) {
     runtime = await createRuntime({
         loadManagers: true,
         config: {
-            enableEval: true,
-            vmInspector: { enable: false },
-            memLimit: options.memLimit ?? 64,
-            timeLimit: options.timeLimit ?? 500
+            features: {
+                eval: true,
+                vmInspector: false
+            },
+            vm: {
+                memLimit: options.memLimit ?? 64,
+                timeLimit: options.timeLimit ?? 500
+            }
         }
     });
 

@@ -44,16 +44,18 @@ class TagManager extends DBManager {
     constructor(enabled) {
         super(enabled, "tag", "tag_db", TagDatabase);
 
-        this.maxTagSize = getConfig().maxTagSize;
+        const tags = getConfig().tags;
+
+        this.maxTagSize = tags.maxSize;
 
         const sizes = [this.maxTagSize.text, this.maxTagSize.script, this.maxTagSize.binary],
             fallbackQuota = sizes.includes(-1) ? -1 : sizes.reduce((sum, size) => sum + size, 0);
 
-        this.maxQuota = getConfig().maxQuota ?? fallbackQuota;
-        this.maxTagCount = getConfig().maxTagCount;
+        this.maxQuota = tags.maxQuota ?? fallbackQuota;
+        this.maxTagCount = tags.maxCount;
 
-        this.maxTagNameLength = getConfig().maxTagNameLength;
-        this.tagNameRegex = new RegExp(getConfig().tagNameRegex);
+        this.maxTagNameLength = tags.maxNameLength;
+        this.tagNameRegex = new RegExp(tags.nameRegex);
 
         this.revisions = new TagRevisionManager(this);
 

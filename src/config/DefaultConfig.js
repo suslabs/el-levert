@@ -2,105 +2,36 @@ import Util from "../util/Util.js";
 import DiscordUtil from "../util/DiscordUtil.js";
 
 const DefaultConfig = Object.freeze({
-    outCharLimit: {
-        min: 0,
-        max: DiscordUtil.msgCharLimit
-    },
-    outLineLimit: {
-        min: 0,
-        max: DiscordUtil.msgCharLimit
-    },
-
-    embedCharLimit: {
-        min: 0,
-        max: DiscordUtil.embedCharLimit
-    },
-    embedLineLimit: {
-        min: 0,
-        max: DiscordUtil.embedCharLimit
-    },
-    errorCharLimit: {
-        min: 0,
-        max: DiscordUtil.embedCharLimit
-    },
-    maxFileSize: {
-        limit: true,
-        round: true,
-        mult: Util.dataBytes.megabyte
-    },
-
-    commandRateLimit: {
-        limit: true,
-        round: true
-    },
-    commandRateLimitWindow: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-    apiRateLimit: {
-        limit: true,
-        round: true
-    },
-    apiRateLimitWindow: {
-        base: 1,
-        min: Util.durationMillis.second,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-
-    minResponseTime: {
-        limit: true,
-        max: 10 * Util.durationMillis.second,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-    globalTimeLimit: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-    commandWaitTime: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-    interactionTimeout: {
-        min: 0,
-        round: true,
-        mult: Util.durationMillis.second
-    },
-
-    vmInspector: {
-        connectTimeout: {
-            limit: true,
-            round: true,
-            mult: Util.durationMillis.second
+    limits: {
+        outCharLimit: {
+            min: 0,
+            max: DiscordUtil.msgCharLimit
         },
-        userConnectTimeout: {
-            limit: true,
-            round: true,
-            mult: Util.durationMillis.second
+        outLineLimit: {
+            min: 0,
+            max: DiscordUtil.msgCharLimit
         },
-        userActionTimeout: {
+        embedCharLimit: {
+            min: 0,
+            max: DiscordUtil.embedCharLimit
+        },
+        embedLineLimit: {
+            min: 0,
+            max: DiscordUtil.embedCharLimit
+        },
+        errorCharLimit: {
+            min: 0,
+            max: DiscordUtil.embedCharLimit
+        },
+        maxFileSize: {
             limit: true,
             round: true,
-            mult: Util.durationMillis.second
+            mult: Util.dataBytes.megabyte
         }
     },
 
-    vmHttp: {
-        maxUploadSize: {
-            limit: true,
-            round: true,
-            mult: Util.dataBytes.megabyte
-        },
-        maxDownloadSize: {
-            limit: true,
-            round: true,
-            mult: Util.dataBytes.megabyte
-        },
-        maxRequests: {
+    commands: {
+        rateLimit: {
             limit: true,
             round: true
         },
@@ -108,18 +39,103 @@ const DefaultConfig = Object.freeze({
             limit: true,
             round: true,
             mult: Util.durationMillis.second
+        },
+        minResponseTime: {
+            limit: true,
+            max: 10 * Util.durationMillis.second,
+            round: true,
+            mult: Util.durationMillis.second
+        },
+        globalTimeLimit: {
+            limit: true,
+            round: true,
+            mult: Util.durationMillis.second
+        },
+        waitTime: {
+            limit: true,
+            round: true,
+            mult: Util.durationMillis.second
+        },
+        interactionTimeout: {
+            min: 0,
+            round: true,
+            mult: Util.durationMillis.second
         }
     },
 
-    timeLimit: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
+    server: {
+        rateLimit: {
+            limit: true,
+            round: true
+        },
+        rateLimitWindow: {
+            base: 1,
+            min: Util.durationMillis.second,
+            round: true,
+            mult: Util.durationMillis.second
+        }
     },
-    otherTimeLimit: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
+
+    reminders: {
+        restoreLimit: {
+            min: 0
+        },
+        sendInterval: {
+            limit: true,
+            round: true,
+            mult: Util.durationMillis.second
+        }
+    },
+
+    vm: {
+        timeLimit: {
+            limit: true,
+            round: true,
+            mult: Util.durationMillis.second
+        },
+        otherTimeLimit: {
+            limit: true,
+            round: true,
+            mult: Util.durationMillis.second
+        },
+        inspector: {
+            connectTimeout: {
+                limit: true,
+                round: true,
+                mult: Util.durationMillis.second
+            },
+            userConnectTimeout: {
+                limit: true,
+                round: true,
+                mult: Util.durationMillis.second
+            },
+            userActionTimeout: {
+                limit: true,
+                round: true,
+                mult: Util.durationMillis.second
+            }
+        },
+        http: {
+            maxUploadSize: {
+                limit: true,
+                round: true,
+                mult: Util.dataBytes.megabyte
+            },
+            maxDownloadSize: {
+                limit: true,
+                round: true,
+                mult: Util.dataBytes.megabyte
+            },
+            maxRequests: {
+                limit: true,
+                round: true
+            },
+            rateLimitWindow: {
+                limit: true,
+                round: true,
+                mult: Util.durationMillis.second
+            }
+        }
     },
 
     ai: {
@@ -155,15 +171,6 @@ const DefaultConfig = Object.freeze({
             round: true,
             mult: Util.durationMillis.second
         }
-    },
-
-    reminderRestoreLimit: {
-        min: 0
-    },
-    reminderSendInterval: {
-        limit: true,
-        round: true,
-        mult: Util.durationMillis.second
     }
 });
 

@@ -85,7 +85,7 @@ describe("personal recovery", () => {
         expect(dump.files[0].name).toBe("deleted_reminders.txt");
         expect(dump.files[0].attachment.toString()).toContain("private");
         expect(dump.files[0].attachment.toString()).not.toContain(ctx.user);
-        runtime.client.config.reminderRestoreLimit = 0;
+        runtime.client.config.reminders.restoreLimit = 0;
         expect((await ctx.send("restore 1")).content).toContain("disabled");
         expect((await ctx.send("list deleted")).content).toContain("disabled");
     });

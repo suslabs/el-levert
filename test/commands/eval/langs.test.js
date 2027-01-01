@@ -13,9 +13,11 @@ let runtime;
 beforeEach(async () => {
     runtime = await createCommandRuntime({
         config: {
-            enableEval: true,
-            enableOtherLangs: false,
-            enableVM2: false
+            features: {
+                eval: true,
+                otherLangs: false,
+                vm2: false
+            }
         }
     });
 });

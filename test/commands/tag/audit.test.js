@@ -191,7 +191,7 @@ describe("tag audit command", () => {
         const disabledRuntime = await createCommandRuntime({
                 loadHandlers: true,
                 config: {
-                    enableAuditLog: false
+                    features: { auditLog: false }
                 }
             }),
             disabledCmd = getCommand(disabledRuntime, "tag");

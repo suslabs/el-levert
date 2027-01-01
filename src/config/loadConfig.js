@@ -61,7 +61,7 @@ async function loadBotConfig(logger) {
         return null;
     }
 
-    const vmHttp = configs.config.vmHttp;
+    const vmHttp = configs.config.vm.http;
 
     if (vmHttp.signingEnabled) {
         auth.httpPrivateKey = vmHttp.httpPrivateKey;

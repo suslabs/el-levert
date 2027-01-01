@@ -10,7 +10,7 @@ class CLICommandManager extends TextCommandManager {
     static commandClass = CLICommand;
 
     constructor(enabled) {
-        const commandsDir = getConfig().cliCommandsPath,
+        const commandsDir = getConfig().paths.cliCommands,
             commandPrefix = getConfig().cliCmdPrefix;
 
         super(enabled, commandsDir, commandPrefix);
