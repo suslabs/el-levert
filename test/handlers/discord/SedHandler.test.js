@@ -287,6 +287,18 @@ describe("SedHandler", () => {
         const sedLiteral = await handler.generateSed(replyMsg, "sed a.b (1)/$1/gL");
         expect(renderEmbed(sedLiteral).description).toBe("cost is $1 and $1");
 
+        const sedEmpty = await handler.generateSed(replyMsg, "sed/cost /");
+        expect(renderEmbed(sedEmpty).description).toBe("is a.b (1) and a.b (1)");
+
+        const sedChainedEmpty = await handler.generateSed(replyMsg, "sed/cost/ /is/");
+        expect(renderEmbed(sedChainedEmpty).description).toBe("a.b (1) and a.b (1)");
+
+        const repEmpty = await handler.generateSed(replyMsg, "rep/a.b (1)/");
+        expect(renderEmbed(repEmpty).description).toBe("cost is  and a.b (1)");
+
+        const sedUnclosedChain = await handler.generateSed(replyMsg, "sed/cost/price /and/");
+        expect(renderEmbed(sedUnclosedChain).description).toBe("price is a.b (1)  a.b (1)");
+
         runtime.client.fetchMessage = async () => createPosterMessage("no match here");
 
         await expect(handler.execute(replyMsg)).resolves.toBe(true);
