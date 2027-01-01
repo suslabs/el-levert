@@ -56,8 +56,12 @@ describe("SedParser", () => {
         const single = SedParser.parse("sed/foo/bar");
         expect(single.modes).toEqual([]);
         expect(single.rules).toHaveLength(1);
-        expect(single.rules[0][0].flags).toBe("iu");
-        expect("FOO foo".replace(...single.rules[0])).toBe("bar foo");
+        expect(single.rules[0][0].flags).toBe("u");
+        expect("FOO foo".replace(...single.rules[0])).toBe("FOO bar");
+
+        const explicitInsensitive = SedParser.parse("sed/foo/bar/i");
+        expect(explicitInsensitive.rules[0][0].flags).toBe("iu");
+        expect("FOO foo".replace(...explicitInsensitive.rules[0])).toBe("bar foo");
 
         const emptyReplace = SedParser.parse("sed/foo//");
         expect("foo bar".replace(...emptyReplace.rules[0])).toBe(" bar");
@@ -73,7 +77,7 @@ describe("SedParser", () => {
 
         const seqFirst = SedParser.parse("sed/foo/bar/S /bar/baz/");
         expect(seqFirst.modes).toEqual([SedModes.sequential]);
-        expect(seqFirst.rules[0][0].flags).toBe("iu");
+        expect(seqFirst.rules[0][0].flags).toBe("u");
         expect(seqFirst.rules).toHaveLength(2);
 
         const seqSecond = SedParser.parse("sed/foo/bar/ /bar/baz/S");
@@ -112,7 +116,7 @@ describe("SedParser", () => {
         const spacedSingle = SedParser.parse("sed foo/bar");
         expect(spacedSingle.command).toBe(SedCommands.sed);
         expect(spacedSingle.rules).toHaveLength(1);
-        expect("FOO foo".replace(...spacedSingle.rules[0])).toBe("bar foo");
+        expect("FOO foo".replace(...spacedSingle.rules[0])).toBe("FOO bar");
 
         const spacedChain = SedParser.parse("sed foo/bar/g baz/qux/m");
         expect(spacedChain.rules).toHaveLength(2);
@@ -129,20 +133,22 @@ describe("SedParser", () => {
         expect("foo123".replace(...mixedLiteralAndRegex.rules[1])).toBe("bar");
     });
 
-    test("parses rep literal commands with slash or space syntax, gi defaults, and metacharacter escaping", () => {
+    test("parses rep literal commands with slash or space syntax, i defaults, and metacharacter escaping", () => {
         const repSlash = SedParser.parse("rep/a.b+c*?^${}()|[]/x$1$&$'");
         expect(repSlash.command).toBe(SedCommands.rep);
         expect(repSlash.rules).toHaveLength(1);
-        expect(repSlash.rules[0][0].flags).toBe("giu");
-        expect("A.b+c*?^${}()|[] and a.b+c*?^${}()|[]".replace(...repSlash.rules[0])).toBe("x$1$&$' and x$1$&$'");
+        expect(repSlash.rules[0][0].flags).toBe("iu");
+        expect("A.b+c*?^${}()|[] and a.b+c*?^${}()|[]".replace(...repSlash.rules[0])).toBe(
+            "x$1$&$' and a.b+c*?^${}()|[]"
+        );
 
         const repSpace = SedParser.parse("rep hello world/hi there");
         expect(repSpace.command).toBe(SedCommands.rep);
-        expect("Hello World! hello world!".replace(...repSpace.rules[0])).toBe("hi there! hi there!");
+        expect("Hello World! hello world!".replace(...repSpace.rules[0])).toBe("hi there! hello world!");
 
-        const repExplicitFlags = SedParser.parse("rep/foo/bar/i");
-        expect(repExplicitFlags.rules[0][0].flags).toBe("iu");
-        expect("foo foo".replace(...repExplicitFlags.rules[0])).toBe("bar foo");
+        const repExplicitFlags = SedParser.parse("rep/foo/bar/gi");
+        expect(repExplicitFlags.rules[0][0].flags).toBe("giu");
+        expect("FOO foo".replace(...repExplicitFlags.rules[0])).toBe("bar bar");
 
         const repChained = SedParser.parse("rep foo/bar/S bar/baz/");
         expect(repChained.modes).toEqual([SedModes.sequential]);

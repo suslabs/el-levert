@@ -116,6 +116,25 @@ describe("SedHandler", () => {
 
         const embed = await handler.generateSed(msg, msg.content);
         expect(renderEmbed(embed).description).toBe("uppercase qux");
+
+        runtime.client.fetchMessages = async () => [
+            createPosterMessage("uppercase FOO", { id: "upper-foo" }),
+            createPosterMessage("lowercase foo", { id: "lower-foo" })
+        ];
+
+        const defaultCaseMsg = createDiscordMessage("sed/foo/bar/", {
+            reply: vi.fn(async data => data)
+        });
+        expect(renderEmbed(await handler.generateSed(defaultCaseMsg, defaultCaseMsg.content)).description).toBe(
+            "lowercase bar"
+        );
+
+        const insensitiveMsg = createDiscordMessage("sed/foo/bar/i", {
+            reply: vi.fn(async data => data)
+        });
+        expect(renderEmbed(await handler.generateSed(insensitiveMsg, insensitiveMsg.content)).description).toBe(
+            "uppercase bar"
+        );
     });
 
     test("supports S/P mode flags and configured default sedMode", async () => {
@@ -254,10 +273,13 @@ describe("SedHandler", () => {
         runtime.client.fetchMessage = async () => createPosterMessage("cost is a.b (1) and a.b (1)");
 
         const repSlash = await handler.generateSed(replyMsg, "rep/a.b (1)/$100");
-        expect(renderEmbed(repSlash).description).toBe("cost is $100 and $100");
+        expect(renderEmbed(repSlash).description).toBe("cost is $100 and a.b (1)");
+
+        const repGlobal = await handler.generateSed(replyMsg, "rep/a.b (1)/$100/gi");
+        expect(renderEmbed(repGlobal).description).toBe("cost is $100 and $100");
 
         const repSpace = await handler.generateSed(replyMsg, "rep a.b (1)/$100");
-        expect(renderEmbed(repSpace).description).toBe("cost is $100 and $100");
+        expect(renderEmbed(repSpace).description).toBe("cost is $100 and a.b (1)");
 
         const sedSpace = await handler.generateSed(replyMsg, "sed cost/price");
         expect(renderEmbed(sedSpace).description).toBe("price is a.b (1) and a.b (1)");
