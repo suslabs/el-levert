@@ -1,4 +1,4 @@
-import PageView from "./PageView.js";
+import RevisionAuditView from "./RevisionAuditView.js";
 
 import InteractionModes from "../interaction/InteractionModes.js";
 
@@ -6,7 +6,7 @@ import { getClient } from "../../LevertClient.js";
 
 import { fmt, configEmoji } from "../text/format.js";
 
-class ReminderAuditView extends PageView {
+class ReminderAuditView extends RevisionAuditView {
     constructor(command, spec) {
         super({ ...spec, interactionMode: InteractionModes.authorOnly });
 
@@ -27,6 +27,16 @@ class ReminderAuditView extends PageView {
         }
 
         return await super.handleInteraction(ctx);
+    }
+
+    _cloneView(options) {
+        return new ReminderAuditView(this.command, {
+            ...this._auditSpec,
+            initialData: null,
+            page: options.page,
+            limit: this.paginator.pageSize,
+            window: this.paginator.window
+        });
     }
 }
 

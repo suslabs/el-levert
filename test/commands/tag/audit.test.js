@@ -234,4 +234,37 @@ describe("tag audit command", () => {
         expect(fileContent).not.toContain("**");
         expect(fileContent).not.toContain("`");
     });
+
+    test("hides import baselines in global view, shows them in individual view and omits Page from footer", async () => {
+        const tagManager = runtime.client.tagManager;
+        const Tag = (await import("../../../src/structures/tag/Tag.js")).default;
+
+        await tagManager.tag_db.quotaCreate("user-1");
+        const legacy = new Tag({ name: "legacy", body: "initial", owner: "user-1" });
+        await tagManager.tag_db.add(legacy);
+        await tagManager.tag_db.quotaSet(legacy.owner, legacy.getSize(), 1);
+
+        expect(await run("edit legacy updated", userMsg)).toContain("Edited tag **legacy**");
+
+        const globalAudit = await renderPage("audit");
+        expect(globalAudit.embeds[0].description).toContain("**update** legacy");
+        expect(globalAudit.embeds[0].description).not.toContain("**import**");
+        expect(globalAudit.embeds[0].footer.text).toBe("1 revision");
+
+        const byOp = await renderPage("audit --op import");
+        expect(byOp.embeds[0].description).toContain("**import** legacy");
+        expect(byOp.embeds[0].footer.text).toBe("1 revision");
+
+        const byActorNone = await renderPage("audit --actor none");
+        expect(byActorNone.embeds[0].description).toContain("**import** legacy");
+
+        const individualAudit = await renderPage("audit legacy");
+        expect(individualAudit.embeds[0].description).toContain("#2 **update** legacy");
+        expect(individualAudit.embeds[0].description).toContain("#1 **import** legacy - <t:");
+        expect(individualAudit.embeds[0].footer.text).toBe("2 revisions");
+
+        const importDetail = await renderPage("audit legacy 1");
+        expect(importDetail.embeds[0].description).toContain("Operation: `import`");
+        expect(importDetail.embeds[0].description).toContain("Actor: `none`");
+    });
 });

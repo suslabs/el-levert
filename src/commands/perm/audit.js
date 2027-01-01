@@ -1,8 +1,7 @@
 import PermissionRevisionManager from "../../managers/database/revision/PermissionRevisionManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
-import PageView from "../../structures/views/PageView.js";
-import ReplyView from "../../structures/views/ReplyView.js";
+import RevisionAuditView from "../../structures/views/RevisionAuditView.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
@@ -38,19 +37,16 @@ function createView(filters, text) {
 
     const getLabel = revision => getClient().permManager.revisions.getLabel(revision.target, revision.key);
 
-    return new PageView({
+    return new RevisionAuditView({
+        title: "Permission audit",
+        scope,
+        filters,
+        perSubject,
+        getLabel,
         defaultLimit: PermissionRevisionManager.defaultListLimit,
         maxLimit: 20,
-        fetch: page => getClient().permManager.audit(filters, page),
-        render: async (items, { page }) => {
-            const header = fmt`${configEmoji("info")} Permission audit page ${bold(page)}${scope}:`;
-
-            const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, { perSubject });
-            return ReplyView.withEmbed(header, embed);
-        },
+        fetch: (query, page) => getClient().permManager.audit(query, page),
         emptyMessage: fmt`${configEmoji("info")} Found ${bold("no")} permission revisions.`,
-        dumpHeader: fmt`${configEmoji("info")} Permission audit${scope}:`,
-        formatDump: items => RevisionAuditUtil.formatRevisionList(items, getLabel, { perSubject }),
         filename: "permission_audit.txt"
     });
 }

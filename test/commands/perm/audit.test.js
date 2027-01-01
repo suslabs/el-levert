@@ -65,6 +65,7 @@ describe("permission audit command", () => {
 
         expect(audit.embeds).toHaveLength(1);
         expect(audit.embeds[0].description).toContain("moderators");
+        expect(audit.embeds[0].footer.text).toBe("1 revision");
 
         const detail = await renderPage(`audit moderators ${revisionId}`);
         expect(detail.content).toContain("Revision **#1** for **moderators**");

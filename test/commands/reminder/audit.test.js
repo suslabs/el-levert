@@ -85,7 +85,21 @@ describe("reminder audit", () => {
         expect(query).toHaveBeenCalledTimes(1);
 
         await ctx.send("audit --owner me --actor SELF --all");
-        expect(query.mock.calls.at(-1)[0]).toMatchObject({ actor: user, owner: user });
+        expect(query.mock.calls.at(-1)[0]).toMatchObject({ actor: user, owner: user, hidden: ["import"] });
+
+        await ctx.send("audit --actor none --all");
+        expect(query.mock.calls.at(-1)[0]).toMatchObject({ actor: "none" });
+        expect(query.mock.calls.at(-1)[0].hidden).toBeUndefined();
+
+        const RevisionAuditView = (await import("../../../src/structures/views/RevisionAuditView.js")).default;
+        const singleView = new RevisionAuditView({ hidden: "delete", fetch: () => {}, getLabel: () => "" });
+        expect(singleView.hidden).toEqual(["delete"]);
+        const multiView = new RevisionAuditView({
+            hidden: ["import", "update"],
+            fetch: () => {},
+            getLabel: () => ""
+        });
+        expect(multiView.hidden).toEqual(["import", "update"]);
     });
 
     test("binds pages to the admin's DM and checks the current actor and command generation", async () => {

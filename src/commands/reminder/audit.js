@@ -2,7 +2,6 @@ import ReminderRevisionManager from "../../managers/database/revision/ReminderRe
 
 import Paginator from "../../structures/components/Paginator.js";
 import ReminderAuditView from "../../structures/views/ReminderAuditView.js";
-import ReplyView from "../../structures/views/ReplyView.js";
 
 import RevisionOperationTypes from "../../structures/revision/RevisionOperationTypes.js";
 
@@ -92,19 +91,15 @@ async function getDetail(id) {
 
 function createView(command, filters) {
     const getLabel = revision => ReminderRevisionManager.getLabel(revision.key),
-        header = fmt`${configEmoji("info")} Reminder audit:`;
+        perSubject = filters.reminder != null;
 
     return new ReminderAuditView(command, {
-        fetch: page => getClient().reminderManager.audit(filters, page),
-        render: async (items, { page }) => {
-            const title = fmt`${configEmoji("info")} Reminder audit page ${bold(page)}:`;
-
-            const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel);
-            return ReplyView.withEmbed(title, embed);
-        },
+        title: "Reminder audit",
+        filters,
+        perSubject,
+        getLabel,
+        fetch: (query, page) => getClient().reminderManager.audit(query, page),
         emptyMessage: fmt`${configEmoji("info")} Found ${bold("no")} reminder revisions.`,
-        dumpHeader: header,
-        formatDump: items => RevisionAuditUtil.formatRevisionList(items, getLabel),
         filename: "reminder_audit.txt"
     });
 }

@@ -1,8 +1,7 @@
 import TagRevisionManager from "../../managers/database/revision/TagRevisionManager.js";
 
 import Paginator from "../../structures/components/Paginator.js";
-import PageView from "../../structures/views/PageView.js";
-import ReplyView from "../../structures/views/ReplyView.js";
+import RevisionAuditView from "../../structures/views/RevisionAuditView.js";
 
 import { getClient, getConfig } from "../../LevertClient.js";
 
@@ -142,19 +141,16 @@ Calling without a tag name shows the full audit log across all tags. Providing a
 
         const scope = perSubject ? fmt` for ${bold(tagName)}` : "";
 
-        const view = new PageView({
+        const view = new RevisionAuditView({
+            title: "Tag audit",
+            scope,
+            filters: filterOpts,
+            perSubject,
+            getLabel,
             defaultLimit: TagAuditCommand.defaultLimit,
             maxLimit: TagAuditCommand.maxLimit,
-            fetch: page => getClient().tagManager.audit(filterOpts, page),
-            render: async (items, { page }) => {
-                const header = fmt`${configEmoji("info")} Tag audit page ${bold(page)}${scope}:`;
-
-                const embed = await RevisionAuditUtil.createListEmbed(items, page, getLabel, { perSubject });
-                return ReplyView.withEmbed(header, embed);
-            },
+            fetch: (query, page) => getClient().tagManager.audit(query, page),
             emptyMessage: fmt`${configEmoji("info")} Found ${bold("no")} tag revisions.`,
-            dumpHeader: fmt`${configEmoji("info")} Tag audit${scope}:`,
-            formatDump: items => RevisionAuditUtil.formatRevisionList(items, getLabel, { perSubject }),
             filename: "tag_audit.txt"
         });
 

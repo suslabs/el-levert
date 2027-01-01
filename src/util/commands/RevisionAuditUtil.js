@@ -139,12 +139,12 @@ const RevisionAuditUtil = Object.freeze({
         return paragraphs(formattedRevisions);
     },
 
-    createListEmbed: async (revisions, page, getLabel, options) => {
+    createListEmbed: async (revisions, getLabel, options) => {
         const description = await RevisionAuditUtil.formatRevisionList(revisions, getLabel, options);
 
         return {
             description,
-            footer: { text: `Page ${page} | ${revisions.length} revision${Util.s(revisions)}` }
+            footer: { text: `${revisions.length} revision${Util.s(revisions)}` }
         };
     },
 
