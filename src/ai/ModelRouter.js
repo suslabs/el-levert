@@ -10,6 +10,7 @@ import AIUtil from "../util/ai/AIUtil.js";
 import FunctionUtil from "../util/misc/FunctionUtil.js";
 import StreamUtil from "../util/misc/StreamUtil.js";
 import { httpStatusCodes, isServerErrorStatus, isSuccessStatus } from "../util/misc/HttpStatusCodes.js";
+import { isAbortError, isTransientNetworkError } from "../util/misc/NetworkErrors.js";
 
 import AIError from "../errors/AIError.js";
 
@@ -173,25 +174,6 @@ class ModelRouter {
         return { ...result, providerContext };
     }
 
-    static _timeoutErrors = new Set(["CanceledError", "AbortError"]);
-    static _transientNetworkCodes = new Set([
-        "ECONNRESET",
-        "ETIMEDOUT",
-        "EPIPE",
-        "ECONNABORTED",
-        "ENOTFOUND",
-        "EAI_AGAIN",
-        "ECONNREFUSED",
-        "ERR_STREAM_PREMATURE_CLOSE"
-    ]);
-
-    static _isTransientError(err) {
-        return (
-            this._transientNetworkCodes.has(err?.code) ||
-            (err?.name === "AxiosError" && typeof err.response === "undefined")
-        );
-    }
-
     static _isKeyRejected(status) {
         return [httpStatusCodes.UNAUTHORIZED, httpStatusCodes.FORBIDDEN].includes(status);
     }
@@ -278,6 +260,17 @@ class ModelRouter {
         return { res, out, thinkingFallback };
     }
 
+    _resolveThinkingLevel(spec, state, options) {
+        if (state.noThinking.has(spec.id)) {
+            return null;
+        } else if (typeof options.thinkingLevel !== "undefined") {
+            return options.thinkingLevel;
+        } else {
+            const toolStep = options.toolStep ?? false;
+            return this._getProviderFor(spec).getThinkingLevel(toolStep);
+        }
+    }
+
     async _tryRequest(spec, keyIdx, body, state, options, stream, deadline) {
         const controller = new AbortController();
 
@@ -312,17 +305,7 @@ class ModelRouter {
             return FunctionUtil.call(onParts, parts);
         };
 
-        const toolStep = options.toolStep ?? false;
-
-        let thinkingLevel;
-
-        if (state.noThinking.has(spec.id)) {
-            thinkingLevel = null;
-        } else if (typeof options.thinkingLevel !== "undefined") {
-            thinkingLevel = options.thinkingLevel;
-        } else {
-            thinkingLevel = this._getProviderFor(spec).getThinkingLevel(toolStep);
-        }
+        const thinkingLevel = this._resolveThinkingLevel(spec, state, options);
 
         const requestOptions = {
             stream,
@@ -338,7 +321,7 @@ class ModelRouter {
                 throw new AIError("Answer cancelled");
             } else if (stepSignal?.aborted) {
                 throw new AIError("Answer requested now", { stepAborted: true });
-            } else if (controller.signal.aborted || ModelRouter._timeoutErrors.has(err.name)) {
+            } else if (controller.signal.aborted || isAbortError(err)) {
                 return null;
             }
 
@@ -452,7 +435,7 @@ class ModelRouter {
                     } else if (err.ref?.stepAborted) {
                         recordAttempt({ outcome: "step_aborted" });
                         throw err;
-                    } else if (ModelRouter._isTransientError(err)) {
+                    } else if (isTransientNetworkError(err)) {
                         recordAttempt({ outcome: "network_error", reason: this.redactLogText(err.message) });
                         this._fail(state, spec, i, stream, `lost connection (${err.code ?? err.name})`, null);
 
@@ -461,16 +444,16 @@ class ModelRouter {
                         }
 
                         continue;
-                    } else if (!stream || err.name !== "AIError") {
+                    } else if (stream && err.name === "AIError") {
+                        recordAttempt({ outcome: "stream_error", reason: this.redactLogText(err.message) });
+                        this._failMidStream(state, spec, i, stream, { message: err.message });
+                        await FunctionUtil.apply(options.onRestart, options);
+
+                        continue;
+                    } else {
                         recordAttempt({ outcome: "error", reason: this.redactLogText(err.message) });
                         throw err;
                     }
-
-                    recordAttempt({ outcome: "stream_error", reason: this.redactLogText(err.message) });
-                    this._failMidStream(state, spec, i, stream, { message: err.message });
-                    await FunctionUtil.apply(options.onRestart, options);
-
-                    continue;
                 }
 
                 if (attempt === null) {

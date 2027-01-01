@@ -11,7 +11,7 @@ const StreamUtil = Object.freeze({
         const abort = () => {
             const err =
                 signal.reason instanceof Error ? signal.reason : new DOMException("Stream aborted", "AbortError");
-            stream.destroy?.(err);
+            stream.destroy(err);
         };
 
         if (signal.aborted) {
@@ -46,7 +46,7 @@ const StreamUtil = Object.freeze({
             return { chunks, size };
         } finally {
             unbind();
-            stream.destroy?.();
+            stream.destroy();
         }
     },
 

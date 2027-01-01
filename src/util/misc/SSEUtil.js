@@ -10,8 +10,9 @@ const SSEUtil = Object.freeze({
     readEvents: async function* (stream, signal = null) {
         signal?.throwIfAborted();
 
-        const unbind = StreamUtil.bindAbort(stream, signal),
-            decoder = new TextDecoder();
+        const unbind = StreamUtil.bindAbort(stream, signal);
+
+        const decoder = new TextDecoder();
 
         let buffer = "";
 
@@ -32,7 +33,7 @@ const SSEUtil = Object.freeze({
             }
         } finally {
             unbind();
-            stream.destroy?.();
+            stream.destroy();
         }
     },
 

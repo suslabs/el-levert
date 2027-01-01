@@ -5,6 +5,7 @@ import { AxiosError, isAxiosError } from "axios";
 import Util from "../../util/Util.js";
 import AbortContext from "../../util/misc/AbortContext.js";
 import { httpStatusCodes, isSuccessStatus } from "../../util/misc/HttpStatusCodes.js";
+import { transientNetworkCodes } from "../../util/misc/NetworkErrors.js";
 import HTTPUtil from "../../util/vm/HTTPUtil.js";
 
 class QuestbookHttpClient {
@@ -48,8 +49,6 @@ class QuestbookHttpClient {
     static _firstDelay = 0.25 * Util.durationMillis.second;
     static _maxDelay = 5 * Util.durationMillis.second;
 
-    static _networkCodes = new Set(["ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "EAI_AGAIN", "EPIPE"]);
-
     static _retryStatuses = new Set([
         httpStatusCodes.REQUEST_TIMEOUT,
         httpStatusCodes.TOO_MANY_REQUESTS,
@@ -70,7 +69,9 @@ class QuestbookHttpClient {
             return this._retryStatuses.has(response.status);
         }
 
-        return this._networkCodes.has(code) || (code === AxiosError.ERR_BAD_RESPONSE && request?.res?.aborted === true);
+        return (
+            transientNetworkCodes.has(code) || (code === AxiosError.ERR_BAD_RESPONSE && request?.res?.aborted === true)
+        );
     }
 }
 

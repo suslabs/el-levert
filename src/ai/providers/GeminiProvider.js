@@ -95,7 +95,7 @@ class GeminiProvider extends AIProvider {
             }
 
             const chunkParts = candidate.content?.parts ?? [],
-                visibleParts = chunkParts.filter(part => !part.thought || typeof part.thoughtSignature !== "undefined");
+                visibleParts = chunkParts.filter(GeminiProvider._isKeptPart);
 
             finishReason = candidate.finishReason ?? finishReason;
 
@@ -162,6 +162,14 @@ class GeminiProvider extends AIProvider {
         minute: "numeric",
         second: "numeric"
     });
+
+    static _isKeptPart(part) {
+        if (!part.thought) {
+            return true;
+        }
+
+        return typeof part.thoughtSignature !== "undefined";
+    }
 
     static _findDetail(error, type) {
         const details = ArrayUtil.guaranteeArray(error?.details, null, true);
