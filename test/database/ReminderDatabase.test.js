@@ -230,6 +230,32 @@ describe("ReminderDatabase", () => {
         expect((await backup.fetchById(row.id)).getData()).toEqual(row.getData());
     });
 
+    test("normalizes legacy blank reminder messages to null when migrating", async () => {
+        const dbPath = path.join(tempDir, "blank_msg_reminders.sqlite"),
+            rawDb = new ReminderDatabase(dbPath, reminderQueryPath, {
+                enableWAL: false,
+                migrationsPath: reminderMigrationsPath
+            });
+        openDatabases.push(rawDb);
+
+        await rawDb.open(OpenModes.OPEN_RWCREATE);
+        await rawDb.db.exec(`
+            CREATE TABLE "Reminders" (
+                "id" INTEGER,
+                "user" TEXT,
+                "end" INTEGER,
+                "msg" TEXT,
+                PRIMARY KEY("id" AUTOINCREMENT)
+            );
+            INSERT INTO Reminders (user, end, msg) VALUES ('u1', 5000, ''), ('u1', 6000, '   '), ('u1', 7000, ' keep ');
+        `);
+
+        await rawDb.load();
+
+        const reminders = await rawDb.fetch("u1");
+        expect(reminders.map(reminder => reminder.msg)).toEqual([null, null, " keep "]);
+    });
+
     test("aborts an upgrade with a null anchor without replacing the old table", async () => {
         const db = await track(createReminderDb());
         await db.migrate({ force: 2 });

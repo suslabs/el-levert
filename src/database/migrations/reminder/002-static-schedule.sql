@@ -9,7 +9,7 @@ CREATE TABLE 'Reminders_new' (
 ) STRICT;
 
 INSERT INTO Reminders_new ('id', 'user', 'start', 'msg', 'interval')
-SELECT id, user, end, msg, interval FROM Reminders;
+SELECT id, user, end, CASE WHEN trim(msg) = '' THEN NULL ELSE msg END, interval FROM Reminders;
 
 DROP TABLE Reminders;
 ALTER TABLE Reminders_new RENAME TO Reminders;
